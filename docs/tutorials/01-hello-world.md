@@ -210,9 +210,10 @@ This is the half that answers questions. It needs two things, both free:
 ### 5. Get the database
 
 `.mcp.json` at the project root declares the MCP servers your agent may reach.
-It ships with two: **Neon**, used below, and
+It ships with three: **Neon** and **Floo**, either of which can provision the
+database below, and
 **agentfactory-system-of-record** — a read-only KSoR record Panaversity
-operates, there as an example of the surface you are building. The second is not
+operates, there as an example of the surface you are building. The third is not
 your record and nothing here needs it; delete the entry if you would rather your
 agent not have it.
 
@@ -226,10 +227,26 @@ below asks to see the plan first.
 > branch's connection string to `.env` as `KSOR_DB_URL`. Never print my API key.
 > Show me the plan before you run anything.
 
+Or, if you would rather the database live with the app you later deploy,
+[Floo](https://getfloo.com) provisions managed Postgres for an app through its
+own MCP server. Floo's pgvector support is on its `engine = "neon"` Postgres,
+not its default engine, so say so in the prompt:
+
+> **Ask your agent:**
+> Using the Floo MCP server, create an app called `handbook` with a managed
+> Postgres declared with `engine = "neon"`, deploy it, and enable the pgvector
+> extension (`CREATE EXTENSION IF NOT EXISTS vector;`). Then save the
+> database's connection string to `.env` as `KSOR_DB_URL`. Never print my API
+> key. Show me the plan before you run anything.
+
+The Floo server acts on your Floo account, not on one database, so the same
+caution applies: review the plan before approving anything. Floo is a paid
+service with a 7-day free trial, unlike Neon's free tier above.
+
 <details><summary>Do it yourself, or use any Postgres</summary>
 
-Neon is the path that has an MCP server, not a requirement — any Postgres with
-pgvector works:
+Neon and Floo are paths that have an MCP server, not a requirement — any
+Postgres with pgvector works:
 
 ```sh
 docker run -e POSTGRES_PASSWORD=x -p 5432:5432 pgvector/pgvector:pg17

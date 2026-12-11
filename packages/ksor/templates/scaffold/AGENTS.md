@@ -118,11 +118,12 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
    Turning it on is step 4, AFTER the record is serving.
 
 2. **Get the database — your agent can do this one.** `.mcp.json` at the repo
-   root declares the MCP servers this project may reach. It ships with two:
-   `Neon`, which provisions the Postgres this step needs, and
+   root declares the MCP servers this project may reach. It ships with three:
+   `Neon` and `Floo`, either of which can provision the Postgres this step
+   needs, and
    `agentfactory-system-of-record`, a read-only KSoR record Panaversity operates
    as an example of the surface being built here — not this project's record,
-   and not needed by anything below. Either can be deleted; the file is the
+   and not needed by anything below. Any of them can be deleted; the file is the
    adopter's.
 
    The Neon server acts on the whole Neon ACCOUNT, not on one database: it can
@@ -139,7 +140,20 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
    Prefer the OAuth flow: an API key pasted into `.mcp.json` would be committed,
    because that file carries no secret and is not gitignored.
 
-   Any Postgres with pgvector works — Neon is the path with an MCP server, not a
+   Alternatively, Floo (https://getfloo.com) provisions managed Postgres for an
+   app through its MCP server. Its pgvector support is on the
+   `engine = "neon"` Postgres, not the default engine, and it is a paid service
+   (7-day free trial), not a free tier. It likewise acts on the whole Floo
+   account, so show the plan before running it. With it connected, ask:
+
+   > Using the Floo MCP server, create an app called `<your-record>` with a
+   > managed Postgres declared with `engine = "neon"`, deploy it, and enable
+   > the pgvector extension (`CREATE EXTENSION IF NOT EXISTS vector;`). Then
+   > save the database's connection string to `.env` as `KSOR_DB_URL`. Never
+   > print my API key. Show me the plan before you run anything.
+
+   Any Postgres with pgvector works — Neon and Floo are paths with an MCP
+   server, not a
    requirement. Locally: `docker run -e POSTGRES_PASSWORD=x -p 5432:5432
 pgvector/pgvector:pg17`.
 

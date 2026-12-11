@@ -4,6 +4,10 @@
       "type": "http",
       "url": "https://mcp.neon.tech/mcp"
     },
+    "Floo": {
+      "type": "http",
+      "url": "https://api.getfloo.com/mcp"
+    },
     "agentfactory-system-of-record": {
       "type": "http",
       "url": "https://sor.panaversity.org/mcp",
