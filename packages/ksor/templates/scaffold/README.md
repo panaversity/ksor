@@ -183,14 +183,15 @@ the variable name here only if you want a different one.
 ### 2. Get a database — your agent can do this one
 
 `.mcp.json` at the repo root declares the MCP servers this project may reach.
-It ships with two, and both are yours to keep or delete — it is your file:
+It ships with three, and all are yours to keep or delete — it is your file:
 
 | server                           | what it is                                                                                       |
 | -------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `Neon`                           | Neon's own hosted MCP server, for provisioning the Postgres the agent surface needs (step 2)     |
+| `Floo`                           | Floo's hosted MCP server, an alternative for provisioning that Postgres (step 2)                  |
 | `agentfactory-system-of-record`  | a KSoR record Panaversity operates, served over MCP — an example of the surface you are building |
 
-The second is **not** your record and is not needed to run this project. It is
+The third is **not** your record and is not needed to run this project. It is
 read-only and it answers about the Agent Factory curriculum, not about your
 knowledge. Delete the entry if you would rather your agent not have it; nothing
 here depends on it.
@@ -212,8 +213,20 @@ With it connected, ask your coding agent:
 Prefer the OAuth flow. `.mcp.json` is committed and carries no secret; an API
 key pasted into it would be.
 
-Any Postgres with pgvector works — Neon is the path that has an MCP server, not
-a requirement. Locally:
+Alternatively, [Floo](https://getfloo.com) provisions managed Postgres for an
+app through its MCP server; its pgvector support is on the `engine = "neon"`
+Postgres, not the default engine, and it is a paid service (7-day free trial),
+not a free tier. The Floo server likewise acts on your Floo account, so review
+the plan first:
+
+> Using the Floo MCP server, create an app called `<your-record>` with a
+> managed Postgres declared with `engine = "neon"`, deploy it, and enable the
+> pgvector extension (`CREATE EXTENSION IF NOT EXISTS vector;`). Then save the
+> database's connection string to `.env` as `KSOR_DB_URL`. Never print my API
+> key. Show me the plan before you run anything.
+
+Any Postgres with pgvector works — Neon and Floo are paths that have an MCP
+server, not a requirement. Locally:
 `docker run -e POSTGRES_PASSWORD=x -p 5432:5432 pgvector/pgvector:pg17`.
 
 **`GEMINI_API_KEY` is the one step no agent can do for you** — no vendor mints
