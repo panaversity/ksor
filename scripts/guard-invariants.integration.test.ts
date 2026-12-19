@@ -44,6 +44,10 @@ function harness(): string {
   for (const lib of ["frontmatter.mjs", "db-scratch.ts"]) {
     copyFileSync(path.join(scriptsDir, "lib", lib), path.join(root, "scripts", "lib", lib));
   }
+  // Without this, Node emits MODULE_TYPELESS_PACKAGE_JSON on stderr for
+  // db-scratch.ts (no package.json with "type": "module" in the tree),
+  // which the `stderr === ""` assertions treat as a failure.
+  writeFileSync(path.join(root, "package.json"), JSON.stringify({ type: "module" }));
 
   writeFileSync(path.join(root, "AGENTS.md"), "# Agents\n");
   symlinkSync("AGENTS.md", path.join(root, "CLAUDE.md"));
@@ -131,5 +135,111 @@ describe("guard-invariants — rule 2 symlink comparison", () => {
     const result = runGuard(at);
     expect(result.stderr, result.stderr).toBe("");
     expect(result.status).toBe(0);
+  });
+});
+
+/**
+ * The Windows-shape harness: `core.symlinks=false` makes Git record mode
+ * 120000 in the index while materialising the path as a plain file
+ * containing the target. On Linux CI this reproduces exactly the on-disk
+ * shape a Windows contributor sees, so the fallback path is exercised
+ * without a Windows runner.
+ */
+function harnessCoreSymlinksFalse(): string {
+  const at = harness();
+  const root = path.dirname(path.dirname(at));
+
+  const git = (...args: string[]) =>
+    spawnSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+  const hashStdin = (content: string): string => {
+    const r = spawnSync("git", ["hash-object", "-w", "--stdin"], {
+      cwd: root,
+      input: content,
+      encoding: "utf8",
+    });
+    if (r.status !== 0) throw new Error(`hash-object failed: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+
+  // Remove the real symlinks the base harness created — we want the
+  // core.symlinks=false on-disk shape (plain files), not real links.
+  rmSync(path.join(root, "CLAUDE.md"), { force: true });
+  rmSync(path.join(root, ".claude", "skills", "sample-skill"), { force: true, recursive: true });
+
+  git("init");
+  git("config", "core.symlinks", "false");
+  git("config", "user.email", "test@test");
+  git("config", "user.name", "test");
+
+  const rel = (p: string) => path.relative(root, p).replaceAll("\\", "/");
+
+  // Stage CLAUDE.md as a symlink (mode 120000) and the skill projection.
+  git(
+    "update-index",
+    "--add",
+    "--cacheinfo",
+    "120000",
+    hashStdin("AGENTS.md"),
+    rel(path.join(root, "CLAUDE.md")),
+  );
+
+  const skillTarget = "..\\..\\.agents\\skills\\sample-skill";
+  git(
+    "update-index",
+    "--add",
+    "--cacheinfo",
+    "120000",
+    hashStdin(skillTarget),
+    rel(path.join(root, ".claude", "skills", "sample-skill")),
+  );
+
+  // Materialise the on-disk shape core.symlinks=false produces: plain files
+  // whose contents are the target path.
+  writeFileSync(path.join(root, "CLAUDE.md"), "AGENTS.md");
+  writeFileSync(path.join(root, ".claude", "skills", "sample-skill"), skillTarget);
+
+  return at;
+}
+
+describe("guard-invariants — core.symlinks=false (the Windows on-disk shape)", () => {
+  it("passes: a 120000 index entry materialised as a plain file is accepted", () => {
+    const at = harnessCoreSymlinksFalse();
+    const result = runGuard(at);
+    expect(result.stderr, result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
+  it("fails: a 100644 index entry is a real violation", () => {
+    const at = harnessCoreSymlinksFalse();
+    const root = path.dirname(path.dirname(at));
+    // Replace CLAUDE.md's index entry with a regular file.
+    const blob = spawnSync("git", ["hash-object", "-w", "--stdin"], {
+      cwd: root,
+      input: "# not a symlink\n",
+      encoding: "utf8",
+    }).stdout!.trim();
+    spawnSync("git", ["update-index", "--add", "--cacheinfo", "100644", blob, "CLAUDE.md"], {
+      cwd: root,
+      stdio: "ignore",
+    });
+    const result = runGuard(at);
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain("rule 1");
+    expect(result.stderr).toContain("CLAUDE.md is not a symlink");
+  });
+
+  it("fails: an unstaged retarget of a real symlink is caught on platforms with real symlinks", () => {
+    // This pins the maintainer's point 1: on a normal (core.symlinks=true)
+    // clone, lstat is primary, so an unstaged change must still fire.
+    const at = harness();
+    const root = path.dirname(path.dirname(at));
+    // Retarget CLAUDE.md at a different file — unstaged.
+    rmSync(path.join(root, "CLAUDE.md"));
+    symlinkSync("AGENTS.md.bak", path.join(root, "CLAUDE.md"));
+    const result = runGuard(at);
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain("rule 1");
+    expect(result.stderr).toContain("CLAUDE.md is not a symlink");
   });
 });
