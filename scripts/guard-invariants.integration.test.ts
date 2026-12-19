@@ -13,7 +13,15 @@
  * any host OS, making the regression checkable in CI (Linux) too.
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync, copyFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -242,4 +250,115 @@ describe("guard-invariants — core.symlinks=false (the Windows on-disk shape)",
     expect(result.stderr).toContain("rule 1");
     expect(result.stderr).toContain("CLAUDE.md is not a symlink");
   });
+});
+
+/** The harness as a Git repository, with real symlinks recorded as 120000. */
+function harnessGit(): string {
+  const at = harness();
+  const root = path.dirname(path.dirname(at));
+  for (const args of [
+    ["init", "-q"],
+    ["config", "core.symlinks", "true"],
+    ["add", "-A"],
+  ]) {
+    const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+  }
+  return at;
+}
+
+/** Runs every distinct `fix:` line the guard printed, exactly as a reader would. */
+function applyPrintedFixes(root: string, stderr: string): void {
+  const fixes = [...new Set([...stderr.matchAll(/^ {4}fix: (.*)$/gm)].map((m) => m[1]!))];
+  expect(fixes.length, stderr).toBeGreaterThan(0);
+  for (const fix of fixes) {
+    const viaGit = /^delete (\S+) if it exists, then run: (.*?) {2}and then: (.*)$/.exec(fix);
+    const commands = viaGit ? [viaGit[2]!, viaGit[3]!] : [fix.replace(/^run: /, "")];
+    if (viaGit) rmSync(path.join(root, viaGit[1]!), { recursive: true, force: true });
+    for (const command of commands) {
+      // Run git directly instead of through a shell: cmd /c mangles the
+      // quotes in `--cacheinfo "120000,<blob>,<path>"`, and sh is absent
+      // on Windows. POSIX-only fixes (`rm -rf && ln -s`) still go via sh.
+      let r;
+      if (/^git /.test(command)) {
+        const args = command.match(/(?:[^\s"]+|"[^"]*")+/g)!.map((s) => s.replace(/^"|"$/g, ""));
+        r = spawnSync(args[0]!, args.slice(1), { cwd: root, encoding: "utf8" });
+      } else if (process.platform === "win32") {
+        r = spawnSync("cmd", ["/c", command], { cwd: root, encoding: "utf8" });
+      } else {
+        r = spawnSync("sh", ["-c", command], { cwd: root, encoding: "utf8" });
+      }
+      expect(r.status, `${command}\n${r.stderr}`).toBe(0);
+    }
+  }
+}
+
+describe("guard-invariants — the disk is primary, and every printed fix works", () => {
+  it("fails: an unstaged retarget of a tracked symlink, even though the index is correct", () => {
+    const at = harnessGit();
+    const root = path.dirname(path.dirname(at));
+    rmSync(path.join(root, "CLAUDE.md"));
+    symlinkSync("README.md", path.join(root, "CLAUDE.md"));
+    const result = runGuard(at);
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain("CLAUDE.md is not a symlink");
+  });
+
+  const breakages: Record<string, (root: string) => void> = {
+    "a projection retargeted at another skill": (root) => {
+      mkdirSync(path.join(root, ".agents", "skills", "other-skill"));
+      writeFileSync(
+        path.join(root, ".agents", "skills", "other-skill", "SKILL.md"),
+        "---\nname: other-skill\ndescription: fixture\n---\n",
+      );
+      symlinkSync(
+        "../../.agents/skills/other-skill",
+        path.join(root, ".claude", "skills", "other-skill"),
+      );
+      const link = path.join(root, ".claude", "skills", "sample-skill");
+      rmSync(link);
+      symlinkSync("../../.agents/skills/other-skill", link);
+    },
+    "a projection that is a real directory": (root) => {
+      const link = path.join(root, ".claude", "skills", "sample-skill");
+      rmSync(link);
+      mkdirSync(link);
+      writeFileSync(path.join(link, "stray"), "x");
+    },
+    "a new skill with no projection": (root) => {
+      mkdirSync(path.join(root, ".agents", "skills", "new-skill"));
+      writeFileSync(
+        path.join(root, ".agents", "skills", "new-skill", "SKILL.md"),
+        "---\nname: new-skill\ndescription: fixture\n---\n",
+      );
+    },
+  };
+
+  for (const [shape, makeHarness] of [
+    ["core.symlinks=true", harnessGit],
+    ["core.symlinks=false", harnessCoreSymlinksFalse],
+  ] as const) {
+    for (const [name, breakIt] of Object.entries(breakages)) {
+      it(`${shape}: ${name} — the printed fix clears it and touches nothing else`, () => {
+        const at = makeHarness();
+        const root = path.dirname(path.dirname(at));
+        breakIt(root);
+        const before = runGuard(at);
+        expect(before.status, before.stderr).toBe(1);
+        applyPrintedFixes(root, before.stderr);
+        const after = runGuard(at);
+        expect(after.stderr, after.stderr).toBe("");
+        expect(after.status).toBe(0);
+        // `ln -sf` onto a link to a directory writes the new link INSIDE the
+        // skill it pointed at — so nothing under .agents may be a symlink.
+        const links = readdirSync(path.join(root, ".agents"), {
+          recursive: true,
+          withFileTypes: true,
+        })
+          .filter((e) => e.isSymbolicLink())
+          .map((e) => path.join(e.parentPath, e.name));
+        expect(links).toEqual([]);
+      });
+    }
+  }
 });

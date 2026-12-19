@@ -106,37 +106,38 @@ function isSymlinkTo(linkPath, expectedTarget) {
 // writing the index entry directly.
 function symlinkRemedy(linkPath, target) {
   const rel = path.relative(repoRoot, linkPath).replaceAll("\\", "/");
+  const git = (args, input) =>
+    execFileSync("git", args, {
+      cwd: repoRoot,
+      encoding: "utf8",
+      input,
+      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"],
+    }).trim();
+
   let symlinksOn = true;
   try {
-    const cfg = execFileSync("git", ["config", "--bool", "--get", "core.symlinks"], {
-      cwd: repoRoot,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    symlinksOn = cfg !== "false";
+    symlinksOn = git(["config", "--bool", "--get", "core.symlinks"]) !== "false";
   } catch {
-    // no git — fall through to the POSIX default
+    // unset (Git's default is true) or no git
   }
 
-  if (symlinksOn) {
-    if (process.platform === "win32") {
-      return `run: git checkout -- ${rel}  (re-materialises the symlink from the index)`;
-    }
-    return `run: ln -sf ${target} ${rel}`;
+  // POSIX with real symlinks. `rm -rf` first: `ln -sf` onto an existing link
+  // to a directory, or onto a real directory, creates the link INSIDE it.
+  if (symlinksOn && process.platform !== "win32") {
+    return `run: rm -rf ${rel} && ln -s ${target} ${rel}`;
   }
 
-  // core.symlinks=false: the only portable fix is writing the index entry
-  // directly. hash-object needs a git repo; if it fails (e.g. a harness
-  // without one), print the shape anyway so the reader can adapt it.
+  // Windows (no `ln`; Git Bash's copies), or core.symlinks=false anywhere:
+  // record the link in the index, then let Git materialise it — a real
+  // symlink when core.symlinks=true, the placeholder file otherwise. Two
+  // plain commands with no shell syntax, so they paste into cmd, PowerShell
+  // and Git Bash alike. `-w` is required: update-index accepts a hash whose
+  // object is missing, and the commit then fails with "invalid object".
   try {
-    const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], {
-      cwd: repoRoot,
-      input: target,
-      encoding: "utf8",
-    }).trim();
-    return `run: git update-index --add --cacheinfo "120000,${blob},${rel}"`;
+    const blob = git(["hash-object", "-w", "--stdin"], target);
+    return `delete ${rel} if it exists, then run: git update-index --add --cacheinfo "120000,${blob},${rel}"  and then: git checkout -- ${rel}`;
   } catch {
-    return `run: git update-index --add --cacheinfo "120000,<blob-of-${target}>,${rel}"  (blob = git hash-object -w --stdin <<< "${target}")`;
+    return `make ${rel} a symlink to ${target}`;
   }
 }
 
