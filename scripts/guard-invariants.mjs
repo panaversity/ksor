@@ -7,6 +7,7 @@
 // entries).
 
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,15 +25,60 @@ function violate(rule, message, why, fix) {
   violations.push(`rule ${rule} — ${message}\n    why: ${why}\n    fix: ${fix}`);
 }
 
+// Platform-independent symlink check: consult the Git index (mode 120000),
+// not the filesystem. On Windows with core.symlinks=false (Git's default
+// without Developer Mode), Git stores symlinks as mode 120000 in the index
+// but materialises them as plain files on disk — so lstatSync().isSymbolicLink()
+// returns false for a file that IS a symlink in Git. Checking the index tests
+// the invariant itself (what a fresh clone gets) rather than an OS detail.
+function gitIndexMode(relPath) {
+  try {
+    const out = execFileSync("git", ["ls-files", "-s", "--", relPath], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return out ? out.split(/\s+/)[0] : null;
+  } catch {
+    return null;
+  }
+}
+
 function isSymlinkTo(linkPath, expectedTarget) {
+  const rel = path.relative(repoRoot, linkPath).replaceAll("\\", "/");
+
+  // Primary: the Git index says this path is a symlink (mode 120000).
+  const mode = gitIndexMode(rel);
+  if (mode === "120000") {
+    try {
+      const target = execFileSync("git", ["cat-file", "blob", `:${rel}`], {
+        cwd: repoRoot,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      })
+        .trim()
+        .replaceAll("\\", "/");
+      return target === expectedTarget;
+    } catch {
+      return false;
+    }
+  }
+  if (mode !== null) {
+    // Tracked in Git but not a symlink — a real violation.
+    return false;
+  }
+
+  // Untracked file: fall back to the filesystem check (covers platforms
+  // with real symlinks, e.g. a newly created link not yet staged).
   try {
     if (!lstatSync(linkPath).isSymbolicLink()) return false;
-    const actual = readlinkSync(linkPath).replaceAll("\\", "/");
-    return actual === expectedTarget;
+    return readlinkSync(linkPath).replaceAll("\\", "/") === expectedTarget;
   } catch {
     return false;
   }
 }
+
+const isWindows = process.platform === "win32";
 
 // Rule 1 — CLAUDE.md must be a symlink pointing at AGENTS.md.
 if (!isSymlinkTo(path.join(repoRoot, "CLAUDE.md"), "AGENTS.md")) {
@@ -40,7 +86,9 @@ if (!isSymlinkTo(path.join(repoRoot, "CLAUDE.md"), "AGENTS.md")) {
     1,
     "CLAUDE.md is not a symlink to AGENTS.md",
     "AGENTS.md is the single agent contract; per-tool files are projections of it, so they can never drift",
-    "run: ln -sf AGENTS.md CLAUDE.md",
+    isWindows
+      ? "run: git config core.symlinks true, then re-clone (or create the symlink CLAUDE.md -> AGENTS.md manually)"
+      : "run: ln -sf AGENTS.md CLAUDE.md",
   );
 }
 
@@ -59,7 +107,9 @@ if (!isSymlinkTo(path.join(repoRoot, "CLAUDE.md"), "AGENTS.md")) {
           2,
           `.claude/skills/${entry} is not a symlink to ${target}`,
           ".agents/skills/ is the canonical skill tree; tool-specific trees are projections",
-          `run: rm -rf .claude/skills/${entry} && ln -s ${target} .claude/skills/${entry}`,
+          isWindows
+            ? `run: git config core.symlinks true, then re-clone (or create the symlink .claude/skills/${entry} -> ${target} manually)`
+            : `run: rm -rf .claude/skills/${entry} && ln -s ${target} .claude/skills/${entry}`,
         );
       }
     }
@@ -74,7 +124,9 @@ if (!isSymlinkTo(path.join(repoRoot, "CLAUDE.md"), "AGENTS.md")) {
           2,
           `.agents/skills/${entry} has no .claude/skills projection`,
           "a skill without its .claude/skills symlink is invisible to Claude Code",
-          `run: ln -s ../../.agents/skills/${entry} .claude/skills/${entry}`,
+          isWindows
+            ? `run: git config core.symlinks true, then re-clone (or create the symlink .claude/skills/${entry} -> ../../.agents/skills/${entry} manually)`
+            : `run: ln -s ../../.agents/skills/${entry} .claude/skills/${entry}`,
         );
       }
     }
