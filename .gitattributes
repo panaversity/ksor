@@ -1,3 +1,9 @@
+# Every text file is LF in the working tree on every platform. The record's
+# digests hash BYTES (build_id, build.lock.json, the OKF pin), so a Windows
+# checkout with core.autocrlf=true otherwise hands CRLF to a hash recorded on
+# LF — same commit, different digest, and byte-exact pins fail.
+* text=auto eol=lf
+
 # The scaffold templates are the published bytes: a Windows checkout must
 # hold the same bytes the tarball ships, or `ksor init` from a checkout
 # emits a different scaffold than the one every test certified (review
