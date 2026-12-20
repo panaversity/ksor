@@ -57,6 +57,20 @@ describe("parseYamlFile — the control-file reader", () => {
   });
 
   /**
+   * An alias that points back at its own anchor is a CYCLE, and `toJS()`
+   * returns it as a cyclic object rather than throwing — only an alias BOMB
+   * exceeds maxAliasCount. The plain-data walk has to terminate on it and
+   * refuse it like any other non-plain value: without a guard it recursed
+   * until the stack died, and the checker exited with a RangeError instead of
+   * a refusal.
+   */
+  it("refuses a cyclic alias instead of walking it forever", () => {
+    expect(whyOf("a: &a\n  self: *a\n")).toMatch(/`a\.self` is not plain data/);
+    expect(whyOf("a: &a [*a]\n")).toMatch(/`a\[0\]` is not plain data/);
+    expect(whyOf("x: &x { y: *x }\n")).toMatch(/`x\.y` is not plain data/);
+  });
+
+  /**
    * The gap this suite was written for. `schema: "core"` does NOT refuse the
    * YAML 1.1 type tags — `!!binary` resolves to a Buffer, `!!set` to a Set,
    * `!!omap` to a Map, with no error and no warning — and the root-only

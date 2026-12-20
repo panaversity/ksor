@@ -98,7 +98,7 @@ export function splitFrontmatter(text: string, path: string): Split {
   if (tagged !== null) {
     return refuse(
       path,
-      `the frontmatter value at \`${tagged}\` is not plain data — a \`!!tag\` turned it into something no reader expects`,
+      `the frontmatter value at \`${tagged}\` is not plain data — a \`!!tag\` or a self-referential alias turned it into something no reader expects`,
       "write strings, numbers, booleans, lists and mappings only; timestamps stay quoted strings",
     );
   }
