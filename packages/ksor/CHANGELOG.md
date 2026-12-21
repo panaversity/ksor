@@ -1,5 +1,24 @@
 # @panaversity/ksor
 
+## 0.0.62
+
+### Patch Changes
+
+- d8ce2e3: Refuse a self-referential YAML alias by name instead of crashing.
+
+  A YAML alias pointing back at its own anchor (`owner: *k` inside `&k`) is valid YAML that parses into an object containing itself, and the plain-data walk had no cycle guard: `ksor build`, `ksor ingest` and the emitted checker died with `RangeError: Maximum call stack size exceeded`. The walk now tracks the containers on its own path and refuses the value by name, at the path where it re-enters one (`ksor-frontmatter-invalid` for a document's frontmatter). A shared alias that is not a cycle is still accepted. The same reader covers `.ksor/governance.yaml`, `.ksor/takedowns.yaml` and `.ksor/people.yaml`.
+
+- 28bad27: Pin every record text file to LF in the scaffold's `.gitattributes`.
+
+  `build_id` and `build.lock.json` hash the bytes of `.ksor/governance.yaml`,
+  the takedown ledger, `people.yaml` and companion YAML, not only markdown. A
+  default Windows checkout (`core.autocrlf=true`) handed those files CRLF, so
+  one commit produced two different `build_id`s and the other platform refused
+  the lock as `ksor-lock-stale`. The default rule is now `text=auto eol=lf`,
+  held by a test that clones an emitted scaffold with autocrlf on.
+
+- 21ce1e4: `docs/upgrading.md` now covers line endings. `.gitattributes` joins the list of files `ksor migrate` does not carry, and a new section says what a record scaffolded before the LF pin must do: copy the new `.gitattributes` in, then re-check-out the tree once on each existing Windows checkout. Git applies line-ending rules only when it writes a file, so a checkout made earlier keeps its CRLF YAML after pulling the change, `git status` shows nothing, and `build_id` keeps differing between platforms until it does.
+
 ## 0.0.61
 
 ### Patch Changes
