@@ -4,9 +4,9 @@ export {
   recordIsUndescribed,
   type Registration,
 } from "./server.js";
-export { compose, type Composition } from "./compose.js";
+export { compose, composeFrom, type Composition, type CompositionInput } from "./compose.js";
 export { main, GATEWAY_VERSION } from "./main.js";
-export { runHttp } from "./http.js";
+export { createDoor, runHttp, type Door, type DoorMcpHandler, type DoorOptions } from "./http.js";
 export { GATEWAY_FILE, GatewayConfigError, gatewayPathFor, loadGateway } from "./gateway-load.js";
 export {
   assertSurfaceGoverned,
