@@ -1,5 +1,32 @@
 # @panaversity/ksor
 
+## 0.0.64
+
+### Patch Changes
+
+- f5947fc: The MCP door is now built as a plain request handler that a host binds, instead
+  of being built inside the code that opens the port. `ksor serve` behaves exactly
+  as before: same answers, same refusals, same boot report, same drain.
+
+  What changed underneath, for anyone embedding the gateway:
+
+  - `createDoor(composition, options)` returns `{ fetch, close, … }` with no
+    listener. `runHttp` is now that door plus a Node socket.
+  - `composeFrom({ instanceText, registration, version })` composes from values;
+    `compose(path, version)` is the wrapper that reads the two files.
+  - The schema version the boot gate requires is a constant held equal to
+    `schema.sql` by a test, so the gate no longer reads a file on every check.
+
+  One ordering difference: a broken `system/gateways/content.ts` is now reported
+  before a missing database variable, where it used to be reported after.
+
+  This is the first step toward running the door on hosts that have no
+  filesystem and no listening socket (Cloudflare Workers is the goal). No such
+  host ships in this release.
+
+- ff819ac: The MCP door now answers CORS, so an MCP client that runs in a web page can call it. Until now `ksor serve` sent no CORS headers on any host, and a browser showed such a client nothing. It is opt-in: list the page origins in `KSOR_ALLOWED_ORIGINS` (comma-separated, scheme and port included), the variable that already gated which origins may ask. Only those origins are granted, never `*`, and only on `/mcp` and the sign-in metadata document; the door answers their preflight, lets them read refusals as well as answers, and exposes `WWW-Authenticate` so a page can find where to sign in. With the variable unset nothing changes, and clients that send no `Origin` — coding agents and hosted assistants — are unaffected.
+- 6adbd80: Pin the MCP SDK (`@modelcontextprotocol/server`) to exactly 2.6.0, and test against it. It was declared as `^2.0.0`, so a fresh install already resolved 2.6.0 while this project's own tests ran on 2.0.0: the door adopters ran was on an SDK version no ksor suite had exercised. The whole suite now runs on 2.6.0 and the served tool surface is unchanged. Upgrading to this release no longer changes which SDK you get at install time; future SDK upgrades arrive only with a ksor release. 2.6.0 brings `@opentelemetry/api` as a dependency of the SDK, which the old range was already installing.
+
 ## 0.0.63
 
 ### Patch Changes
