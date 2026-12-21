@@ -409,7 +409,8 @@ code alone — which is `search` 8,596 + `outline` 3,552 + `read` 6,130 =
 **18,278**, plus the four characters the `tools` array itself carries;
 the per-call figures were NOT re-measured against that record, and
 `packages/ksor/docs/tool-surface.md` derives them from the 2026-08-23
-measurement plus the governance block's exactly-measured 262 chars a hit. The
+measurement plus the governance block's exactly-measured 333 chars a hit
+(262 before `generated` joined it; re-measured 2026-12-21). The
 same block rides on every `read` reply, beside the authored frontmatter — and
 both floors now say which of its fields were CHECKED (`approval`, against the
 governance policy) and which were only derived from what the document declares
