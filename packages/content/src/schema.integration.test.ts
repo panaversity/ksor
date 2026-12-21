@@ -11,7 +11,7 @@ import {
   schemaVersion,
 } from "./schema.js";
 
-describe("schemaVersion parses the DDL's declared version (one source, no drift)", () => {
+describe("the schema version constant is what the DDL declares (no drift)", () => {
   it("returns a semver-ish version that the schema.sql INSERT actually declares", () => {
     const v = schemaVersion();
     expect(v, "schema version shape").toMatch(/^\d+\.\d+$/);
@@ -20,8 +20,8 @@ describe("schemaVersion parses the DDL's declared version (one source, no drift)
   });
 });
 
-describe("schemaCompatibleFrom parses the same row's second value", () => {
-  it("reads what the DDL declares, so the printed remedy cannot go stale", () => {
+describe("the compatible_from constant is the same row's second value", () => {
+  it("equals what the DDL declares, so the printed remedy cannot go stale", () => {
     const declared = /INSERT INTO schema_meta[^;]*VALUES\s*\(\s*'([^']+)'\s*,\s*'([^']+)'/i.exec(
       readFileSync(schemaSqlPath(), "utf8"),
     );

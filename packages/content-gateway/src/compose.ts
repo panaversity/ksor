@@ -111,6 +111,12 @@ export interface Composition {
   readonly bootVerified: () => boolean;
 }
 
+/**
+ * The Node host's way in: read `instance.md` and the adopter's registration
+ * from disk, then compose. Everything a host with no filesystem cannot do is
+ * here and nowhere else — {@link composeFrom} takes the same two things as
+ * values.
+ */
 export async function compose(rawInstancePath: string, version: string): Promise<Composition> {
   // `--instance` accepts a DIRECTORY everywhere else — `build` documents it and
   // the write-plane verbs were fixed to match. Reading the argument directly
@@ -132,6 +138,30 @@ export async function compose(rawInstancePath: string, version: string): Promise
     }
     throw error;
   }
+  // Resolved at boot, before the door opens: a bad gateway file must refuse
+  // loudly rather than serve a surface nobody asked for. Loaded BEFORE the
+  // database is touched, so a broken file is reported without a connection.
+  const registration = await loadGateway(instancePath);
+  return composeFrom({ instanceText, registration, version });
+}
+
+/** What a door is composed from, as values: no path, no file. */
+export interface CompositionInput {
+  /** The whole of `instance.md`, frontmatter and body. */
+  readonly instanceText: string;
+  /** The record's tool registration — `system/gateways/content.ts`'s default export. */
+  readonly registration: Registration;
+  readonly version: string;
+}
+
+/**
+ * Compose the door from TEXT and a registration function. Reads the
+ * environment and the database and nothing on disk, which is what lets a host
+ * without a filesystem serve the same record under the same boot checks
+ * (specs/ksor/workers §1).
+ */
+export async function composeFrom(input: CompositionInput): Promise<Composition> {
+  const { instanceText, registration, version } = input;
   const instanceDigest = createHash("sha256").update(instanceText).digest("hex");
   const instance = parseInstanceText(instanceText);
 
@@ -424,10 +454,6 @@ export async function compose(rawInstancePath: string, version: string): Promise
     // is what makes sure they can never lower it.
     minTrustTier,
   };
-  // Resolved at boot, before the door opens: a bad gateway file must refuse
-  // loudly rather than serve a surface nobody asked for.
-  const registration = await loadGateway(instancePath);
-
   // Verify the surface this record will actually SERVE, before the door opens.
   // The registration file is adopter-owned code, so nothing structural stops it
   // dropping a framework description — and a door that lost one looks perfectly
