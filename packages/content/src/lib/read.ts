@@ -15,6 +15,8 @@
 
 import type pg from "pg";
 
+import { isPipelined } from "@panaversity/ksor-postgres";
+
 import { admitted, ADMITTED, ADMITTED_CTE, admittedCte } from "./admit.js";
 import {
   GOVERNANCE_COLUMN_COUNT,
@@ -408,23 +410,56 @@ export async function findDocument(
   address: string,
 ): Promise<DocumentNode> {
   const base = [scope.tenantId, scope.corpusId, scope.pinnedGeneration];
-  const exact = await arrayQuery(client, {
-    text: NODE_BY_STABLE_ID_SQL,
-    values: [...base, address],
-  });
+  let leaf = leafSlug(address);
+  const exactQuery = { text: NODE_BY_STABLE_ID_SQL, values: [...base, address] };
+  const aliasQuery = { text: ALIAS_SQL, values: [...base, leaf] };
+  const slugQuery = { text: NODE_BY_SLUG_SQL, values: [...base, leaf] };
+  // Pipelined, the three lookups are asked TOGETHER and read in the same
+  // precedence as before: an agent reads by slug far more often than by
+  // stable id, and asked one at a time that is three round trips to find one
+  // row. None of them needs another's answer except after an alias hit, which
+  // re-asks the last. Unpipelined they stay sequential with the early return,
+  // so `KSOR_DB_PIPELINE=0` costs exactly what it did.
+  const together = isPipelined(client)
+    ? await Promise.all([
+        arrayQuery(client, exactQuery),
+        arrayQuery(client, aliasQuery),
+        arrayQuery(client, slugQuery),
+      ])
+    : null;
+  const exact = together?.[0] ?? (await arrayQuery(client, exactQuery));
   const exactNode = nodeRows(exact)[0];
   if (exactNode !== undefined) return exactNode;
-  let leaf = leafSlug(address);
-  const alias = await arrayQuery(client, { text: ALIAS_SQL, values: [...base, leaf] });
+  const alias = together?.[1] ?? (await arrayQuery(client, aliasQuery));
   const aliasRow = alias.rows[0];
+  let candidates = together?.[2];
   if (aliasRow !== undefined) {
     leaf = String(aliasRow[0]);
     address = address.includes("/")
       ? address.slice(0, address.lastIndexOf("/")) + "/" + leaf
       : leaf;
+    candidates = undefined;
   }
-  const candidates = await arrayQuery(client, { text: NODE_BY_SLUG_SQL, values: [...base, leaf] });
+  candidates ??= await arrayQuery(client, { text: NODE_BY_SLUG_SQL, values: [...base, leaf] });
   return resolveDocumentNode(nodeRows(candidates), address);
+}
+
+/** A document's chunks and its frontmatter, in one round trip when pipelined. */
+export async function documentBody(
+  client: pg.PoolClient,
+  scope: ReadScope,
+  nodeId: string,
+): Promise<[DocumentChunk[], string | null]> {
+  if (!isPipelined(client)) {
+    return [
+      await documentChunks(client, scope, nodeId),
+      await documentFrontmatter(client, scope, nodeId),
+    ];
+  }
+  return Promise.all([
+    documentChunks(client, scope, nodeId),
+    documentFrontmatter(client, scope, nodeId),
+  ]);
 }
 
 export async function documentChunks(

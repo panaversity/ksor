@@ -14,6 +14,7 @@ export {
   contentPoolMin,
   runAuditRead,
   runRead,
+  runReadFlight,
   runProbe,
   runAudit,
   runIngest,

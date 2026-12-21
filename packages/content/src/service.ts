@@ -13,7 +13,7 @@ import type pg from "pg";
 
 import { CHARS_PER_TOKEN, CHUNK_POLICY } from "./config.js";
 import type { ContentInstance } from "./instance.js";
-import { runRead } from "./db.js";
+import { runRead, runReadFlight } from "./db.js";
 import { keywordAbstains, vectorAbstains } from "./lib/abstain.js";
 import { audienceGucs } from "./lib/audience.js";
 import { tierOrdinal, trustGucs } from "./lib/trust.js";
@@ -35,8 +35,7 @@ import {
 } from "./lib/snapshot.js";
 import { logRead } from "./lib/rlog.js";
 import {
-  documentChunks,
-  documentFrontmatter,
+  documentBody,
   findDocument,
   MAX_OUTLINE_LIMIT,
   outline as outlineQuery,
@@ -495,7 +494,7 @@ export async function search(ctx: ServiceContext, query: string, k = 10): Promis
   // false in exactly the state a first-hour walk reaches; with the provider
   // up, it was paid for a question no row could match (found live,
   // 2026-09-02). One round trip per search is what the honest answer costs.
-  const activeGeneration = await runRead(
+  const activeGeneration = await runReadFlight(
     ctx.pool,
     inst.tenantId,
     async (client) => {
@@ -569,7 +568,7 @@ export async function search(ctx: ServiceContext, query: string, k = 10): Promis
     const vec = queryVector;
     // One transaction, one statement; the HNSW GUCs fold into the same
     // set_config bind. The abstention DECISION happens outside the txn.
-    const result = await runRead(
+    const result = await runReadFlight(
       ctx.pool,
       inst.tenantId,
       (client) => hybridSearch(client, scope, vec, query, kb),
@@ -593,7 +592,7 @@ export async function search(ctx: ServiceContext, query: string, k = 10): Promis
     degradedReason = "embed_unavailable_keyword_only";
     // No vector floor declared → the gate was already off; the keyword
     // degrade serves exactly what an uncalibrated corpus always serves.
-    hits = await runRead(
+    hits = await runReadFlight(
       ctx.pool,
       inst.tenantId,
       (client) => keywordSearch(client, scope, query, kb),
@@ -893,7 +892,7 @@ export async function readDocument(
     // generation pointers. The rule "every serving read narrows" is one an
     // `audience-binding.test.ts` can hold; "every read except the metadata
     // ones" is a list someone has to keep correct (round-3 review of #43).
-    const servable = await runRead(
+    const servable = await runReadFlight(
       ctx.pool,
       inst.tenantId,
       (client) => servableGenerations(client, inst.corpusId),
@@ -914,13 +913,11 @@ export async function readDocument(
       // Chunks pin to the generation the resolve saw — a mid-flip re-resolve
       // against active would find nothing (oracle rule, carried).
       const pinnedScope = { ...scope, pinnedGeneration: found.generation };
-      return {
-        node: found,
-        chunks: await documentChunks(client, pinnedScope, found.nodeId),
-        // In the SAME transaction as the chunks, so the frontmatter an agent
-        // reads is the frontmatter of the bytes it was handed.
-        frontmatter: await documentFrontmatter(client, pinnedScope, found.nodeId),
-      };
+      // In the SAME transaction as the chunks, so the frontmatter an agent
+      // reads is the frontmatter of the bytes it was handed — and, pipelined,
+      // in the same round trip: neither needs the other's answer.
+      const [chunks, frontmatter] = await documentBody(client, pinnedScope, found.nodeId);
+      return { node: found, chunks, frontmatter };
     },
     servingScope(ctx),
   );
@@ -1094,7 +1091,10 @@ export async function outlineDocuments(
   // A silently cut outline manufactures a false "not in the record" — the
   // agent asks for the structure, gets a partial list with no signal, and
   // concludes the document is absent (review 2026-08-20).
-  const { rows, generation } = await runRead(
+  // A BROWSE is one statement, so it is one round trip. A DRILL-DOWN resolves
+  // its anchor first and the walk needs that answer, so it keeps the ordinary
+  // transaction — a single-flight one would refuse the second query, by design.
+  const { rows, generation } = await (root === null ? runReadFlight : runRead)(
     ctx.pool,
     inst.tenantId,
     (client) => outlineQuery(client, scope, { root, depth, limit: limit + 1, offset }),

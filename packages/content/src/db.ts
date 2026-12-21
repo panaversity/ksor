@@ -218,11 +218,12 @@ function gucsFor(tenantId: string, role: string, statementTimeoutMs: number | nu
  * the takedown ledger) binds nothing and needs nothing: those statements name
  * their own tables and carry no audience predicate to satisfy.
  */
-export async function runRead<T>(
+async function readScoped<T>(
   pool: pg.Pool,
   tenantId: string,
   op: DbOp<T>,
-  extraGucs?: Gucs,
+  extraGucs: Gucs | undefined,
+  flight: boolean,
 ): Promise<T> {
   try {
     return await runScopedIn(
@@ -233,6 +234,7 @@ export async function runRead<T>(
       },
       op,
       {
+        flight,
         retry: true,
         attempts: READ_RETRY_ATTEMPTS(),
         backoffS: READ_RETRY_BACKOFF_S(),
@@ -245,6 +247,31 @@ export async function runRead<T>(
   } catch (error) {
     sanitized(error);
   }
+}
+
+export async function runRead<T>(
+  pool: pg.Pool,
+  tenantId: string,
+  op: DbOp<T>,
+  extraGucs?: Gucs,
+): Promise<T> {
+  return readScoped(pool, tenantId, op, extraGucs, false);
+}
+
+/**
+ * {@link runRead} as ONE database round trip, for a read that is a single
+ * statement or several independent ones: the transaction's envelope and its
+ * `COMMIT` travel with the query (`scopedFlight`). The operation must issue
+ * every query before its first await — a later one is refused, not run
+ * unscoped. Same role, same GUCs, same retry policy as `runRead`.
+ */
+export async function runReadFlight<T>(
+  pool: pg.Pool,
+  tenantId: string,
+  op: DbOp<T>,
+  extraGucs?: Gucs,
+): Promise<T> {
+  return readScoped(pool, tenantId, op, extraGucs, true);
 }
 
 /** The /ready and /health path: bounded budgets so a saturated pool reports fast. */
@@ -284,6 +311,8 @@ export async function withProbeDeadline<T>(work: Promise<T>): Promise<T> {
 
 export async function runProbe<T>(pool: pg.Pool, tenantId: string, op: DbOp<T>): Promise<T> {
   const work = runScopedIn(pool, gucsFor(tenantId, RUNTIME_ROLE, PROBE_STATEMENT_TIMEOUT_MS), op, {
+    // A probe is one statement: one round trip, envelope included.
+    flight: true,
     retry: true,
     // A readiness probe must ANSWER, not persist. Once a connect timeout became
     // retryable (right for a request, wrong for a probe), /ready took ~30s to
@@ -315,6 +344,10 @@ export async function runAuditRead<T>(pool: pg.Pool, tenantId: string, op: DbOp<
  */
 export async function runAudit<T>(pool: pg.Pool, tenantId: string, op: DbOp<T>): Promise<T> {
   return runScopedIn(pool, gucsFor(tenantId, RUNTIME_ROLE, AUDIT_STATEMENT_TIMEOUT_MS), op, {
+    // The audit row is one INSERT, written before the reply on every call:
+    // one round trip rather than four is most of what an audit costs a host
+    // whose database is a network away.
+    flight: true,
     retry: false,
   });
 }
