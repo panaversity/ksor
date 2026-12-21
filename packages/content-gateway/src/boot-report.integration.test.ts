@@ -50,7 +50,7 @@ describe("the unauthenticated-public warning is fed the ASK, not the placeholder
    * not a test worth its side effect.
    */
   it("passes requestedViewer to authPosture", () => {
-    const http = readFileSync(path.join(here, "http.ts"), "utf8");
+    const http = readFileSync(path.join(here, "node-host.ts"), "utf8");
     const call = http.slice(
       http.indexOf("authPosture("),
       http.indexOf("for (const line of keyLines)"),

@@ -32,7 +32,7 @@ import { AuthConfigError, RequiredEnvError } from "@panaversity/ksor-gateway-kit
 
 import { BindError } from "./bind.js";
 import { compose } from "./compose.js";
-import { runHttp } from "./http.js";
+import { runHttp } from "./node-host.js";
 
 /**
  * The version the MCP server reports to clients. Overridden by the bundling
