@@ -24,7 +24,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { compose } from "./compose.js";
-import { runHttp } from "./http.js";
+import { runHttp } from "./node-host.js";
 import type { ServerType } from "@hono/node-server";
 
 const PORT = 8861;

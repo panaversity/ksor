@@ -6,7 +6,8 @@ export {
 } from "./server.js";
 export { compose, composeFrom, type Composition, type CompositionInput } from "./compose.js";
 export { main, GATEWAY_VERSION } from "./main.js";
-export { createDoor, runHttp, type Door, type DoorMcpHandler, type DoorOptions } from "./http.js";
+export { createDoor, type Door, type DoorMcpHandler, type DoorOptions } from "./http.js";
+export { runHttp } from "./node-host.js";
 export { GATEWAY_FILE, GatewayConfigError, gatewayPathFor, loadGateway } from "./gateway-load.js";
 export {
   assertSurfaceGoverned,
