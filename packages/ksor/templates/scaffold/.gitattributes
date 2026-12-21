@@ -1,5 +1,7 @@
-# Checkout bytes are provenance bytes: markdown is LF on every platform so
-# the same commit hashes identically on Windows, macOS, and Linux.
-* text=auto
-*.md text eol=lf
-instance.md text eol=lf
+# Checkout bytes are provenance bytes: every text file is LF on every
+# platform, so the same commit hashes identically on Windows, macOS and Linux.
+# Markdown alone is not enough — `build_id` and `build.lock.json` also hash
+# `.ksor/governance.yaml`, the takedown ledger, `people.yaml` and companion
+# YAML, and a bare `text=auto` hands those to a default Windows checkout
+# (core.autocrlf=true) as CRLF, which is a different hash.
+* text=auto eol=lf

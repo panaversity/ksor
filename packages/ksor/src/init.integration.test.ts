@@ -664,6 +664,36 @@ describe("ksor init — scaffold contents (spec: emitted-tree contract)", () => 
     );
   });
 
+  // Checkout bytes are provenance bytes: `build_id` and `build.lock.json` hash
+  // the BYTES of `.ksor/governance.yaml`, the takedown ledger, `people.yaml`
+  // and every companion YAML, not only markdown. `* text=auto` alone lets a
+  // default Windows checkout (core.autocrlf=true) hand those files CRLF, so
+  // one commit produced two different build_ids and the other platform refused
+  // the lock as `ksor-lock-stale`. Proven the way an adopter meets it: commit
+  // the emitted scaffold, clone it with autocrlf on, and read the bytes back.
+  it("pins record bytes to LF, so a lock means the same thing on every platform", () => {
+    const dir = workDir();
+    runInit(["my-sor"], dir);
+    const project = path.join(dir, "my-sor");
+    const git = (cwd: string, ...args: string[]): void => {
+      const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+      expect(r.status, r.stderr).toBe(0);
+    };
+    git(project, "init", "-q");
+    git(project, "add", "-A");
+    git(project, "-c", "user.name=ksor", "-c", "user.email=ksor@example", "commit", "-qm", "init");
+    const clone = path.join(dir, "clone");
+    // `clone -c` writes the setting before the first checkout, which is the
+    // checkout that matters here.
+    git(dir, "clone", "-q", "-c", "core.autocrlf=true", project, clone);
+    for (const rel of [".ksor/governance.yaml", "instance.md"]) {
+      expect(
+        readFileSync(path.join(clone, rel), "utf8"),
+        `${rel} checked out with CRLF, so its hash is not the recorded one`,
+      ).not.toContain("\r\n");
+    }
+  });
+
   // "Vendor-free is the ownership argument" — the emitted container is where
   // that claim is cheapest to lose. A Dockerfile that grew one host-specific
   // line would still deploy, still pass every other test, and quietly make the

@@ -151,6 +151,19 @@ describe("splitFrontmatter — hostile inputs (from review)", () => {
     expect(r.refusal.why).not.toMatch(/Error:/);
   });
 
+  it("a cyclic alias is refused, never walked until the stack dies", () => {
+    for (const [yaml, at] of [
+      ["a: &a\n  self: *a", "a.self"],
+      ["a: &a [*a]", "a[0]"],
+    ] as const) {
+      const r = splitFrontmatter(`---\n${yaml}\n---\n`, "k");
+      expect(r.ok, `${at}: ${yaml}`).toBe(false);
+      if (r.ok) continue;
+      expect(r.refusal.slug).toBe("ksor-frontmatter-invalid");
+      expect(r.refusal.why).toContain(at);
+    }
+  });
+
   it("a second document marker is refused in the author's words, not the library's", () => {
     const r = splitFrontmatter("---\ntitle: a\n...\ntitle: b\n---\n", "k");
     expect(r.ok).toBe(false);

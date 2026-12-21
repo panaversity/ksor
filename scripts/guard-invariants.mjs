@@ -7,6 +7,7 @@
 // entries).
 
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,13 +25,119 @@ function violate(rule, message, why, fix) {
   violations.push(`rule ${rule} — ${message}\n    why: ${why}\n    fix: ${fix}`);
 }
 
-function isSymlinkTo(linkPath, expectedTarget) {
+// Symlink check that works on every platform.
+//
+// Primary: the filesystem (`lstat`). On a platform with real symlinks this
+// sees every unstaged change, so Linux/macOS behaviour is byte-identical to
+// the original `lstat`-only check.
+//
+// Fallback: the Git index — used ONLY when `core.symlinks=false` (Git's
+// default on Windows without Developer Mode) and the path is a regular file
+// on disk. In that configuration Git records mode 120000 in the index but
+// materialises symlinks as plain files containing the target path, so
+// `lstat` cannot represent the truth. The index is the only place the
+// invariant lives.
+function gitSymlinkFallback(linkPath, expectedTarget) {
   try {
-    if (!lstatSync(linkPath).isSymbolicLink()) return false;
-    const actual = readlinkSync(linkPath).replaceAll("\\", "/");
-    return actual === expectedTarget;
+    const cfg = execFileSync("git", ["config", "--bool", "--get", "core.symlinks"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    if (cfg !== "false") return false;
+  } catch {
+    // core.symlinks unset or git unavailable — no fallback.
+    return false;
+  }
+
+  try {
+    if (!lstatSync(linkPath).isFile()) return false;
   } catch {
     return false;
+  }
+
+  const rel = path.relative(repoRoot, linkPath).replaceAll("\\", "/");
+  let out;
+  try {
+    out = execFileSync("git", ["--literal-pathspecs", "ls-files", "-s", "--", rel], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return false;
+  }
+  if (!out) return false;
+  if (!out.startsWith("120000 ")) return false;
+
+  try {
+    const target = execFileSync("git", ["cat-file", "blob", `:${rel}`], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .trim()
+      .replaceAll("\\", "/");
+    // The placeholder's contents must equal the target too, so a locally
+    // edited placeholder still fails.
+    const onDisk = readFileSync(linkPath, "utf8").trim().replaceAll("\\", "/");
+    return target === expectedTarget && onDisk === expectedTarget;
+  } catch {
+    return false;
+  }
+}
+
+function isSymlinkTo(linkPath, expectedTarget) {
+  try {
+    if (lstatSync(linkPath).isSymbolicLink()) {
+      return readlinkSync(linkPath).replaceAll("\\", "/") === expectedTarget;
+    }
+  } catch {
+    return false;
+  }
+  return gitSymlinkFallback(linkPath, expectedTarget);
+}
+
+// The remedy that actually works on this clone. `core.symlinks` — not the
+// OS — decides whether a real symlink can exist: a Windows clone with
+// Developer Mode and core.symlinks=true has them. When they are on, `ln -s`
+// (POSIX) or `git checkout -- <path>` (any platform, re-materialises the
+// index entry) both work. When they are off, the only portable fix is
+// writing the index entry directly.
+function symlinkRemedy(linkPath, target) {
+  const rel = path.relative(repoRoot, linkPath).replaceAll("\\", "/");
+  const git = (args, input) =>
+    execFileSync("git", args, {
+      cwd: repoRoot,
+      encoding: "utf8",
+      input,
+      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"],
+    }).trim();
+
+  let symlinksOn = true;
+  try {
+    symlinksOn = git(["config", "--bool", "--get", "core.symlinks"]) !== "false";
+  } catch {
+    // unset (Git's default is true) or no git
+  }
+
+  // POSIX with real symlinks. `rm -rf` first: `ln -sf` onto an existing link
+  // to a directory, or onto a real directory, creates the link INSIDE it.
+  if (symlinksOn && process.platform !== "win32") {
+    return `run: rm -rf ${rel} && ln -s ${target} ${rel}`;
+  }
+
+  // Windows (no `ln`; Git Bash's copies), or core.symlinks=false anywhere:
+  // record the link in the index, then let Git materialise it — a real
+  // symlink when core.symlinks=true, the placeholder file otherwise. Two
+  // plain commands with no shell syntax, so they paste into cmd, PowerShell
+  // and Git Bash alike. `-w` is required: update-index accepts a hash whose
+  // object is missing, and the commit then fails with "invalid object".
+  try {
+    const blob = git(["hash-object", "-w", "--stdin"], target);
+    return `delete ${rel} if it exists, then run: git update-index --add --cacheinfo "120000,${blob},${rel}"  and then: git checkout -- ${rel}`;
+  } catch {
+    return `make ${rel} a symlink to ${target}`;
   }
 }
 
@@ -40,7 +147,7 @@ if (!isSymlinkTo(path.join(repoRoot, "CLAUDE.md"), "AGENTS.md")) {
     1,
     "CLAUDE.md is not a symlink to AGENTS.md",
     "AGENTS.md is the single agent contract; per-tool files are projections of it, so they can never drift",
-    "run: ln -sf AGENTS.md CLAUDE.md",
+    symlinkRemedy(path.join(repoRoot, "CLAUDE.md"), "AGENTS.md"),
   );
 }
 
@@ -59,7 +166,7 @@ if (!isSymlinkTo(path.join(repoRoot, "CLAUDE.md"), "AGENTS.md")) {
           2,
           `.claude/skills/${entry} is not a symlink to ${target}`,
           ".agents/skills/ is the canonical skill tree; tool-specific trees are projections",
-          `run: rm -rf .claude/skills/${entry} && ln -s ${target} .claude/skills/${entry}`,
+          symlinkRemedy(p, target),
         );
       }
     }
@@ -69,12 +176,13 @@ if (!isSymlinkTo(path.join(repoRoot, "CLAUDE.md"), "AGENTS.md")) {
     for (const entry of readdirSync(agentSkills, { withFileTypes: true })
       .filter((e) => e.isDirectory())
       .map((e) => e.name)) {
-      if (!isSymlinkTo(path.join(claudeSkills, entry), `../../.agents/skills/${entry}`)) {
+      const projection = path.join(claudeSkills, entry);
+      if (!isSymlinkTo(projection, `../../.agents/skills/${entry}`)) {
         violate(
           2,
           `.agents/skills/${entry} has no .claude/skills projection`,
           "a skill without its .claude/skills symlink is invisible to Claude Code",
-          `run: ln -s ../../.agents/skills/${entry} .claude/skills/${entry}`,
+          symlinkRemedy(projection, `../../.agents/skills/${entry}`),
         );
       }
     }
@@ -498,7 +606,7 @@ if (!isSymlinkTo(path.join(repoRoot, "CLAUDE.md"), "AGENTS.md")) {
     'name it `ksor_<slug>_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}` — see any .db.test.ts';
 
   for (const file of dbTests) {
-    const rel = path.relative(repoRoot, file);
+    const rel = path.relative(repoRoot, file).replaceAll("\\", "/");
     // Comments are stripped first: a doc comment that QUOTES the shape it is
     // warning about is not a violation, and failing on prose would teach
     // authors to stop writing the prose.
