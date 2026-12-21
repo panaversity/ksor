@@ -35,7 +35,7 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.1",
-    "@modelcontextprotocol/server": "^2.0.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@types/pg": "^8.21.0",
     "hono": "4.13.2",
     "jose": "^6.2.9",
@@ -43,7 +43,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "^2.0.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "@panaversity/ksor-content": "workspace:*",
     "@panaversity/ksor-gateway-kit": "workspace:*",
     "@panaversity/ksor-postgres": "workspace:*",
