@@ -85,9 +85,78 @@ timestamps) were normalised; two Node runs were confirmed identical first.
 | bundle (uncompressed; the limit is 64 MiB on every plan) | 1,749 KiB                      | 2,442 KiB                             |
 | 40 concurrent requests, default pool                     | stalls (§2)                    | stalls (§2)                           |
 
-**Not tested, and not claimed:** anything on Cloudflare's real network — cold
-start and cost against the container, Hyperdrive itself, its cache; sign-in
-with real tokens (auth was off); search with a real embedding provider.
+**Not tested here:** anything on Cloudflare's real network, Hyperdrive, a real
+embedding provider — §3a ran those. Still untested anywhere: sign-in with real
+tokens (auth was off), and cost against the container.
+
+## 3a · The live run (2026-12-21, Cloudflare + Neon, not merged)
+
+The same split, deployed for real: a Worker on Cloudflare's network (Workers
+Free plan), Hyperdrive in front of a Neon database in `aws-us-east-2`, the
+fixture record embedded with real `gemini-embedding-001`, a calibrated floor
+(`vector_floor: 0.607`), auth off, driven from one client. Everything created
+for it is throwaway. This closes most of §3's "not tested" list; sign-in with
+real tokens is still untested.
+
+**Correct.** Hits and abstentions matched the Node host on every question
+(largest score difference 0.0008, inside the embedding provider's own
+run-to-run wobble of about 0.0005). Boot checks pass through Hyperdrive. 20,
+40 and 60 concurrent calls all answered correctly. A takedown was refused on
+the next poll.
+
+**Slower per call than the wire suggests.** Server-side, warm:
+
+| Call    | Default placement | Placed beside the database (`aws:us-east-2`) |
+| ------- | ----------------- | -------------------------------------------- |
+| search  | 580 ms            | 560 ms                                       |
+| read    | 556 ms            | 519 ms                                       |
+| outline | 386 ms            | 348 ms                                       |
+
+The cause is measured, not guessed: through Hyperdrive a connection opens in
+2–13 ms, but each database round trip costs 36–71 ms and a four-statement
+transaction 150–273 ms. A `read` is about ten sequential round trips. On the
+container the same round trips are sub-millisecond to a database beside it.
+Placement moves the Worker, not Hyperdrive's pool, and bought 20–40 ms.
+
+**A fresh instance pays the boot checks.** 20 of 40 sequential `/ready` calls
+landed on a new instance (four locations); composing the door there took
+953–2,554 ms before the first answer. A container pays this once per start;
+a Worker pays it per instance, and instances are many and short-lived.
+
+**Throughput has a ceiling.** 30 s at each level, placed Worker, SDK handler:
+
+| Concurrent | OK   | Requests/s | p50      | p95       |
+| ---------- | ---- | ---------- | -------- | --------- |
+| 10         | 100% | 11.1       | 564 ms   | 1,655 ms  |
+| 25         | 100% | 24.8       | 605 ms   | 1,723 ms  |
+| 50         | 100% | 34.4       | 979 ms   | 2,563 ms  |
+| 100        | 100% | 36.0       | 1,958 ms | 7,289 ms  |
+| 200        | 100% | 34.9       | 4,061 ms | 14,321 ms |
+
+No errors, but about 35 requests/s is the limit on this plan and database
+size; beyond it calls queue. No container comparison was run on the same
+database, so this is a floor under the Worker, not a ranking.
+
+**The two handlers behave the same.** Same hits and abstentions (largest score
+difference 0.0007); under load Cloudflare's handler at 25 / 50 / 100
+concurrent gave p50 617 / 973 / 1,957 ms against the SDK's 605 / 979 / 1,958.
+That run was partly polluted by client-side connect timeouts, and the clean
+back-to-back rerun could not happen (next paragraph), so treat this as "no
+difference seen", not "proven equal".
+
+**The free plan stops serving at 100,000 queries a day.** After roughly 6,800
+successful calls the Worker answered every call `503` — content store
+unreachable — while Neon was up with 21 of 112 connections in use. Hyperdrive
+on Workers Free allows 100,000 database queries per day, resetting at 00:00 UTC ([pricing][hd-pricing]); at about ten queries a call
+that is some 10,000 calls a day. The door failed closed, which is right, but a
+record on the free plan has a daily budget nothing in ksor reports, and the
+limit is the plan's, so other Hyperdrive configs on the account likely share it
+(not verified).
+
+**Hyperdrive's cache did not apply.** With caching on (`max_age` 60 s) the
+timings did not improve (632 / 631 / 419 ms) and a takedown was still refused
+on the next poll. The likely reason is that ksor's serving
+queries run inside transactions; the cause was not isolated. §5's caution stands, but there is no latency to buy.
 
 ## 4 · Which MCP handler
 
@@ -123,11 +192,8 @@ tenant isolation.
 
 Turning it on is possible and is an OWNER decision, not a tuning knob: it
 trades immediacy of takedown for latency, bounded by the `max_age` chosen
-(minimum 1 s). Two facts are unknown until tested on the real service: whether
-ksor's serving queries are cacheable at all (Hyperdrive skips queries using
-`STABLE` or `VOLATILE` functions, and each search embeds a distinct vector),
-and whether the readiness probe's read of the published generation would be
-served stale.
+(minimum 1 s). §3a tested it on the real service: with caching on, nothing got
+faster and a takedown still landed at once, so today the trade buys nothing.
 
 ## 6 · Acceptance (red first)
 
@@ -164,8 +230,14 @@ Containers; replacing the Dockerfile, which stays the portable artifact
 2. **Handler:** the SDK's, as §4 recommends, or Cloudflare's on Workers?
 3. **CORS on the door**, on every host: should ksor answer it, and for which
    origins? Today a browser client cannot call the door.
-4. **Whether to carry a second host at all** before a record needs it. The
-   split in §1 is worth doing regardless; the Worker host is the part that adds
-   a runtime to keep green, and its case rests on measurements §3 did not take.
+4. **Whether to carry a second host at all** before a record needs it.
+   **Recommendation after §3a: no, not now.** Land the split in §1 (it is
+   small, host-neutral and makes the door testable as a handler) and keep the
+   container as the one shipped host. The Worker is correct but measured about
+   half a second per call, a one-to-two-second boot check on every fresh
+   instance, and a ceiling near 35 requests/s. What would change this: cutting
+   a call from about ten database round trips to two or three (worth doing for
+   every host), or a record that must run where no container can.
 
 [hd-cache]: https://developers.cloudflare.com/hyperdrive/concepts/query-caching/
+[hd-pricing]: https://developers.cloudflare.com/hyperdrive/platform/pricing/
