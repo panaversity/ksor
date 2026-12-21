@@ -1,5 +1,17 @@
 # @panaversity/ksor
 
+## 0.0.63
+
+### Patch Changes
+
+- c790d1c: Keep sign-in callbacks working when development mode repeats an effect. Report token-exchange and browser-storage failures instead of leaving the callback loading, and preserve non-ASCII names from identity tokens. Existing projects can update their site with `ksor migrate --write --write-site`.
+- c790d1c: Preserve assets referenced through percent-encoded Markdown links when building the site. Asset staging now uses the record checker's link resolver while retaining document and companion exclusions.
+- 59eeace: The per-call cost figures in `docs/tool-surface.md` and the scaffold's `AGENTS.md` now include `generated`. Every `search` hit and `read` reply carries it from this release, so the governance block measures 333 chars for a document with a verification, an approval and a `generated` stamp (was 262) and 150 for a level-0 record (was 133). A default `k=10` search is now ~4,374 tokens (was ~4,196), and the scaffold's figure for deleting `outline` and `read` is corrected to ~2,421 tokens, matching the measured definitions.
+- 3f7d019: `search` hits and `read` replies now carry `generated` in their `governance` block — the act that stamped the document's current text, with its actor and instant. Without it an agent could not tell whether the latest `verified` act describes the text it was handed or an earlier revision; `approval.at` cannot answer that, because re-approving unchanged text moves it without the content changing. The field is `null` when the record holds none and is required on the wire, so an agent never has to distinguish "absent" from "empty".
+- ccd23cc: A record can now hold maths, in GitHub's two code-shaped forms: a fence whose language is `math` for a displayed equation, and ``$`x^2`$`` inline. Both are already CommonMark (a code block and a code span), so `knowledge/` stays CommonMark: GitHub renders them as maths, and every other reader, including `/md/`, `llms-full.txt` and the MCP door, shows the author's TeX verbatim in code. The scaffolded site renders them with KaTeX at build time, with KaTeX's stylesheet and fonts bundled, so a page with maths makes no external request.
+
+  Bare `$…$` is not supported, on purpose: `costs $5 and $10` would otherwise become an equation. A malformed expression refuses the site build with `ksor-math-invalid`, naming the document's path and line; `pnpm check` does not parse TeX. Existing projects receive the new `system/site/lib/math-rule.ts`, the `source.config.ts` and `app/layout.tsx` changes, and three new site dependencies (`katex`, `rehype-katex`, `@types/katex`) through `ksor migrate --write-site`; run `pnpm install` afterwards. Contract: `specs/ksor/math/spec.md`.
+
 ## 0.0.62
 
 ### Patch Changes
