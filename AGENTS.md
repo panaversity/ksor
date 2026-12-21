@@ -523,6 +523,22 @@ gateway` package, serve-by-spawn) is superseded._
     weight is a cost paid deliberately, not an absence of cost. Guard rule 5's
     why-comment carried the same false sentence and is corrected with it._
 
+    _Revision 2026-12-21: the SDK is pinned EXACTLY, at 2.6.0, where it was
+    declared `^2.0.0`. The range let the tested tree and the shipped tree
+    part: this repository's lockfile held 2.0.0 (2026-07-27) for five months
+    while a fresh `npm install @panaversity/ksor@0.0.63` resolved 2.6.0
+    (2026-12-17), so every adopter ran a door on an SDK no suite here had
+    run — against "the test tier must install the same tree the artifact
+    installs". An exact pin makes the two the same by construction, and an
+    upgrade a deliberate, reviewed change. The cost is that a fix upstream
+    reaches adopters only when a ksor release carries it. Two sentences above
+    are dated by the same move: at 2.6.0 the server depends on `zod`,
+    `@modelcontextprotocol/core` AND `@opentelemetry/api` (`~1.9.0`, 1.7 MB
+    installed, checked against the installed tree 2026-12-21) — not "nothing
+    else" — which adopters had already been receiving through the range.
+    Reversed to a range only with a CI job that tests the newest in-range
+    release._
+
 14. **Takedown denial is scoped — per-node by default, subtree by explicit
     opt-in** (owner, 2026-08-19). A review found the ported denial was
     per-node only, so a section takedown left its documents served. Rather
