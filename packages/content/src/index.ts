@@ -31,6 +31,9 @@ export {
   renderSchemaText,
   schemaSqlPath,
   schemaVersion,
+  SCHEMA_COMPATIBLE_FROM,
+  SCHEMA_VERSION,
+  declaredSchemaMeta,
   SchemaVersionError,
 } from "./schema.js";
 export { grantIngest, revokeIngest, SchemaNotAppliedError, type GrantOutcome } from "./grant.js";

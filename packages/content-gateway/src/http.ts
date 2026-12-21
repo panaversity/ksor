@@ -201,7 +201,48 @@ export function rebindRefusal(
   return null;
 }
 
-export async function runHttp(composition: Composition): Promise<ServerType> {
+/**
+ * The protocol step, as the door uses it: answer one MCP request, and close.
+ * The SDK's `createMcpHandler` result satisfies it, and so does any wrapper
+ * exposing the same two calls — which is the seam a host uses to supply its
+ * own (specs/ksor/workers §4). Everything ksor guarantees sits AROUND this
+ * call, so a swapped handler cannot widen who is served or what is refused.
+ */
+export interface DoorMcpHandler {
+  fetch(request: Request, extra: { authInfo?: AuthInfo }): Promise<Response>;
+  close(): Promise<void>;
+}
+
+export interface DoorOptions {
+  /** Where the host is reachable. Default: resolved from the environment. */
+  readonly bind?: { readonly host: string; readonly port: number };
+  /** Build the protocol handler from the server factory. Default: the SDK's. */
+  readonly mcpHandler?: (build: () => ReturnType<typeof buildServer>) => DoorMcpHandler;
+}
+
+/**
+ * The door, with no listener: `fetch` is the whole of it. A host binds it —
+ * `runHttp` to a Node socket, another runtime to whatever hands it a Request.
+ */
+export interface Door {
+  fetch(request: Request): Response | Promise<Response>;
+  /** Close the protocol handler. The pool is the composition's, not the door's. */
+  close(): Promise<void>;
+  readonly auth: Auth;
+  readonly bind: { readonly host: string; readonly port: number };
+  readonly loopback: boolean;
+  /** Boot-report lines about the signing keys, for the host to print. */
+  readonly keyLines: readonly string[];
+}
+
+/**
+ * Build the door: auth, the fail-closed bind posture, every gate and route.
+ * Opens no socket and prints no boot report — those are the host's.
+ */
+export async function createDoor(
+  composition: Composition,
+  options: DoorOptions = {},
+): Promise<Door> {
   const auth: Auth = buildAuth(process.env);
   // Say where the signing keys come from, at BOOT. Appending one vendor's path
   // to KSOR_SSO_URL meant every other AS failed the fetch — classified
@@ -227,7 +268,7 @@ export async function runHttp(composition: Composition): Promise<ServerType> {
     auth.mode === "public"
       ? new URL("/.well-known/oauth-protected-resource/mcp", auth.config.resourceUrl).toString()
       : "";
-  const bind = resolveBind(process.env);
+  const bind = options.bind ?? resolveBind(process.env);
   const loopback = bind.host === "127.0.0.1" || bind.host === "localhost" || bind.host === "::1";
   // #3: the flag a dev needs to run loopback (KSOR_AUTH_DISABLED) must not,
   // on its own, permit an UNAUTHENTICATED PUBLIC bind — decision 7's "a
@@ -242,7 +283,7 @@ export async function runHttp(composition: Composition): Promise<ServerType> {
     );
   }
   const security = resolveSecurity(bind);
-  const { ctx, bootVerified, instance, pool, requestedViewer, version, verifyBoot } = composition;
+  const { ctx, bootVerified, instance, pool, version, verifyBoot } = composition;
 
   // Fail-soft env (envInt), never Number(env ?? default): a set-but-empty
   // var (routine with `gcloud --set-env-vars`) or a typo must fall back, not
@@ -445,13 +486,18 @@ export async function runHttp(composition: Composition): Promise<ServerType> {
   // The SDK warns about `responseMode: "json"` on every construction. It is our
   // decision, recorded (decision 13) and true for this record, so it is not the
   // adopter's warning to read — see withoutSdkResponseModeWarning.
-  const mcpHandler = withoutSdkResponseModeWarning(() =>
-    createMcpHandler(() => buildServer(ctx, version, composition.registration), {
-      legacy: "stateless",
-      responseMode: "json",
-      onerror: (error) => console.error(`mcp handler: ${error.name}: ${error.message}`),
-    }),
-  );
+  const buildOne = (): ReturnType<typeof buildServer> =>
+    buildServer(ctx, version, composition.registration);
+  const mcpHandler: DoorMcpHandler =
+    options.mcpHandler !== undefined
+      ? options.mcpHandler(buildOne)
+      : withoutSdkResponseModeWarning(() =>
+          createMcpHandler(buildOne, {
+            legacy: "stateless",
+            responseMode: "json",
+            onerror: (error) => console.error(`mcp handler: ${error.name}: ${error.message}`),
+          }),
+        );
 
   /**
    * BUFFER the whole response before the caller's in-flight slot is released.
@@ -701,11 +747,26 @@ export async function runHttp(composition: Composition): Promise<ServerType> {
     c.json({ error: "method not allowed — POST JSON-RPC to /mcp (stateless transport)" }, 405),
   );
 
+  return {
+    fetch: (request) => app.fetch(request),
+    close: () => mcpHandler.close(),
+    auth,
+    bind,
+    loopback,
+    keyLines,
+  };
+}
+
+/** The Node host: the door, bound to a socket, with a boot report and a drain. */
+export async function runHttp(composition: Composition): Promise<ServerType> {
+  const door = await createDoor(composition);
+  const { auth, bind, loopback, keyLines } = door;
+  const { ctx, instance, pool, requestedViewer } = composition;
   // AWAIT the bind: EADDRINUSE / EACCES / an unroutable host must reach the
   // CLI exit contract in main(), not escape as an uncaught 'error' event and
   // a stack trace (review, 2026-08-19) — and must arrive there with a REMEDY,
   // which is what `bind.ts` adds. The boot line prints AFTER binding.
-  const server = await listenOrExplain(app.fetch, bind);
+  const server = await listenOrExplain(door.fetch, bind);
   // The two lines that decide whether an operator should trust what happens
   // next, said plainly: who may ask, and what the record will refuse.
   if (recordIsUndescribed(instance.instructions)) {
@@ -770,7 +831,7 @@ export async function runHttp(composition: Composition): Promise<ServerType> {
       // fetch, which would escape as a bare 500 for requests still in the drain
       // window. The listener stops accepting first, in-flight exchanges finish,
       // then both are torn down (security re-verification, 2026-08-20).
-      void Promise.allSettled([mcpHandler.close(), pool.end()]).then(() => {
+      void Promise.allSettled([door.close(), pool.end()]).then(() => {
         clearTimeout(deadline);
         console.error("ksor gateway: stopped");
       });

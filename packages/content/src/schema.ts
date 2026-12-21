@@ -43,41 +43,49 @@ import { ContentStoreError } from "./db.js";
  */
 export const EMBED_DIM_MAX = 2000;
 
-/** The schema version schema.sql declares — parsed from the DDL so code and
- * the applied database share ONE source (a drift test pins the coupling). */
-export function schemaVersion(): string {
-  const text = readFileSync(schemaSqlPath(), "utf8");
-  const m = /INSERT INTO schema_meta\s*\([^)]*\)\s*VALUES\s*\(\s*'([^']+)'/i.exec(text);
-  if (m === null) {
-    throw new Error(
-      "schema.sql declares no schema_meta version — cannot determine the required version",
-    );
-  }
-  return m[1]!;
-}
-
 /**
- * The `compatible_from` schema.sql declares — the OLDEST reader that can read a
- * database at this version, parsed from the same row as {@link schemaVersion}.
+ * The schema version this build requires, and the oldest reader that can read
+ * a database at it — the two values of `schema.sql`'s `schema_meta` row.
  *
- * Derived rather than written down because the remedy that prints it was
- * hardcoded to `'2.0'`, which was true when it was written and became false
- * the day 2.5 dropped `visibility` — an operator who pasted it recorded that a
- * 2.0 reader can read a 2.5 database. A remedy that prints a false fact is
- * worse than no remedy (product principle 4), and hardcoding the CURRENT
- * number just re-arms the same trap at 2.6.
+ * Written down rather than parsed from the DDL at run time because the boot
+ * gate runs on EVERY host, and a host with no filesystem cannot read
+ * `schema.sql` (specs/ksor/workers §1: the door would refuse to boot on the
+ * one check that needs no database). The DDL stays the source of truth:
+ * `schema.integration.test.ts` reads the file and fails when either constant
+ * differs from the row it declares, so a version bump that forgets these goes
+ * red rather than shipping.
+ *
+ * That test is what makes writing them down safe. A remedy once printed a
+ * hardcoded `'2.0'` with nothing holding it, which became false the day 2.5
+ * dropped `visibility` — an operator who pasted it recorded that a 2.0 reader
+ * can read a 2.5 database.
  */
-export function schemaCompatibleFrom(): string {
-  const text = readFileSync(schemaSqlPath(), "utf8");
-  const m = /INSERT INTO schema_meta\s*\([^)]*\)\s*VALUES\s*\(\s*'[^']+'\s*,\s*'([^']+)'/i.exec(
-    text,
+export const SCHEMA_VERSION = "2.5";
+export const SCHEMA_COMPATIBLE_FROM = "2.5";
+
+/** Both values of the `schema_meta` row a DDL text declares. Pure: the drift
+ * test hands it `schema.sql`. */
+export function declaredSchemaMeta(ddl: string): { version: string; compatibleFrom: string } {
+  const m = /INSERT INTO schema_meta\s*\([^)]*\)\s*VALUES\s*\(\s*'([^']+)'\s*,\s*'([^']+)'/i.exec(
+    ddl,
   );
   if (m === null) {
     throw new Error(
-      "schema.sql declares no schema_meta compatible_from — cannot determine the oldest reader",
+      "the DDL declares no schema_meta (schema_version, compatible_from) row — cannot " +
+        "determine the required version or the oldest reader",
     );
   }
-  return m[1]!;
+  return { version: m[1]!, compatibleFrom: m[2]! };
+}
+
+/** The schema version this build requires. */
+export function schemaVersion(): string {
+  return SCHEMA_VERSION;
+}
+
+/** The OLDEST reader that can read a database at {@link schemaVersion}. */
+export function schemaCompatibleFrom(): string {
+  return SCHEMA_COMPATIBLE_FROM;
 }
 
 function compareVersion(a: string, b: string): number {

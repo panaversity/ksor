@@ -75,7 +75,7 @@ at all: a local run says so explicitly with `KSOR_AUTH=disabled-local` and
 binds loopback; a public bind additionally refuses unless the SSO door is
 configured or `KSOR_AUTH=disabled-public` is deliberate
 (`packages/gateway-kit/src/auth.ts:243-284`,
-`packages/content-gateway/src/http.ts:231-238`) — a dropped auth variable must
+`packages/content-gateway/src/http.ts:273-284`) — a dropped auth variable must
 never silently ship an open door. _Corrected 2026-09-02: this read "Local serve
 binds loopback with auth off", the default decision 7's 2026-08-20 revision
 records the code has never had._ ONE transport: stateless Streamable
@@ -240,7 +240,7 @@ Walked against the tree at this date. 1: the oracle fixtures are in
 `kernel.db.test.ts:335-340` narrows on `ok === false` and reads `reason`. 5:
 `snapshot-viewer.db.test.ts` proves the viewer-bound token from the door. **4
 does not hold as written.** The refusal is real and exits 1
-(`content-gateway/src/http.ts:231-238`, `main.ts:101`), but its first stderr
+(`content-gateway/src/http.ts:273-284`, `main.ts:101`), but its first stderr
 line is prose (`error: refusing an UNAUTHENTICATED PUBLIC bind …`), not a
 slug — `AuthConfigError` carries none — so "refuses to boot, slugged" is the
 line that keeps this spec a draft. Product principle 4 says a refusal that
