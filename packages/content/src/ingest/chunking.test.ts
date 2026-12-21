@@ -316,3 +316,43 @@ describe("widget dominance is decided by shape as well (#75)", () => {
     expect(chunks.every((c) => c.sourceType === "assessment")).toBe(true);
   });
 });
+
+// specs/ksor/math/spec.md acceptance 6: maths is CommonMark code, so the
+// chunker needs nothing new — and this holds it there. A worked solution is
+// exactly what a tutor agent searches for, so a maths section labelled `nav`
+// would be unsearchable (decision 22) with nothing going red.
+describe("maths in GitHub's code-shaped forms", () => {
+  const body = [
+    "## The quadratic formula",
+    "",
+    "The roots of any quadratic equation follow from completing the square, and",
+    "the result is worth memorising because it settles every case at once:",
+    "",
+    "```math",
+    "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}",
+    "```",
+    "",
+    "## A worked example",
+    "",
+    "For $`x^2 - 5x + 6 = 0`$ the coefficients are $`a = 1`$, $`b = -5`$ and",
+    "$`c = 6`$, so the discriminant is $`25 - 24 = 1`$ and the roots are",
+    "$`x = 2`$ and $`x = 3`$. Check both by substituting them back in.",
+    "",
+  ].join("\n");
+
+  it("concatenates back to the body byte-exact", () => {
+    expect(
+      chunkText(body)
+        .map((c) => c.content)
+        .join(""),
+    ).toBe(body);
+  });
+
+  it("labels both maths sections prose, so search can return them", () => {
+    const types = chunkText(body).map((c) => [c.headingPath.join(" > "), c.sourceType]);
+    expect(types).toEqual([
+      ["The quadratic formula", "prose"],
+      ["A worked example", "prose"],
+    ]);
+  });
+});

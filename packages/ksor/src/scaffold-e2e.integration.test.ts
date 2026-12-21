@@ -167,6 +167,20 @@ ${body}
   const write = (name: string, text: string): void =>
     writeFileSync(path.join(project, "knowledge", `${name}.md`), text);
 
+  const mimeOf = (file: string): string =>
+    ({
+      ".html": "text/html",
+      ".js": "text/javascript",
+      ".css": "text/css",
+      ".json": "application/json",
+      ".woff2": "font/woff2",
+      ".woff": "font/woff",
+      ".ttf": "font/ttf",
+      ".png": "image/png",
+      ".svg": "image/svg+xml",
+      ".txt": "text/plain",
+    })[path.extname(file)] ?? "application/octet-stream";
+
   /**
    * Append to a COMMITTED `stable` concept the way the record obliges an
    * adopter to: in ONE write, advance `generated.at` to an instant after the
@@ -1079,6 +1093,121 @@ ${body}
       rmSync(doc, { force: true });
     }
   }, 300_000);
+
+  /**
+   * Maths, end to end (specs/ksor/math/spec.md §4). The rule's own suite holds
+   * which code spans are maths; this holds what a reader and an agent actually
+   * receive from a built site, and that a typo stops the build.
+   *
+   * The browser half serves the export through Playwright's router rather than
+   * a second file server: every request to the test host is answered from
+   * disk, and anything else is RECORDED and refused — so "zero external
+   * requests" is asserted, not assumed, for KaTeX's stylesheet and fonts.
+   */
+  it("renders maths from GitHub's code-shaped forms, keeps the author's bytes for agents, and refuses invalid TeX", async () => {
+    const doc = path.join(project, "knowledge", "maths.md");
+    const body = [
+      "The roots of a quadratic are",
+      "",
+      "```math",
+      "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}",
+      "```",
+      "",
+      "so for $`x^2 - 5x + 6 = 0`$ we get $`x = 2`$ or $`x = 3`$, and",
+      "$`a_1 * b_2 = c_{[^1]}`$ survives, as does $`f(x](y)`$.",
+      "",
+      "A plain price stays text: it costs $5 and $10.",
+    ].join("\n");
+    try {
+      writeFileSync(
+        doc,
+        concept({ title: "Maths", description: "Equations in the record.", order: 36, body }),
+      );
+      const build = buildScaffold(project);
+      expect(build.status, (build.stdout + build.stderr).slice(-2000)).toBe(0);
+
+      const outDir = path.join(project, "system", "site", "out");
+      const page = readFileSync(path.join(outDir, "docs", "maths", "index.html"), "utf8");
+      const count = (needle: string): number => page.split(needle).length - 1;
+      // One display, five inline. Counted, so a rule that renders only the
+      // first expression on a line cannot pass.
+      expect(count('class="katex-display"'), "display maths").toBe(1);
+      expect(count('class="katex"'), "katex roots (1 display + 5 inline)").toBe(6);
+      expect(count("<math"), "MathML for assistive technology").toBe(6);
+      expect(page, "currency became maths").toContain("costs $5 and $10");
+      expect(page, "a maths fence reached the highlighter").not.toContain("language-math");
+
+      // The agent surfaces carry the author's bytes, not this site's markup.
+      const twin = readFileSync(path.join(outDir, "md", "maths.md"), "utf8");
+      expect(twin, "the /md/ twin lost the author's TeX").toContain(body);
+      expect(readFileSync(path.join(outDir, "llms-full.txt"), "utf8")).toContain(body);
+
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch();
+      try {
+        for (const colorScheme of ["light", "dark"] as const) {
+          const context = await browser.newContext({ colorScheme });
+          const external: string[] = [];
+          const errors: string[] = [];
+          await context.route("**/*", async (route) => {
+            const url = new URL(route.request().url());
+            if (url.host !== "ksor.test") {
+              external.push(url.href);
+              await route.abort();
+              return;
+            }
+            const target = path.resolve(outDir, `.${decodeURIComponent(url.pathname)}`);
+            for (const candidate of [target, path.join(target, "index.html")]) {
+              if (!candidate.startsWith(outDir + path.sep)) continue;
+              try {
+                await route.fulfill({
+                  body: readFileSync(candidate),
+                  contentType: mimeOf(candidate),
+                });
+                return;
+              } catch {
+                // a directory, or absent: try the next candidate
+              }
+            }
+            await route.fulfill({ status: 404, body: "not found" });
+          });
+          const tab = await context.newPage();
+          tab.on("pageerror", (err) => errors.push(err.message));
+          tab.on("console", (msg) => {
+            if (msg.type() === "error") errors.push(msg.text());
+          });
+          await tab.goto("http://ksor.test/docs/maths/", { waitUntil: "networkidle" });
+          const fontLoaded = await tab.evaluate(async () => {
+            await document.fonts.ready;
+            return document.fonts.check("16px KaTeX_Main");
+          });
+          expect(fontLoaded, `KaTeX_Main did not load in ${colorScheme}`).toBe(true);
+          expect(await tab.locator(".katex").count(), `rendered in ${colorScheme}`).toBe(6);
+          expect(external, `external requests in ${colorScheme}: ${external.join(" | ")}`).toEqual(
+            [],
+          );
+          expect(errors, `console errors in ${colorScheme}: ${errors.join(" | ")}`).toEqual([]);
+          await context.close();
+        }
+      } finally {
+        await browser.close();
+      }
+
+      // A typo refuses the build, naming the record's own file and line.
+      writeFileSync(doc, readFileSync(doc, "utf8") + "\nBroken: $`\\frac{1}{`$ here.\n");
+      const brokenLine =
+        readFileSync(doc, "utf8")
+          .split("\n")
+          .findIndex((l) => l.startsWith("Broken:")) + 1;
+      const refused = buildScaffold(project);
+      const output = refused.stdout + refused.stderr;
+      expect(refused.status, output.slice(-2000)).not.toBe(0);
+      expect(output).toContain("ksor-math-invalid");
+      expect(output).toContain(`knowledge/maths.md:${brokenLine}`);
+    } finally {
+      rmSync(doc, { force: true });
+    }
+  }, 600_000);
 
   /**
    * The trail is DERIVED, and this is what proves it.
