@@ -28,8 +28,8 @@ changes on either host.
 | Layer       | Today                                                                                 | After                                                                                                               |
 | ----------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | compose     | `compose(path, version)` reads `instance.md` and imports `system/gateways/content.ts` | `composeFrom({ instanceText, registration, version })`; `compose(path, …)` becomes the Node wrapper that reads both |
-| schema gate | `schemaVersion()` reads `schema/schema.sql` from disk on every boot check             | the expected version and `compatible_from` are constants generated at build time, held equal to the DDL by a test   |
-| handler     | built inside `runHttp`                                                                | `createDoor(composition, options) → { fetch }`, exported                                                            |
+| schema gate | `schemaVersion()` reads `schema/schema.sql` from disk on every boot check             | `SCHEMA_VERSION` and `SCHEMA_COMPATIBLE_FROM` are constants, held equal to the DDL by a test                        |
+| handler     | built inside `runHttp`                                                                | `createDoor(composition, options) → { fetch, close, … }`, exported                                                  |
 | Node host   | `runHttp`                                                                             | unchanged behaviour: `createDoor` + bind + boot report + SIGTERM drain                                              |
 | Worker host | —                                                                                     | `@panaversity/ksor/worker`: `defineWorker({ instance, registration })` → `{ fetch(request, env, ctx) }`             |
 
@@ -211,7 +211,7 @@ faster and a takedown still landed at once, so today the trade buys nothing.
 5. **Takedown is immediate on the Worker:** deny a document, then read, search
    and outline within one second — refused. Repeated against a real Hyperdrive
    in a gated live tier.
-6. **The schema constants cannot drift:** a test fails if the generated version
+6. **The schema constants cannot drift:** a test fails if the written version
    or `compatible_from` differs from what `schema.sql` declares.
 
 ## 7 · Out of scope
@@ -230,14 +230,14 @@ Containers; replacing the Dockerfile, which stays the portable artifact
 2. **Handler:** the SDK's, as §4 recommends, or Cloudflare's on Workers?
 3. **CORS on the door**, on every host: should ksor answer it, and for which
    origins? Today a browser client cannot call the door.
-4. **Whether to carry a second host at all** before a record needs it.
-   **Recommendation after §3a: no, not now.** Land the split in §1 (it is
-   small, host-neutral and makes the door testable as a handler) and keep the
-   container as the one shipped host. The Worker is correct but measured about
-   half a second per call, a one-to-two-second boot check on every fresh
-   instance, and a ceiling near 35 requests/s. What would change this: cutting
-   a call from about ten database round trips to two or three (worth doing for
-   every host), or a record that must run where no container can.
+4. **Whether to carry a second host at all.** _Decided by the owner,
+   2026-12-21: Workers is a goal, reached in order._ (1) Land the split in §1
+   — done in panaversity/ksor#299, which leaves `runHttp` in the same module
+   as the door, so step 3 must move the Node host out before a Worker bundle
+   can import the door without the Node listener. (2) Cut a call from about ten
+   database round trips to two or three, which speeds up every host.
+   (3) Re-measure on Cloudflare against §3a; ship the Worker host only if the
+   numbers hold, and say what plan they were taken on.
 
 [hd-cache]: https://developers.cloudflare.com/hyperdrive/concepts/query-caching/
 [hd-pricing]: https://developers.cloudflare.com/hyperdrive/platform/pricing/
