@@ -75,7 +75,7 @@ at all: a local run says so explicitly with `KSOR_AUTH=disabled-local` and
 binds loopback; a public bind additionally refuses unless the SSO door is
 configured or `KSOR_AUTH=disabled-public` is deliberate
 (`packages/gateway-kit/src/auth.ts:243-284`,
-`packages/content-gateway/src/http.ts:273-284`) — a dropped auth variable must
+`packages/content-gateway/src/http.ts:351-362`) — a dropped auth variable must
 never silently ship an open door. _Corrected 2026-09-02: this read "Local serve
 binds loopback with auth off", the default decision 7's 2026-08-20 revision
 records the code has never had._ ONE transport: stateless Streamable
@@ -84,6 +84,15 @@ and local coding agents alike against a URL (no stdio door; one obvious
 way). The bind is the posture: unset PORT → loopback (the dev door,
 rebind-protected, where `disabled-local` is the intended shape); a public
 bind is deliberate.
+
+**CORS is opt-in, and bounded by the Origin allow-list.** The door sends CORS
+headers only to an origin named in `KSOR_ALLOWED_ORIGINS`, echoed exactly and
+never `*`; never `Allow-Credentials` (it reads a bearer header, not a cookie);
+and only on `/mcp` and `/.well-known/oauth-protected-resource/mcp`. It answers
+that origin's preflight before auth and the boot gate, grants on refusals as on
+answers (a 401 and a 503 must be readable), and exposes `WWW-Authenticate`.
+With no allow-list it sends none, and a request carrying no `Origin` is
+untouched either way. Held by `cors.test.ts` and `cors.integration.test.ts`.
 
 **The protocol revision is 2026-07-28** (SDK v2's `createMcpHandler`;
 decision 13 revision 2026-08-20): handshake-free, with `server/discover` in
@@ -240,7 +249,7 @@ Walked against the tree at this date. 1: the oracle fixtures are in
 `kernel.db.test.ts:335-340` narrows on `ok === false` and reads `reason`. 5:
 `snapshot-viewer.db.test.ts` proves the viewer-bound token from the door. **4
 does not hold as written.** The refusal is real and exits 1
-(`content-gateway/src/http.ts:273-284`, `main.ts:101`), but its first stderr
+(`content-gateway/src/http.ts:351-362`, `main.ts:101`), but its first stderr
 line is prose (`error: refusing an UNAUTHENTICATED PUBLIC bind …`), not a
 slug — `AuthConfigError` carries none — so "refuses to boot, slugged" is the
 line that keeps this spec a draft. Product principle 4 says a refusal that

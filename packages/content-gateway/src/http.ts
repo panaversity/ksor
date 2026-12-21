@@ -201,6 +201,84 @@ export function rebindRefusal(
   return null;
 }
 
+/** The two routes a browser-based MCP client has to reach, and the method each takes. */
+const CORS_ROUTES: Readonly<Record<string, string>> = {
+  "/mcp": "POST",
+  "/.well-known/oauth-protected-resource/mcp": "GET",
+};
+
+const originListed = (security: Security, origin: string | undefined): origin is string =>
+  security.origins !== null && origin !== undefined && security.origins.has(origin.toLowerCase());
+
+/**
+ * The CORS grant for a reply, or `null` for none.
+ *
+ * The Origin gate above decides who may ASK; this decides which page is told it
+ * may READ the answer, and it says yes only to an origin the operator listed in
+ * `KSOR_ALLOWED_ORIGINS`. A door with no list grants nothing, which is how it
+ * behaved before this existed: CORS is opt-in, because a grant to an unlisted
+ * origin lets any page a signed-in user visits read this record through their
+ * browser.
+ *
+ * Never `*`, and never `Allow-Credentials`: the door reads a bearer from the
+ * `Authorization` header, which a page must hold and send itself, and no
+ * cookie — so there is nothing ambient for a hostile page to ride on.
+ * `WWW-Authenticate` is exposed because it is the whole sign-in handshake
+ * (`resource_metadata=…`), and a browser hides it from script otherwise.
+ *
+ * Only the two routes a browser client needs. The probes describe this door's
+ * posture and are for the platform, not for a page.
+ */
+export function corsHeaders(
+  security: Security,
+  path: string,
+  origin: string | undefined,
+): Record<string, string> | null {
+  if (!(path in CORS_ROUTES) || !originListed(security, origin)) return null;
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-expose-headers": "WWW-Authenticate, MCP-Protocol-Version",
+    vary: "Origin",
+  };
+}
+
+/**
+ * The answer to a CORS preflight, or `null` when the request is not one this
+ * door answers — in which case it falls through to the route, unchanged.
+ *
+ * The requested header names are reflected rather than enumerated: MCP adds
+ * request headers between revisions, and a fixed list would turn each one into
+ * a browser-only outage. Reflected only for a listed origin, and only tokens
+ * that are header names — the value arrives from the caller and goes into a
+ * response header.
+ */
+export function preflightHeaders(
+  security: Security,
+  request: {
+    method: string;
+    path: string;
+    origin: string | undefined;
+    requestMethod: string | undefined;
+    requestHeaders: string | undefined;
+  },
+): Record<string, string> | null {
+  if (request.method !== "OPTIONS" || request.requestMethod === undefined) return null;
+  const allowed = CORS_ROUTES[request.path];
+  if (allowed === undefined || request.requestMethod.toUpperCase() !== allowed) return null;
+  if (!originListed(security, request.origin)) return null;
+  const names = (request.requestHeaders ?? "")
+    .split(",")
+    .map((name) => name.trim())
+    .filter((name) => /^[A-Za-z0-9-]+$/.test(name));
+  return {
+    "access-control-allow-origin": request.origin,
+    "access-control-allow-methods": allowed,
+    ...(names.length > 0 ? { "access-control-allow-headers": names.join(", ") } : {}),
+    "access-control-max-age": "600",
+    vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
+  };
+}
+
 /**
  * The protocol step, as the door uses it: answer one MCP request, and close.
  * The SDK's `createMcpHandler` result satisfies it, and so does any wrapper
@@ -380,6 +458,25 @@ export async function createDoor(
     const refusal = rebindRefusal(security, c.req.header("host"), c.req.header("origin"));
     if (refusal !== null) return c.json(refusal.body, refusal.status);
     await next();
+  });
+
+  // CORS, AFTER the Origin gate: an unlisted origin has already been refused
+  // above, so this only ever grants to one the operator named. A preflight is
+  // answered here because it carries no bearer and must not reach auth.
+  app.use("*", async (c, next) => {
+    const origin = c.req.header("origin");
+    const preflight = preflightHeaders(security, {
+      method: c.req.method,
+      path: c.req.path,
+      origin,
+      requestMethod: c.req.header("access-control-request-method"),
+      requestHeaders: c.req.header("access-control-request-headers"),
+    });
+    if (preflight !== null) return c.body(null, 204, preflight);
+    await next();
+    const grant = corsHeaders(security, c.req.path, origin);
+    if (grant !== null)
+      for (const [name, value] of Object.entries(grant)) c.res.headers.set(name, value);
   });
 
   app.get("/live", (c) => c.json({ live: true }));
