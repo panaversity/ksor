@@ -37,15 +37,16 @@ array is **18,282**. Deleting a tool saves that tool's own row.
 **Replies** depend on the record's passages. These are the 2026-08-23
 measurement against the live book record (81 documents, 6,963 chunks) plus the
 `governance` block each hit — and each `read` reply — now carries, measured
-exactly at 262 chars for a
-document with a verification and an approval, 133 for a level-0 record with
-neither. NOT re-measured against that record:
+exactly at 333 chars for a document with a verification, an approval and a
+`generated` stamp, 150 for a level-0 record with none (re-measured 2026-12-21
+after `generated` joined the block; it was 262 and 133). NOT re-measured against
+that record:
 
 |                                | ~chars | ~tokens |          |
 | ------------------------------ | ------ | ------- | -------- |
-| one `search`, `k=10` (default) | 16,784 | 4,196   | per call |
-| one `search`, `k=5`            | 9,319  | 2,330   | per call |
-| one `search`, `k=3`            | 4,939  | 1,235   | per call |
+| one `search`, `k=10` (default) | 17,494 | 4,374   | per call |
+| one `search`, `k=5`            | 9,674  | 2,419   | per call |
+| one `search`, `k=3`            | 5,152  | 1,288   | per call |
 
 The definitions grew — `search` was 5,383 chars before the trust floor and the
 per-hit governance, `read` 3,396 before it carried the same block — which is

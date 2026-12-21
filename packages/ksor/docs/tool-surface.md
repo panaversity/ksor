@@ -58,15 +58,18 @@ moves it without the content changing.
 **Replies** depend on your record's passages, so these are the 2026-08-23
 measurement against a live 81-document record (6,963 chunks), plus the
 governance block every hit — and every `read` reply — now carries: measured
-exactly at **262 chars** for a document with a verification and an approval,
-**133** where a level-0 record has neither. They were NOT re-measured against
-that record:
+exactly at **333 chars** for a document with a verification, an approval and a
+`generated` stamp, **150** where a level-0 record has none. Re-measured
+2026-12-21 on the `governance-surface.db.test.ts` fixture after `generated`
+joined the block (it was 262 and 133); the first figure moves with the length of
+the actor names and timestamps a document carries. The replies were NOT
+re-measured against that record:
 
 |                                | ~chars | ~tokens |          |
 | ------------------------------ | ------ | ------- | -------- |
-| one `search`, `k=10` (default) | 16,784 | 4,196   | per call |
-| one `search`, `k=5`            | 9,319  | 2,330   | per call |
-| one `search`, `k=3`            | 4,939  | 1,235   | per call |
+| one `search`, `k=10` (default) | 17,494 | 4,374   | per call |
+| one `search`, `k=5`            | 9,674  | 2,419   | per call |
+| one `search`, `k=3`            | 5,152  | 1,288   | per call |
 
 An agent with five records attached carries ~23,000 tokens of definitions before
 doing any work.

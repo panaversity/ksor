@@ -198,7 +198,7 @@ export interface HitAct {
 /**
  * The governance a NODE carries, in row shape.
  *
- * Split out of Hit because `read` projects the same Seven columns from the same
+ * Split out of Hit because `read` projects the same seven columns from the same
  * table and must reach the same wire shape: one seam, so a surface cannot drift
  * into answering a second way about the same document (decision 18's rule,
  * applied to the governance block).
