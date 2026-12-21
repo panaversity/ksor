@@ -88,11 +88,35 @@ These are yours, and no release touches them. Diff them against a fresh
 - `.env.example`
 - `README.md`, `AGENTS.md`, `CLAUDE.md` at the repository root
 - `pnpm-workspace.yaml` / `.npmrc` and any lockfile
+- `.gitattributes`
 
 ```sh
 (cd /tmp && npx @panaversity/ksor@latest init fresh)   # init takes a NAME, not a path
 diff -ru /tmp/fresh/vercel.json ./vercel.json
 ```
+
+### Line endings: copy `.gitattributes`, then re-check-out once
+
+`build_id` and `build.lock.json` hash the **bytes** of the record — the
+markdown, `.ksor/governance.yaml`, the takedown ledger, `people.yaml` and every
+companion YAML. A fresh `ksor init` emits `* text=auto eol=lf`, so every text
+file is LF on every platform. A record scaffolded before that pinned only
+markdown, and a default Windows checkout (`core.autocrlf=true`) hands its YAML
+CRLF: the same commit then builds a different `build_id` on Windows than on
+Linux, and the other machine refuses the lock as `ksor-lock-stale`.
+
+Copying the new `.gitattributes` in is not enough on a checkout that already
+exists. Git applies line-ending rules when it writes a file, so files already on
+disk keep their CRLF, and `git status` shows nothing wrong. Re-check-out the
+tree once, on each existing Windows checkout:
+
+```sh
+cp /tmp/fresh/.gitattributes ./.gitattributes
+git add .gitattributes && git commit -m "Pin every text file to LF"
+git rm -r --cached -q . && git reset --hard   # discards uncommitted work: commit or stash first
+```
+
+A clone made after that commit needs nothing.
 
 ## What refuses, and why that is the point
 

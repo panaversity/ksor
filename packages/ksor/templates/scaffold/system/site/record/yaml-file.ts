@@ -62,7 +62,7 @@ export function parseYamlFile(text: string, path: string, slug: RefusalSlug): Ya
   const tagged = firstNonPlain(value, "");
   if (tagged !== null) {
     return refuse(
-      `the value at \`${tagged}\` is not plain data — a \`!!tag\` turned it into something no reader expects`,
+      `the value at \`${tagged}\` is not plain data — a \`!!tag\` or a self-referential alias turned it into something no reader expects`,
       "write strings, numbers, booleans, lists and mappings only; timestamps stay quoted strings",
     );
   }
@@ -83,21 +83,41 @@ export function isPlainMapping(value: unknown): value is Record<string, unknown>
  * header does.
  */
 export function firstNonPlain(value: unknown, at: string): string | null {
+  return walkForNonPlain(value, at, new Set<object>());
+}
+
+/**
+ * `onPath` holds the containers the walk is currently INSIDE, not every value
+ * it has ever seen: a shared alias that is not a cycle (`a: &x {...}` then
+ * `b: *x`) is ordinary plain data and is walked twice, while a value that
+ * contains itself has no plain-data answer and is refused at the path where
+ * the walk re-enters it. Without this, a self-referential `&a`/`*a` recursed
+ * until the stack died, so the checker exited with a RangeError instead of a
+ * refusal naming the value.
+ */
+function walkForNonPlain(value: unknown, at: string, onPath: Set<object>): string | null {
   if (value === null) return null;
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return null;
   }
+  const where = at === "" ? "(root)" : at;
   if (Array.isArray(value)) {
+    if (onPath.has(value)) return where;
+    onPath.add(value);
     for (const [i, item] of value.entries()) {
-      const hit = firstNonPlain(item, `${at}[${i}]`);
+      const hit = walkForNonPlain(item, `${at}[${i}]`, onPath);
       if (hit !== null) return hit;
     }
+    onPath.delete(value);
     return null;
   }
-  if (!isPlainMapping(value)) return at === "" ? "(root)" : at;
+  if (!isPlainMapping(value)) return where;
+  if (onPath.has(value)) return where;
+  onPath.add(value);
   for (const [key, item] of Object.entries(value)) {
-    const hit = firstNonPlain(item, at === "" ? key : `${at}.${key}`);
+    const hit = walkForNonPlain(item, at === "" ? key : `${at}.${key}`, onPath);
     if (hit !== null) return hit;
   }
+  onPath.delete(value);
   return null;
 }
