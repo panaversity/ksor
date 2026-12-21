@@ -91,6 +91,7 @@ GitHub, in a plain editor, at `/md/` and in `llms-full.txt`.
 | `> [!WARNING]` as a blockquote's first line | a callout, tinted in that kind's colour |
 | ` ```bash tab="Claude Code" ` on consecutive fences | one tab group, the choice remembered |
 | a fence with no language | a passage to reproduce, set for reading |
+| a fence whose language is `math`, or `` $`x^2`$ `` inline | an equation, rendered with KaTeX |
 
 Nothing to author for the rest: a table's head reads as a head, a numbered list
 counts in the record's accent, and a code block wider than the column gets a

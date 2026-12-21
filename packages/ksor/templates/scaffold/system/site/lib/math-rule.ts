@@ -1,0 +1,165 @@
+/**
+ * What makes maths in the record: GitHub's two code-shaped forms, unchanged.
+ *
+ *     ```math
+ *     x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+ *     ```
+ *
+ *     so $`x^2 - 5x + 6 = 0`$ has two roots
+ *
+ * The reason these and not `$x^2$`: both are CommonMark already — a fenced
+ * block and a code span — so the record stays CommonMark (critical rule 2) and
+ * every reader of it outside this site shows the author's TeX verbatim, in
+ * code, where `_` and `*` cannot be mangled into emphasis. GitHub renders both
+ * as maths. A bare `$…$` is a dialect, and under the common renderer it turns
+ * `costs $5 and $10` into an equation; that is not supported here, on purpose.
+ * specs/ksor/math/spec.md is the contract.
+ *
+ * REMARK rather than rehype, unlike the alert rule, and only by setting
+ * `data`: fumadocs runs its highlighter before any rehype plugin of ours, so
+ * a ```math fence would already be highlighted code by then. Setting
+ * `data.hName` changes what the NODE becomes in hast and nothing about the
+ * markdown — and the machine surfaces (`/md/`, `llms-full.txt`) republish the
+ * staged bytes anyway (lib/stage-manifest.ts), so an agent reads the author's
+ * TeX either way. `rehype-katex` then renders the two classes set here.
+ *
+ * A LEAF: no imports. KaTeX arrives as the `validate` option from
+ * source.config.ts, so the tests can hold the rule without installing it.
+ */
+
+/** The code spans that are maths, and — the larger half — those that are not. */
+export const INLINE_MATH_CASES = [
+  // GitHub's inline form.
+  { source: "so $`x^2`$ grows", math: true },
+  { source: "$`a_1 * b_2`$", math: true },
+  { source: "roots $`x = \\frac{-b}{2a}`$.", math: true },
+  // Ordinary code, which must stay code.
+  { source: "run `pnpm build` first", math: false },
+  { source: "costs $5 and `x` $10", math: false },
+  { source: "costs $`5`", math: false },
+  { source: "`5`$ each", math: false },
+  // An escaped dollar is a literal dollar beside code, not an opener.
+  { source: "\\$`x`$", math: false },
+] as const;
+
+/**
+ * Whether the code span occupying `source[start, end)` (backticks included)
+ * is GitHub inline maths: a `$` hard against each backtick, the opening one
+ * not escaped.
+ *
+ * Read from the SOURCE, not the parsed text: in the tree `\$` and `$` are the
+ * same character, and only the bytes say which the author wrote.
+ */
+export function isInlineMath(source: string, start: number, end: number): boolean {
+  return source[start - 1] === "$" && source[end] === "$" && source[start - 2] !== "\\";
+}
+
+interface Point {
+  line: number;
+  offset?: number;
+}
+
+/** The slice of mdast this touches, written structurally rather than imported. */
+interface MathNode {
+  type: string;
+  value?: string;
+  lang?: string | null;
+  children?: MathNode[];
+  position?: { start: Point; end: Point };
+  data?: Record<string, unknown>;
+}
+
+interface MathFile {
+  path?: string;
+  value?: unknown;
+}
+
+export interface MathOptions {
+  /** Throws when `tex` is not valid; source.config.ts passes KaTeX here. */
+  validate: (tex: string, display: boolean) => void;
+}
+
+/** The refusal for TeX KaTeX cannot render. Named so the docs can cite it. */
+export const MATH_INVALID = "ksor-math-invalid";
+
+const STAGED = ".staged-knowledge/";
+
+/** The record's own path for a staged file — the one an author can open. */
+function recordPath(path: string | undefined): string {
+  if (path === undefined) return "an unnamed document";
+  const normalized = path.replaceAll("\\", "/");
+  const at = normalized.lastIndexOf(STAGED);
+  return at === -1 ? normalized : `knowledge/${normalized.slice(at + STAGED.length)}`;
+}
+
+function refuse(file: MathFile, node: MathNode, tex: string, cause: unknown): never {
+  const where = `${recordPath(file.path)}:${node.position?.start.line ?? "?"}`;
+  const reason = cause instanceof Error ? cause.message : String(cause);
+  throw new Error(
+    `${MATH_INVALID}: ${where} — \`${tex}\` is not valid TeX (${reason})\n` +
+      "  why: a page must not publish an equation that renders as an error, and a reader cannot tell a typo from a claim\n" +
+      "  fix: correct the expression in the document; GitHub renders the same block, so you can check it there",
+  );
+}
+
+function asMath(node: MathNode, tex: string, display: boolean): void {
+  node.data = {
+    ...node.data,
+    hName: display ? "div" : "span",
+    hProperties: { className: ["math", display ? "math-display" : "math-inline"] },
+    hChildren: [{ type: "text", value: tex }],
+  };
+}
+
+export function remarkGithubMath(options: MathOptions): (tree: MathNode, file: MathFile) => void {
+  return (tree, file) => {
+    const source = typeof file.value === "string" ? file.value : String(file.value ?? "");
+
+    const visit = (node: MathNode): void => {
+      const children = node.children;
+      if (children === undefined) return;
+      for (const [i, child] of children.entries()) {
+        if (child.type === "code" && child.lang === "math") {
+          const tex = child.value ?? "";
+          try {
+            options.validate(tex, true);
+          } catch (error) {
+            refuse(file, child, tex, error);
+          }
+          asMath(child, tex, true);
+          continue;
+        }
+
+        const start = child.position?.start.offset;
+        const end = child.position?.end.offset;
+        const before = children[i - 1];
+        const after = children[i + 1];
+        if (
+          child.type === "inlineCode" &&
+          start !== undefined &&
+          end !== undefined &&
+          isInlineMath(source, start, end) &&
+          before?.type === "text" &&
+          before.value?.endsWith("$") &&
+          after?.type === "text" &&
+          after.value?.startsWith("$")
+        ) {
+          const tex = child.value ?? "";
+          try {
+            options.validate(tex, false);
+          } catch (error) {
+            refuse(file, child, tex, error);
+          }
+          before.value = before.value.slice(0, -1);
+          after.value = after.value.slice(1);
+          asMath(child, tex, false);
+          continue;
+        }
+
+        visit(child);
+      }
+    };
+
+    visit(tree);
+  };
+}

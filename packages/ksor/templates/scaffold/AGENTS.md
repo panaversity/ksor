@@ -897,6 +897,28 @@ CI — and a first deploy without it serves an empty record. Full walkthrough:
   **Not `:::warning`.** That form is a dialect: a record written in one renders
   as literal colons in every reader except the one site that understands it.
 
+- **An equation, in GitHub's maths syntax.** A displayed equation is a fence
+  whose language is `math`; an inline one is a code span with a dollar sign
+  against each backtick:
+
+  ````markdown
+  ```math
+  x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+  ```
+
+  so for $`x^2 - 5x + 6 = 0`$ the roots are $`x = 2`$ and $`x = 3`$.
+  ````
+
+  The site renders both with KaTeX. GitHub renders them too, and every other
+  reader — a plain editor, `/md/`, `llms-full.txt`, an agent — shows your TeX
+  exactly as written, in code.
+
+  **Not `$x^2$`.** Bare dollars are not maths here: `costs $5 and $10` would
+  otherwise become an equation, and outside code TeX's `_` and `*` are read as
+  emphasis. A malformed expression refuses `pnpm build` with
+  `ksor-math-invalid`, naming the file and line; `pnpm check` does not parse
+  TeX, so check the build before handing off a document with maths in it.
+
 - **A long line is the reader's to unwrap.** Nothing to author — a fenced block
   wider than the column gets a button beside its copy button that wraps it, and
   a block that fits gets no button at all.
