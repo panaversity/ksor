@@ -3,8 +3,11 @@ import path from "node:path";
 import { defineCollections, defineConfig, defineDocs } from "fumadocs-mdx/config";
 import { rehypeCodeDefaultOptions } from "fumadocs-core/mdx-plugins";
 import { remarkCodeTab } from "fumadocs-core/mdx-plugins/remark-code-tab";
+import katex from "katex";
+import rehypeKatex from "rehype-katex";
 import { rehypeGithubAlerts } from "./lib/alert-rule";
 import { rehypeEmbeds } from "./lib/embed-rule";
+import { remarkGithubMath } from "./lib/math-rule";
 import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
 import { z } from "zod";
 import { DeckSchema } from "./lib/deck";
@@ -209,6 +212,12 @@ export default defineConfig({
        * rather than this site's component. See lib/embed-rule.ts.
        */
       rehypeEmbeds,
+      /**
+       * Renders the maths `remarkGithubMath` marked, below. It only ever sees
+       * the two classes that rule sets, so a fence in any other language is
+       * left to the highlighter exactly as before.
+       */
+      rehypeKatex,
     ],
     /**
      * Alternative versions of the same instruction, as TABS.
@@ -232,6 +241,26 @@ export default defineConfig({
      * ten-section document would pick their tool ten times (verified against
      * fumadocs-core 16.15.4, remark-code-tab.js).
      */
-    remarkPlugins: [[remarkCodeTab, { Tabs: "CodeBlockTabs" }]],
+    remarkPlugins: [
+      [remarkCodeTab, { Tabs: "CodeBlockTabs" }],
+      /**
+       * Maths, in GitHub's two code-shaped forms: a fence whose info string is
+       * `math`, and `$`…`$` inline. Both are CommonMark already, so every other
+       * reader shows the author's TeX in code; this site renders it.
+       *
+       * REMARK, and only by marking nodes: fumadocs highlights fences before
+       * any rehype plugin of ours runs. Invalid TeX refuses the build
+       * (`ksor-math-invalid`) rather than publishing an error box. See
+       * lib/math-rule.ts and specs/ksor/math/spec.md.
+       */
+      [
+        remarkGithubMath,
+        {
+          validate: (tex: string, display: boolean) => {
+            katex.renderToString(tex, { displayMode: display, throwOnError: true });
+          },
+        },
+      ],
+    ],
   },
 });
