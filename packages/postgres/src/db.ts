@@ -204,6 +204,61 @@ export function connectPerRequest(): boolean {
 }
 
 /**
+ * Whether queries are PIPELINED: written to the socket as they are issued,
+ * instead of each waiting for the previous answer (node-postgres `pipeline`,
+ * 8.23). On by default; `KSOR_DB_PIPELINE=0` turns it off.
+ *
+ * It exists because every scoped transaction is `BEGIN`, one `set_config`, the
+ * work, `COMMIT` — three round trips of envelope around what is usually ONE
+ * query. Beside the database that is invisible. Traced on 2026-12-21, a
+ * `search` made twelve round trips of which nine were envelope, and through a
+ * pooler a network away each cost 36–71 ms (specs/ksor/round-trips §1).
+ *
+ * The off switch is for a pooler that does not pass a pipeline through. The
+ * protocol allows it and neither PgBouncer nor Hyperdrive has been tested, so
+ * a deployment behind one can fall back to exactly the old behaviour without
+ * patching the kernel. Read per pool, at creation.
+ */
+export function pipelineEnabled(): boolean {
+  return (process.env["KSOR_DB_PIPELINE"] ?? "").trim() !== "0";
+}
+
+/** Whether THIS client pipelines — what a caller checks before issuing
+ * queries together, since doing so unpipelined leans on node-postgres's
+ * deprecated internal queue. */
+export const isPipelined = (client: pg.PoolClient): boolean =>
+  (client as unknown as { pipeline?: boolean }).pipeline === true;
+
+/**
+ * Count the ROUND TRIPS a pool's clients make, for tests and diagnosis: a
+ * query issued while nothing is unanswered starts one; a query issued behind
+ * an unanswered one rides with it. Call before the pool's first checkout —
+ * it instruments clients as they connect.
+ */
+export function watchFlights(pool: pg.Pool): () => number {
+  let flights = 0;
+  pool.on("connect", (client) => {
+    let unanswered = 0;
+    const query = client.query.bind(client) as (...args: unknown[]) => unknown;
+    (client as unknown as { query: (...args: unknown[]) => unknown }).query = (...args) => {
+      if (unanswered === 0) flights += 1;
+      unanswered += 1;
+      const result = query(...args);
+      if (result instanceof Promise) {
+        const settle = (): void => {
+          unanswered -= 1;
+        };
+        result.then(settle, settle);
+      } else {
+        unanswered -= 1;
+      }
+      return result;
+    };
+  });
+  return () => flights;
+}
+
+/**
  * The TLS posture ksor CHOOSES, rather than inherits.
  *
  * pg 8 resolves `sslmode=require|prefer|verify-ca` to full verification, so the
@@ -310,7 +365,9 @@ export function createPool(dsn: string, options: DomainPoolOptions): pg.Pool {
     // whether an idle server keeps sockets open. With min 0 — the default — a
     // quiet server drops to ZERO open connections after this long.
     idleTimeoutMillis: options.idleTimeoutMs ?? 10_000,
-  });
+    // Read here, per pool — see pipelineEnabled.
+    ...(pipelineEnabled() ? { pipeline: true } : {}),
+  } as pg.PoolConfig);
   // pg REQUIRES an error listener on the Pool. An IDLE client that the server
   // terminates — a restart, a failover, `pg_terminate_backend`, a
   // `DROP DATABASE ... WITH (FORCE)` — emits 'error' on the pool with no
@@ -449,9 +506,55 @@ async function acquire(pool: pg.Pool): Promise<pg.PoolClient> {
   }
 }
 
+const setConfig = (gucs: Gucs): [string, string[]] => {
+  const entries = Object.entries({ search_path: "public", ...gucs });
+  const calls = entries.map((_, i) => `set_config($${i * 2 + 1}, $${i * 2 + 2}, true)`);
+  return [`SELECT ${calls.join(", ")}`, entries.flat() as string[]];
+};
+
+const rollbackQuietly = async (client: pg.PoolClient): Promise<void> => {
+  try {
+    await client.query("ROLLBACK");
+  } catch {
+    // The rollback failing means the connection is gone; the original
+    // error is the one that matters.
+  }
+};
+
+/** One statement per round trip: the shape every transaction had before
+ * pipelining, and the one `KSOR_DB_PIPELINE=0` keeps. */
+async function sequentialTxn<T>(
+  client: pg.PoolClient,
+  gucs: Gucs,
+  op: (client: pg.PoolClient) => Promise<T>,
+): Promise<T> {
+  try {
+    await client.query("BEGIN");
+    await client.query(...setConfig(gucs));
+    const result = await op(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await rollbackQuietly(client);
+    throw error;
+  }
+}
+
 /**
  * One connection, one transaction, one set_config statement for the whole
  * GUC scope (separate executes cost a full round trip each).
+ *
+ * Pipelined, `BEGIN` and the `set_config` are issued without waiting, so they
+ * travel with the operation's first query: the envelope costs one round trip
+ * (`COMMIT`) instead of three.
+ *
+ * FAIL-CLOSED, and this is the property the saving rests on: the operation's
+ * query is on the wire before the `set_config` has answered, so a `set_config`
+ * that FAILS must not leave it running unscoped. It cannot. `BEGIN` is ahead
+ * of both, the failure aborts the transaction, and Postgres refuses the query
+ * behind it with 25P02 — no row is read (`pipeline.db.test.ts` holds it with a
+ * role that does not exist). The envelope's own error is the one reported,
+ * because 25P02 names the symptom and not the cause.
  */
 export async function scopedTxn<T>(
   pool: pg.Pool,
@@ -459,23 +562,89 @@ export async function scopedTxn<T>(
   op: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
   return withGuardedClient(pool, async (client) => {
+    if (!isPipelined(client)) return sequentialTxn(client, gucs, op);
+    const envelope = Promise.all([client.query("BEGIN"), client.query(...setConfig(gucs))]);
+    // Awaited below on every path; this only stops a failed envelope being
+    // reported as unhandled while the operation is still running.
+    envelope.catch(() => undefined);
+    let result: T;
     try {
-      await client.query("BEGIN");
-      const entries = Object.entries({ search_path: "public", ...gucs });
-      const calls = entries.map((_, i) => `set_config($${i * 2 + 1}, $${i * 2 + 2}, true)`);
-      await client.query(`SELECT ${calls.join(", ")}`, entries.flat());
-      const result = await op(client);
-      await client.query("COMMIT");
-      return result;
+      result = await op(client);
+      await envelope;
     } catch (error) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // The rollback failing means the connection is gone; the original
-        // error is the one that matters.
-      }
-      throw error;
+      const cause: unknown = await envelope.then(
+        () => error,
+        (envelopeError: unknown) => envelopeError,
+      );
+      await rollbackQuietly(client);
+      throw cause;
     }
+    await client.query("COMMIT");
+    return result;
+  });
+}
+
+/**
+ * A scoped transaction that is ONE round trip: `BEGIN`, `set_config`, every
+ * query the operation issues, and `COMMIT`, written together.
+ *
+ * For the transaction that is a single statement, or several that do not
+ * depend on each other — which is most of what a served call does (the search
+ * itself, the outline, the audit row, the published-generation check).
+ *
+ * `COMMIT` is written as soon as the operation has ISSUED its queries, so the
+ * operation must issue all of them before its first `await`. A query issued
+ * later would run after the commit: outside the transaction, as the login
+ * role, with no tenant bound. That is not left to discipline — the client the
+ * operation is handed refuses any query once the flight has left, so a
+ * dependent query fails loudly instead of reading unscoped. Use
+ * {@link scopedTxn} when a query needs an earlier one's answer.
+ *
+ * Unpipelined it is an ordinary sequential transaction.
+ */
+export async function scopedFlight<T>(
+  pool: pg.Pool,
+  gucs: Gucs,
+  op: (client: pg.PoolClient) => Promise<T>,
+): Promise<T> {
+  return withGuardedClient(pool, async (client) => {
+    if (!isPipelined(client)) return sequentialTxn(client, gucs, op);
+    const envelope = Promise.all([client.query("BEGIN"), client.query(...setConfig(gucs))]);
+    let boarding = true;
+    const gated = new Proxy(client, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (typeof value !== "function") return value;
+        if (property !== "query") return value.bind(target);
+        return (...args: unknown[]): unknown => {
+          if (!boarding) {
+            throw new Error(
+              "scopedFlight: a query was issued after the transaction's COMMIT was already " +
+                "sent, so it would have run unscoped — every query must be issued before the " +
+                "operation's first await. Use scopedTxn for a query that needs an earlier answer.",
+            );
+          }
+          return (value as (...queryArgs: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+    let work: Promise<T>;
+    try {
+      work = op(gated);
+    } catch (error) {
+      // An operation that THROWS instead of rejecting must still be followed
+      // by the COMMIT below: BEGIN is already on the wire, and returning the
+      // connection mid-transaction would hand the next borrower this scope.
+      work = Promise.reject(error);
+    }
+    boarding = false;
+    const commit = client.query("COMMIT");
+    const [enveloped, worked, committed] = await Promise.allSettled([envelope, work, commit]);
+    // The cause first: a failed envelope is why everything behind it failed.
+    if (enveloped.status === "rejected") throw enveloped.reason;
+    if (worked.status === "rejected") throw worked.reason;
+    if (committed.status === "rejected") throw committed.reason;
+    return worked.value;
   });
 }
 
@@ -536,6 +705,9 @@ export interface RetryOptions {
    *  connection dropping mid-statement can't stack N × the statement timeout
    *  (review, 2026-08-19). Omit for no cap. */
   readonly deadlineMs?: number;
+  /** Run as ONE round trip ({@link scopedFlight}): the operation issues every
+   *  query before its first await. Default: {@link scopedTxn}. */
+  readonly flight?: boolean;
 }
 
 const sleep = (s: number): Promise<void> => new Promise((r) => setTimeout(r, s * 1000));
@@ -551,7 +723,8 @@ export async function runScopedIn<T>(
   op: (client: pg.PoolClient) => Promise<T>,
   options: RetryOptions = {},
 ): Promise<T> {
-  return withPgRetry(() => scopedTxn(pool, gucs, op), options);
+  const run = options.flight === true ? scopedFlight : scopedTxn;
+  return withPgRetry(() => run(pool, gucs, op), options);
 }
 
 /**
