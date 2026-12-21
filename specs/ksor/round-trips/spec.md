@@ -1,5 +1,5 @@
 ---
-status: draft
+status: ratified
 date: 2026-12-21
 claim: a surface offers a measured floor under which it declines — and an answer an agent waits half a second for on every call is one it stops asking for; the door must cost what its guarantees cost and no more
 ---
@@ -12,7 +12,7 @@ Hyperdrive each database round trip costs 36–71 ms, and a call makes about a
 dozen. Beside the database a round trip is sub-millisecond, so the container
 hides the count; anywhere the database is a network away, the count is the
 latency. This is step 2 of the Workers goal (that spec, §8.4) and is worth
-doing for every host. Nothing below is built.
+doing for every host.
 
 ## 1 · What a call costs today (traced 2026-12-21)
 
@@ -93,6 +93,37 @@ round trips are nearly free; the saving scales with the distance.
 5. **The audit row still lands before the reply**, and a reply still says
    `audit: "degraded"` when it does not.
 
+## 3a · As built (2026-12-21)
+
+`scopedTxn` pipelines its envelope; `scopedFlight` is the one-round-trip
+transaction, and it hands the operation a client that REFUSES a query issued
+after the flight has left, so a dependent query fails loudly rather than
+running after the `COMMIT`. That refusal found one on its first run: a
+drill-down `outline` resolves its anchor before it walks, so it keeps the
+ordinary transaction and costs more than the table's browse figure.
+
+| Call               | Before | After |
+| ------------------ | ------ | ----- |
+| `search`           | 12     | 3     |
+| `read`             | 12     | 4     |
+| `outline` (browse) | 8      | 2     |
+| `/ready`           | 4      | 1     |
+
+`read` resolves an address by asking its three lookups (stable id, alias,
+slug) together instead of in turn. A read by stable id therefore runs two
+lookups it used to skip — two indexed queries of work for two round trips
+saved. Unpipelined they stay sequential with the early return.
+
+Through a proxy adding 50 ms per round trip, real CLI, six calls each:
+
+| Call      | `KSOR_DB_PIPELINE=0` | Default |
+| --------- | -------------------- | ------- |
+| `search`  | 645 ms               | 172 ms  |
+| `read`    | 642 ms               | 225 ms  |
+| `outline` | 428 ms               | 115 ms  |
+
+Replies were identical apart from their timestamps.
+
 ## 4 · What is not known yet
 
 - **Whether poolers pass a pipeline through.** PgBouncer in transaction mode
@@ -101,9 +132,10 @@ round trips are nearly free; the saving scales with the distance.
   deployment and the door is exactly as fast as today — so it ships as a
   default with an off switch (`KSOR_DB_PIPELINE=0`), and step 3 of the Workers
   goal re-measures through Hyperdrive before any claim is made about Workers.
-- **Whether `pipeline` is stable upstream.** It is present in the installed
-  8.23.0 (`lib/client.js`); its documentation and any caveats must be read
-  from upstream before implementing, not recalled.
+- **`pipeline` upstream:** documented, opt-in, added in 8.23.0 (the floor
+  every package here already declares). Its one stated caveat is the one
+  `scopedFlight` enforces: do not pipeline a query that needs an earlier
+  answer.
 - **The start-up checks.** A fresh instance spent 1–2.5 s composing the door
   on Cloudflare. They were not traced here and this spec does not shorten
   them; the same technique likely applies and needs its own trace.

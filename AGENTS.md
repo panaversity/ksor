@@ -678,6 +678,28 @@ gateway` package, serve-by-spawn) is superseded._
     postures are asserted in `connect-per-request.db.test.ts`, including the
     measurement, so the default stays a choice rather than a habit._
 
+    _Revision 2026-12-21: who holds a connection was half the cost; the other
+    half is how many times a call crosses it. Traced on 0.0.64, a `search` made
+    **12** database round trips for 3 real queries — every scoped transaction
+    is `BEGIN`, one `set_config`, the work, `COMMIT`, and node-postgres sends
+    each only after the last answered. Beside the database nobody notices;
+    through Hyperdrive each cost 36–71 ms and a call took half a second
+    (`specs/ksor/workers/spec.md` §3a). The pool now **pipelines**
+    (node-postgres 8.23 `pipeline`): the envelope travels with the work, and a
+    transaction that is one statement is one round trip. `search` 12 → 3,
+    `read` 12 → 4, `outline` 8 → 2, held per call by
+    `round-trips.db.test.ts`. Measured through a 50 ms round trip with the real
+    CLI: search 645 → 172 ms, read 642 → 225 ms, outline 428 → 115 ms, replies
+    identical. What makes it safe is not the driver but the order on the wire:
+    `BEGIN` is ahead of the `set_config`, so a `set_config` that fails aborts
+    the transaction and the query behind it is refused, never run unscoped
+    (`pipeline.db.test.ts`, with a role that does not exist). `KSOR_DB_PIPELINE=0`
+    restores one statement per round trip, because whether PgBouncer and
+    Hyperdrive pass a pipeline through is NOT yet tested — that is the
+    re-measurement the Workers goal still owes. Contract:
+    `specs/ksor/round-trips/spec.md`. Reversed if a pooler in real use
+    mishandles it and the default has to flip._
+
 18. **One rule, two surfaces, one table** (2026-08-21, from the visibility
     leak's fourth recurrence). The site and the kernel enforce the SAME
     visibility rule in two languages — TypeScript in the site's build, SQL in
