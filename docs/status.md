@@ -395,6 +395,26 @@ to the source, and a typo refused with its line. An existing project receives
 it through `ksor migrate --write-site`, which offers the new rule module, the
 config and layout changes, and the three dependencies.
 
+### A browser-based client can call the door (after 0.0.63)
+
+The MCP door now answers CORS, so an MCP client running in a web page can call
+it; before this it sent no CORS headers on any host and a browser showed such a
+client nothing. It is opt-in and bounded by the list the door already had:
+only an origin named in `KSOR_ALLOWED_ORIGINS` is granted, echoed exactly and
+never `*`, with no `Allow-Credentials`, and only on `/mcp` and the sign-in
+metadata document. The preflight is answered before auth and before the boot
+gate; refusals carry the grant as answers do, so a page can read a 401 or a
+503; and `WWW-Authenticate` is exposed, because that header is the whole
+sign-in handshake. With no allow-list nothing changes, and a client that sends
+no `Origin` (every coding agent and hosted assistant) sees exactly what it saw.
+The probes grant nothing. Held by a decision table in `cors.test.ts` and, over
+real sockets, `cors.integration.test.ts`, which walks the 401 → metadata
+document handshake a browser client performs. Walked live 2026-12-21 from the
+packed tarball in Chromium: a page on a listed origin read the door's reply, a
+page on an unlisted origin was blocked by the browser's own CORS check, and a
+client sending no `Origin` received no CORS header. Not yet exercised with a
+real browser-based MCP client application.
+
 ### The site names its reader (0.0.35)
 
 The scaffolded site gains an optional sign-in control: OAuth 2.0

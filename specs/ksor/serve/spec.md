@@ -85,6 +85,15 @@ way). The bind is the posture: unset PORT → loopback (the dev door,
 rebind-protected, where `disabled-local` is the intended shape); a public
 bind is deliberate.
 
+**CORS is opt-in, and bounded by the Origin allow-list.** The door sends CORS
+headers only to an origin named in `KSOR_ALLOWED_ORIGINS`, echoed exactly and
+never `*`; never `Allow-Credentials` (it reads a bearer header, not a cookie);
+and only on `/mcp` and `/.well-known/oauth-protected-resource/mcp`. It answers
+that origin's preflight before auth and the boot gate, grants on refusals as on
+answers (a 401 and a 503 must be readable), and exposes `WWW-Authenticate`.
+With no allow-list it sends none, and a request carrying no `Origin` is
+untouched either way. Held by `cors.test.ts` and `cors.integration.test.ts`.
+
 **The protocol revision is 2026-07-28** (SDK v2's `createMcpHandler`;
 decision 13 revision 2026-08-20): handshake-free, with `server/discover` in
 place of `initialize` and the per-request `_meta` envelope. 2025-era clients

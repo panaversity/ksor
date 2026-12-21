@@ -363,7 +363,7 @@ snapshot EPHEMERAL key — generation pins will NOT survive a restart or a
 | variable               | why                                        |
 | ---------------------- | ------------------------------------------ |
 | `KSOR_ALLOWED_HOSTS`   | Host allow-list — DNS-rebind defence       |
-| `KSOR_ALLOWED_ORIGINS` | browser Origin allow-list                  |
+| `KSOR_ALLOWED_ORIGINS` | browser Origin allow-list, and CORS for it |
 | `KSOR_SSO_ISSUER`      | one more check per token, for one variable |
 
 Unset, Host validation is simply off on a public bind — permissive, not refusing,
@@ -371,6 +371,20 @@ so it is never the reason a deploy fails. It earns its place when auth is on:
 rebinding is worth an attacker's effort only when it reaches something they could
 not reach directly. With `KSOR_AUTH=disabled-public` the record is already served
 to anyone who types the URL, so there is nothing for rebinding to steal.
+
+**`KSOR_ALLOWED_ORIGINS` is also what lets a browser-based MCP client in.** A
+coding agent or a hosted assistant calls the door from a server and sends no
+`Origin`, so none of this touches it. A client running in a web page is
+different: the browser refuses to show it any reply unless the door grants that
+page's origin. The door grants exactly the origins you list here, comma-separated
+— `https://app.example.com`, scheme and port included — and only on `/mcp` and
+the sign-in metadata document. It answers the browser's preflight, and it exposes
+the `WWW-Authenticate` header, without which a page cannot read where to sign in.
+
+Unset, the door sends no CORS headers at all, as before: a page gets nothing.
+There is no wildcard, deliberately. A grant to every origin would let any page a
+signed-in reader happens to open ask this record questions through their
+browser, so the list is always one you wrote.
 
 ### The site build runs `ksor build` first
 
