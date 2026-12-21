@@ -365,6 +365,34 @@ marker served as text, with the markdown twin asserted in the same test because
 that is the clause that fails if the conversion moves to remark. Proved it can
 fail by disabling one rule and watching it go red.
 
+### A record can state an equation (after 0.0.62)
+
+`knowledge/` can hold maths, in GitHub's two code-shaped forms: a fence whose
+info string is `math` for a displayed equation, and ``$`…`$`` inline. Both are
+CommonMark already, a fenced block and a code span, so the record stays
+CommonMark: GitHub renders them as maths, and every other reader, including
+`/md/`, `llms-full.txt` and the MCP door, shows the author's TeX verbatim in
+code, where `_` and `*` cannot turn into emphasis. The site renders them with
+KaTeX at build time, as HTML plus MathML, with KaTeX's stylesheet and fonts
+bundled, so a page with maths makes no external request.
+
+Bare `$…$` is not supported, deliberately: under the common renderer
+`costs $5 and $10` becomes an equation. Invalid TeX refuses the site build
+(`ksor-math-invalid`, naming the document's own path and line) rather than
+publishing an error box. The record checker does not parse TeX, so `pnpm check`
+and ingest pass a malformed expression that the site build then refuses; that
+gap is recorded in the spec rather than closed by putting KaTeX in the kernel.
+
+The conversion runs at the REMARK stage, only by marking nodes, because
+fumadocs highlights fences before any rehype plugin of the site's own runs.
+Contract and acceptance: `specs/ksor/math/spec.md`. Held by the rule's unit
+table, two chunker tests (maths sections stay `prose` and byte-exact, so the
+door can return a worked solution), and a browser test on a built scaffold:
+both themes, KaTeX's font loaded, zero external requests, the twin byte-equal
+to the source, and a typo refused with its line. An existing project receives
+it through `ksor migrate --write-site`, which offers the new rule module, the
+config and layout changes, and the three dependencies.
+
 ### The site names its reader (0.0.35)
 
 The scaffolded site gains an optional sign-in control: OAuth 2.0
