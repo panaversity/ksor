@@ -2,7 +2,7 @@
 name: add-sources
 description: Turn what the owner has into governed knowledge in knowledge/ — a document, a page, pasted text, notes, or something nobody ever wrote down that they tell you. Use when the owner shares material to add, says "add this to the knowledge base", asks how to get existing content in, or wants to write down what they know from memory with no source to hand. Not for editing the site.
 metadata:
-  version: "2.0.0"
+  version: "2.0.1"
 ---
 
 # Add sources
@@ -122,7 +122,7 @@ the PDF never mentions. So the person step runs EVERY time, after the file:
 ## Finish — every batch, either kind
 
 - `pnpm check`, and obey what it prints.
-- `ksor build`: it regenerates every folder's `index.md` and writes the lock.
+- `pnpm exec ksor build`: it regenerates every folder's `index.md` and writes the lock.
 - **Read it back on the site.** `pnpm dev` renders the real page, drafts
   marked; that page is what the owner confirms against, not a message in a
   terminal. "Their words, tightened — never your invention" is the standard,

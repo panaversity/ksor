@@ -7,6 +7,7 @@ import katex from "katex";
 import rehypeKatex from "rehype-katex";
 import { rehypeGithubAlerts } from "./lib/alert-rule";
 import { rehypeEmbeds } from "./lib/embed-rule";
+import { rehypeFootnoteSources } from "./lib/footnote-rule";
 import { remarkGithubMath } from "./lib/math-rule";
 import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
 import { z } from "zod";
@@ -220,6 +221,12 @@ export default defineConfig({
        * rather than this site's component. See lib/embed-rule.ts.
        */
       rehypeEmbeds,
+      /**
+       * Footnotes, taken out of the text for the page's one Sources list.
+       * Before `rehypeKatex`, so maths in a note is still its TeX rather than
+       * KaTeX's markup read back as words. See lib/footnote-rule.ts.
+       */
+      [rehypeFootnoteSources, { isAttachment }],
       /**
        * Renders the maths `remarkGithubMath` marked, below. It only ever sees
        * the two classes that rule sets, so a fence in any other language is

@@ -184,3 +184,17 @@ export function recordVersion(): string {
     typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : "";
   return /^\d+\.\d+\.\d+/.test(text) ? text : "0.1.0";
 }
+
+/**
+ * Where people read this record: `site.url` in instance.md. Null until the
+ * owner declares it, and never guessed — a sitemap's addresses must be
+ * absolute, and a made-up origin would send a crawler somewhere else.
+ */
+export function siteUrl(): URL | null {
+  const site = instanceData["site"];
+  if (typeof site !== "object" || site === null) return null;
+  const value = (site as Record<string, unknown>)["url"];
+  if (typeof value !== "string" || !URL.canParse(value.trim())) return null;
+  const url = new URL(value.trim());
+  return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+}

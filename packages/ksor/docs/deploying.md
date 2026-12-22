@@ -249,7 +249,8 @@ The emitted `vercel.json` declares both services and routes between them:
     "door": { "root": ".", "runtime": "container", "entrypoint": "Dockerfile" }
   },
   "rewrites": [
-    { "source": "/mcp(.*)", "destination": { "service": "door" } },
+    { "source": "/mcp", "destination": { "service": "door" } },
+    { "source": "/mcp/(.*)", "destination": { "service": "door" } },
     { "source": "/.well-known/oauth-protected-resource(.*)", "destination": { "service": "door" } },
     { "source": "/health", "destination": { "service": "door" } },
     { "source": "/ready", "destination": { "service": "door" } },

@@ -10,7 +10,7 @@ import {
 } from "@/lib/source";
 import { RecordIndex } from "@/components/record-index";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
-import { TOCPopover, TOCProvider } from "fumadocs-ui/layouts/docs/page/slots/toc";
+import { TOCProvider } from "fumadocs-ui/layouts/docs/page/slots/toc";
 import { notFound } from "next/navigation";
 import { getMDXComponents } from "@/components/mdx";
 import type { Metadata } from "next";
@@ -27,7 +27,8 @@ import { predecessorsOf, readGovernance, resolveSuccessorUrl } from "@/lib/gover
 import { showGovernance } from "@/lib/shared";
 import { stagePageOf } from "@/lib/stage-manifest";
 import { RecordBreadcrumb } from "@/components/record-breadcrumb";
-import { RecordToc, TocItems } from "@/components/record-toc";
+import { RecordToc, RecordTocPopover, TocItems } from "@/components/record-toc";
+import { SOURCE_NOTES_EXPORT, type SourceNote } from "@/lib/footnote-rule";
 import { RecordViews } from "@/components/record-views";
 import { Flashcards } from "@/components/flashcards";
 import { Quiz } from "@/components/quiz";
@@ -64,7 +65,7 @@ function FolderPage({ dir }: { dir: string }): ReactElement {
         toc={[]}
         slots={{
           breadcrumb: RecordBreadcrumb,
-          toc: { provider: TOCProvider, main: RecordToc, popover: TOCPopover },
+          toc: { provider: TOCProvider, main: RecordToc, popover: RecordTocPopover },
         }}
       >
         <DescribedBy />
@@ -98,6 +99,8 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
   const minutes = readingMinutes(await page.data.getText("processed"));
   const summaryMinutes =
     summary === null ? null : readingMinutes(await summary.getText("processed"));
+  // The footnotes this document's text cites, lifted out by lib/footnote-rule.ts.
+  const notes = (page.data._exports[SOURCE_NOTES_EXPORT] ?? []) as readonly SourceNote[];
   // What the record says about this document. The page renders it; it never
   // supplies it — an undeclared key shows nothing.
   const governance = readGovernance(page.data, page.path);
@@ -140,16 +143,16 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
       <DocsPage
         toc={page.data.toc}
         full={page.data.full}
-        // The rail is ours; the provider and the small-screen popover stay the
-        // shell's (its own rail ran two to four headings ahead of the reader on
-        // this record's short-sectioned documents). The breadcrumb is ours
+        // The rail and the small-screen bar are ours; the provider stays the
+        // shell's (its own two name whatever heading is VISIBLE, not the
+        // section being read — components/record-toc.tsx). The breadcrumb is ours
         // because the shell's renders nothing on a top-level document.
         slots={{
           breadcrumb: RecordBreadcrumb,
           toc: {
             provider: TOCProvider,
             main: RecordToc,
-            popover: TOCPopover,
+            popover: RecordTocPopover,
           },
         }}
         // The table-of-contents column is HELD on every page, including the many
@@ -214,7 +217,9 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
           {deck === null ? null : <Flashcards deck={deck} />}
           {quiz === null ? null : <Quiz quiz={quiz} />}
         </StudyAids>
-        {showGovernance ? <Provenance entries={governance.sources} /> : null}
+        {/* The notes always render: they were part of the author's text, so
+          `site.governance: false` hides the declared sources and not these. */}
+        <Provenance entries={showGovernance ? governance.sources : []} notes={notes} />
       </DocsPage>
     </TocItems>
   );
