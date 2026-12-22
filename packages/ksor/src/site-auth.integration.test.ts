@@ -84,7 +84,11 @@ describe("the site's sign-in control", () => {
     expect(config, "the site build must load the repo-root .env").toContain("loadRootEnv");
     expect(config).toContain('readFileSync(path.join(repoRoot, ".env")');
     // A real environment variable still wins — the precedence the CLI states.
-    expect(config).toContain("process.env[match[1]] === undefined");
+    expect(config).toContain("if (process.env[name] === undefined) process.env[name] = value;");
+    // …and the file is read with the CLI's parser, not a pattern of the site's
+    // own: the two disagreed about a comment after a value (`public-env.test.ts`).
+    expect(config).toContain("publicEnvFrom(contents)");
+    expect(existsSync(path.join(project, "system/site/lib/public-env.mjs"))).toBe(true);
   });
 
   it("names the three variables in env.example, and says what they do NOT do", () => {
