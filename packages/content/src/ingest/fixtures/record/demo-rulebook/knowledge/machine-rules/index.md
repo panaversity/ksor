@@ -1,4 +1,4 @@
-# Machine rules
+# Machine Rules
 
 * [Machine Rules](overview.md) - The rules that apply to every badged machine before its own rules do.
 * [Rule 20: The Table Saw](table-saw.md) - How the table saw is set up, guarded and used, and what is never cut on it.

@@ -55,6 +55,9 @@ export function generateIndexes(input: IndexInput): Map<string, string> {
     for (let d = dir; d !== ""; d = dirOf(d)) populated.add(d);
   }
   const dirs = new Set(input.dirs);
+  const titleOf = new Map(input.concepts.map((c) => [c.id, c.title] as const));
+  const nameOf = (dir: string): string =>
+    folderTitle(baseOf(dir), titleOf.get(`${dir}/${OVERVIEW}`) ?? null);
   // The shape `folderOrder` folds over: one directory, the orders of the
   // concepts sitting directly in it.
   const ordersByDir: (readonly [string, readonly number[]])[] = [...byDir].map(
@@ -79,13 +82,13 @@ export function generateIndexes(input: IndexInput): Map<string, string> {
       children.push({
         order: folderOrder(ordersByDir, d),
         tie: tieKey(name),
-        line: `* [${humanise(name)}](${name}/)`,
+        line: `* [${nameOf(d)}](${name}/)`,
       });
     }
     children.sort(compareSiblings);
 
     const lines = [
-      `# ${dir === "" ? input.title : humanise(dir.slice(dir.lastIndexOf("/") + 1))}`,
+      `# ${dir === "" ? input.title : nameOf(dir)}`,
       "",
       ...children.map((c) => c.line),
     ];
@@ -105,6 +108,38 @@ export function humanise(name: string): string {
   const words = name.replace(/[-_]+/g, " ").trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+/** The document a folder is named after, when it has one: `<folder>/overview.md`. */
+const OVERVIEW = "overview";
+
+/**
+ * What a folder is called: the title of its `overview.md`, or its directory
+ * name humanised. A directory name cannot spell "AI" or "Part I"; the title a
+ * person wrote can. A title that only says "Overview" names no folder, so it
+ * is passed over.
+ *
+ * `overviewTitle` must be one THIS reader may see — a title is content, and an
+ * internal overview must not name a folder on a public surface. The generator
+ * gets that from the filtered tree it is handed; the door's `outline` decides
+ * the same rule per caller in SQL (`lib/read.ts`), asserted against
+ * `FOLDER_TITLE_CASES`.
+ */
+export function folderTitle(name: string, overviewTitle: string | null): string {
+  const title = overviewTitle?.trim() ?? "";
+  return title === "" || title.toLowerCase() === OVERVIEW ? humanise(name) : title;
+}
+
+/** Overview title → what a folder called `ai-worker` is named. The rule, for both implementations. */
+export const FOLDER_TITLE_CASES: readonly {
+  readonly overview: string | null;
+  readonly folder: string;
+}[] = [
+  { overview: null, folder: "Ai worker" },
+  { overview: "The AI Worker", folder: "The AI Worker" },
+  { overview: "Overview", folder: "Ai worker" },
+  { overview: "OVERVIEW", folder: "Ai worker" },
+  { overview: "Overview of AI", folder: "Overview of AI" },
+];
 
 function orderOf(c: IndexConcept): number {
   return c.order ?? UNORDERED;

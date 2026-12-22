@@ -382,7 +382,7 @@ describe("projection width contracts (the prod-crash class, made loud)", () => {
   function countTopLevelColumns(selectBody: string): number {
     let depth = 0;
     let n = 1;
-    for (const ch of selectBody) {
+    for (const ch of selectBody.replace(/--.*$/gm, "")) {
       if (ch === "(" || ch === "[") depth += 1;
       else if (ch === ")" || ch === "]") depth -= 1;
       else if (ch === "," && depth === 0) n += 1;

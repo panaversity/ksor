@@ -36,8 +36,11 @@ so the upgrade is not a hand-`rm`). `--help` prints
 the contract and performs nothing. `--json` is `specs/ksor/approve/spec.md` §2.
 
 1. **Indexes, in memory.** One per directory, in OKF §8 form: the heading is
-   the instance `title` at the root and the humanised directory name below
-   it; ONE bullet list holding both kinds of child, concept bullets
+   the instance `title` at the root; below it, the title of the folder's
+   `overview.md`, or the humanised directory name when it has none or that
+   title only says "Overview" (`FOLDER_TITLE_CASES`; the door's `outline`
+   applies the same rule per caller, so an overview a caller may not read
+   never names a folder to them); ONE bullet list holding both kinds of child, concept bullets
    `* [Title](file.md) - description` and subdirectory bullets
    `* [Name](dir/)` — the folder carries no description, a deviation from §8's
    SHOULD recorded in draft 10 (a folder is a container; a concept describes

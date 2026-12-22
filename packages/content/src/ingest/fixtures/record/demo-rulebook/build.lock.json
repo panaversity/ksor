@@ -57,15 +57,15 @@
     },
     {
       "path": "getting-certified/index.md",
-      "sha256": "179753639f800a16b3d8a12f8b781a5cb7c16b12359824f6adae2d78814cc812"
+      "sha256": "ae3eb35f4cbfa84caf67a371a6c98f6e5149bb3bed08a1d565caa39313c893c1"
     },
     {
       "path": "index.md",
-      "sha256": "d61c0db0aa07f1ab6eee306d4fb2ff40fa40c7e15064fc20f0ae9557a25ee84c"
+      "sha256": "e1965f6ad64d020758504c42f84953294030bd508686ebd9866953e0d3d19d2d"
     },
     {
       "path": "machine-rules/index.md",
-      "sha256": "af7307c95a28927472ee51551614958996a7f45391f10d652f93672205ad482c"
+      "sha256": "e3e027e6b4a9bd28539813340759a6f834b64f7552091345fab3b36f7544d0da"
     }
   ],
   "bundles": []

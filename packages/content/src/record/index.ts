@@ -81,7 +81,14 @@ export {
   type CommittedHistory,
   type CommittedVersion,
 } from "./change-control.js";
-export { generateIndexes, parseIndex, humanise, type IndexInput } from "./index-file.js";
+export {
+  FOLDER_TITLE_CASES,
+  folderTitle,
+  generateIndexes,
+  parseIndex,
+  humanise,
+  type IndexInput,
+} from "./index-file.js";
 export { actorKind, isIndividualActor } from "./actor.js";
 export { checkFootnotes, linkTargets, resolveLink } from "./citations.js";
 export { checkRecord, type RecordFiles, type CheckOptions, type CheckResult } from "./check.js";
