@@ -1,5 +1,47 @@
 # @panaversity/ksor
 
+## 0.0.70
+
+### Patch Changes
+
+- 74ca1fd: **`ksor approve <document> --by <actor>`** writes an approval: the actor and the instant, `draft` to `stable`, and a new `generated.at` when the text changed since it was committed. It refuses an actor `.ksor/governance.yaml` does not name, never guesses who approved, and writes nothing if any document is refused.
+
+  **`ksor build --json`** prints one JSON object for a program: the `build_id` and what was written, or every refusal as `{ slug, path, why, fix }`. Exit codes are unchanged.
+
+- f79c839: **Diagrams.** A `mermaid` fence is drawn on the site, at build time and in both themes, so readers download no drawing library. GitHub draws the same block, and agents still read the author's source. One that cannot be drawn is shown as its source, and the build names the file and line. This adds `mermaid` 13.0.0 to the scaffolded site.
+
+  **Wide tables on a phone.** In a narrow column, a table of three or more columns becomes one card per row, with each value under its column's name.
+
+  Existing projects get both with `ksor migrate --write-site`.
+
+- 17d6af6: **A folder is named after its `overview.md`.** `ai-worker/` with an overview titled "The AI Worker" now reads "The AI Worker" instead of "Ai worker": in the sidebar, in the generated `index.md` files and in the agent server's `outline`. The folder's sidebar row opens that page. A title that only says "Overview" is passed over, and a caller who may not read the overview sees the directory's name. Run `ksor build` after upgrading: the committed indexes change for a folder that has one.
+- 0e2a491: **Keep a frontmatter key of your own private.** A document's frontmatter is published whole, including keys ksor does not know — so an internal `editors:` reached the website, `llms-full.txt` and every agent. Name it in `.ksor/governance.yaml`:
+
+  ```yaml
+  private_keys: [editors]
+  ```
+
+  The site, `ksor build --bundles` and the MCP server now carry the document without that key, with a comment saying it was withheld. Only your own keys may be private; status, sources and approval are always published. Anyone who can clone the repository still reads the key. After naming one, run `pnpm refresh`: generations ingested before that keep the value until `ksor gc` collects them.
+
+  Existing projects need the site half too: run `ksor migrate --write-site`. A site without it refuses the new policy key rather than publishing the value.
+
+- f473639: **A quiz can say why each wrong option is wrong.** `reasons` gives one line per wrong option, and a reader who chose it sees that line first, then the explanation.
+
+  **A question can have several right options.** Write `answer: [0, 2]`. The page says how many to choose, and only the whole set is right. The checks that stop a quiz being passed by guessing apply to these questions too.
+
+  Existing quizzes work unchanged. Existing projects get both with `ksor migrate --write-site`.
+
+- b8d70c0: The scaffolded site, from a live project's review:
+
+  - **Each source is listed once.** A page that cited a source showed it twice — in a "Footnotes" list and again under "Sources", with nothing connecting the two. Now there is one Sources list: cited sources first, numbered to match the text and linked back to each citation, then the ones nothing cites. The markdown twins and `llms-full.txt` keep the author's footnotes as written.
+  - **On a phone, the "On this page" bar names the section you are reading.** It named whichever heading was visible, so it showed the first section before any scrolling.
+  - **"Copy markdown" works in Safari**, which refuses a clipboard write that starts after the click has ended.
+  - **`sitemap.xml` and `robots.txt`.** The sitemap lists exactly the pages `llms.txt` lists, once `instance.md` declares `site.url`; a build that shows drafts does not advertise it.
+  - **`vercel.json` sends only `/mcp` and `/mcp/…` to the agent server.** The old pattern also caught a page such as `/mcp-guide`.
+  - The `add-sources` skill names the project's own `ksor build` command, which is not on the PATH.
+
+  Existing projects get the site changes with `ksor migrate --write-site`. `vercel.json` is yours: copy the two `/mcp` lines by hand.
+
 ## 0.0.69
 
 ### Patch Changes
