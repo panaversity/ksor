@@ -23,16 +23,16 @@ are exact for every record:
 
 |                                  | chars  | ~tokens |                                |
 | -------------------------------- | ------ | ------- | ------------------------------ |
-| tool definitions, as transmitted | 18,282 | 4,571   | **always resident in context** |
-| `search` alone                   | 8,596  | 2,149   | always resident                |
-| `outline` alone                  | 3,552  | 888     | always resident                |
-| `read` alone                     | 6,130  | 1,533   | always resident                |
-| `outline` + `read`, if deleted   | 9,682  | 2,421   | the delete-both saving         |
+| tool definitions, as transmitted | 18,092 | 4,523   | **always resident in context** |
+| `search` alone                   | 8,520  | 2,130   | always resident                |
+| `outline` alone                  | 3,533  | 883     | always resident                |
+| `read` alone                     | 6,035  | 1,509   | always resident                |
+| `outline` + `read`, if deleted   | 9,568  | 2,392   | the delete-both saving         |
 
 The first row is the JSON of the whole `tools` array; every other row is one
 tool's own object. The array carries four characters no tool's row does — two
-brackets and two separators — so the three tools sum to **18,278** and the
-array is **18,282**. Deleting a tool saves that tool's own row.
+brackets and two separators — so the three tools sum to **18,088** and the
+array is **18,092**. Deleting a tool saves that tool's own row.
 
 **Replies** depend on the record's passages. These are the 2026-08-23
 measurement against the live book record (81 documents, 6,963 chunks) plus the
@@ -65,7 +65,7 @@ without the content changing.
 
 Two consequences set the scope:
 
-1. **Dropping an unused tool is the largest win** — ~2,421 tokens for the whole
+1. **Dropping an unused tool is the largest win** — ~2,392 tokens for the whole
    session, whether or not the agent would ever have called them.
 2. **`k` is the result lever; `budgets.maximum_response_characters` is not.** It
    defaults to 120,000 and at ~1,700 chars a hit cannot bind before
@@ -206,7 +206,7 @@ real served record. 1 `content-gateway/src/floor-guarantees.test.ts`;
 dependency the scaffold does not have"); 3
 `ksor/src/served-surface.integration.test.ts` against
 `__fixtures__/served-surface.golden.json` — whose `tools` array measures
-18,282 chars and its three rows 8,596 / 3,552 / 6,130, the figures above; 4
+18,092 chars and its three rows 8,520 / 3,533 / 6,035, the figures above; 4
 and 5 `ksor/src/gateway-file.integration.test.ts` (deletable, identical
 surface; the three slugs by name); 7
 `content-gateway/src/gateway-notice.test.ts`. The example

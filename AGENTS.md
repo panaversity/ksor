@@ -923,9 +923,9 @@ gateway` package, serve-by-spawn) is superseded._
     hit and every `read` reply now carries the record's stored `governance`
     block, and `search` takes a `min_trust_tier` parameter. Measured exactly,
     from the served `tools/list` capture rather than an estimate: the three
-    definitions are **18,282 chars ≈ 4,571 tokens, always resident** (was
-    17,394 on 2026-08-25, ~2,990 before that) as transmitted — `search` 8,596 +
-    `outline` 3,552 + `read` 6,130 = 18,278, plus the four characters the `tools`
+    definitions are **18,092 chars ≈ 4,523 tokens, always resident** (was
+    17,394 on 2026-08-25, ~2,990 before that) as transmitted — `search` 8,520 +
+    `outline` 3,533 + `read` 6,035 = 18,088, plus the four characters the `tools`
     array itself carries; a search hit
     carries ~262 chars more than it did, so a `k=10` call is correspondingly
     dearer. The per-call figure is NOT re-measured here — the live 81-document

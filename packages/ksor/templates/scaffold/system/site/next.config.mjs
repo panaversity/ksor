@@ -58,6 +58,9 @@ const config = {
   // two voices about one thing. Turn it back on only if you also move those two
   // files out of system/site.
   agentRules: false,
+  // The same file from a second feature, on by default since Next 16.5: upgrade
+  // reminders, written to system/site/AGENTS.md under a switch of their own.
+  experimental: { agentUpgrade: false },
   turbopack: {
     root: repoRoot,
   },

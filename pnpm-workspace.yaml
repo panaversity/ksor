@@ -16,7 +16,7 @@ catalog:
   # state that decision exists to prevent. Under `^4.4.3` the first 4.5.0 split
   # them with nothing red; record-module-drift now asserts catalog, site
   # manifest and scaffold lock are the same string.
-  zod: 4.4.3
+  zod: 4.6.7
   "@standard-schema/spec": ^1.1.0
   "@types/node": ^24.13.3
   # yaml (ISC, zero deps): the record is real YAML — the profile's `ksor:` block

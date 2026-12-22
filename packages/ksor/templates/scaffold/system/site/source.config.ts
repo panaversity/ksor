@@ -3,12 +3,12 @@ import path from "node:path";
 import { defineCollections, defineConfig, defineDocs } from "fumadocs-mdx/config";
 import { rehypeCodeDefaultOptions } from "fumadocs-core/mdx-plugins";
 import { remarkCodeTab } from "fumadocs-core/mdx-plugins/remark-code-tab";
+import { fromHtmlIsomorphic } from "hast-util-from-html-isomorphic";
 import katex from "katex";
-import rehypeKatex from "rehype-katex";
 import { rehypeGithubAlerts } from "./lib/alert-rule";
 import { rehypeEmbeds } from "./lib/embed-rule";
 import { rehypeFootnoteSources } from "./lib/footnote-rule";
-import { remarkGithubMath } from "./lib/math-rule";
+import { rehypeMath, remarkGithubMath } from "./lib/math-rule";
 import { rehypeMermaid } from "./lib/mermaid-rule";
 import { rehypeStackedTables } from "./lib/table-rule";
 import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
@@ -251,7 +251,7 @@ export default defineConfig({
       rehypeEmbeds,
       /**
        * Footnotes, taken out of the text for the page's one Sources list.
-       * Before `rehypeKatex`, so maths in a note is still its TeX rather than
+       * Before `rehypeMath`, so maths in a note is still its TeX rather than
        * KaTeX's markup read back as words. See lib/footnote-rule.ts.
        */
       [rehypeFootnoteSources, { isAttachment }],
@@ -260,7 +260,14 @@ export default defineConfig({
        * the two classes that rule sets, so a fence in any other language is
        * left to the highlighter exactly as before.
        */
-      rehypeKatex,
+      [
+        rehypeMath,
+        {
+          render: (tex: string, displayMode: boolean) =>
+            fromHtmlIsomorphic(katex.renderToString(tex, { displayMode }), { fragment: true })
+              .children,
+        },
+      ],
       /** Tables of three or more columns, as cards in a narrow column. See lib/table-rule.ts. */
       rehypeStackedTables,
       toc,

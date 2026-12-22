@@ -471,7 +471,8 @@ ${body}
       cwd: project,
       stdio: ["ignore", "pipe", "pipe"],
       detached: true,
-      env: devEnv,
+      // As a coding agent runs it: that is when Next writes files of its own.
+      env: { ...devEnv, CLAUDECODE: "1" },
     });
     // Captured, not discarded: when this poll times out the only evidence of
     // WHY is the server's own output, and `stdio: "ignore"` threw it away —
@@ -542,6 +543,11 @@ ${body}
             `\ndev server said:\n${devLog.slice(-4000)}`,
         );
       }
+      // Markdown here turns the adopter's own `pnpm check` red, and Next has
+      // twice shipped a feature that writes some (16.3, 16.5).
+      const site = path.join(project, "system", "site");
+      const authored = readdirSync(site).filter((name) => name.endsWith(".md"));
+      expect(authored, "Next wrote markdown into system/site").toEqual([]);
     } finally {
       try {
         if (dev.pid !== undefined) process.kill(-dev.pid, "SIGTERM");

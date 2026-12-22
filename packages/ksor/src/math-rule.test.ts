@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import {
   INLINE_MATH_CASES,
   isInlineMath,
+  rehypeMath,
   remarkGithubMath,
 } from "../templates/scaffold/system/site/lib/math-rule.js";
 
@@ -174,5 +175,37 @@ describe("invalid TeX refuses the build", () => {
   it("refuses inline maths the same way", () => {
     const { tree, source } = paragraph("so $", "\\sqrt{", "$ grows");
     expect(() => run(tree, source, broken)).toThrow(/^ksor-math-invalid: .*quadratics\.md:1/);
+  });
+});
+
+describe("drawing what was marked", () => {
+  const marked = (kind: string, tex: string) => ({
+    type: "element",
+    properties: { className: ["math", `math-${kind}`] },
+    children: [{ type: "text", value: tex }],
+  });
+
+  it("replaces each marked element, at any depth, and nothing else", () => {
+    const code = { type: "element", properties: { className: ["language-ts"] }, children: [] };
+    const tree = {
+      type: "root",
+      children: [
+        marked("display", "a"),
+        { type: "element", children: [{ type: "text", value: "so " }, marked("inline", "b")] },
+        code,
+      ],
+    };
+    rehypeMath({ render: (tex, display) => [{ type: "drawn", value: `${tex} ${display}` }] })(tree);
+    expect(tree.children).toEqual([
+      { type: "drawn", value: "a true" },
+      {
+        type: "element",
+        children: [
+          { type: "text", value: "so " },
+          { type: "drawn", value: "b false" },
+        ],
+      },
+      code,
+    ]);
   });
 });
