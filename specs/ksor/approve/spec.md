@@ -1,0 +1,57 @@
+---
+status: draft
+date: 2026-12-22
+claim: a governance act names its actor — approving is one command that writes who approved and when, refuses anyone the policy does not name, and never supplies a name of its own
+---
+
+# `ksor approve`, and `ksor build --json`
+
+Approving was three hand edits (`status`, `ksor.approval`, `generated.at`), so
+each project wrote its own script for them. One team's is what this replaces
+(AgentFactory v2 review, 2026-12-22).
+
+## 1 · `ksor approve`
+
+```
+ksor approve <document>... --by <actor> [--generated-by <actor>] [--instance <path>]
+```
+
+For each document: `ksor.approval` becomes `{ by, at: now }`; `draft` becomes
+`stable`; `generated.at` moves to now when the body differs from a committed
+version whose stamp is not older, or when `--generated-by` names who wrote it.
+
+- **`--by` is required and never guessed** (`ksor-approve-unattributed`,
+  decision 21).
+- **The checker decides.** The verb writes nothing until `checkRecord` and the
+  change-control check pass on the result, so who may approve is the policy's
+  rule and not a second copy of it. A defect in another document does not stop
+  it; the build will name that.
+- **All or none.** One refused document leaves every file as it was.
+- Only the approval's own bytes change. The edit is read back, and refused if
+  the frontmatter does not then say exactly what was meant.
+- `deprecated` is refused (`ksor-approve-deprecated`): approving would put a
+  withdrawn document back in force. A generated index, a companion, or a file
+  outside `knowledge/` is `ksor-approve-target`.
+- Where git history cannot be read it says so and leaves `generated.at` alone.
+
+It is authorisation, not verification: `--by` is what the caller typed. The
+envelope still says `checked: policy`.
+
+## 2 · `ksor build --json`
+
+One object on stdout; exit codes and stderr do not change.
+
+- Passed: `{ format: 1, ok: true, build_id, as_of, source_commit, dirty,
+documents, admitted, wrote[], removed[], notices[] }`.
+- Refused: `{ format: 1, ok: false, refusals: [{ slug, path, why, fix }] }`,
+  `path` null when the refusal is about the run and not a file.
+
+## 3 · Acceptance
+
+`packages/ksor/src/approve.integration.test.ts` and `approve/edit.test.ts`.
+
+## 4 · Out of scope
+
+Approving on a schedule or on merge: an approval nobody performed is the event
+R17 forbids. Verifying the person behind `--by` (decision 21). Writing
+`verified[]`, which is a different claim.

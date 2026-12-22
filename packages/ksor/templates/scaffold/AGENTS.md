@@ -553,7 +553,15 @@ a site with zero document pages and an empty `## Documents` section, reports
 the drafts, which is what the preview is for. Never approve on the owner's
 behalf to make a build look fuller: approving is `status: stable` plus a
 `ksor.approval: { by, at }` naming an actor `.ksor/governance.yaml` authorises,
-and it is the owner's act. Ask them, then write down what they said
+and it is the owner's act. Ask them, then write down what they said:
+
+```sh
+pnpm exec ksor approve knowledge/policies/refunds.md --by human:<owner>
+```
+
+It writes the stamps this file describes, moves `generated.at` when the text
+changed since it was committed, and refuses an actor the policy does not name.
+Run it only after they said yes: the command records an approval, it is not one
 (`.agents/skills/intake-interview/`). `KSOR_DRAFTS=show pnpm build` publishes
 drafts to the HUMAN surface only, marks the build `noindex` and records itself
 in `build.lock.json` — a review link, never a way to ship.

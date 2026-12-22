@@ -1,0 +1,291 @@
+/**
+ * `ksor approve` (specs/ksor/approve/spec.md): write a named actor's approval
+ * into a document. It is a writer and never a judge — the record checker
+ * decides whether the result is legal, so who may approve is one rule, not a
+ * second copy of it. Database-free. A refusal writes nothing.
+ */
+import { existsSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+
+import {
+  checkChangeControl,
+  checkRecord,
+  committedVersions,
+  formatRefusal,
+  loadRecord,
+  normalizeText,
+  parseInstant,
+  splitFrontmatter,
+  type CommittedVersion,
+} from "@panaversity/ksor-content/record";
+import { attachmentKindOf } from "@panaversity/ksor-content";
+
+import { recordRootOf, type BuildIo } from "../build/index.js";
+import { exitCodes } from "../index.js";
+import { setIn, stampText } from "./edit.js";
+
+export const APPROVE_USAGE = `Usage: ksor approve <document>... --by <actor> [--generated-by <actor>] [--instance <path>]
+
+Writes an approval into each document: \`ksor.approval\` becomes that actor and
+this instant, and a draft becomes stable. \`generated.at\` moves to this instant
+when the text differs from a committed version carrying the same stamp, which
+is what \`ksor build\` refuses otherwise (ksor-generated-stale).
+
+It approves only what it is given, as the actor it is given. The policy decides
+whether that actor may: .ksor/governance.yaml, \`approval_authorities\`. If any
+document is refused, none is written.
+
+  <document>             a file under knowledge/, e.g. knowledge/policies/refunds.md
+  --by <actor>           who approves: human:<id>, process:<id>. Required, and
+                         never guessed
+  --generated-by <actor> who or what wrote the text now being approved; also
+                         moves \`generated.at\` to this instant
+  --instance <path>      instance.md, or a directory at or below the record root
+                         (default: the nearest ancestor instance.md of the cwd)
+
+Needs no database. Run \`ksor build\` afterwards to publish it.
+Exit codes: 1 refused
+`;
+
+const KNOWLEDGE = "knowledge/";
+
+interface Parsed {
+  readonly documents: readonly string[];
+  readonly by: string | null;
+  readonly generatedBy: string | null;
+  readonly instance: string | null;
+}
+
+function parseArgs(args: readonly string[]): Parsed | string {
+  const documents: string[] = [];
+  const flags = new Map<string, string>();
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? "";
+    if (arg === "--by" || arg === "--generated-by" || arg === "--instance") {
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith("-") || value.trim() === "") {
+        return `${arg} needs a value`;
+      }
+      flags.set(arg, value.trim());
+      i += 1;
+    } else if (arg.startsWith("-")) return `unknown argument "${arg}"`;
+    else documents.push(arg);
+  }
+  if (documents.length === 0) return "name at least one document to approve";
+  return {
+    documents,
+    by: flags.get("--by") ?? null,
+    generatedBy: flags.get("--generated-by") ?? null,
+    instance: flags.get("--instance") ?? null,
+  };
+}
+
+function refuse(io: BuildIo, slug: string, why: string, fix: string): number {
+  io.err(`error: ${slug}\n${why}\n  fix: ${fix}\n`);
+  return exitCodes.refused;
+}
+
+/**
+ * Does this text differ from a committed version whose stamp is not older?
+ * That is the state in which `generated.at` misdates the text. Of ANY status,
+ * wider than the build's own rule: a draft edited after it was committed is
+ * about to be approved, and its stamp should say when it was written.
+ */
+function textMovedOn(
+  body: string,
+  stamp: number | null,
+  versions: readonly CommittedVersion[],
+): boolean {
+  const text = normalizeText(body).trimEnd();
+  return versions.some((version) => {
+    const split = splitFrontmatter(version.text, "(history)");
+    if (!split.ok || split.frontmatter === null) return false;
+    const generated = split.frontmatter["generated"] as { readonly at?: unknown } | undefined;
+    const at = typeof generated?.at === "string" ? parseInstant(generated.at) : null;
+    return at !== null && stamp !== null && at >= stamp && split.body.trimEnd() !== text;
+  });
+}
+
+export function runApprove(args: readonly string[], cwd: string, io: BuildIo): number {
+  if (args.includes("--help") || args.includes("-h")) {
+    io.out(APPROVE_USAGE);
+    return 0;
+  }
+  const parsed = parseArgs(args);
+  if (typeof parsed === "string") {
+    io.err(`error: bad-args\n${parsed}\n${APPROVE_USAGE}`);
+    return exitCodes.refused;
+  }
+  if (parsed.by === null) {
+    return refuse(
+      io,
+      "ksor-approve-unattributed",
+      "an approval names the actor who approved, and this one names nobody — the tool never guesses one from the machine it runs on",
+      "pass --by with the actor who read the document, e.g. --by human:kim",
+    );
+  }
+  const root = recordRootOf(parsed.instance, cwd);
+  if (root === null) {
+    return refuse(
+      io,
+      "ksor-instance-missing",
+      `no instance.md at or above ${cwd} — the record root is the directory holding it`,
+      "run from inside the record, or pass --instance <path>",
+    );
+  }
+
+  const record = loadRecord(root);
+  // Milliseconds are noise in a file a person reads.
+  const now = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  const targets: string[] = [];
+  for (const given of parsed.documents) {
+    const rel = path.relative(root, path.resolve(cwd, given)).split(path.sep).join("/");
+    const base = path.basename(rel);
+    const file = path.join(root, rel);
+    if (
+      !rel.startsWith(KNOWLEDGE) ||
+      !base.endsWith(".md") ||
+      base === "index.md" ||
+      attachmentKindOf(base) !== null ||
+      !record.files.has(rel) ||
+      !existsSync(file) ||
+      !statSync(file).isFile()
+    ) {
+      return refuse(
+        io,
+        "ksor-approve-target",
+        `${given} is not a document of this record — an approval is written into a concept under knowledge/, never into a generated index or a file attached to a document`,
+        "name the document's own file, e.g. knowledge/policies/refunds.md",
+      );
+    }
+    if (!targets.includes(rel)) targets.push(rel);
+  }
+
+  const history = committedVersions(root, targets);
+  const files = new Map(record.files);
+  const lines: string[] = [];
+  for (const rel of targets) {
+    const split = splitFrontmatter(record.files.get(rel) ?? "", rel);
+    if (!split.ok) {
+      return refuse(io, split.refusal.slug, `${rel}: ${split.refusal.why}`, split.refusal.fix);
+    }
+    if (split.frontmatter === null) {
+      return refuse(
+        io,
+        "ksor-frontmatter-invalid",
+        `${rel} has no frontmatter to write an approval into`,
+        "add the document's frontmatter first; `pnpm check` names every key it needs",
+      );
+    }
+    if (split.frontmatter["status"] === "deprecated") {
+      return refuse(
+        io,
+        "ksor-approve-deprecated",
+        `${rel} is deprecated — approving it would put a withdrawn document back in force`,
+        "if that is meant, set `status: draft`, remove `ksor.deprecated`, and approve it again",
+      );
+    }
+    const block = approvedBlock(rel, split.frontmatter, split.block, split.body, {
+      by: parsed.by,
+      generatedBy: parsed.generatedBy,
+      now,
+      versions: history.versions?.get(rel) ?? [],
+      lines,
+    });
+    if (typeof block !== "string") return refuse(io, block.slug, block.why, block.fix);
+    files.set(rel, `---\n${block}\n---\n${split.body}`);
+  }
+
+  // The checker judges the RESULT, by the rules `ksor build` applies. Only
+  // these documents' refusals stop it: a defect elsewhere in the record is not
+  // a reason to lose an approval, and the build will name it.
+  const checked = checkRecord({ ...record, files }, { mode: "build", ledgerBaselines: [] });
+  const change = checkChangeControl(root, checked.concepts, files);
+  const mine = [...checked.refusals, ...change.refusals].filter(
+    (r) => targets.includes(r.path) || r.slug.startsWith("ksor-policy-"),
+  );
+  if (mine.length > 0) {
+    io.err(`error: ${mine[0]?.slug ?? "ksor-refused"}\n`);
+    io.err(`ksor approve: ${mine.length} problem(s) — nothing written:\n\n`);
+    for (const r of mine) io.err(`  ${formatRefusal(r)}\n\n`);
+    return exitCodes.refused;
+  }
+
+  for (const rel of targets) writeFileSync(path.join(root, rel), files.get(rel) ?? "");
+  const unread =
+    history.versions === null || !history.born
+      ? "  history: not read, so an edited text could not be told from an unedited one — pass --generated-by if the text changed\n"
+      : "";
+  io.out(
+    `ksor approve: ${targets.length} document(s) approved by ${parsed.by} at ${now}\n${lines.join("")}${unread}` +
+      "  next: `ksor build`, then commit both\n",
+  );
+  return 0;
+}
+
+interface Approval {
+  readonly by: string;
+  readonly generatedBy: string | null;
+  readonly now: string;
+  readonly versions: readonly CommittedVersion[];
+  readonly lines: string[];
+}
+
+/**
+ * The frontmatter block with the approval in it, or why there is none.
+ *
+ * The edit is made in the text and then READ BACK: what the block now says
+ * must be exactly what was meant, or the file is refused rather than written.
+ */
+function approvedBlock(
+  rel: string,
+  data: Readonly<Record<string, unknown>>,
+  block: string,
+  body: string,
+  approval: Approval,
+): string | { readonly slug: string; readonly why: string; readonly fix: string } {
+  const { by, generatedBy, now, versions, lines } = approval;
+  const generated = mapping(data["generated"]);
+  const stamp = generated["at"];
+  const moved = textMovedOn(body, typeof stamp === "string" ? parseInstant(stamp) : null, versions);
+  if (generatedBy === null && generated["by"] === undefined) {
+    return {
+      slug: "ksor-stable-ungenerated",
+      why: `${rel} does not say what produced its text (\`generated\`), and an approval ratifies a text somebody wrote`,
+      fix: "pass --generated-by with who or what wrote it, e.g. --generated-by human:kim",
+    };
+  }
+
+  const draft = data["status"] === "draft";
+  const dated = generatedBy !== null || moved;
+  let next = block;
+  if (generatedBy !== null) next = setIn(next, ["generated"], stampText(generatedBy, now));
+  else if (moved) next = setIn(next, ["generated", "at"], now);
+  if (draft) next = setIn(next, ["status"], "stable");
+  next = setIn(next, ["ksor", "approval"], stampText(by, now));
+
+  const meant = {
+    ...data,
+    ...(draft ? { status: "stable" } : {}),
+    ...(dated ? { generated: { ...generated, by: generatedBy ?? generated["by"], at: now } } : {}),
+    ksor: { ...mapping(data["ksor"]), approval: { by, at: now } },
+  };
+  if (generatedBy !== null) meant.generated = { by: generatedBy, at: now };
+  const again = splitFrontmatter(`---\n${next}\n---\n`, rel);
+  if (!again.ok || !isDeepStrictEqual(again.frontmatter, meant)) {
+    return {
+      slug: "ksor-frontmatter-invalid",
+      why: `${rel}'s frontmatter is written in a shape an approval cannot be added to without changing something else`,
+      fix: "write `status`, `generated` and `ksor` as ordinary keys, one per line, and approve it again",
+    };
+  }
+  lines.push(`  ${rel}${draft ? ": draft → stable" : ""}${dated ? `, text dated ${now}` : ""}\n`);
+  return next;
+}
+
+function mapping(value: unknown): Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Readonly<Record<string, unknown>>)
+    : {};
+}

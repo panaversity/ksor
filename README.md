@@ -1865,6 +1865,7 @@ The intended CLI vocabulary is deliberately small:
 ksor init
 ksor dev
 ksor build
+ksor approve
 ksor migrate
 ksor serve
 # corpus operations for the served rung:
@@ -1904,6 +1905,7 @@ a red build leaves the tree as it found it.
 ksor build
 ksor build --as-of 2026-09-01T00:00:00Z   # pin the instant lifecycle is judged at
 ksor build --bundles                      # also write .ksor/out/bundles/<viewer>/
+ksor build --json                         # one JSON object, for a program
 ```
 
 `--bundles` additionally writes one OKF bundle per viewer — `public`, and
@@ -1915,6 +1917,16 @@ reaches a bundle — the checker refuses an audience-widening link before one is
 planned — while a lifecycle or ledger exclusion leaves its path in a held
 body's link, verbatim and reported. Any OKF consumer reads a bundle with no
 ksor in the loop (`packages/ksor/docs/building.md`).
+
+### `ksor approve` — implemented
+
+Write a named person's approval into a document: a draft becomes stable, with
+who approved it and when. It refuses anyone `.ksor/governance.yaml` does not
+name, and it never guesses the name.
+
+```bash
+ksor approve knowledge/policies/refunds.md --by human:you
+```
 
 ### `ksor migrate` — implemented
 

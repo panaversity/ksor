@@ -1,0 +1,161 @@
+/** `ksor approve` and `ksor build --json` against the built CLI (specs/ksor/approve/spec.md). */
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { afterAll, describe, expect, it } from "vitest";
+
+const distCli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
+const roots: string[] = [];
+afterAll(() => {
+  for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
+
+const DRAFT = `---
+type: Document
+title: "Refunds"   # the author's spacing
+description: How refunds work.
+status: draft
+generated: { by: "human:ada", at: 2026-08-01T00:00:00Z }
+campus: [north, south]
+ksor:
+  audience: [public]
+---
+
+Refunds take thirty days.
+`;
+
+interface Run {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+const ksor = (root: string, ...args: string[]): Run => {
+  const r = spawnSync(process.execPath, [distCli, ...args], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, USER: "someone", KSOR_DRAFTS: undefined },
+  });
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+};
+const git = (root: string, ...args: string[]): void => {
+  const r = spawnSync(
+    "git",
+    ["-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...args],
+    { cwd: root, encoding: "utf8" },
+  );
+  expect(r.status, `git ${args.join(" ")}: ${r.stderr}`).toBe(0);
+};
+
+function repo(docs: Readonly<Record<string, string>> = { "refunds.md": DRAFT }): string {
+  const root = mkdtempSync(path.join(tmpdir(), "ksor-approve-"));
+  roots.push(root);
+  const files: Record<string, string> = {
+    "instance.md":
+      "---\nformat: 2\nname: acme\ntitle: Acme\ndescription: The Acme record.\n---\n\nAnswer from the record.\n",
+    ".ksor/governance.yaml":
+      'version: "0.1"\napproval_authorities:\n  - actors: [human:kim]\ntakedown_authorities: { actors: [human:kim] }\n',
+    ...Object.fromEntries(Object.entries(docs).map(([k, v]) => [`knowledge/${k}`, v])),
+  };
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    writeFileSync(path.join(root, rel), text);
+  }
+  git(root, "init", "-q", "-b", "main");
+  git(root, "add", "-A");
+  git(root, "commit", "-qm", "first");
+  return root;
+}
+const DOC = "knowledge/refunds.md";
+const read = (root: string, rel = DOC): string => readFileSync(path.join(root, rel), "utf8");
+
+describe("ksor approve", () => {
+  it("approves a draft, changes nothing else in the file, and the record then publishes it", () => {
+    const root = repo();
+    const r = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(r.status, r.stderr).toBe(0);
+    const at = /approval: \{ by: "human:kim", at: (?<at>\S+) \}/.exec(read(root))?.groups?.["at"];
+    expect(Math.abs(Date.now() - Date.parse(at ?? ""))).toBeLessThan(60_000);
+    // The whole diff: the status, and one line. The text is as committed, so
+    // its date is too.
+    expect(read(root)).toBe(
+      DRAFT.replace("status: draft", "status: stable").replace(
+        "[public]\n",
+        `[public]\n  approval: { by: "human:kim", at: ${at} }\n`,
+      ),
+    );
+    const built = JSON.parse(ksor(root, "build", "--json").stdout);
+    expect(built).toMatchObject({ format: 1, ok: true, documents: 1, admitted: 1 });
+  });
+
+  it("dates an edited text now, which is what the build refuses without it", () => {
+    const root = repo();
+    expect(ksor(root, "approve", DOC, "--by", "human:kim").status).toBe(0);
+    git(root, "commit", "-qam", "approved");
+    writeFileSync(path.join(root, DOC), read(root).replace("thirty", "sixty"));
+
+    const refused = JSON.parse(ksor(root, "build", "--json").stdout);
+    expect(refused.ok).toBe(false);
+    expect(refused.refusals[0]).toMatchObject({ slug: "ksor-generated-stale", path: DOC });
+
+    expect(ksor(root, "approve", DOC, "--by", "human:kim").status).toBe(0);
+    expect(read(root)).not.toContain("2026-08-01T00:00:00Z");
+    expect(read(root)).toMatch(/generated: \{ by: "human:ada", at: /);
+    expect(ksor(root, "build").status).toBe(0);
+  });
+
+  it("records who wrote the text when told", () => {
+    const root = repo();
+    const r = ksor(root, "approve", DOC, "--by", "human:kim", "--generated-by", "scribe/1.2.0");
+    expect(r.status, r.stderr).toBe(0);
+    expect(read(root)).toMatch(/generated: \{ by: "scribe\/1\.2\.0", at: 20/);
+  });
+
+  it.each([
+    ["nobody named", [DOC], "ksor-approve-unattributed"],
+    ["an actor the policy does not name", [DOC, "--by", "human:eve"], "ksor-approver-unauthorised"],
+    ["no document", ["--by", "human:kim"], "bad-args"],
+    ["a file outside the record", ["instance.md", "--by", "human:kim"], "ksor-approve-target"],
+    ["an unknown flag", [DOC, "--by", "human:kim", "--force"], "bad-args"],
+  ])("refuses %s and writes nothing", (_name, args, slug) => {
+    const root = repo();
+    const r = ksor(root, "approve", ...args);
+    expect(r.status).toBe(1);
+    expect(r.stderr.split("\n")[0]).toBe(`error: ${slug}`);
+    expect(read(root)).toBe(DRAFT);
+  });
+
+  it("writes none of several when one is refused", () => {
+    const withdrawn = DRAFT.replace("status: draft", "status: deprecated").replace(
+      "  audience: [public]\n",
+      "  audience: [public]\n  deprecated: { by: human:kim, at: 2026-08-02T00:00:00Z }\n",
+    );
+    const root = repo({ "refunds.md": DRAFT, "old.md": withdrawn });
+    const r = ksor(root, "approve", DOC, "knowledge/old.md", "--by", "human:kim");
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("ksor-approve-deprecated");
+    expect(read(root)).toBe(DRAFT);
+  });
+});
+
+describe("ksor build --json", () => {
+  it("prints one object and nothing else, whether it passes or refuses", () => {
+    const root = repo();
+    const ok = ksor(root, "build", "--json");
+    expect(ok.status).toBe(0);
+    const result = JSON.parse(ok.stdout);
+    const lock = JSON.parse(readFileSync(path.join(root, "build.lock.json"), "utf8"));
+    expect(result.build_id).toBe(lock.build_id);
+    expect(result.wrote).toEqual(["knowledge/index.md", "build.lock.json"]);
+
+    for (const args of [["--strict"], ["--nonsense"]]) {
+      const bad = ksor(root, "build", "--json", ...args);
+      expect(bad.status).toBe(1);
+      const refused = JSON.parse(bad.stdout);
+      expect(refused.ok).toBe(false);
+      expect(bad.stderr.split("\n")[0]).toBe(`error: ${refused.refusals[0].slug}`);
+    }
+  });
+});

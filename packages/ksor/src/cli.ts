@@ -12,6 +12,7 @@ import { main as runGateway } from "@panaversity/ksor-content-gateway";
 import { runContentCli } from "@panaversity/ksor-content";
 
 import { exitCodes, resolveCommand, verbs } from "./index.js";
+import { runApprove } from "./approve/index.js";
 import { runBuild } from "./build/index.js";
 import { runMigrate } from "./migrate/index.js";
 import { runInit } from "./init/index.js";
@@ -89,6 +90,7 @@ const usage =
   "  init       create a new KSoR project\n" +
   "  dev        run the human surface locally, watching\n" +
   "  build      check the record, generate its indexes, write build.lock.json\n" +
+  "  approve    write a named actor's approval into a document\n" +
   "  migrate    rewrite a pre-profile record into the KSoR Profile (--write applies)\n" +
   "  serve      start the MCP agent surface (reads ./instance.md)\n" +
   "  ingest     load / refresh the corpus into the database\n" +
@@ -196,6 +198,14 @@ async function main(args: readonly string[]): Promise<number> {
       { out: (text) => process.stdout.write(text), err: (text) => process.stderr.write(text) },
       { version: pkg.version, drafts: process.env["KSOR_DRAFTS"] === "show" ? "shown" : "hidden" },
     );
+  }
+
+  if (verb === "approve") {
+    // Database-free: it edits the document's own frontmatter and nothing else.
+    return runApprove(args.slice(args.indexOf("approve") + 1), process.cwd(), {
+      out: (text) => process.stdout.write(text),
+      err: (text) => process.stderr.write(text),
+    });
   }
 
   if (verb === "migrate") {

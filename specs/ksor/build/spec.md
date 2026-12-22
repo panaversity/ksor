@@ -15,7 +15,7 @@ run (`packages/ksor/src/build/`; `--bundles` is issue #158). Plan:
 
 ```
 ksor build [--instance <path>] [--as-of <instant>] [--strict]
-           [--allow-unverifiable-ledger] [--bundles]
+           [--allow-unverifiable-ledger] [--bundles] [--json]
 ```
 
 `--instance` (the file, or a directory at or below the root) defaults to the
@@ -33,7 +33,7 @@ git-ignored — it is in no commit, so a clone would build without it),
 rebuild; it is NOT regenerated, because the lock is a takedown baseline and
 one nothing can parse holds nothing, and `ksor migrate` offers that deletion
 so the upgrade is not a hand-`rm`). `--help` prints
-the contract and performs nothing.
+the contract and performs nothing. `--json` is `specs/ksor/approve/spec.md` §2.
 
 1. **Indexes, in memory.** One per directory, in OKF §8 form: the heading is
    the instance `title` at the root and the humanised directory name below
