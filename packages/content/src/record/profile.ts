@@ -163,7 +163,7 @@ const ONE_LINE_KEYS = ["title", "description"] as const;
  * consumer preserves keys it does not know), so this list is not a closed set
  * — it is the target of the near-miss net below.
  */
-const PROFILE_KEYS = [
+export const PROFILE_KEYS = [
   "type",
   "title",
   "description",

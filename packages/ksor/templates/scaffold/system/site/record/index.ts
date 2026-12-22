@@ -27,6 +27,7 @@ export {
   type Status,
   type TrustTier,
 } from "./profile";
+export { publishedBlock, publishedText } from "./private-keys";
 export {
   parsePolicy,
   resolveApprovers,

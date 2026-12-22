@@ -298,7 +298,8 @@ sentence in the scaffold was already false to `instance.ts:375`).
 declared; optional — absent means only `public`); `ownership` (scoped rules
 with `owner`, `escalation`; optional — absent means R24 binds nothing);
 `approval_authorities` (scoped rules with non-empty `actors`; required);
-`takedown_authorities` (`actors`; required). A level-0 policy is the two
+`takedown_authorities` (`actors`; required); `private_keys` (below;
+optional). A level-0 policy is the two
 required families. **Every object in the file has a CLOSED key set** — root,
 `scope`, an audience entry, an `ownership` rule, an `approval_authorities`
 rule, `takedown_authorities` — and an unknown key is `ksor-policy-invalid`
@@ -321,6 +322,24 @@ at all — an empty list reads as "everywhere" and means "nowhere", and on
 self-declared `owner:` — while a bare `scope: {}` matches EVERY concept at the
 widest tier, which is the state the one-letter typo produced. The record-wide
 fallback is written by omitting `scope`.
+
+`private_keys` (optional) lists the top-level frontmatter keys no publication
+carries. §2.7 preserves a key the profile does not know, so every surface
+served an internal key such as `editors:` with the rest. Rules:
+
+- Only an EXTENSION key may be listed. A key of the profile, of the `ksor:`
+  block, or one the build writes is `ksor-policy-invalid`: a document whose
+  status, sources or approval a reader cannot see is not governed. So is a
+  dotted name, which would match nothing.
+- The key, its value, and any comment touching it are withheld at the three
+  places a publication is made — site staging, `ksor build --bundles`, ingest —
+  so no page, twin, `llms-full.txt`, bundle or database row holds them. Every
+  other byte stays the author's own.
+- The document says so in place, as a YAML comment:
+  `# withheld by .ksor/governance.yaml: editors`.
+- It is publication, not secrecy. Anyone who can clone the repository reads
+  the key; `build.lock.json` still hashes the whole file; and a generation
+  ingested before the key was named keeps its value until `ksor gc` collects it.
 
 Both control files are read with the frontmatter reader's posture (§2.6): one
 document, unique keys, a mapping at the root, and **plain data throughout**.

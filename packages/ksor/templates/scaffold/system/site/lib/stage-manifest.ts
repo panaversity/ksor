@@ -93,7 +93,8 @@ export function readStagedIndex(dir: string): IndexEntry[] | null {
  * and its `llms-full.txt` block republish (build spec §3).
  *
  * Read from the STAGE rather than from `page.data`, because the stage holds
- * the record's file byte-for-byte: re-serialising the parsed object could only
+ * the record's file byte-for-byte, less the policy's `private_keys`:
+ * re-serialising the parsed object could only
  * emit the keys this shell knows about, and record spec §2.7 keeps the ones it
  * does not. Empty string for a concept with no frontmatter — a checker refusal,
  * so unreachable on a built record, but the twin must not crash on it.

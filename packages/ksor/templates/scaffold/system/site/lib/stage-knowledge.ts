@@ -43,6 +43,7 @@ import {
   type LedgerBaselineEntry,
 } from "../record/ledger";
 import { loadRecord } from "../record/load";
+import { publishedText } from "../record/private-keys";
 import type { Refusal } from "../record/refusal";
 
 const KNOWLEDGE = "knowledge/";
@@ -274,7 +275,18 @@ function planStage(recordDir: string, development: boolean): StagePlan {
     if (!admitsLifecycle(doc, "human", asOf, drafts)) continue;
 
     const rel = concept.path.slice(KNOWLEDGE.length);
-    copy(rel, path.join(recordDir, rel));
+    // The one filter for the policy's `private_keys`: the page, the twin,
+    // `llms-full.txt` and the search index all read the stage, so a key
+    // withheld here is withheld from every one of them.
+    entries.set(rel, {
+      rel,
+      bytes: () =>
+        policy.privateKeys.length === 0
+          ? readFileSync(path.join(recordDir, rel))
+          : Buffer.from(
+              publishedText(readFileSync(path.join(recordDir, rel), "utf8"), policy.privateKeys),
+            ),
+    });
     pages[rel] = {
       machine: admitsLifecycle(doc, "machine", asOf, drafts),
       badge: lifecycleBadge(doc, asOf),

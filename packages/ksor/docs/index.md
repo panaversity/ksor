@@ -94,7 +94,22 @@ audiences; each concept lists the ones it is for; a build names its viewer as a
 comma list that must include `public`
 (`KSOR_AUDIENCE=public,internal pnpm build`) and stages only the concepts whose
 list overlaps it. It is publication, not authorship: anyone who can clone reads
-everything. The site shell
+everything.
+
+A document's frontmatter is published whole, your own keys included. To keep
+one of yours for the team, name it in `.ksor/governance.yaml`:
+
+```yaml
+private_keys: [editors, review_notes]
+```
+
+The site, the bundles and the MCP server then carry the document without that
+key, with a comment saying it was withheld. It must be a key of your own: what
+the record says about status, sources and approval is always published. The key
+is still readable by anyone who can clone the repository, and a generation
+ingested before you named it keeps the value until `ksor gc` removes it.
+
+The site shell
 at `system/site/` is replaceable behind a five-clause surface contract — the
 shell is a slot, and the contract (render the record, `llms.txt`, per-page md
 artifacts, browser smoke, no authored content) is what a replacement must meet.
