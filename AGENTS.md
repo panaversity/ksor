@@ -710,6 +710,18 @@ gateway` package, serve-by-spawn) is superseded._
     call, which this decision does not attempt. Record:
     `specs/ksor/workers/spec.md` §3b._
 
+    _Revision 2026-12-22 (start-up): the boot checks had the same shape one
+    level up — six checks, none needing another's answer, run in turn: about
+    sixteen round trips before a fresh process answered. They now start
+    together and report in their listed order (`settledInOrder`), so every
+    check still runs and the refusal an operator reads is the one it always
+    was. Measured as round trips deep, 15.9 → 9 or under
+    (`boot-round-trips.db.test.ts`); real CLI through a 50 ms round trip,
+    about 1,320 → 600 ms. The cost is up to six pooled connections for the
+    moment a boot runs, against decision 17's own subject — accepted because
+    they are returned within the same second and a quiet server still holds
+    zero. Not re-measured on Cloudflare._
+
 18. **One rule, two surfaces, one table** (2026-08-21, from the visibility
     leak's fourth recurrence). The site and the kernel enforce the SAME
     visibility rule in two languages — TypeScript in the site's build, SQL in

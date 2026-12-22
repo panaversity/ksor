@@ -5,7 +5,7 @@
  */
 import type pg from "pg";
 
-import { runRead } from "../db.js";
+import { runReadFlight } from "../db.js";
 import type { ContentInstance } from "../instance.js";
 
 export interface ServingPolicy {
@@ -20,7 +20,7 @@ export async function servingPolicy(
   pool: pg.Pool,
   instance: ContentInstance,
 ): Promise<ServingPolicy | null> {
-  return runRead(pool, instance.tenantId, async (client) => {
+  return runReadFlight(pool, instance.tenantId, async (client) => {
     const r = await client.query(
       `SELECT r.policy, r.policy_sha256 FROM ingestion_runs r
          JOIN corpora c ON c.tenant_id = r.tenant_id AND c.corpus_id = r.corpus_id

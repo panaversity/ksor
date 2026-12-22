@@ -33,6 +33,8 @@ import { unmergedForGeneration } from "./ingest/ledger-apply.js";
 import type { ContentInstance } from "./instance.js";
 import type pg from "pg";
 
+import { isPipelined } from "@panaversity/ksor-postgres";
+
 /** The first schema version whose generations carry governance on the node row. */
 export const GOVERNANCE_SINCE = "2.5";
 
@@ -119,10 +121,37 @@ export async function assertGovernanceServable(
       };
     }
 
-    const run = await client.query(
-      "SELECT schema_version, ledger_ids FROM ingestion_runs WHERE tenant_id = $1 AND corpus_id = $2 AND generation = $3",
-      [instance.tenantId, instance.corpusId, generation],
-    );
+    // The three reads below need the generation and nothing from each other,
+    // so on a pipelining client they are asked together: one round trip
+    // instead of three, inside the same transaction and so the same snapshot
+    // of the denylist. Unpipelined they stay in turn.
+    const runQuery = (): Promise<pg.QueryResult> =>
+      client.query(
+        "SELECT schema_version, ledger_ids FROM ingestion_runs WHERE tenant_id = $1 AND corpus_id = $2 AND generation = $3",
+        [instance.tenantId, instance.corpusId, generation],
+      );
+    const orphanedQuery = (): Promise<pg.QueryResult<{ stable_id: string }>> =>
+      client.query<{ stable_id: string }>(
+        "SELECT d.stable_id FROM takedown_denylist d" +
+          " WHERE d.tenant_id = $1 AND d.corpus_id = $2 AND d.revoked_at IS NULL" +
+          "   AND d.expected <> 'removed'" +
+          "   AND NOT EXISTS (SELECT 1 FROM content_nodes n" +
+          "                    WHERE n.tenant_id = d.tenant_id AND n.corpus_id = d.corpus_id" +
+          "                      AND n.generation = $3 AND n.stable_id = d.stable_id)" +
+          " ORDER BY d.stable_id",
+        [instance.tenantId, instance.corpusId, generation],
+      );
+    const denylistQuery = (): Promise<
+      pg.QueryResult<{ stable_id: string; ledger_id: string | null }>
+    > =>
+      client.query<{ stable_id: string; ledger_id: string | null }>(
+        "SELECT stable_id, ledger_id FROM takedown_denylist WHERE tenant_id = $1 AND corpus_id = $2 ORDER BY stable_id",
+        [instance.tenantId, instance.corpusId],
+      );
+    const together = isPipelined(client)
+      ? await Promise.all([runQuery(), orphanedQuery(), denylistQuery()])
+      : null;
+    const run = together?.[0] ?? (await runQuery());
     const builtAt = (run.rows[0]?.schema_version ?? null) as string | null;
     const ledgerIds = (run.rows[0]?.ledger_ids ?? null) as string[] | null;
 
@@ -158,18 +187,7 @@ export async function assertGovernanceServable(
     // an append-only ledger reviewed in a pull request, and the gate's own
     // message says the tool cannot tell a rename from a deletion. Attribution
     // and review are the guarantee here; path matching never could be.
-    const orphaned = (
-      await client.query<{ stable_id: string }>(
-        "SELECT d.stable_id FROM takedown_denylist d" +
-          " WHERE d.tenant_id = $1 AND d.corpus_id = $2 AND d.revoked_at IS NULL" +
-          "   AND d.expected <> 'removed'" +
-          "   AND NOT EXISTS (SELECT 1 FROM content_nodes n" +
-          "                    WHERE n.tenant_id = d.tenant_id AND n.corpus_id = d.corpus_id" +
-          "                      AND n.generation = $3 AND n.stable_id = d.stable_id)" +
-          " ORDER BY d.stable_id",
-        [instance.tenantId, instance.corpusId, generation],
-      )
-    ).rows.map((r) => r.stable_id);
+    const orphaned = (together?.[1] ?? (await orphanedQuery())).rows.map((r) => r.stable_id);
 
     // The ledger is the record of WHO denied WHAT (record spec §5). A row with
     // no ledger id was written before the ledger existed, or by hand: nothing
@@ -177,12 +195,7 @@ export async function assertGovernanceServable(
     // attaches an entry by stable_id. A row whose entry the ingested ledger
     // does not contain was written by the verb on a branch that never merged:
     // reported, because the door is refusing what the site is not.
-    const rows = (
-      await client.query<{ stable_id: string; ledger_id: string | null }>(
-        "SELECT stable_id, ledger_id FROM takedown_denylist WHERE tenant_id = $1 AND corpus_id = $2 ORDER BY stable_id",
-        [instance.tenantId, instance.corpusId],
-      )
-    ).rows;
+    const rows = (together?.[2] ?? (await denylistQuery())).rows;
     const unledgered = rows.filter((r) => r.ledger_id === null).map((r) => r.stable_id);
     const known = new Set(ledgerIds ?? []);
     const unmerged = rows
