@@ -715,6 +715,11 @@ CI — and a first deploy without it serves an empty record. Full walkthrough:
   every document regardless of frontmatter; if someone must not read a
   document and can clone, the answer is a second repository.**
 
+- Frontmatter is published whole, keys of your own included. A key meant for
+  the team only (`editors:`) goes in `private_keys:` in
+  `.ksor/governance.yaml`; every surface then drops it and says so. The same
+  limit applies: anyone who can clone still reads it, so never a secret.
+
 - A replaced document is marked `status: deprecated` with
   `ksor.deprecated: { by, at }` (a takedown authority, or the owner an
   `ownership:` rule in `.ksor/governance.yaml` resolves — `ksor.owner` on the

@@ -936,6 +936,46 @@ ${body}
     // tier's 30s default — like every other clause here that builds.
   }, 300_000);
 
+  it("publishes a private key on no surface at all, and says it was withheld", () => {
+    const outDir = path.join(project, "system", "site", "out");
+    const doc = path.join(project, "knowledge", "private-host.md");
+    const policy = path.join(project, ".ksor", "governance.yaml");
+    const policyBefore = readFileSync(policy, "utf8");
+    try {
+      writeFileSync(
+        doc,
+        concept({
+          title: "Private host",
+          description: "Carries one key for the team and one for everybody.",
+          extra: "editors: [zzprivatezz]\ncampus: zzpubliczz\n",
+          body: "Body.",
+        }),
+      );
+      writeFileSync(policy, `${policyBefore}private_keys: [editors]\n`);
+      expect(buildScaffold(project).status, "build with a private key").toBe(0);
+
+      const twin = readFileSync(path.join(outDir, "md", "private-host.md"), "utf8");
+      expect(twin).toContain("campus: zzpubliczz");
+      expect(twin).toContain("# withheld by .ksor/governance.yaml: editors");
+
+      // EVERY file of the export, not the surfaces this test can name: the
+      // promise is that the value is nowhere.
+      const holding: string[] = [];
+      const walk = (dir: string): void => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) walk(full);
+          else if (readFileSync(full).includes("zzprivatezz")) holding.push(full);
+        }
+      };
+      walk(outDir);
+      expect(holding).toEqual([]);
+    } finally {
+      rmSync(doc, { force: true });
+      writeFileSync(policy, policyBefore);
+    }
+  }, 300_000);
+
   it("frames a link titled `embed`, requests nothing until asked, and leaves /md/ alone", () => {
     const outDir = path.join(project, "system", "site", "out");
     const doc = path.join(project, "knowledge", "embed-host.md");

@@ -61,6 +61,7 @@ import {
 } from "../record/ledger.js";
 import { loadRecord } from "../record/load.js";
 import type { Policy } from "../record/policy.js";
+import { publishedBlock } from "../record/private-keys.js";
 import type { Refusal } from "../record/refusal.js";
 import { BATCH, buildPendingSql, drain, FAIL_SQL, rowsToInputs, WRITE_SQL } from "./worker.js";
 
@@ -138,6 +139,8 @@ export async function buildStructure(
     files: ReadonlyMap<string, string>;
     treeRoot: string;
     modelId: string;
+    /** The policy's `private_keys`: withheld HERE, so the database never holds them. */
+    privateKeys?: readonly string[];
   },
 ): Promise<BuildStats> {
   const { tenantId, generation, manifest, modelId } = opts;
@@ -235,8 +238,11 @@ export async function buildStructure(
         CHUNK_POLICY,
         manifest.source_commit,
         // The author's own bytes, from the SAME split the body came from —
-        // never re-read and never re-serialised (`read` serves this verbatim).
-        split.ok && split.frontmatter !== null ? split.block : null,
+        // never re-read (`read` serves this verbatim), less the policy's
+        // private keys.
+        split.ok && split.frontmatter !== null
+          ? publishedBlock(split.block, opts.privateKeys ?? [])
+          : null,
       ],
     );
     nSources += 1;
@@ -850,6 +856,7 @@ export async function buildGeneration(
         files,
         treeRoot: knowledgeDir,
         modelId,
+        privateKeys: policy.privateKeys,
       });
       // Nothing to do? Compare what we JUST wrote against what is already
       // serving, using the content hashes buildStructure computed — never a

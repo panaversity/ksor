@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { actorKind } from "./actor.js";
 import { nearest } from "./near-miss.js";
+import { DERIVED_KEYS, LEGACY_KEYS, NAMESPACE_KEYS, PROFILE_KEYS } from "./profile.js";
 import type { Refusal } from "./refusal.js";
 import { parseYamlFile } from "./yaml-file.js";
 
@@ -48,7 +49,14 @@ const approvalRule = z.object({
  * mode.
  */
 const POLICY_KEYS: Readonly<Record<string, readonly string[]>> = {
-  "(root)": ["version", "audiences", "ownership", "approval_authorities", "takedown_authorities"],
+  "(root)": [
+    "version",
+    "audiences",
+    "ownership",
+    "approval_authorities",
+    "takedown_authorities",
+    "private_keys",
+  ],
   scope: ["paths", "types"],
   "an audience": ["description"],
   "an `ownership` rule": ["scope", "owner", "escalation"],
@@ -206,6 +214,43 @@ function checkScopes(
   }
 }
 
+/**
+ * A private key that may not be private, or can never match one.
+ *
+ * Only an extension key — one §2.7 preserves and the profile gives no meaning
+ * — may be withheld. Hiding `status` or `ksor` would publish a document whose
+ * governance a reader cannot see, which is critical rule 1.
+ */
+function checkPrivateKeys(keys: readonly string[], path: string): Refusal[] {
+  const governed: readonly string[] = [
+    ...PROFILE_KEYS,
+    ...NAMESPACE_KEYS,
+    ...LEGACY_KEYS,
+    ...DERIVED_KEYS,
+  ];
+  return keys.flatMap((key) => {
+    if (governed.includes(key)) {
+      return [
+        {
+          slug: SLUG,
+          path,
+          why: `\`private_keys\` names \`${key}\`, which is the profile's own — what a document says about its status, sources and approval is what a reader checks it by, so it is always published`,
+          fix: `remove \`${key}\`; only a key of your own may be private`,
+        },
+      ];
+    }
+    if (!key.includes(".")) return [];
+    return [
+      {
+        slug: SLUG,
+        path,
+        why: `\`private_keys\` names \`${key}\`, which matches nothing — a private key is a whole top-level key of a document's frontmatter, never a path into one, so this value would be published`,
+        fix: "name the top-level key, and keep what is private under it",
+      },
+    ];
+  });
+}
+
 const policySchema = z.object({
   version: z.string().min(1),
   audiences: z
@@ -219,6 +264,7 @@ const policySchema = z.object({
   takedown_authorities: z.object({
     actors: z.array(anyActor).min(1, "`takedown_authorities` needs non-empty `actors`"),
   }),
+  private_keys: z.array(z.string().min(1)).optional(),
 });
 
 export interface Scope {
@@ -241,6 +287,8 @@ export interface Policy {
   readonly takedownActors: readonly string[];
   readonly ownership: readonly OwnershipRule[];
   readonly approvalRules: readonly ApprovalRule[];
+  /** Top-level frontmatter keys no publication carries (`private-keys.ts`). */
+  readonly privateKeys: readonly string[];
   /** The parsed document. The key set is closed, so this is `POLICY_KEYS` and nothing else. */
   readonly raw: Readonly<Record<string, unknown>>;
 }
@@ -276,7 +324,7 @@ export function parsePolicy(text: string | null, path: string): PolicyResult {
         slug: SLUG,
         path,
         why: `\`${issue.path.map(String).join(".") || "(root)"}\`: ${issue.message}`,
-        fix: "the policy's shape is record spec §4: `version`, optional `audiences` and `ownership`, required `approval_authorities` and `takedown_authorities`",
+        fix: "the policy's shape is record spec §4: `version`, optional `audiences`, `ownership` and `private_keys`, required `approval_authorities` and `takedown_authorities`",
       })),
     };
   }
@@ -284,6 +332,7 @@ export function parsePolicy(text: string | null, path: string): PolicyResult {
   const unmatchable: Refusal[] = [];
   checkScopes(fm.ownership ?? [], "an `ownership` rule", path, unmatchable);
   checkScopes(fm.approval_authorities, "an `approval_authorities` rule", path, unmatchable);
+  unmatchable.push(...checkPrivateKeys(fm.private_keys ?? [], path));
   if (unmatchable.length > 0) return { ok: false, refusals: unmatchable };
   if (fm.audiences !== undefined && "public" in fm.audiences) {
     return {
@@ -305,6 +354,7 @@ export function parsePolicy(text: string | null, path: string): PolicyResult {
       takedownActors: fm.takedown_authorities.actors,
       ownership: fm.ownership ?? [],
       approvalRules: fm.approval_authorities,
+      privateKeys: [...new Set(fm.private_keys ?? [])],
       raw: loaded.value,
     },
   };

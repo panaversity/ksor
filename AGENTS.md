@@ -1598,6 +1598,27 @@ gateway` package, serve-by-spawn) is superseded._
     thing to keep true** when the door changes. Reversed if the Worker host
     cannot be kept working without a CI run of its own and nobody adds one.
 
+33. **A record may keep a frontmatter key of its own private** (owner,
+    2026-12-22, from the AgentFactory v2 team's review). Decision 27 preserves
+    keys the profile does not know, and every surface serves the frontmatter
+    whole — so a team's `editors:` was published to the web and to every agent
+    with nothing saying so. `private_keys` in `.ksor/governance.yaml` names
+    them.
+
+    **Withheld where a publication is made, never where it is read.** Staging,
+    bundles and ingest strip the key; nothing downstream holds the value, so no
+    route or query has to remember to. Decision 24 records why one exclusion
+    beats one per surface.
+
+    **Only an extension key may be listed.** The profile's own keys are refused
+    by name: critical rule 1 does not have a privacy exception.
+
+    **The absence is said in place**, as a comment naming the key — honest
+    absence, never silent weakness. It is publication, not secrecy: a clone
+    still holds the key. Contract: `specs/ksor/record/spec.md` §4. Reversed if
+    records need a value hidden from people who can clone, which is a second
+    repository and not a longer list.
+
 **Open questions — decide independently when the work arrives:** ~~how
 retrieval and abstention are implemented for `serve`~~ — decided 2026-08-19,
 decision 11: the predecessor kernel converts (revision trail: recorded as

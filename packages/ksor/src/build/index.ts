@@ -380,6 +380,7 @@ export function runBuild(
     files: record.files,
     assets: record.assets,
     dirs: record.dirs,
+    privateKeys: result.policy?.privateKeys ?? [],
   });
   const lock = composeLock({
     ksorVersion: options.version,

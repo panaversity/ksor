@@ -28,6 +28,7 @@ import { attachmentKindOf, parentDocumentOf } from "@panaversity/ksor-content";
 import {
   generateIndexes,
   linkTargets,
+  publishedText,
   resolveLink,
   sha256Hex,
   splitFrontmatter,
@@ -57,6 +58,8 @@ export interface BundleInput {
   readonly assets: ReadonlyMap<string, Uint8Array>;
   /** Record-relative directories under `knowledge/`, empty ones included. */
   readonly dirs: readonly string[];
+  /** The policy's `private_keys`, which no bundle carries. */
+  readonly privateKeys?: readonly string[];
 }
 
 /** A link from a body this bundle holds to a concept it excludes; both bundle-relative, with `.md`. */
@@ -116,7 +119,7 @@ export function planBundles(input: BundleInput): Bundle[] {
         ),
       ];
       for (const [rel, text] of bodies) {
-        files.set(rel, Buffer.from(text, "utf8"));
+        files.set(rel, Buffer.from(publishedText(text, input.privateKeys ?? []), "utf8"));
         // What the body reaches. An asset rides along — ONLY a referenced one,
         // or an image nothing published mentions would ship into every bundle.
         // A companion's links resolve against its parent's id, exactly as the

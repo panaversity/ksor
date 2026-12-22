@@ -198,4 +198,16 @@ describe("bundleDigest — sha256 over the sorted (path, sha256) pairs", () => {
     const [p2] = planBundles(INPUT);
     expect(bundleDigest(p1!.files)).toBe(bundleDigest(p2!.files));
   });
+
+  it("carries no private key, and says one was withheld", () => {
+    const files = new Map(INPUT.files);
+    files.set(
+      "knowledge/policies/purchase-approval.md",
+      doc("Purchase approval", "Body.\n").replace("status:", "editors: [Kim]\nstatus:"),
+    );
+    const [bundle] = planBundles({ ...INPUT, files, privateKeys: ["editors"] });
+    const served = text(bundle?.files.get("policies/purchase-approval.md"));
+    expect(served).not.toContain("Kim");
+    expect(served).toContain("# withheld by .ksor/governance.yaml: editors");
+  });
 });
