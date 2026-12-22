@@ -217,9 +217,14 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
           {deck === null ? null : <Flashcards deck={deck} />}
           {quiz === null ? null : <Quiz quiz={quiz} />}
         </StudyAids>
-        {/* The notes always render: they were part of the author's text, so
-          `site.governance: false` hides the declared sources and not these. */}
-        <Provenance entries={showGovernance ? governance.sources : []} notes={notes} />
+        {/* The notes always render: they are the author's own text, so
+          `site.governance: false` hides the declared sources and not these —
+          and the list is then called what it is. */}
+        <Provenance
+          title={showGovernance ? "Sources" : "Notes"}
+          entries={showGovernance ? governance.sources : []}
+          notes={notes}
+        />
       </DocsPage>
     </TocItems>
   );

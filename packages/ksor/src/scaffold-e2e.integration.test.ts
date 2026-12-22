@@ -1543,7 +1543,9 @@ ${body}
       /<a[^>]+href="https:\/\/intranet\.example\.com\/legal\/refunds-v4"[^>]*>/,
     );
     // …and the scope descriptor beside it is NOT wrapped in an anchor.
-    expect(refundSources).toMatch(/<li[^>]*>(?:(?!<a ).)*?Board minutes<\/li>/s);
+    // It is cited, so the entry carries the footnote's own words, once.
+    expect(refundSources).toMatch(/<li[^>]*>Board minutes, §2\./);
+    expect(withdrawn.split("Board minutes").length - 1, "one entry per source").toBe(1);
 
     // SEARCH results carry the badge too. The dialog runs in the browser over
     // a static index with no field for it, so the map travels in the document;

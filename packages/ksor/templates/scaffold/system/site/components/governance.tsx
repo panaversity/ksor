@@ -364,9 +364,11 @@ function day(instant: string): ReactElement {
  * them. One entry each — a footnote has to be able to point at exactly one.
  */
 export function Provenance({
+  title,
   entries,
   notes = [],
 }: {
+  title: string;
   entries: readonly {
     readonly id: string | null;
     readonly title: string | null;
@@ -390,7 +392,7 @@ export function Provenance({
       {/* `footnote-label` is the id GFM's superscripts name in their
           `aria-describedby`, so a screen reader hears what the number is. */}
       <h2 id="footnote-label" className="ksor-section-label mb-2">
-        Sources
+        {title}
       </h2>
       {/* break-words, because a source is often a long unbroken URL: on a
           phone it overflowed its row by 175px under an ancestor with
