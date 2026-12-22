@@ -158,6 +158,51 @@ timings did not improve (632 / 631 / 419 ms) and a takedown was still refused
 on the next poll. The likely reason is that ksor's serving
 queries run inside transactions; the cause was not isolated. §5's caution stands, but there is no latency to buy.
 
+## 3b · The re-measurement (2026-12-22, after the round-trip work)
+
+Same shape as §3a — a Worker on Workers Free, placed in `aws:us-east-2`,
+Hyperdrive in front of a fresh Neon database there, one client — built from
+`main` after the split (§1), the round-trip work
+(`specs/ksor/round-trips/spec.md`) and the Node host move. The fixture was
+embedded with the key-free `fake` provider, so this measures the database
+path and says nothing new about retrieval quality. Twenty sequential calls per
+tool, per setting, server-side:
+
+| Call      | `KSOR_DB_PIPELINE=0` | Default (pipelined) | Change |
+| --------- | -------------------- | ------------------- | ------ |
+| `search`  | 579 ms               | 323 ms              | −44%   |
+| `read`    | 555 ms               | 338 ms              | −39%   |
+| `outline` | 368 ms               | 229 ms              | −38%   |
+
+The unpipelined column reproduces §3a (560 / 519 / 348), so the two runs are
+comparable. Replies were identical between the settings apart from timestamps
+and the snapshot token that embeds one, and `read` and `outline` matched a
+Node host on the same database byte for byte.
+
+**Hyperdrive passes a pipeline through, and so does PgBouncer.** That was the
+open question in the round-trips spec. A scoped four-statement transaction
+through Hyperdrive read the tenant setting it had just bound, pipelined and
+not. The real CLI against Neon's pooled endpoint (PgBouncer, transaction mode)
+gave the same replies with pipelining on as off.
+
+**But a pipelined statement is not free there.** Through Hyperdrive one query
+took 37–47 ms and a four-statement transaction 143–160 ms sequential against
+97–110 ms pipelined — one round trip would have been about 40. Each further
+statement in a flight costs roughly 20 ms, so the intermediary handles them
+one after another rather than as a batch. The plain 50 ms delay proxy in the
+round-trips spec could not show this; it is why the gain here is about 40%
+and not the 73% measured there. What would cut it further is fewer STATEMENTS
+per call, not fewer round trips — the envelope's `BEGIN`, `set_config` and
+`COMMIT` are still three of the four.
+
+**A fresh instance still pays the boot checks.** Composing the door took 1,169 ms
+median pipelined against 1,911 ms unpipelined (nine and eight cold calls).
+Better, and still over a second before a new instance answers.
+
+**Not re-measured:** throughput under load (the free plan's daily query budget
+makes a stress run cost a day of serving, §3a), Cloudflare's handler, and
+sign-in with real tokens.
+
 ## 4 · Which MCP handler
 
 The protocol step is made swappable — `createDoor({ mcpHandler })` — with the
@@ -231,13 +276,19 @@ Containers; replacing the Dockerfile, which stays the portable artifact
 3. **CORS on the door**, on every host: should ksor answer it, and for which
    origins? Today a browser client cannot call the door.
 4. **Whether to carry a second host at all.** _Decided by the owner,
-   2026-12-21: Workers is a goal, reached in order._ (1) Land the split in §1
-   — done in panaversity/ksor#299, which leaves `runHttp` in the same module
-   as the door, so step 3 must move the Node host out before a Worker bundle
-   can import the door without the Node listener. (2) Cut a call from about ten
-   database round trips to two or three, which speeds up every host.
-   (3) Re-measure on Cloudflare against §3a; ship the Worker host only if the
-   numbers hold, and say what plan they were taken on.
+   2026-12-21: Workers is a goal, reached in order._ (1) The split in §1 —
+   done, panaversity/ksor#299. (2) Fewer database round trips per call — done,
+   panaversity/ksor#302. (3) Move the Node host out of the door's module graph
+   (done, panaversity/ksor#304) and re-measure — done, §3b.
+
+   **Where that leaves it (recommendation, 2026-12-22):** a warm call is now
+   230–340 ms, which is usable; a fresh instance is over a second, which is
+   not yet something to promise. Ship the Worker host as a documented recipe
+   an adopter opts into, with §3b's numbers stated, when a record asks for it;
+   do not make it the default or scaffold it until the boot checks are traced
+   and shortened and one run is taken on a paid plan under load. Two pieces of
+   work would move the numbers: the boot checks (untraced), and statements per
+   call (§3b).
 
 [hd-cache]: https://developers.cloudflare.com/hyperdrive/concepts/query-caching/
 [hd-pricing]: https://developers.cloudflare.com/hyperdrive/platform/pricing/

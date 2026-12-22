@@ -126,12 +126,12 @@ Replies were identical apart from their timestamps.
 
 ## 4 · What is not known yet
 
-- **Whether poolers pass a pipeline through.** PgBouncer in transaction mode
-  and Hyperdrive each sit between the door and Postgres. The protocol allows
-  it; neither was tested. If one does not, the option is off for that
-  deployment and the door is exactly as fast as today — so it ships as a
-  default with an off switch (`KSOR_DB_PIPELINE=0`), and step 3 of the Workers
-  goal re-measures through Hyperdrive before any claim is made about Workers.
+- **Poolers pass a pipeline through — measured 2026-12-22.** Hyperdrive and
+  Neon's PgBouncer endpoint both gave identical replies with pipelining on.
+  The saving through them is about 40%, not the 73% of the plain-delay table
+  above, because each statement in a flight still costs about 20 ms there
+  (`specs/ksor/workers/spec.md` §3b). `KSOR_DB_PIPELINE=0` stays as the switch
+  for a pooler nobody has tested.
 - **`pipeline` upstream:** documented, opt-in, added in 8.23.0 (the floor
   every package here already declares). Its one stated caveat is the one
   `scopedFlight` enforces: do not pipeline a query that needs an earlier
