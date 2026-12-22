@@ -27,8 +27,16 @@ import { knowledgeSourceDir } from "./lib/stage-knowledge";
 // are staged into a filtered copy FIRST, for EVERY build, and this is where
 // that copy is chosen: one directory, one filter, every surface downstream.
 // See lib/stage-knowledge.ts.
+// Staged ONCE, and shared. Every collection reads the same staged copy of the
+// record, and the staging function stages the whole record on every call,
+// under the stage lock — so one call per collection was five stagings per
+// load of this file, and a build loads it twice. On a 172-document record,
+// two pages opened together waited out that lock and answered 500 (reported
+// from a live project, 2026-12-22).
+const stagedDir = knowledgeSourceDir();
+
 export const docs = defineDocs({
-  dir: knowledgeSourceDir(),
+  dir: stagedDir,
   docs: {
     // TWO exclusions, and they are the whole of "an attachment is not a
     // document" and "an index is not a document". The route table, the
@@ -82,7 +90,7 @@ export const docs = defineDocs({
  */
 export const summaries = defineCollections({
   type: "doc",
-  dir: knowledgeSourceDir(),
+  dir: stagedDir,
   files: ["**/*.summary.md"],
   postprocess: {
     // So the page can count the summary's words for its reading time without
@@ -105,7 +113,7 @@ export const summaries = defineCollections({
  */
 export const decks = defineCollections({
   type: "meta",
-  dir: knowledgeSourceDir(),
+  dir: stagedDir,
   files: ["**/*.flashcards.yaml"],
   schema: DeckSchema,
 });
@@ -120,7 +128,7 @@ export const decks = defineCollections({
  */
 export const quizzes = defineCollections({
   type: "meta",
-  dir: knowledgeSourceDir(),
+  dir: stagedDir,
   files: ["**/*.quiz.yaml"],
   schema: QuizSchema,
 });
@@ -128,7 +136,7 @@ export const quizzes = defineCollections({
 /** The presentation that teaches a document — see components/slides.tsx. */
 export const slides = defineCollections({
   type: "meta",
-  dir: knowledgeSourceDir(),
+  dir: stagedDir,
   files: ["**/*.slides.yaml"],
   schema: SlidesSchema,
 });

@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { publicEnvFrom } from "./lib/public-env.mjs";
+
 const withMDX = createMDX();
 
 // The scaffold repo root, two levels up from system/site. The record
@@ -24,11 +26,8 @@ function loadRootEnv() {
   } catch {
     return; // no .env is the normal case — only .env.example ships
   }
-  for (const line of contents.split("\n")) {
-    const match = /^\s*(NEXT_PUBLIC_[A-Z0-9_]+)\s*=\s*(.*)$/.exec(line);
-    if (match?.[1] !== undefined && process.env[match[1]] === undefined) {
-      process.env[match[1]] = (match[2] ?? "").trim().replace(/^["']|["']$/g, "");
-    }
+  for (const [name, value] of Object.entries(publicEnvFrom(contents))) {
+    if (process.env[name] === undefined) process.env[name] = value;
   }
 }
 loadRootEnv();
