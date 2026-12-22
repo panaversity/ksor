@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  createPool,
   ConnectTimeoutError,
   PoolTimeoutError,
   isOperationalError,
@@ -199,5 +200,38 @@ describe("connect timeout vs pool saturation", () => {
   it("says which bound it hit, so an operator can tell the two apart", () => {
     expect(new ConnectTimeoutError(10_000).message).toMatch(/waking from suspend/);
     expect(new PoolTimeoutError().message).toMatch(/saturated/);
+  });
+});
+
+describe("the pool's idle-error line", () => {
+  const logged = (emit: (pool: ReturnType<typeof createPool>) => void): string[] => {
+    const lines: string[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]): void => void lines.push(args.join(" "));
+    try {
+      // No connection is opened: a pool connects on first use.
+      emit(createPool("postgres://u:p@127.0.0.1:1/db", { maxSize: 1, minSize: 0 }));
+    } finally {
+      console.error = original;
+    }
+    return lines;
+  };
+
+  it("reports a connection the SERVER dropped", () => {
+    const dropped = Object.assign(new Error("terminating connection"), { code: "57P01" });
+    expect(logged((pool) => pool.emit("error", dropped, {}))).toEqual([
+      "db pool: idle client error (Error 57P01) — connection discarded",
+    ]);
+  });
+
+  it("says nothing about a connection WE were already closing", () => {
+    // Found live on a Cloudflare Worker, 2026-12-22: with connect-per-request
+    // every connection is closed on release, and the runtime's socket reports
+    // "This socket has been closed" on the way out. Three lines per call, none
+    // of them a problem, on the one channel an operator reads for real ones.
+    const closing = Object.assign(new TypeError("This socket has been closed."), {
+      client: { _ending: true },
+    });
+    expect(logged((pool) => pool.emit("error", closing, closing.client))).toEqual([]);
   });
 });

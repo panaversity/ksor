@@ -365,6 +365,12 @@ export function createPool(dsn: string, options: DomainPoolOptions): pg.Pool {
     // whether an idle server keeps sockets open. With min 0 — the default — a
     // quiet server drops to ZERO open connections after this long.
     idleTimeoutMillis: options.idleTimeoutMs ?? 10_000,
+    // Connect-per-request has to hold for EVERY way out of the pool, and
+    // `pool.query` releases its own client — it never reaches the destroy in
+    // `withGuardedClient`. `maxUses: 1` is pg-pool's own rule for the same
+    // thing: a client is retired after one checkout, whoever released it.
+    // Read per pool, at creation, like the pipeline switch below.
+    ...(connectPerRequest() ? { maxUses: 1 } : {}),
     // Read here, per pool — see pipelineEnabled.
     ...(pipelineEnabled() ? { pipeline: true } : {}),
   } as pg.PoolConfig);
@@ -377,7 +383,13 @@ export function createPool(dsn: string, options: DomainPoolOptions): pg.Pool {
   // pg discards the broken client itself; our job is to not crash, and to say
   // what happened without leaking the DSN (found via a CI flake whose real
   // subject was this, 2026-08-20).
-  pool.on("error", (error: Error & { code?: string }) => {
+  pool.on("error", (error: Error & { code?: string; client?: { _ending?: boolean } }) => {
+    // A connection WE are closing is not a discarded connection. On a runtime
+    // whose socket reports its own close as an error, every release under
+    // connect-per-request lands here — three lines a call, none a problem, on
+    // the channel an operator reads for the real ones (found live, 2026-12-22).
+    // `_ending` is set by `client.end()` and by nothing the server does.
+    if (error.client?._ending === true) return;
     const code = error.code === undefined ? "" : ` ${error.code}`;
     // Same rule as ContentStoreError's: a parenthetical that would say only
     // "(Error)" identifies nothing and reads as a truncated diagnostic. With a

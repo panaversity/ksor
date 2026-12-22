@@ -67,6 +67,22 @@ describe.runIf(adminDsn !== "")("connect-per-request (db)", () => {
     expect(pool.totalCount, "and closes that one too").toBe(0);
   }, 60_000);
 
+  it("ON: a bare pool.query closes its connection too — no path leaves one behind", async () => {
+    // Found live on a Cloudflare Worker, 2026-12-22: two boot checks use
+    // `pool.query`, which releases its client itself and so never reached the
+    // destroy in `withGuardedClient`. They left idle connections in the pool,
+    // and on a runtime that ties a socket to the request that opened it the
+    // next request to draw one stalled until it was cancelled.
+    process.env["KSOR_DB_CONNECT_PER_REQUEST"] = "1";
+    const pool = track(createPool(dsn, { maxSize: 4, minSize: 0, idleTimeoutMs: 60_000 }));
+    await pool.query("SELECT 1");
+    await pool.query("SELECT 2");
+    expect(
+      { total: pool.totalCount, idle: pool.idleCount },
+      "an idle connection survived a call",
+    ).toEqual({ total: 0, idle: 0 });
+  });
+
   it("OFF (the default): the connection is REUSED, then expires on the idle clock", async () => {
     const pool = track(createPool(dsn, { maxSize: 4, minSize: 0, idleTimeoutMs: 500 }));
 
