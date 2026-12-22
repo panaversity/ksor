@@ -913,6 +913,26 @@ CI — and a first deploy without it serves an empty record. Full walkthrough:
   **Not `:::warning`.** That form is a dialect: a record written in one renders
   as literal colons in every reader except the one site that understands it.
 
+- **A diagram, as a `mermaid` fence.** The site draws it, GitHub draws the same
+  block, and an agent reads your source:
+
+  ````md
+  ```mermaid
+  flowchart TB
+    Q[Question] --> C{Covered?}
+    C -->|yes| A[Answer with a citation]
+    C -->|no| N[Say it is not covered]
+  ```
+  ````
+
+  One the site cannot draw is shown as its source, and the build names the file
+  and line, so read the build's output. Say in the text what the diagram shows:
+  a passage an agent cites is prose, not a picture.
+
+- **A table of three or more columns** becomes one card per row on a phone, each
+  value under its column's name. Put what the row is about in the first column:
+  it is the card's title.
+
 - **An equation, in GitHub's maths syntax.** A displayed equation is a fence
   whose language is `math`; an inline one is a code span with a dollar sign
   against each backtick:

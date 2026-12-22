@@ -1,6 +1,7 @@
 import defaultMdxComponents from "fumadocs-ui/mdx";
 
 import { WrappableCodeBlock } from "@/components/code-block";
+import { Diagram } from "@/components/diagram";
 import { Embed } from "@/components/embed";
 import { CodeBlockTabsTrigger } from "fumadocs-ui/components/codeblock";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
@@ -41,6 +42,8 @@ export function getMDXComponents(components?: MDXComponents) {
     // `rehypeEmbeds` (source.config.ts) rewrites a link titled `embed` into
     // this; an unknown component fails the build, so it has to be in the map.
     Embed,
+    // `rehypeMermaid` turns a `mermaid` fence into this.
+    Diagram,
     // `remarkCodeTab` (source.config.ts) rewrites consecutive fenced blocks
     // that declare `tab="…"` into these, for the same reason.
     Tabs,

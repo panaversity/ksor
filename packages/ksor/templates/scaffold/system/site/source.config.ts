@@ -9,6 +9,8 @@ import { rehypeGithubAlerts } from "./lib/alert-rule";
 import { rehypeEmbeds } from "./lib/embed-rule";
 import { rehypeFootnoteSources } from "./lib/footnote-rule";
 import { remarkGithubMath } from "./lib/math-rule";
+import { rehypeMermaid } from "./lib/mermaid-rule";
+import { rehypeStackedTables } from "./lib/table-rule";
 import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
 import { z } from "zod";
 import { DeckSchema } from "./lib/deck";
@@ -142,6 +144,26 @@ export const slides = defineCollections({
   schema: SlidesSchema,
 });
 
+/**
+ * Draw one diagram, at build time. Imported on the first one, so a record
+ * without a diagram never loads the library. Exact-pinned like KaTeX: its
+ * output is part of the page. `strict` is not the record's to loosen, and
+ * mermaid ignores a diagram that tries.
+ *
+ * One instance per theme, because settings belong to the instance and pages
+ * are compiled at the same time.
+ */
+const drawers = new Map<string, ReturnType<typeof import("mermaid").createMermaid>>();
+async function drawDiagram(id: string, source: string, theme: "default" | "dark"): Promise<string> {
+  let drawer = drawers.get(theme);
+  if (drawer === undefined) {
+    drawer = (await import("mermaid")).createMermaid();
+    drawer.initialize({ startOnLoad: false, securityLevel: "strict", theme });
+    drawers.set(theme, drawer);
+  }
+  return (await drawer.render(id, source)).svg;
+}
+
 export default defineConfig({
   mdxOptions: {
     /**
@@ -192,7 +214,13 @@ export default defineConfig({
      * place; the page decides whether there is a deck to put there. See
      * lib/teaching-aid-rule.ts.
      */
-    rehypePlugins: [
+    // The function form, because one plugin has to run before fumadocs' own
+    // highlighter. The rest keep the order the array form gave them: after the
+    // highlighter and before the table of contents.
+    rehypePlugins: ([highlight, toc]) => [
+      /** A `mermaid` fence, as the diagram it describes. See lib/mermaid-rule.ts. */
+      [rehypeMermaid, { draw: drawDiagram, warn: (message: string) => console.warn(message) }],
+      highlight,
       [rehypeTeachingAid, { isAttachment }],
       /**
        * A passage the reader must not miss, as a CALLOUT.
@@ -233,6 +261,9 @@ export default defineConfig({
        * left to the highlighter exactly as before.
        */
       rehypeKatex,
+      /** Tables of three or more columns, as cards in a narrow column. See lib/table-rule.ts. */
+      rehypeStackedTables,
+      toc,
     ],
     /**
      * Alternative versions of the same instruction, as TABS.

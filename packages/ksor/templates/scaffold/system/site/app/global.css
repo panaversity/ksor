@@ -754,6 +754,82 @@ html > body[data-scroll-locked] {
   border-bottom: 0;
 }
 
+/* A table of three or more columns, in a column too narrow for it, is one card
+   per row (lib/table-rule.ts marks them). The COLUMN decides, not the screen:
+   on a tablet the sidebar leaves a column as narrow as a phone's. */
+#nd-page .prose div:has(> table[data-stack]) {
+  container-type: inline-size;
+}
+
+@container (width < 36rem) {
+  #nd-page .prose table[data-stack],
+  #nd-page .prose table[data-stack] :is(tbody, td) {
+    display: block;
+  }
+
+  /* Out of sight, not out of the page: a screen reader still has the heads. */
+  #nd-page .prose table[data-stack] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  #nd-page .prose table[data-stack] tbody tr {
+    display: block;
+    padding: 0.75rem 1rem 0.875rem;
+  }
+
+  #nd-page .prose table[data-stack] tbody td {
+    padding: 0;
+    border: 0;
+    /* A column's own alignment is an inline style, and means nothing here. */
+    text-align: start !important;
+  }
+
+  /* The row's first cell is what the row is about, so it titles the card. */
+  #nd-page .prose table[data-stack] td:first-child {
+    font-weight: 600;
+  }
+
+  #nd-page .prose table[data-stack] td:first-child:empty {
+    display: none;
+  }
+
+  #nd-page .prose table[data-stack] td + td {
+    margin-top: 0.5rem;
+  }
+
+  #nd-page .prose table[data-stack] td + td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--color-fd-muted-foreground);
+  }
+}
+
+/* A diagram (components/diagram.tsx). It narrows with its column by a quarter
+   at most, because past that its labels stop being text; then it scrolls in
+   its own frame, as code does. */
+.ksor-diagram {
+  margin-block: 1.5rem;
+  padding: 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 0.75rem;
+  background: var(--color-fd-card);
+}
+
+.ksor-diagram svg {
+  display: block;
+  min-width: min(calc(var(--diagram-width) * 0.75), 36rem);
+  height: auto;
+  margin-inline: auto;
+}
+
 /* A quotation is an aside, so it steps back rather than shouting in full ink.
    Italic at 16px in a system sans is a default, not a choice — and it is the
    least readable setting of the three things a blockquote could be. */
