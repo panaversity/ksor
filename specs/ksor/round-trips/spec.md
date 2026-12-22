@@ -170,9 +170,12 @@ slower than before.
   every package here already declares). Its one stated caveat is the one
   `scopedFlight` enforces: do not pipeline a query that needs an earlier
   answer.
-- **Start-up on Cloudflare itself.** §3b shortens the wait locally and through
-  a plain delay; it has not been re-measured on a Worker, where each statement
-  also carries a cost of its own (`specs/ksor/workers/spec.md` §3b).
+- **Start-up on Cloudflare — measured 2026-12-22.** The build before §3b and
+  the build after, deployed in turn to one Worker (Workers Free, Hyperdrive,
+  Neon in the same region), three deploys of 25 `/ready` calls each. Composing
+  the door on a fresh instance took a median **424 ms before (43 cold starts,
+  370–800) and 115 ms after (23 cold starts, 89–212)**. Sign-in and load were
+  not part of this run.
 
 ## 5 · Out of scope
 
