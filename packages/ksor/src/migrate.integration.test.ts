@@ -981,6 +981,20 @@ describe("ksor migrate — the takedown ledger is never regenerated", () => {
     expect(r.stderr).toContain("KSOR_WALK_DSN");
   });
 
+  it("does not need the database for a record already in the current format", () => {
+    const root = repo([
+      [
+        "instance.md",
+        instance[1].replace("format: 1", "format: 2\ntitle: Acme\ndescription: Scope."),
+      ],
+      [concept[0], concept[1].replace("---\n\nBody", "ksor:\n  audience: [public]\n---\n\nBody")],
+    ]);
+    const r = run(root, "migrate", "--actor", ACTOR);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).toContain("KSOR_WALK_DSN");
+    expect(r.stderr).toContain("ksor-takedown-unledgered");
+  });
+
   /**
    * With a ledger already in the record, an unreadable database is a NOTE, not
    * a refusal: the denials are in the file, so nothing is republished, and the
@@ -1083,7 +1097,9 @@ describe("ksor migrate --write-site", () => {
             private: true,
             type: "module",
             scripts: { build: "next build", dev: "next dev", "check:css": "stylelint ." },
-            dependencies: { next: "16.0.0", "date-fns": "4.1.0" },
+            dependencies: { next: "16.0.0", "date-fns": "4.1.0", "rehype-katex": "7.0.1" },
+            // Not the version ksor pinned, so it is the adopter's.
+            devDependencies: { "@types/katex": "0.16.7" },
           },
           null,
           2,
@@ -1095,9 +1111,12 @@ describe("ksor migrate --write-site", () => {
     expect(r.status, r.stderr).toBe(0);
     const after = JSON.parse(read(root, "system/site/package.json")) as {
       dependencies: Record<string, string>;
+      devDependencies: Record<string, string>;
       scripts: Record<string, string>;
     };
 
+    expect(after.dependencies, "a package ksor retired goes").not.toHaveProperty("rehype-katex");
+    expect(after.devDependencies["@types/katex"], "one they changed stays").toBe("0.16.7");
     expect(after.dependencies["next"], "ksor owns the pin it ships").toBe(
       template.dependencies["next"],
     );

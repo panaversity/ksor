@@ -647,7 +647,13 @@ async function collectDenials(
     // worth saying and not worth refusing over, because the commonest run in
     // that state is an offline `--write-site` (a `.ksor/takedowns.yaml` cannot
     // be worked out from a DSN nobody exported).
-    if (hasLedger) {
+    //
+    // A record already at format 2 is in the same position without a ledger: it
+    // is not being migrated, its site has built from the committed ledger all
+    // along, and ingest and the door both refuse a row no entry accounts for.
+    // Refusing it kept a project with no database from every site update,
+    // security ones included (found live on 0.0.70, 2026-12-22).
+    if (hasLedger || fm["format"] === 2) {
       io.err(
         `not reading ${dsnEnv}: it is unset, so any denylist row this record's ledger does not\n` +
           `account for stays unaccounted for (\`ksor ingest\` refuses it as ksor-takedown-unledgered).\n` +
@@ -1054,6 +1060,13 @@ function siteChanges(root: string, templatesDir: string, stamps: Stamps): FileCh
   return out;
 }
 
+/** Packages the emitted site used to pin, at the version it pinned them. */
+const RETIRED: Readonly<Record<string, string>> = {
+  // Held KaTeX to a line under GHSA-238p-pmpm-9mq7; lib/math-rule.ts renders.
+  "rehype-katex": "7.0.1",
+  "@types/katex": "0.16.8",
+};
+
 /**
  * The site manifest, merged: what ksor pins wins, what the adopter added stays.
  *
@@ -1062,7 +1075,8 @@ function siteChanges(root: string, templatesDir: string, stamps: Stamps): FileCh
  * (they are what the emitted site is built and tested against, and a security
  * bump reaches an existing project through exactly this path), and the adopter
  * owns everything else in them. A key ksor no longer ships is left alone rather
- * than deleted: this cannot tell one it retired from one the adopter added.
+ * than deleted, except a `RETIRED` one still at the exact version ksor pinned:
+ * that one ksor added and only ksor's own reissued files used.
  *
  * Unparseable on either side falls back to the template, which is the same
  * whole-file offer every other site file gets — a diff, gated on `--write`.
@@ -1097,6 +1111,7 @@ function mergeSiteManifest(before: string, template: string): string {
     // than reordering every line around them.
     const merged: Record<string, unknown> = {};
     for (const [name, version] of Object.entries(adopters)) {
+      if (!(name in ours) && RETIRED[name] === version) continue;
       merged[name] = name in ours ? ours[name] : version;
     }
     for (const [name, version] of Object.entries(ours)) {

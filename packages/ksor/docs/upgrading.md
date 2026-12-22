@@ -11,7 +11,7 @@ does to you — it is `ksor migrate` **offering** a diff you read and apply.
 
 Nothing here changes a byte until you pass `--write`.
 
-## The four steps
+## The five steps
 
 ```sh
 # 1. take the new tool
@@ -23,8 +23,20 @@ pnpm exec ksor migrate --instance instance.md --write-site
 # 3. apply it
 pnpm exec ksor migrate --instance instance.md --write-site --write --actor human:<your-id>
 
-# 4. rebuild, and check
+# 4. install what the site now pins
+pnpm install        # npm and bun: see below
+
+# 5. rebuild, and check
 pnpm build && pnpm check
+```
+
+**On npm or bun, make step 4 a clean install.** They can keep a package's old
+copy for the packages that depend on it, and the site then has two versions of
+Next.js and fails its type check:
+
+```sh
+rm -rf node_modules system/site/node_modules package-lock.json bun.lock
+npm install         # or: bun install
 ```
 
 `--actor` is required for step 3 whenever the migration touches governance, and
@@ -62,9 +74,9 @@ REFUSES a lock missing one (`ksor-lock-invalid`) instead of regenerating it: the
 lock is also a takedown baseline, and a baseline nothing can parse is one that
 quietly holds nothing. So the file has to GO before the first build on a new
 ksor, and step 3 is what removes it — the diff shows the deletion like any
-other. Step 4 then writes the current one.
+other. Step 5 then writes the current one.
 
-Skip the migration and step 4 tells you the same thing: `ksor build` exits 1
+Skip the migration and step 5 tells you the same thing: `ksor build` exits 1
 naming the file, and so does `pnpm build`, which runs it first. Nothing is lost
 — a lock is computed from the tree, never edited.
 
@@ -74,8 +86,8 @@ Every other file under `system/site` is reissued whole. `system/site/package.jso
 is not, because it is a register with two authors: ksor owns the entries it
 ships, you own everything else. So a dependency or script you added survives the
 upgrade, and the pins ksor ships move to the new versions. An entry ksor no
-longer ships is left alone rather than deleted — the tool cannot tell one it
-retired from one you added.
+longer ships is left alone rather than deleted, unless ksor added it and it is
+still at the exact version ksor pinned.
 
 ## What `migrate` does not carry
 
@@ -125,7 +137,7 @@ thing it cannot know — a title, a description, a `generated.at`, or the actor
 behind a takedown it found in a database — and tells you the flag or the edit
 that supplies it. Two you will meet often:
 
-- **A record that declares `database:`** refuses until `KSOR_DB_URL` is
+- **A record in the older format that declares `database:`** refuses until `KSOR_DB_URL` is
   exported, because denials living only in that database would be republished by
   a migration that never read them. Export it, or remove `database:` if the
   record no longer has one.
