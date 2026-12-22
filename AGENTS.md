@@ -700,6 +700,16 @@ gateway` package, serve-by-spawn) is superseded._
     `specs/ksor/round-trips/spec.md`. Reversed if a pooler in real use
     mishandles it and the default has to flip._
 
+    _Revision 2026-12-22: that re-measurement is taken, and "NOT yet tested"
+    above is no longer true. Hyperdrive and Neon's PgBouncer endpoint both pass
+    a pipeline through with identical replies. On a live Worker a `search` went
+    579 → 323 ms, a `read` 555 → 338 ms, an `outline` 368 → 229 ms — about 40%,
+    not the 73% the plain 50 ms delay showed, because each statement in a
+    flight still costs roughly 20 ms through the pooler: it handles them in
+    turn, not as a batch. So the next saving there is fewer STATEMENTS per
+    call, which this decision does not attempt. Record:
+    `specs/ksor/workers/spec.md` §3b._
+
 18. **One rule, two surfaces, one table** (2026-08-21, from the visibility
     leak's fourth recurrence). The site and the kernel enforce the SAME
     visibility rule in two languages — TypeScript in the site's build, SQL in
