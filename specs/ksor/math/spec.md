@@ -59,12 +59,14 @@ gap is disclosed, not hidden — see open question 2.
   any rehype plugin of the site's own runs, so a rehype step would meet a
   ` ```math ` fence as already-highlighted code. Marking changes nothing about
   the markdown, and the machine surfaces republish the staged bytes regardless.
-  `rehype-katex` renders the two classes. The module is a leaf: KaTeX arrives as
-  its `validate` option from `source.config.ts`.
-- `katex` (0.16.47, the line `rehype-katex` 7.0.1 depends on, so one KaTeX
-  renders the HTML and ships the stylesheet) and `rehype-katex` as exact-pinned
-  dependencies of the **scaffold's** site package, plus `@types/katex` as a dev
-  dependency, never of `@panaversity/ksor` (no kernel dependency decision).
+  `rehypeMath`, in the same module, renders the two classes after the footnote
+  rule has run. The module is a leaf: KaTeX arrives as its `validate` and
+  `render` options from `source.config.ts`.
+- `katex` and `hast-util-from-html-isomorphic` as exact-pinned dependencies of
+  the **scaffold's** site package, never of `@panaversity/ksor` (no kernel
+  dependency decision). _Revision 2026-12-22: `rehype-katex` is gone. It holds
+  KaTeX to 0.16, which GHSA-238p-pmpm-9mq7 covers (fixed in 0.18.2), and two
+  KaTeX versions would render HTML the shipped stylesheet does not match._
   KaTeX's stylesheet is imported in `app/layout.tsx` and bundled with its fonts.
 - `ksor migrate --write-site` offers the rule module, the `source.config.ts`
   and `app/layout.tsx` changes, and the dependencies merged into the site

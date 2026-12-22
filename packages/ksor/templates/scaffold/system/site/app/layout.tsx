@@ -2,8 +2,8 @@ import { RootProvider } from "fumadocs-ui/provider/next";
 import "./global.css";
 // KaTeX's own stylesheet and fonts, bundled by the build — so a page with
 // maths makes no request to a CDN (lib/math-rule.ts). It must be the same
-// KaTeX that rendered the HTML, which is why `katex` is pinned to the line
-// rehype-katex depends on.
+// KaTeX that rendered the HTML, which is why source.config.ts calls `katex`
+// itself rather than through a plugin that brings its own copy.
 import "katex/dist/katex.min.css";
 import type { Metadata } from "next";
 import { appTitle } from "@/lib/shared";

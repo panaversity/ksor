@@ -21,10 +21,10 @@
  * `data.hName` changes what the NODE becomes in hast and nothing about the
  * markdown — and the machine surfaces (`/md/`, `llms-full.txt`) republish the
  * staged bytes anyway (lib/stage-manifest.ts), so an agent reads the author's
- * TeX either way. `rehype-katex` then renders the two classes set here.
+ * TeX either way. `rehypeMath` then renders the two classes set here.
  *
- * A LEAF: no imports. KaTeX arrives as the `validate` option from
- * source.config.ts, so the tests can hold the rule without installing it.
+ * A LEAF: no imports. KaTeX arrives as the `validate` and `render`
+ * options from source.config.ts, so the tests can hold the rule without installing it.
  */
 
 /** The code spans that are maths, and — the larger half — those that are not. */
@@ -162,4 +162,34 @@ export function remarkGithubMath(options: MathOptions): (tree: MathNode, file: M
 
     visit(tree);
   };
+}
+
+/** The slice of hast this touches, written structurally for the same reason. */
+interface HastNode {
+  type: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+}
+
+export interface MathRenderOptions {
+  /** The expression as hast. It was validated above, so this does not refuse. */
+  render: (tex: string, display: boolean) => unknown[];
+}
+
+/** Replaces each element `remarkGithubMath` marked with the drawn expression. */
+export function rehypeMath(options: MathRenderOptions): (tree: HastNode) => void {
+  const visit = (node: HastNode): void => {
+    node.children = node.children?.flatMap((child) => {
+      const classes = child.properties?.["className"];
+      const display = Array.isArray(classes) && classes.includes("math-display");
+      if (display || (Array.isArray(classes) && classes.includes("math-inline"))) {
+        const tex = child.children?.map((text) => text.value ?? "").join("") ?? "";
+        return options.render(tex, display) as HastNode[];
+      }
+      visit(child);
+      return [child];
+    });
+  };
+  return visit;
 }

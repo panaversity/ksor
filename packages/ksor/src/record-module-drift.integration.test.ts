@@ -53,7 +53,7 @@ const RECORD_FILES: readonly string[] = readdirSync(path.join(KERNEL, "record"))
  */
 const PINNED: readonly (readonly [string, string])[] = [
   ["yaml", "2.9.0"],
-  ["zod", "4.4.3"],
+  ["zod", "4.6.7"],
 ];
 
 /** The leaf rules under `lib/` the record module and the site both read, held identical here. */

@@ -418,14 +418,14 @@ governance block every hit now carries:
 
 |                                  |                                |
 | -------------------------------- | ------------------------------ |
-| all three tool definitions       | ~4,571 tokens, always resident |
+| all three tool definitions       | ~4,523 tokens, always resident |
 | one `search` at `k=10` (default) | ~4,374 tokens per call         |
 | one `search` at `k=5`            | ~2,419 tokens per call         |
 
 Three edits pay for themselves:
 
 - **Delete a tool nothing calls.** Removing `outline` and `read` gives back
-  ~2,421 tokens for the whole session.
+  ~2,392 tokens for the whole session.
 - **Say what this record covers**, above `FLOOR.search`. It is how an agent with
   several records attached picks yours; name the subject AND the boundary.
 - **Set `k`** in the input schema — it is the lever on reply size.

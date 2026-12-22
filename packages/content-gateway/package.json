@@ -39,10 +39,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@hono/node-server": "2.1.1",
+    "@hono/node-server": "2.1.13",
     "@modelcontextprotocol/server": "2.6.0",
     "@types/pg": "^8.21.0",
-    "hono": "4.13.2",
+    "hono": "4.13.27",
     "jose": "^6.2.9",
     "pg": "^8.23.0",
     "zod": "catalog:"

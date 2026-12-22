@@ -464,9 +464,9 @@ window, so the record's owner decides what it says. Re-measured 2026-10-27
 after `generated` joined the per-hit governance block (#279); it was 17,394 /
 ~4,349 on 2026-08-25, after the trust floor, the per-hit governance and the
 trust-tier provenance sentences landed. The definitions are
-**18,282 chars / ~4,571 tokens** as transmitted — exact, they depend on the
-code alone — which is `search` 8,596 + `outline` 3,552 + `read` 6,130 =
-**18,278**, plus the four characters the `tools` array itself carries;
+**18,092 chars / ~4,523 tokens** as transmitted — exact, they depend on the
+code alone — which is `search` 8,520 + `outline` 3,533 + `read` 6,035 =
+**18,088**, plus the four characters the `tools` array itself carries;
 the per-call figures were NOT re-measured against that record, and
 `packages/ksor/docs/tool-surface.md` derives them from the 2026-08-23
 measurement plus the governance block's exactly-measured 333 chars a hit
