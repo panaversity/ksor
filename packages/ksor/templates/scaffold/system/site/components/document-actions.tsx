@@ -42,9 +42,29 @@ export function DocumentActions({ href }: { readonly href: string }): ReactEleme
   );
 
   const onCopy = useCallback(async () => {
+    const markdown = fetch(href).then((response) => {
+      if (!response.ok) throw new Error(`the markdown twin answered ${response.status}`);
+      return response.text();
+    });
     try {
-      const markdown = await fetch(href).then((response) => response.text());
-      await navigator.clipboard.writeText(markdown);
+      // The write is STARTED inside the click and the text follows it. Safari
+      // refuses a clipboard write once the click that asked for it is over, so
+      // awaiting the fetch first failed there every time. A ClipboardItem
+      // takes the text as a promise.
+      if (typeof ClipboardItem === "function" && typeof navigator.clipboard?.write === "function") {
+        try {
+          await navigator.clipboard.write([
+            new ClipboardItem({
+              "text/plain": markdown.then((text) => new Blob([text], { type: "text/plain" })),
+            }),
+          ]);
+        } catch {
+          // A browser without promised clipboard items: the plain write.
+          await navigator.clipboard.writeText(await markdown);
+        }
+      } else {
+        await navigator.clipboard.writeText(await markdown);
+      }
       setFailed(false);
       setCopied(true);
       if (timer.current !== null) clearTimeout(timer.current);

@@ -1210,6 +1210,147 @@ ${body}
   }, 600_000);
 
   /**
+   * Four things a live project reported about reading a page (2026-12-22):
+   * sources listed twice, the phone bar naming a section nobody had reached,
+   * "Copy markdown" refused by Safari, and no sitemap.
+   */
+  it("lists each source once, tracks the reader on a phone, copies inside the click, maps the site", async () => {
+    const doc = path.join(project, "knowledge", "cited.md");
+    const instance = path.join(project, "instance.md");
+    const instanceBefore = readFileSync(instance, "utf8");
+    try {
+      const filler = Array.from({ length: 30 }, () => "Some ordinary text to scroll past.").join(
+        "\n\n",
+      );
+      writeFileSync(
+        doc,
+        concept({
+          title: "Cited host",
+          description: "One source the text cites and one it does not.",
+          extra:
+            "sources:\n" +
+            '  - { id: src-one, resource: "https://example.com/one", title: Declared One }\n' +
+            '  - { id: src-two, resource: "https://example.com/two", title: Declared Two }\n',
+          body:
+            `First claim.[^src-one] Again.[^src-one]\n\n${filler}\n\n## Reached section\n\n` +
+            `${filler}\n\n[^src-one]: Footnote words, 2026.`,
+        }),
+      );
+      writeFileSync(
+        instance,
+        instanceBefore.replace("---\n", "---\nsite: { url: https://record.example }\n"),
+      );
+      const build = buildScaffold(project);
+      expect(build.status, (build.stdout + build.stderr).slice(-2000)).toBe(0);
+      const outDir = path.join(project, "system", "site", "out");
+
+      expect(readFileSync(path.join(outDir, "robots.txt"), "utf8")).toContain(
+        "Sitemap: https://record.example/sitemap.xml",
+      );
+      const sitemap = readFileSync(path.join(outDir, "sitemap.xml"), "utf8");
+      expect(sitemap).toContain("<loc>https://record.example/docs/cited/</loc>");
+      expect(sitemap).toContain("<lastmod>2026-08-02T00:00:00Z</lastmod>");
+      expect(readFileSync(path.join(outDir, "md", "cited.md"), "utf8")).toContain(
+        "[^src-one]: Footnote words, 2026.",
+      );
+
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch();
+      try {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        const errors: string[] = [];
+        await context.route("**/*", async (route) => {
+          const url = new URL(route.request().url());
+          const target = path.resolve(outDir, `.${decodeURIComponent(url.pathname)}`);
+          for (const candidate of [target, path.join(target, "index.html")]) {
+            if (!candidate.startsWith(outDir + path.sep)) continue;
+            try {
+              await route.fulfill({
+                body: readFileSync(candidate),
+                contentType: mimeOf(candidate),
+              });
+              return;
+            } catch {
+              // a directory, or absent: try the next candidate
+            }
+          }
+          await route.fulfill({ status: 404, body: "not found" });
+        });
+        const tab = await context.newPage();
+        tab.on("pageerror", (err) => errors.push(err.message));
+        // Safari's rule, enforced here: a write is allowed only while the click
+        // that asked for it is still running.
+        await tab.addInitScript(() => {
+          let inClick = false;
+          window.addEventListener(
+            "click",
+            () => {
+              inClick = true;
+              setTimeout(() => (inClick = false), 0);
+            },
+            true,
+          );
+          const state = window as unknown as { copied: string | null };
+          state.copied = null;
+          Object.defineProperty(navigator, "clipboard", {
+            value: {
+              write: async (items: ClipboardItem[]) => {
+                if (!inClick) throw new DOMException("outside the gesture", "NotAllowedError");
+                state.copied = await (await items[0]!.getType("text/plain")).text();
+              },
+              writeText: async (words: string) => {
+                if (!inClick) throw new DOMException("outside the gesture", "NotAllowedError");
+                state.copied = words;
+              },
+            },
+          });
+        });
+        await tab.goto("http://localhost/docs/cited/", { waitUntil: "networkidle" });
+
+        const sources = tab.locator("section", { has: tab.locator("#footnote-label") });
+        expect(await tab.getByRole("heading", { name: "Footnotes" }).count()).toBe(0);
+        expect(await sources.locator("li").allInnerTexts()).toEqual(
+          ["Footnote words, 2026. ↑ ↑2", "Declared Two"].map((line) =>
+            expect.stringContaining(line.split(" ↑")[0]!),
+          ),
+        );
+        expect(await tab.getByText("Declared One").count(), "the cited source, twice").toBe(0);
+        expect(
+          await sources.locator("ol a", { hasText: "Footnote words" }).getAttribute("href"),
+        ).toBe("https://example.com/one");
+        const number = tab.locator("a[data-footnote-ref]").first();
+        const target = await number.getAttribute("href");
+        expect(await tab.locator(`li[id="${target!.split("#")[1]}"]`).count()).toBe(1);
+
+        const bar = tab.locator("[data-toc-popover-trigger]");
+        expect(await bar.innerText(), "before any scrolling").toBe("Cited host");
+        await tab.locator("#reached-section").evaluate((el) => el.scrollIntoView());
+        await tab.waitForTimeout(200);
+        expect(await bar.innerText(), "after reaching it").toBe("Reached section");
+        await bar.click();
+        const rows = tab.locator("[data-toc-popover-content] a");
+        expect(await rows.allInnerTexts()).toEqual(["Reached section"]);
+        await rows.first().click();
+        await tab.waitForTimeout(400);
+        expect(await rows.count(), "choosing a row closes the bar").toBe(0);
+
+        await tab.getByRole("button", { name: "Export" }).click();
+        await tab.getByRole("menuitem", { name: "Copy markdown" }).click();
+        await tab.getByRole("menuitem", { name: "Copied" }).waitFor({ timeout: 5000 });
+        expect(
+          await tab.evaluate(() => (window as unknown as { copied: string | null }).copied),
+        ).toContain("[^src-one]: Footnote words, 2026.");
+        expect(errors, errors.join(" | ")).toEqual([]);
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      rmSync(doc, { force: true });
+      writeFileSync(instance, instanceBefore);
+    }
+  }, 600_000);
+
+  /**
    * The trail is DERIVED, and this is what proves it.
    *
    * A breadcrumb that reads correctly on the record it was written against
@@ -1402,7 +1543,9 @@ ${body}
       /<a[^>]+href="https:\/\/intranet\.example\.com\/legal\/refunds-v4"[^>]*>/,
     );
     // …and the scope descriptor beside it is NOT wrapped in an anchor.
-    expect(refundSources).toMatch(/<li[^>]*>(?:(?!<a ).)*?Board minutes<\/li>/s);
+    // It is cited, so the entry carries the footnote's own words, once.
+    expect(refundSources).toMatch(/<li[^>]*>Board minutes, §2\./);
+    expect(withdrawn.split("Board minutes").length - 1, "one entry per source").toBe(1);
 
     // SEARCH results carry the badge too. The dialog runs in the browser over
     // a static index with no field for it, so the map travels in the document;

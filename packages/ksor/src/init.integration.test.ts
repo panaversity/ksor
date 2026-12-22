@@ -267,7 +267,19 @@ describe("ksor init — acceptance (spec clauses 1-3)", () => {
     // it; the property is unchanged and belongs wherever the site is built.
     const vercel = JSON.parse(
       readFileSync(path.join(dir, "served-sor", "vercel.json"), "utf8"),
-    ) as { services?: { site?: { installCommand?: string } } };
+    ) as {
+      services?: { site?: { installCommand?: string } };
+      rewrites?: { source: string; destination: { service: string } }[];
+    };
+    // The door owns `/mcp` and what is under it — not every path that merely
+    // STARTS with those letters. `/mcp(.*)` sent a page such as `/mcp-guide`
+    // to the agent server (reported from a live project, 2026-12-22).
+    const toDoor = (vercel.rewrites ?? [])
+      .filter((rule) => rule.destination.service === "door")
+      .map((rule) => rule.source);
+    expect(toDoor).toContain("/mcp");
+    expect(toDoor).toContain("/mcp/(.*)");
+    expect(toDoor).not.toContain("/mcp(.*)");
     expect(
       vercel.services?.site?.installCommand,
       "the deploy install must tolerate the stamped dep",

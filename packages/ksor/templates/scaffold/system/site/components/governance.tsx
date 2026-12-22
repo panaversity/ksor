@@ -20,6 +20,7 @@ import {
   type DocumentGovernance,
 } from "@/lib/governance";
 import type { LifecycleBadge } from "@/lib/lifecycle-rule";
+import type { SourceNote } from "@/lib/footnote-rule";
 
 /**
  * What the record says about the document you are reading.
@@ -354,61 +355,106 @@ function day(instant: string): ReactElement {
 }
 
 /**
- * Where the document came from: `sources`, one entry each — that is the whole
- * point of it being a list: a footnote has to be able to point at exactly one
- * of them. Rendering them as prose would take that away.
+ * Where the document came from, as ONE list.
+ *
+ * First the sources the text cites, numbered to match its superscripts, each
+ * in the author's own footnote words, linked to its source and back to every
+ * place that cites it (`notes`, lib/footnote-rule.ts). Then the declared
+ * sources nothing cites, unnumbered, because no number in the text points at
+ * them. One entry each — a footnote has to be able to point at exactly one.
  */
 export function Provenance({
+  title,
   entries,
+  notes = [],
 }: {
+  title: string;
   entries: readonly {
     readonly id: string | null;
     readonly title: string | null;
     readonly resource: string;
   }[];
+  notes?: readonly SourceNote[];
 }): ReactElement | null {
-  if (entries.length === 0) return null;
+  const cited = new Set(notes.map((note) => note.label));
+  const uncited = entries.filter(
+    (entry) => entry.id === null || !cited.has(entry.id.toLowerCase()),
+  );
+  if (notes.length === 0 && uncited.length === 0) return null;
+  const resourceOf = new Map(
+    entries.flatMap((entry) =>
+      entry.id === null ? [] : [[entry.id.toLowerCase(), entry.resource] as const],
+    ),
+  );
 
   return (
     <section className="mt-10 border-t border-fd-border pt-5 text-sm">
-      <h2 className="ksor-section-label mb-2">Sources</h2>
+      {/* `footnote-label` is the id GFM's superscripts name in their
+          `aria-describedby`, so a screen reader hears what the number is. */}
+      <h2 id="footnote-label" className="ksor-section-label mb-2">
+        {title}
+      </h2>
       {/* break-words, because a source is often a long unbroken URL: on a
           phone it overflowed its row by 175px under an ancestor with
           `overflow-x: clip`, so the middle of the source was clipped away with
           no ellipsis and nothing to scroll (measured, 2026-08-20). A source
           nobody can read is not provenance. */}
-      <ul className="space-y-1 break-words text-fd-muted-foreground">
-        {entries.map((entry, index) => {
-          // A resource that IS a URL becomes followable; a bundle path or a
-          // scope descriptor stays text. `rel="noreferrer"` because the
-          // destination is authored in the record, not chosen by this site.
-          const href = sourceHref(entry.resource);
-          const label = entry.title ?? entry.resource;
-          return (
-            // Position, not text: a record may cite the same source twice, and
+      {notes.length === 0 ? null : (
+        <ol className="list-decimal space-y-1 ps-6 break-words text-fd-muted-foreground">
+          {notes.map((note) => (
+            // The id a superscript links to; scroll-m clears the sticky bars.
+            <li key={note.id} id={note.id} className="scroll-m-28 ps-1">
+              <SourceText
+                href={sourceHref(note.href ?? resourceOf.get(note.label) ?? "")}
+                label={note.words}
+              />
+              {note.backlinks.map((back, index) => (
+                // ↑, not GFM's ↩, which macOS draws as an emoji.
+                <a
+                  key={back.href}
+                  href={back.href}
+                  aria-label={back.label}
+                  className="ms-1.5 transition-colors hover:text-fd-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"
+                >
+                  ↑{index === 0 ? null : <sup>{index + 1}</sup>}
+                </a>
+              ))}
+            </li>
+          ))}
+        </ol>
+      )}
+      {uncited.length === 0 ? null : (
+        <ul
+          className={`space-y-1 break-words text-fd-muted-foreground ${notes.length === 0 ? "" : "mt-1 ps-7"}`}
+        >
+          {uncited.map((entry, index) => (
+            // Position, not text: a record may name the same source twice, and
             // duplicate keys are a console error on a governed page.
             <li key={`${index}-${entry.resource}`}>
-              {entry.id === null ? null : (
-                <span className="me-2 font-mono text-xs text-fd-muted-foreground">
-                  [^{entry.id}]
-                </span>
-              )}
-              {href === null ? (
-                label
-              ) : (
-                <a
-                  href={href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline underline-offset-4 transition-colors hover:text-fd-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"
-                >
-                  {label}
-                </a>
-              )}
+              <SourceText href={sourceHref(entry.resource)} label={entry.title ?? entry.resource} />
             </li>
-          );
-        })}
-      </ul>
+          ))}
+        </ul>
+      )}
     </section>
+  );
+}
+
+/**
+ * A resource that IS a URL becomes followable; a bundle path or a scope
+ * descriptor stays text. `rel="noreferrer"` because the destination is
+ * authored in the record, not chosen by this site.
+ */
+function SourceText({ href, label }: { href: string | null; label: string }): ReactElement {
+  if (href === null) return <>{label}</>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="underline underline-offset-4 transition-colors hover:text-fd-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"
+    >
+      {label}
+    </a>
   );
 }

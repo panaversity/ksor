@@ -659,8 +659,9 @@ CI — and a first deploy without it serves an empty record. Full walkthrough:
   rather than the document. Each tab names its own figure to a screen reader,
   so the cost of each view is available without switching to it.
 - **The governance keys are rendered, so they are worth filling in.** Each
-  page shows its owner and effective date under the title, lists every
-  `sources` entry separately at the foot, and — for a deprecated document —
+  page shows its owner and effective date under the title, lists its
+  `sources` once each at the foot — the ones a footnote cites first, numbered as
+  in the text, and — for a deprecated document —
   carries a notice above the title naming its successor and linking to it. A
   key you leave off renders nothing at all: the site never invents a value, so
   a missing owner reads as missing rather than as unowned.

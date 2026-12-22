@@ -14,7 +14,8 @@
     }
   },
   "rewrites": [
-    { "source": "/mcp(.*)", "destination": { "service": "door" } },
+    { "source": "/mcp", "destination": { "service": "door" } },
+    { "source": "/mcp/(.*)", "destination": { "service": "door" } },
     {
       "source": "/.well-known/oauth-protected-resource(.*)",
       "destination": { "service": "door" }
