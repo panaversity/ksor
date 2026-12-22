@@ -1,5 +1,5 @@
 ---
-status: draft
+status: ratified
 date: 2026-12-21
 claim: vendor-free is the ownership argument — the MCP door is a Request→Response handler, so it should run wherever a handler runs, with the same guarantees, instead of only where a container does
 ---
@@ -199,9 +199,63 @@ per call, not fewer round trips — the envelope's `BEGIN`, `set_config` and
 median pipelined against 1,911 ms unpipelined (nine and eight cold calls).
 Better, and still over a second before a new instance answers.
 
+**Start-up, re-measured the same day after the boot checks were made
+concurrent** (`specs/ksor/round-trips/spec.md` §3b): composing the door on a
+fresh instance fell from a median 424 ms to 115 ms, the two builds deployed in
+turn to one Worker. The "over a second" above was a whole cold CALL — compose
+plus the search behind it — and is not the same quantity.
+
 **Not re-measured:** throughput under load (the free plan's daily query budget
 makes a stress run cost a day of serving, §3a), Cloudflare's handler, and
 sign-in with real tokens.
+
+## 3c · As shipped, and run as shipped (2026-12-22)
+
+`defineWorker({ instance, registration })` from `@panaversity/ksor/worker`,
+in `packages/content-gateway/src/worker-host.ts`. Packed with `pnpm pack`,
+installed into an empty project, deployed with the five-line entry file from
+`packages/ksor/docs/deploying-workers.md` — so what ran is the artifact, not
+the source tree.
+
+**It differs from §1's table in two places.** The option is `instance`, the
+text of `instance.md`, and the database arrives as a Hyperdrive BINDING passed
+to `composeFrom` as a value, never as a variable.
+
+**Sign-in, with real tokens** — RS256, a throwaway authorization server,
+`KSOR_SSO_ISSUER` set:
+
+| Call                                                                   | Reply                                                                   |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| no token                                                               | `401`, `WWW-Authenticate` naming the resource metadata                  |
+| the metadata document                                                  | `200`, the resource and its authorization server                        |
+| a valid token                                                          | `200`, an answer                                                        |
+| wrong audience · wrong issuer · expired · tampered payload · not a JWT | `401 invalid_token`                                                     |
+| right key id, signed by another key                                    | `401 invalid_token`                                                     |
+| an unknown key id                                                      | `503`, unchallenged — rotation lag is our outage, not the token's fault |
+
+Six repetitions of each, identical every time. One caution for whoever repeats
+this: for about a minute after a deploy, Cloudflare still routes some requests
+to the PREVIOUS version. A first run seemed to show bad tokens answered `200`;
+they were answered by the previous, auth-off deployment.
+
+**A defect, found here and fixed:** with sign-in on, three of 24 valid calls
+never answered. Decision 32 records the cause and the fix. After it, 60 of 60.
+
+**Load, bounded by the free plan's daily budget:** 15 s at each level, sign-in
+on, a mix of `read`, `outline` and `search`:
+
+| Concurrent | OK   | Requests/s | p50 (client) | p95 (client) |
+| ---------- | ---- | ---------- | ------------ | ------------ |
+| 10         | 100% | 40.3       | 219 ms       | 560 ms       |
+| 25         | 100% | 81.2       | 254 ms       | 680 ms       |
+| 50         | 100% | 101.4      | 424 ms       | 978 ms       |
+
+3,471 calls, none refused, none hung. §3a's ceiling of about 35 requests/s was
+the door before the round-trip work; this is not a ceiling either — the run
+stopped at 50 to stay inside the day's query budget.
+
+**Still not done:** sustained load on a paid plan, a record of realistic size,
+Cloudflare's own handler under load, and a `workerd` run in CI (§6.2).
 
 ## 4 · Which MCP handler
 
@@ -281,14 +335,13 @@ Containers; replacing the Dockerfile, which stays the portable artifact
    panaversity/ksor#302. (3) Move the Node host out of the door's module graph
    (done, panaversity/ksor#304) and re-measure — done, §3b.
 
-   **Where that leaves it (recommendation, 2026-12-22):** a warm call is now
-   230–340 ms, which is usable; a fresh instance is over a second, which is
-   not yet something to promise. Ship the Worker host as a documented recipe
-   an adopter opts into, with §3b's numbers stated, when a record asks for it;
-   do not make it the default or scaffold it until the boot checks are traced
-   and shortened and one run is taken on a paid plan under load. Two pieces of
-   work would move the numbers: the boot checks (untraced), and statements per
-   call (§3b).
+   **Where that leaves it (2026-12-22):** shipped as an opt-in recipe (§3c,
+   decision 32). A warm call is 230–340 ms, a fresh instance composes in about
+   115 ms, sign-in holds with real tokens, and 100 requests/s were answered
+   without a refusal. It is not the default and `ksor init` does not scaffold
+   it; what would change that is a sustained run on a paid plan against a
+   record of realistic size, and a `workerd` run in CI. What would move the
+   numbers further is fewer statements per call (§3b).
 
 [hd-cache]: https://developers.cloudflare.com/hyperdrive/concepts/query-caching/
 [hd-pricing]: https://developers.cloudflare.com/hyperdrive/platform/pricing/

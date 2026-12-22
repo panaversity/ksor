@@ -8,6 +8,12 @@ export { compose, composeFrom, type Composition, type CompositionInput } from ".
 export { main, GATEWAY_VERSION } from "./main.js";
 export { createDoor, type Door, type DoorMcpHandler, type DoorOptions } from "./http.js";
 export { runHttp } from "./node-host.js";
+export {
+  defineWorker,
+  WorkerConfigError,
+  type WorkerHost,
+  type WorkerOptions,
+} from "./worker-host.js";
 export { GATEWAY_FILE, GatewayConfigError, gatewayPathFor, loadGateway } from "./gateway-load.js";
 export {
   assertSurfaceGoverned,

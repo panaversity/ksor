@@ -153,6 +153,12 @@ export interface CompositionInput {
   /** The record's tool registration — `system/gateways/content.ts`'s default export. */
   readonly registration: Registration;
   readonly version: string;
+  /**
+   * The database connection string, for a host that is handed one as a value
+   * (a Worker's database binding). Default: the environment variable
+   * `instance.md` names in `database.dsn_env`.
+   */
+  readonly dsn?: string;
 }
 
 /**
@@ -166,7 +172,7 @@ export async function composeFrom(input: CompositionInput): Promise<Composition>
   const instanceDigest = createHash("sha256").update(instanceText).digest("hex");
   const instance = parseInstanceText(instanceText);
 
-  const dsn = process.env[instance.dsnEnv];
+  const dsn = input.dsn ?? process.env[instance.dsnEnv];
   if (dsn === undefined || dsn.trim() === "") {
     // A RequiredEnvError so main.ts classifies it as an ENVIRONMENT failure
     // (exit 3), not a refusal (exit 1) — the CLI exit-code contract (review

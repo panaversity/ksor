@@ -28,7 +28,7 @@ function checkerBanner(): string {
 
 const config: UserConfig[] = defineConfig([
   {
-    entry: ["src/index.ts", "src/cli.ts", "src/gateway.ts"],
+    entry: ["src/index.ts", "src/cli.ts", "src/gateway.ts", "src/worker.ts"],
     platform: "node",
     dts: true,
     // ONE package (decision 12, publish revision 2026-08-20): the kernel is

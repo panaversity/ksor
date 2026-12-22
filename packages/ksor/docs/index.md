@@ -51,6 +51,8 @@ instead of their training memory. The corpus grows with each implemented verb.
     scaffold emits a `Dockerfile` that names no vendor, and a `vercel.json` that
     points at it to put the site and the MCP door behind one domain. Includes
     what a cold start costs, measured.
+  - **[deploying-workers.md](./deploying-workers.md)** — the MCP door on
+    Cloudflare Workers instead of a container: opt-in, with what it costs.
   - **[ingesting.md](./ingesting.md)** — publishing the record and keeping it
     current. Serving does not publish, so a first deploy with no ingest serves
     an empty record; this is the page that explains why, where ingest belongs
