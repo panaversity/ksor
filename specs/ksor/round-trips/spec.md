@@ -124,6 +124,40 @@ Through a proxy adding 50 ms per round trip, real CLI, six calls each:
 
 Replies were identical apart from their timestamps.
 
+## 3b · Start-up (2026-12-22)
+
+The same count, taken of the boot checks. A container pays them once per
+start; a host that starts an instance per burst pays them constantly, and on
+Cloudflare composing the door took over a second
+(`specs/ksor/workers/spec.md` §3b).
+
+Traced on 0.0.66: 25 statements for 10 real queries, on one connection, one
+check after another — schema version, text-search configuration, the
+governance gate (four queries), the serving policy, the published generation,
+the embedding space (two). About sixteen round trips deep, connection
+included.
+
+None of the six needs another's answer, so they now start together
+(`settledInOrder`) and the wait is the longest check rather than the sum. Two
+things are held exactly as they were. **Every check still runs** — none was
+dropped; the published generation is not a guard, only a boot-report line, but
+run beside the others it costs no waiting, and dropping it would have emptied
+a line operators read. **Precedence is unchanged**: the earliest-listed
+failure is reported whichever fails first in time, and each verdict is raised
+inside its own slot, so a too-old schema is still what an operator is told
+when it is the cause. The gate's three follow-up reads are asked together, in
+the same transaction and so the same snapshot of the denylist.
+
+Measured as round trips deep — boot through a proxy that delays every chunk,
+boot without it, divide by the delay — so the figure does not depend on the
+machine: **15.9 before, held at 9 or under by `boot-round-trips.db.test.ts`**.
+Real CLI, launch to `serving`, through a 50 ms round trip: about 1,320 ms
+before and about 600 ms after, of which about 310 ms is the process starting.
+
+What it costs: for the moment the set runs, a boot holds up to six pooled
+connections where it held one. A pool capped below six queues them and is no
+slower than before.
+
 ## 4 · What is not known yet
 
 - **Poolers pass a pipeline through — measured 2026-12-22.** Hyperdrive and
@@ -136,9 +170,9 @@ Replies were identical apart from their timestamps.
   every package here already declares). Its one stated caveat is the one
   `scopedFlight` enforces: do not pipeline a query that needs an earlier
   answer.
-- **The start-up checks.** A fresh instance spent 1–2.5 s composing the door
-  on Cloudflare. They were not traced here and this spec does not shorten
-  them; the same technique likely applies and needs its own trace.
+- **Start-up on Cloudflare itself.** §3b shortens the wait locally and through
+  a plain delay; it has not been re-measured on a Worker, where each statement
+  also carries a cost of its own (`specs/ksor/workers/spec.md` §3b).
 
 ## 5 · Out of scope
 

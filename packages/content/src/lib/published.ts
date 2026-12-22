@@ -11,7 +11,7 @@
  */
 import type pg from "pg";
 
-import { runRead } from "../db.js";
+import { runReadFlight } from "../db.js";
 import type { ContentInstance } from "../instance.js";
 
 export interface PublishedGeneration {
@@ -62,5 +62,5 @@ export async function publishedGeneration(
   pool: pg.Pool,
   instance: ContentInstance,
 ): Promise<PublishedGeneration | null> {
-  return runRead(pool, instance.tenantId, (client) => readPublished(client, instance));
+  return runReadFlight(pool, instance.tenantId, (client) => readPublished(client, instance));
 }

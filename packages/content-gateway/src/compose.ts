@@ -49,6 +49,7 @@ import { classSuffix, isRefusal } from "./refusal-body.js";
 import { loadGateway } from "./gateway-load.js";
 import { verifyGatewaySurface } from "./gateway-verify.js";
 import { buildServer } from "./server.js";
+import { settledInOrder } from "./settled-in-order.js";
 import { tallyHandlers } from "./tools.js";
 import type { Registration } from "./server.js";
 
@@ -254,65 +255,86 @@ export async function composeFrom(input: CompositionInput): Promise<Composition>
   // unregistered audience, a proven embedding-space mismatch. Only an
   // unreachable store defers.
   const bootChecks = async (): Promise<void> => {
-    await assertSchemaCompatible(pool);
-    // The stemming the stored column was BUILT with must match what queries
-    // will use, or the keyword arm silently stops matching (audit finding 20).
-    const stored = await storedTextSearchConfig(pool);
-    if (stored !== null && stored !== instance.textSearchConfig) {
-      throw new TextSearchConfigMismatch(instance.textSearchConfig, stored);
-    }
-    await assertGovernanceServable(pool, instance);
-    // Which half of the record this door serves — a BOOT CHECK, because it is
-    // decided by a ROW: the viewer is a LIST (record spec §2.4) validated
-    // against the registry the ACTIVE generation was ingested with, and the
-    // policy lives on the run row, not in a file the container carries. A
-    // record with no generation yet has no registry, so only `[public]` can be
-    // served — which is what `[]` validates.
+    // TOGETHER, not in turn. None of these needs another's answer, and run one
+    // after another they made a fresh process wait about sixteen database
+    // round trips before its first reply — over a second on a host whose
+    // database is a network hop away, paid by every instance it starts
+    // (traced 2026-12-22, specs/ksor/round-trips §3b). Started at once, the
+    // wait is the longest check instead of the sum.
     //
-    // It sat just BELOW the deferred block instead, an unguarded `runRead`. So
-    // a cold start against a suspended serverless Postgres — decision 17's
-    // exact target — printed "boot checks DEFERRED … NOT READY" and then threw
-    // two statements later, exiting 3 and crash-looping the deploy. The line
-    // was falsified by the same boot that printed it.
-    //
-    // An unknown or un-narrowable tier is still a REFUSAL and still surfaces
-    // HERE rather than one request at a time (round-1 review of #43); it is
-    // re-thrown from the catch below with the other refusals.
-    const policy = await servingPolicy(pool, instance);
-    viewer = validateViewer(policy?.registry ?? [], requestedViewer);
+    // The ORDER below is still the order of precedence: `settledInOrder`
+    // reports the earliest-listed failure whichever fails first in time, so a
+    // too-old schema — which explains every failure behind it — is the refusal
+    // an operator reads, exactly as when the list ran top to bottom. Each
+    // check takes its own pooled connection for the moment the set runs.
+    const [, , , validViewer, publishedNow, space] = await settledInOrder([
+      () => assertSchemaCompatible(pool),
+      // The stemming the stored column was BUILT with must match what queries
+      // will use, or the keyword arm silently stops matching (audit finding 20).
+      async () => {
+        const stored = await storedTextSearchConfig(pool);
+        if (stored !== null && stored !== instance.textSearchConfig) {
+          throw new TextSearchConfigMismatch(instance.textSearchConfig, stored);
+        }
+      },
+      () => assertGovernanceServable(pool, instance),
+      // Which half of the record this door serves — a BOOT CHECK, because it is
+      // decided by a ROW: the viewer is a LIST (record spec §2.4) validated
+      // against the registry the ACTIVE generation was ingested with, and the
+      // policy lives on the run row, not in a file the container carries. A
+      // record with no generation yet has no registry, so only `[public]` can be
+      // served — which is what `[]` validates.
+      //
+      // It sat just BELOW the deferred block instead, an unguarded `runRead`. So
+      // a cold start against a suspended serverless Postgres — decision 17's
+      // exact target — printed "boot checks DEFERRED … NOT READY" and then threw
+      // two statements later, exiting 3 and crash-looping the deploy. The line
+      // was falsified by the same boot that printed it.
+      //
+      // An unknown or un-narrowable tier is still a REFUSAL and still surfaces
+      // HERE rather than one request at a time (round-1 review of #43); it is
+      // re-thrown from the catch below with the other refusals.
+      // Validated INSIDE its slot, like every verdict here, so a refusal keeps
+      // the precedence its position gives it.
+      async () =>
+        validateViewer((await servingPolicy(pool, instance))?.registry ?? [], requestedViewer),
+      // …and WHAT is being served — a row, like the policy, so it belongs to the
+      // deferred set with everything else the database decides. NONE is a legal
+      // state (a provisioned record before its first `refresh`), not a refusal;
+      // it is the state the block used to come up green on without a word.
+      () => publishedGeneration(pool, instance),
+      // One database, one embedding space. This was the ONE fail-closed check a
+      // cold start switched off for the life of the process: it was caught here,
+      // reduced to a skip reason, and — unlike the checks above — never run
+      // again. So a door that booted against a sleeping database and recovered
+      // reported /ready true and then ran cosine across two embedding spaces,
+      // with the calibrated `vector_floor` measured in a space the record no
+      // longer used. Abstention, a product invariant, decided by noise; the only
+      // trace on /health, which needs a bearer, so no probe ever saw it
+      // (review finding 3).
+      //
+      // `storeUnreachable` is a TYPED field, not a reason string, because the
+      // guard swallows its own statement failures: without it a database that
+      // dropped between the query above and this one would return `checked:
+      // false` and this whole set would report SUCCESS with the space never
+      // compared — the same fail-open shape one layer down.
+      async () => {
+        const space = await checkEmbeddingSpace(
+          pool,
+          instance.tenantId,
+          instance.embeddingModel,
+          instance.embeddingDim,
+        );
+        if (space.storeUnreachable) {
+          throw new ContentStoreError(`embedding-space guard: ${space.reason ?? "unknown"}`);
+        }
+        return space;
+      },
+    ] as const);
+    viewer = validViewer;
     console.error(bootLine("audience", viewer.join(",")));
-
-    // …and WHAT is being served — a row, like the policy, so it belongs to the
-    // deferred set with everything else the database decides. NONE is a legal
-    // state (a provisioned record before its first `refresh`), not a refusal;
-    // it is the state the block used to come up green on without a word.
-    published = await publishedGeneration(pool, instance);
+    published = publishedNow;
     console.error(bootLine("generation", generationPosture(published, refreshHint)));
-
-    // One database, one embedding space. This was the ONE fail-closed check a
-    // cold start switched off for the life of the process: it was caught here,
-    // reduced to a skip reason, and — unlike the checks above — never run
-    // again. So a door that booted against a sleeping database and recovered
-    // reported /ready true and then ran cosine across two embedding spaces,
-    // with the calibrated `vector_floor` measured in a space the record no
-    // longer used. Abstention, a product invariant, decided by noise; the only
-    // trace on /health, which needs a bearer, so no probe ever saw it
-    // (review finding 3).
-    //
-    // `storeUnreachable` is a TYPED field, not a reason string, because the
-    // guard swallows its own statement failures: without it a database that
-    // dropped between the query above and this one would return `checked:
-    // false` and this whole set would report SUCCESS with the space never
-    // compared — the same fail-open shape one layer down.
-    const space = await checkEmbeddingSpace(
-      pool,
-      instance.tenantId,
-      instance.embeddingModel,
-      instance.embeddingDim,
-    );
-    if (space.storeUnreachable) {
-      throw new ContentStoreError(`embedding-space guard: ${space.reason ?? "unknown"}`);
-    }
     spaceSkipReason = space.reason;
     if (spaceSkipReason !== null) {
       console.error(`embedding-space check skipped: ${spaceSkipReason}`);
