@@ -59,6 +59,17 @@ describe("the door carries no Node listener", () => {
     ).toEqual([]);
   });
 
+  it("nothing reachable from the Worker host imports one either", () => {
+    const offenders = [...closure("worker-host.ts")]
+      .flatMap(([file, specifiers]) =>
+        specifiers
+          .filter((specifier) => NODE_ONLY.includes(specifier))
+          .map((specifier) => `${path.relative(SRC, file)} imports ${specifier}`),
+      )
+      .sort();
+    expect(offenders, "a Worker bundles everything worker-host.ts reaches").toEqual([]);
+  });
+
   it("the Node host is where the listener lives, and it is built on createDoor", () => {
     const host = readFileSync(path.join(SRC, "node-host.ts"), "utf8");
     expect(host).toContain('from "./bind.js"');

@@ -1553,6 +1553,50 @@ gateway` package, serve-by-spawn) is superseded._
     prompts meant for the interview; the harness shape reverses if a
     conversational harness lands and proves cheaper per finding.
 
+32. **The door has two hosts; the Worker host is opt-in** (owner,
+    2026-12-21 — "make workers a goal" — shipped 2026-12-22). Serves "vendor-free
+    is the ownership argument": the door is a `Request → Response` handler, so
+    which runtime binds it should be the adopter's choice and not a property of
+    ksor.
+
+    `createDoor` builds the door with no listener and `composeFrom` composes it
+    from values; `node-host.ts` binds it to a socket (`ksor serve`, the
+    container) and `worker-host.ts` binds it to a Worker
+    (`@panaversity/ksor/worker`, `defineWorker`). Both hosts call the same two
+    functions, so there is one set of boot checks, gates and handlers and
+    nothing a host can serve that the other would refuse.
+    `door-portable.integration.test.ts` keeps the Node listener out of the
+    graph the Worker bundles.
+
+    **The container stays the default and the only host `ksor init`
+    scaffolds.** The Worker host is a documented recipe
+    (`packages/ksor/docs/deploying-workers.md`) an adopter opts into, because
+    it is younger, it is exercised by a live deployment rather than by CI, and
+    its ceiling is set by a plan the adopter chooses.
+
+    **What the Worker host refuses that the Node host only reports:** an unset
+    `KSOR_SNAPSHOT_KEYS`. A Node process that mints its own key lives for days;
+    a Worker instance lives for seconds, so every citation would stop resolving
+    between two calls of one conversation.
+
+    **Found by running it, not by reading it** (2026-12-22, sign-in on, real
+    RS256 tokens): three of 24 valid calls never answered. Two boot checks used
+    `pool.query`, which returns its connection to the pool instead of closing
+    it, and a Worker ties a socket to the request that opened it — the next
+    request to draw one stalled until cancelled. Connect-per-request now
+    retires a connection after one checkout whoever released it (`maxUses: 1`,
+    `connect-per-request.db.test.ts`); 60 of 60 calls then answered, and
+    3,471 of 3,471 under load.
+
+    Measured, with the limits Cloudflare sets, in the recipe and in
+    `specs/ksor/workers/spec.md` §3c. Costs recorded rather than argued away:
+    **a public subpath export** is a pre-1.0 API commitment, like
+    `@panaversity/ksor/gateway`; **no `workerd` run is in CI**, so the Worker
+    path is held by the Node-side contract tests and by the next live
+    deployment, not by every pull request; and **a second host is a second
+    thing to keep true** when the door changes. Reversed if the Worker host
+    cannot be kept working without a CI run of its own and nobody adds one.
+
 **Open questions — decide independently when the work arrives:** ~~how
 retrieval and abstention are implemented for `serve`~~ — decided 2026-08-19,
 decision 11: the predecessor kernel converts (revision trail: recorded as

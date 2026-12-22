@@ -1,5 +1,5 @@
 ---
-status: draft
+status: ratified
 date: 2026-12-21
 claim: vendor-free is the ownership argument — the MCP door is a Request→Response handler, so it should run wherever a handler runs, with the same guarantees, instead of only where a container does
 ---
@@ -202,6 +202,54 @@ Better, and still over a second before a new instance answers.
 **Not re-measured:** throughput under load (the free plan's daily query budget
 makes a stress run cost a day of serving, §3a), Cloudflare's handler, and
 sign-in with real tokens.
+
+## 3c · As shipped, and run as shipped (2026-12-22)
+
+`defineWorker({ instance, registration })` from `@panaversity/ksor/worker`,
+in `packages/content-gateway/src/worker-host.ts`. Packed with `pnpm pack`,
+installed into an empty project, deployed with the five-line entry file from
+`packages/ksor/docs/deploying-workers.md` — so what ran is the artifact, not
+the source tree.
+
+**It differs from §1's table in two places.** The option is `instance`, the
+text of `instance.md`, and the database arrives as a Hyperdrive BINDING passed
+to `composeFrom` as a value, never as a variable.
+
+**Sign-in, with real tokens** — RS256, a throwaway authorization server,
+`KSOR_SSO_ISSUER` set:
+
+| Call                                                                   | Reply                                                                   |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| no token                                                               | `401`, `WWW-Authenticate` naming the resource metadata                  |
+| the metadata document                                                  | `200`, the resource and its authorization server                        |
+| a valid token                                                          | `200`, an answer                                                        |
+| wrong audience · wrong issuer · expired · tampered payload · not a JWT | `401 invalid_token`                                                     |
+| right key id, signed by another key                                    | `401 invalid_token`                                                     |
+| an unknown key id                                                      | `503`, unchallenged — rotation lag is our outage, not the token's fault |
+
+Six repetitions of each, identical every time. One caution for whoever repeats
+this: for about a minute after a deploy, Cloudflare still routes some requests
+to the PREVIOUS version. A first run seemed to show bad tokens answered `200`;
+they were answered by the previous, auth-off deployment.
+
+**A defect, found here and fixed:** with sign-in on, three of 24 valid calls
+never answered. Decision 32 records the cause and the fix. After it, 60 of 60.
+
+**Load, bounded by the free plan's daily budget:** 15 s at each level, sign-in
+on, a mix of `read`, `outline` and `search`:
+
+| Concurrent | OK   | Requests/s | p50 (client) | p95 (client) |
+| ---------- | ---- | ---------- | ------------ | ------------ |
+| 10         | 100% | 40.3       | 219 ms       | 560 ms       |
+| 25         | 100% | 81.2       | 254 ms       | 680 ms       |
+| 50         | 100% | 101.4      | 424 ms       | 978 ms       |
+
+3,471 calls, none refused, none hung. §3a's ceiling of about 35 requests/s was
+the door before the round-trip work; this is not a ceiling either — the run
+stopped at 50 to stay inside the day's query budget.
+
+**Still not done:** sustained load on a paid plan, a record of realistic size,
+Cloudflare's own handler under load, and a `workerd` run in CI (§6.2).
 
 ## 4 · Which MCP handler
 

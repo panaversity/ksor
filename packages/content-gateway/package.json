@@ -27,6 +27,11 @@
       "import": "./dist/gateway-api.mjs",
       "default": "./dist/gateway-api.mjs"
     },
+    "./worker-host": {
+      "types": "./dist/worker-host.d.mts",
+      "import": "./dist/worker-host.mjs",
+      "default": "./dist/worker-host.mjs"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
