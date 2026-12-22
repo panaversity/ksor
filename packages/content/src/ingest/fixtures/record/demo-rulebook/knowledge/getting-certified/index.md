@@ -1,4 +1,4 @@
-# Getting certified
+# Getting Certified
 
 * [Getting Certified](overview.md) - How a member earns a machine badge and what a checkout covers.
 * [Rule 10: Machine Badges](badges.md) - Which badges exist, what each permits, and how one is earned or revoked.

@@ -253,7 +253,20 @@ walk AS (
 -- and before LIMIT/OFFSET, so the rank is the true visible sibling rank on
 -- every page and at every depth. Doing it in JS would have to renumber a page
 -- at a time -- which is how this query already produced two paging defects.
-SELECT w.slug, w.kind, w.title, w.heading_path,
+SELECT w.slug, w.kind,
+       -- A section is named by its overview document when THIS caller is
+       -- admitted to one, else by its stored title: the rule folderTitle()
+       -- applies in record/index-file.ts, held to FOLDER_TITLE_CASES. Decided
+       -- here and not at ingest because a title is content: stored on the
+       -- section, an internal overview would name the folder for everybody.
+       COALESCE(CASE WHEN w.kind = 'section' THEN
+         (SELECT btrim(o.title) FROM content_nodes o
+           WHERE o.tenant_id = $1 AND o.generation = w.generation
+             AND o.parent_id = w.node_id AND o.kind = 'document'
+             AND o.stable_id = regexp_replace(w.stable_id, '#section$', '') || '/overview'
+             AND lower(btrim(o.title)) NOT IN ('', 'overview')
+             AND ${admitted("o")}) END, w.title) AS title,
+       w.heading_path,
        row_number() OVER (PARTITION BY w.parent_id ORDER BY w.sort_key)::int AS position,
        w.depth,
        (SELECT count(*) FROM content_nodes ch

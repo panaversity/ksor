@@ -983,6 +983,10 @@ SAMEORIGIN`, which forbids any other site from framing them, and a browser
   map of the folder — so a folder's own introduction is a named document
   inside it, such as `overview.md`, and the folder sorts where its
   lowest-`order:` document does.
+- A folder is named after its `overview.md`: `ai-worker/` whose overview is
+  titled "The AI Worker" is "The AI Worker" in the sidebar, in the index and to
+  an agent. Without one, or when that title is only "Overview", it is named
+  after its directory ("Ai worker").
 - Sidebar position is the governed `order:` key: documents that declare it come
   first, ascending; the rest follow in name order. Folders sit in that SAME
   list, not after it — so a folder can sit between two documents, and where it

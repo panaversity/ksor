@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { generateIndexes, humanise, type IndexInput, parseIndex } from "./index-file.js";
+import {
+  FOLDER_TITLE_CASES,
+  generateIndexes,
+  humanise,
+  type IndexInput,
+  parseIndex,
+} from "./index-file.js";
 import { parseConcept } from "./profile.js";
 
 const INPUT: IndexInput = {
@@ -58,6 +64,24 @@ describe("generateIndexes — OKF §8 form (record spec §7.4, build spec §1 st
     expect(out.get("surfaces/agents/index.md")).toBe(
       "# Agents\n\n* [Tools](tools.md) - Three of them.\n",
     );
+  });
+
+  it("a folder takes its overview's title, as its heading and as its bullet", () => {
+    for (const c of FOLDER_TITLE_CASES) {
+      const page = { description: "D.", order: null };
+      const indexes = generateIndexes({
+        title: "Acme",
+        concepts: [
+          { ...page, id: "ai-worker/page", title: "Page" },
+          ...(c.overview === null
+            ? []
+            : [{ ...page, id: "ai-worker/overview", title: c.overview }]),
+        ],
+        dirs: ["ai-worker"],
+      });
+      expect(indexes.get("index.md")).toContain(`* [${c.folder}](ai-worker/)\n`);
+      expect(indexes.get("ai-worker/index.md")).toMatch(new RegExp(`^# ${c.folder}\\n`));
+    }
   });
 
   it("an empty directory gets no index and no bullet; a directory with only a subdirectory still gets one", () => {

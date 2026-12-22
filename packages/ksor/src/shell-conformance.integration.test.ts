@@ -536,12 +536,12 @@ ZZPENDINGBODYZZ.
           await expect
             .poll(() => page.locator("h1").first().textContent(), { timeout: 10_000 })
             .toContain("Beta policy");
-          // The folder page, and the image beside a concept — decoded, not
+          // The folder page, named by its overview.md, and the image beside a concept — decoded, not
           // merely requested.
           await page.goto(`http://localhost:${port}/docs/hr/`, { waitUntil: "networkidle" });
           await expect
             .poll(() => page.locator("h1").first().textContent(), { timeout: 10_000 })
-            .toContain("Hr");
+            .toBe("HR overview");
           await page.goto(`http://localhost:${port}/docs/hr/overview/`, {
             waitUntil: "networkidle",
           });

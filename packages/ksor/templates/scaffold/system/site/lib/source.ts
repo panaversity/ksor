@@ -123,10 +123,25 @@ function sortTree(
     .map((node): Node => {
       if (node.type === "folder") {
         const url = routeAt(node, depth);
-        // The folder's own page — the regenerated index rendered as a listing
-        // — so the sidebar row LINKS the folder rather than only toggling it.
-        const index: Node & { type: "page" } = { type: "page", name: node.name, url };
-        return { ...node, index, children: sortTree(node.children, order, depth + 1) };
+        const name = folderHeading(dirOfRoute(url) ?? "");
+        // A folder with an `overview.md` opens it, and does not list it again
+        // below itself. Without one the row opens the folder's own page, the
+        // regenerated index as a listing. Either way it is a link, never only
+        // a toggle.
+        const overview = node.children.find(
+          (child) => child.type === "page" && child.url === `${url}/overview`,
+        );
+        const badge =
+          overview === undefined
+            ? null
+            : (stagePageOf(pagePathByUrl().get(`${url}/overview`) ?? "")?.badge ?? null);
+        const label = badge === null ? name : withBadge(name, badge);
+        const index: Node & { type: "page" } =
+          overview?.type === "page"
+            ? { ...overview, name: label }
+            : { type: "page", name: label, url };
+        const rest = node.children.filter((child) => child !== overview);
+        return { ...node, name: label, index, children: sortTree(rest, order, depth + 1) };
       }
       if (node.type === "page") {
         const badge = stagePageOf(pagePathByUrl().get(node.url) ?? "")?.badge ?? null;

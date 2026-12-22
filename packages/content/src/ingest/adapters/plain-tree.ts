@@ -135,6 +135,8 @@ export function buildManifestFromRecord(
           manifestNode({
             stable_id: sid,
             slug: slugify(e.name),
+            // The name every caller may see. `outline` gives the section its
+            // overview's title instead, for a caller admitted to that document.
             title: humanise(e.name),
             kind: "section",
             parent: parentSid,

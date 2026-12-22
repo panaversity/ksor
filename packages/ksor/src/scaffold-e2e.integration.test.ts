@@ -936,6 +936,32 @@ ${body}
     // tier's 30s default — like every other clause here that builds.
   }, 300_000);
 
+  it("names a folder after its overview, and opens it from the folder's own row", () => {
+    const outDir = path.join(project, "system", "site", "out");
+    const dir = path.join(project, "knowledge", "ai-worker");
+    try {
+      mkdirSync(dir, { recursive: true });
+      const page = { description: "D.", body: "Body." };
+      writeFileSync(path.join(dir, "overview.md"), concept({ ...page, title: "The AI Worker" }));
+      writeFileSync(path.join(dir, "loop.md"), concept({ ...page, title: "The loop" }));
+      expect(buildScaffold(project).status, "build with an overview").toBe(0);
+
+      expect(readFileSync(path.join(project, "knowledge", "index.md"), "utf8")).toContain(
+        "* [The AI Worker](ai-worker/)",
+      );
+      const html = readFileSync(path.join(outDir, "docs/ai-worker/loop/index.html"), "utf8");
+      expect(html).not.toContain("Ai worker");
+      const sidebar = /<aside[^>]*id="nd-sidebar".*?<\/aside>/s.exec(html)?.[0] ?? "";
+      const rows = [...sidebar.matchAll(/<a[^>]*href="\/docs\/ai-worker\/[^"]*"/g)].map(
+        (m) => /href="([^"]*)"/.exec(m[0])?.[1],
+      );
+      // One row for the folder, which is its overview, and one for the page.
+      expect(rows).toEqual(["/docs/ai-worker/overview/", "/docs/ai-worker/loop/"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 300_000);
+
   it("publishes a private key on no surface at all, and says it was withheld", () => {
     const outDir = path.join(project, "system", "site", "out");
     const doc = path.join(project, "knowledge", "private-host.md");
