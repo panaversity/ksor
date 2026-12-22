@@ -70,6 +70,12 @@ questions:
 
 - `answer` is a **zero-based index** into `options`. Two to six options; the
   index must be in range. The 4-option requirement is not carried (§6).
+- `answer` may be a **list** of two or more indices (2026-12-22): the page says
+  how many to choose, and the question is right only when the whole set is. A
+  repeated index, or a list naming every option, is refused.
+- `reasons` is optional: why each **wrong** option is wrong, keyed by its index.
+  A reader who chose it sees that reason first, then the explanation. It names
+  every wrong option and no right one, or the build refuses.
 - `explanation` is required. The predecessor's immediate-feedback model teaches
   through the mistake, and an unexplained wrong answer teaches nothing.
 - `source` is optional prose naming where in the document the answer lives.
@@ -120,6 +126,11 @@ beside the other refusals, where the emitted checker and CI would both run it._
 | `ksor-quiz-answer-run`     | 4+ consecutive questions share an answer index                |
 | `ksor-quiz-contradiction`  | an explanation dismisses the option the quiz marks correct    |
 | `ksor-quiz-duplicate-stem` | two questions share their first 60 characters                 |
+
+A question with several answers is held to the same rules (2026-12-22): its
+answer is the SET it marks, "the longest" is as many of the longest options as
+it asks for, and answer bias is measured among questions asking for the same
+number, because the page tells the reader that number before they guess.
 
 The thresholds are deliberately looser than the predecessor's (60% against
 its 29–35%) because they must hold on a five-question bank without forcing
@@ -172,6 +183,8 @@ every build rather than on request.
 9. A bank at or below `questionsPerRound` shows whole with no new-round offer;
    a larger one draws a round and offers another.
 10. Score state survives a reload and is per-reader; it is never sent anywhere.
+11. A several-answer question scores only the whole set, and a wrong choice shows
+    its own reason before the explanation.
 
 ## 8 · Status against acceptance (2026-09-02)
 
@@ -181,10 +194,10 @@ set `system/site/lib/quiz-audit.ts` raises, `questionsPerRound` defaults to
 (`components/quiz.tsx:284`). 1–7 are asserted by
 `scaffold-e2e.integration.test.ts` ("publishes a quiz on its document's page
 only, and refuses a guessable one") with `quiz-audit.test.ts` and
-`quiz-round.test.ts` under them. **8–10 are not asserted anywhere in the
-tree**: immediate feedback, the round offer and reload persistence are
-browser behaviour, and no suite drives the built page for them — those are
-the lines that keep this spec a draft.
+`quiz-round.test.ts` under them. _Revision 2026-12-22: a browser case in the same file
+("takes a quiz question with several answers…") now holds 8 and 11 and the
+reload half of 10._ **9's round offer is not asserted anywhere in the tree**,
+which is what keeps this spec a draft.
 
 ## 9 · Out of scope
 

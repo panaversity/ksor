@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import type { QuizEntry, QuizQuestion } from "@/lib/attachments";
-import { hasMoreRounds, roundOf } from "@/lib/quiz-round";
+import { type Answer, answersOf, hasMoreRounds, isRight, roundOf } from "@/lib/quiz-round";
 
 /**
  * Taking a quiz on the document you just read.
@@ -30,15 +30,15 @@ const STORAGE_VERSION = 1;
 
 interface Persisted {
   readonly version: number;
-  /** questionHash -> the option index this reader chose. */
-  readonly answers: Record<string, number>;
+  /** questionHash -> the option this reader chose, or every one they chose. */
+  readonly answers: Record<string, Answer>;
 }
 
 function storageKey(quizPath: string): string {
   return `ksor:quiz:${quizPath}`;
 }
 
-function readPersisted(quizPath: string): Record<string, number> {
+function readPersisted(quizPath: string): Record<string, Answer> {
   try {
     const raw = window.localStorage.getItem(storageKey(quizPath));
     if (raw === null) return {};
@@ -55,7 +55,7 @@ function readPersisted(quizPath: string): Record<string, number> {
   }
 }
 
-function writePersisted(quizPath: string, answers: Record<string, number>): void {
+function writePersisted(quizPath: string, answers: Record<string, Answer>): void {
   try {
     window.localStorage.setItem(
       storageKey(quizPath),
@@ -72,6 +72,13 @@ function letterOf(index: number): string {
   return String.fromCharCode(65 + index);
 }
 
+/** "A", "A and C", "A, B and D". */
+function lettersOf(indices: readonly number[]): string {
+  const letters = indices.map(letterOf);
+  const last = letters.pop() ?? "";
+  return letters.length === 0 ? last : `${letters.join(", ")} and ${last}`;
+}
+
 export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
   const size = quiz.questionsPerRound;
   const banked = quiz.questions.length;
@@ -85,7 +92,9 @@ export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
   const [round, setRound] = useState<readonly QuizQuestion[]>(() =>
     roundOf(quiz.questions, size, () => 0),
   );
-  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  /** Options picked but not checked yet, on a question that asks for several. */
+  const [picked, setPicked] = useState<readonly number[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [index, setIndex] = useState(0);
   const [done, setDone] = useState(false);
@@ -99,18 +108,28 @@ export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
   const current = round[index];
   const chosen = current === undefined ? undefined : answers[current.hash];
   const answered = chosen !== undefined;
+  const right = current === undefined ? [] : answersOf(current);
+  const several = right.length > 1;
+  const mine = answered ? answersOf({ answer: chosen }) : several ? picked : [];
+
+  // Picks belong to the question on screen, not to the next one.
+  useEffect(() => setPicked([]), [current]);
 
   const answeredCount = useMemo(
     () => round.filter((q) => answers[q.hash] !== undefined).length,
     [round, answers],
   );
   const correctCount = useMemo(
-    () => round.filter((q) => answers[q.hash] === q.answer).length,
+    () =>
+      round.filter((q) => {
+        const given = answers[q.hash];
+        return given !== undefined && isRight(q, given);
+      }).length,
     [round, answers],
   );
 
   const choose = useCallback(
-    (option: number) => {
+    (option: Answer) => {
       if (current === undefined || answers[current.hash] !== undefined) return;
       const next = { ...answers, [current.hash]: option };
       setAnswers(next);
@@ -194,11 +213,16 @@ export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
             <h3 className="text-lg leading-snug font-medium text-balance text-fd-foreground">
               {current.question}
             </h3>
+            {several ? (
+              <p className="-mt-3 text-sm text-fd-muted-foreground">Choose {right.length}.</p>
+            ) : null}
 
             <ul className="flex flex-col gap-2">
               {current.options.map((option, i) => {
-                const isAnswer = i === current.answer;
-                const isChoice = i === chosen;
+                const isAnswer = right.includes(i);
+                const isChoice = mine.includes(i);
+                // Once enough are picked the rest wait: unpick one to change.
+                const full = !answered && several && !isChoice && picked.length >= right.length;
                 // Three things have to be legible at once after a wrong
                 // answer, and they are three different facts: which option is
                 // RIGHT (green), which one is WRONG (red), and which one YOU
@@ -225,15 +249,20 @@ export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
                       : "border-fd-border opacity-60";
                 // Your own pick keeps the accent, whether it was right or
                 // wrong, so "what I chose" is never in doubt.
-                const mine = answered && isChoice ? " ksor-answer-mine" : "";
+                const ring = isChoice ? " ksor-answer-mine" : "";
                 return (
                   <li key={option}>
                     <button
                       type="button"
                       disabled={answered}
-                      onClick={() => choose(i)}
+                      aria-disabled={full || undefined}
+                      onClick={() => {
+                        if (!several) choose(i);
+                        else if (isChoice) setPicked(picked.filter((k) => k !== i));
+                        else if (!full) setPicked([...picked, i]);
+                      }}
                       aria-pressed={isChoice}
-                      className={`flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left text-sm transition-colors motion-safe:duration-150 ${tone}${mine} ${answered ? "cursor-default" : "cursor-pointer"}`}
+                      className={`flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left text-sm transition-colors motion-safe:duration-150 ${tone}${ring} ${answered || full ? "cursor-default" : "cursor-pointer"}`}
                     >
                       <span className="mt-px font-mono text-xs text-fd-muted-foreground">
                         {letterOf(i)}
@@ -241,7 +270,11 @@ export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
                       <span className="flex-1 text-fd-foreground">{option}</span>
                       {answered && isAnswer ? (
                         <Check
-                          aria-label="correct answer"
+                          aria-label={
+                            isChoice || !several
+                              ? "correct answer"
+                              : "a correct answer you did not pick"
+                          }
                           className="ksor-answer-correct-text size-4 shrink-0"
                         />
                       ) : null}
@@ -257,6 +290,16 @@ export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
               })}
             </ul>
 
+            {several && !answered ? (
+              <Button
+                className="self-start"
+                disabled={picked.length !== right.length}
+                onClick={() => choose(answersOf({ answer: picked }))}
+              >
+                Check answer
+              </Button>
+            ) : null}
+
             {answered ? (
               <div
                 // Announced, because the whole value of the immediate-feedback
@@ -266,14 +309,24 @@ export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
                 className="motion-safe:animate-in motion-safe:fade-in flex flex-col gap-3 border-t border-fd-border pt-5 text-sm"
               >
                 <p className="font-mono text-xs tracking-wide uppercase">
-                  {chosen === current.answer ? (
+                  {isRight(current, chosen) ? (
                     <span className="ksor-answer-correct-text">Correct</span>
                   ) : (
                     <span className="ksor-answer-wrong-text">
-                      Not quite — the answer is {letterOf(current.answer)}
+                      Not quite — the {several ? "answers are" : "answer is"} {lettersOf(right)}
                     </span>
                   )}
                 </p>
+                {/* Why THEIR option was wrong comes first: it is the question
+                    a reader who missed is asking. */}
+                {mine.map((i) => {
+                  const reason = current.reasons?.[String(i)];
+                  return reason === undefined ? null : (
+                    <p key={i} className="leading-relaxed text-fd-foreground">
+                      <span className="font-mono text-xs">{letterOf(i)}</span> — {reason}
+                    </p>
+                  );
+                })}
                 <p className="leading-relaxed text-fd-muted-foreground">{current.explanation}</p>
                 {current.source === undefined ? null : (
                   // "In the document", never "Source": a citation in this

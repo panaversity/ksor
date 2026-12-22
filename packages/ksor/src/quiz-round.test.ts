@@ -12,6 +12,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  answersOf,
+  isRight,
   DEFAULT_QUESTIONS_PER_ROUND,
   hasMoreRounds,
   roundOf,
@@ -54,5 +56,21 @@ describe("rounds adapt to the bank rather than demanding fifty questions", () =>
 
   it("the default round is ten", () => {
     expect(DEFAULT_QUESTIONS_PER_ROUND).toBe(10);
+  });
+});
+
+describe("a question with several answers", () => {
+  it("is right only for the whole set, in any order", () => {
+    const question = { answer: [2, 0] };
+    expect(answersOf(question)).toEqual([0, 2]);
+    expect(isRight(question, [0, 2])).toBe(true);
+    expect(isRight(question, [0])).toBe(false);
+    expect(isRight(question, [0, 1])).toBe(false);
+    expect(isRight(question, [0, 1, 2])).toBe(false);
+  });
+
+  it("leaves a one-answer question comparing one index", () => {
+    expect(isRight({ answer: 1 }, 1)).toBe(true);
+    expect(isRight({ answer: 1 }, 0)).toBe(false);
   });
 });
