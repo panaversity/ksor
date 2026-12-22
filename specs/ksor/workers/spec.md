@@ -335,13 +335,13 @@ Containers; replacing the Dockerfile, which stays the portable artifact
    panaversity/ksor#302. (3) Move the Node host out of the door's module graph
    (done, panaversity/ksor#304) and re-measure — done, §3b.
 
-   **Where that leaves it (recommendation, 2026-12-22):** a warm call is now
-   230–340 ms, which is usable. A fresh instance was the open cost; composing
-   the door there now takes about 115 ms (§3b), so it no longer is. Ship the Worker host as a documented recipe
-   an adopter opts into, with §3b's numbers stated, when a record asks for it;
-   do not make it the default or scaffold it until one run is taken on a paid
-   plan under load and sign-in is exercised on a Worker with real tokens. What would move the numbers further is fewer
-   statements per call (§3b).
+   **Where that leaves it (2026-12-22):** shipped as an opt-in recipe (§3c,
+   decision 32). A warm call is 230–340 ms, a fresh instance composes in about
+   115 ms, sign-in holds with real tokens, and 100 requests/s were answered
+   without a refusal. It is not the default and `ksor init` does not scaffold
+   it; what would change that is a sustained run on a paid plan against a
+   record of realistic size, and a `workerd` run in CI. What would move the
+   numbers further is fewer statements per call (§3b).
 
 [hd-cache]: https://developers.cloudflare.com/hyperdrive/concepts/query-caching/
 [hd-pricing]: https://developers.cloudflare.com/hyperdrive/platform/pricing/
