@@ -1633,6 +1633,22 @@ gateway` package, serve-by-spawn) is superseded._
     `specs/ksor/approve/spec.md`. Reversed if an identity the tool can verify
     arrives, which would replace `--by` rather than add to it.
 
+35. **Diagrams are drawn at build time, with `mermaid` 13.0.0 in the scaffold's
+    site** (2026-12-22). A dependency of the emitted site, never of
+    `@panaversity/ksor`, like KaTeX. The form is GitHub's: a `mermaid` fence,
+    already CommonMark, so decision 8 is untouched and agents read the source.
+
+    **13, not the 12.0.0 the request named.** 12 installs 202 MB, leaves
+    five packages `npm audit` rates high and draws only in a browser, so every reader
+    of a diagram downloads the library. 13 installs 39 MB with no third-party
+    package, audits clean, and draws in Node (measured 2026-12-22). The cost is
+    its age: 13.0.0 is a rewrite released 2026-12-16, and its parser may refuse a
+    diagram GitHub's accepts. That is why a diagram it cannot draw stays a code
+    block and the build warns, where bad maths refuses the build.
+
+    Contract: `specs/ksor/diagrams/spec.md`. Reversed to drawing in the browser
+    if 13's parser proves to refuse diagrams real records hold.
+
 **Open questions — decide independently when the work arrives:** ~~how
 retrieval and abstention are implemented for `serve`~~ — decided 2026-08-19,
 decision 11: the predecessor kernel converts (revision trail: recorded as

@@ -1276,6 +1276,87 @@ ${body}
   }, 600_000);
 
   /**
+   * Diagrams and wide tables, end to end (specs/ksor/diagrams/spec.md §3).
+   * Served through Playwright's router for the reason the maths case gives:
+   * a request to any other host is recorded, not assumed absent.
+   */
+  it("draws a mermaid fence at build time, and turns a wide table into cards in a narrow column", async () => {
+    const doc = path.join(project, "knowledge", "drawn.md");
+    const body = [
+      "```mermaid",
+      "flowchart TB",
+      "  Q[Question] --> A[Zzanswerzz]",
+      "```",
+      "",
+      "```mermaid",
+      "flowchart TB",
+      "  Zzbrokenzz -->",
+      "```",
+      "",
+      "| Role | Limit | Reviewed |",
+      "| ---- | ----: | -------- |",
+      "| Manager | 5,000 | Yearly |",
+    ].join("\n");
+    try {
+      writeFileSync(doc, concept({ title: "Drawn", description: "A diagram.", order: 38, body }));
+      const build = buildScaffold(project);
+      const output = build.stdout + build.stderr;
+      expect(build.status, output.slice(-2000)).toBe(0);
+      expect(output).toContain("diagram not drawn, shown as its source: knowledge/drawn.md:");
+
+      const outDir = path.join(project, "system", "site", "out");
+      expect(readFileSync(path.join(outDir, "md", "drawn.md"), "utf8")).toContain(body);
+      expect(readFileSync(path.join(outDir, "llms-full.txt"), "utf8")).toContain(body);
+
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch();
+      try {
+        for (const [width, colorScheme, cellDisplay] of [
+          [390, "dark", "block"],
+          [1440, "light", "table-cell"],
+        ] as const) {
+          const context = await browser.newContext({
+            colorScheme,
+            viewport: { width, height: 844 },
+          });
+          const asked: string[] = [];
+          await context.route("**/*", async (route) => {
+            const url = new URL(route.request().url());
+            asked.push(url.href);
+            const target = path.resolve(outDir, `.${decodeURIComponent(url.pathname)}`);
+            const file = existsSync(path.join(target, "index.html"))
+              ? path.join(target, "index.html")
+              : target;
+            if (url.host !== "ksor.test" || !existsSync(file)) {
+              await route.fulfill({ status: 404, body: "not found" });
+              return;
+            }
+            await route.fulfill({ body: readFileSync(file), contentType: mimeOf(file) });
+          });
+          const tab = await context.newPage();
+          await tab.goto("http://ksor.test/docs/drawn/", { waitUntil: "networkidle" });
+
+          const drawing = tab.locator(".ksor-diagram svg:visible");
+          expect(await drawing.count(), `one drawing shown in ${colorScheme}`).toBe(1);
+          expect(await drawing.textContent()).toContain("Zzanswerzz");
+          expect(await tab.locator("pre", { hasText: "Zzbrokenzz" }).count()).toBe(1);
+
+          const cell = tab.locator("table[data-stack] tbody td").nth(1);
+          expect(await cell.evaluate((el) => getComputedStyle(el).display)).toBe(cellDisplay);
+          const label = await cell.evaluate((el) => getComputedStyle(el, "::before").content);
+          expect(label).toBe(width === 390 ? '"Limit"' : "none");
+          expect(asked.filter((href) => !href.startsWith("http://ksor.test/"))).toEqual([]);
+          await context.close();
+        }
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      rmSync(doc, { force: true });
+    }
+  }, 600_000);
+
+  /**
    * Four things a live project reported about reading a page (2026-12-22):
    * sources listed twice, the phone bar naming a section nobody had reached,
    * "Copy markdown" refused by Safari, and no sitemap.
