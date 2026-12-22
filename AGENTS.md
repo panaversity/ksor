@@ -1619,6 +1619,20 @@ gateway` package, serve-by-spawn) is superseded._
     records need a value hidden from people who can clone, which is a second
     repository and not a longer list.
 
+34. **`ksor approve` writes an approval; it never makes one** (owner,
+    2026-12-22). Approving took three hand edits, so an adopter's agent wrote
+    a script for it. The verb is that script with the rules in it: `--by` is
+    required and never guessed (decision 21), the record checker judges the
+    result, and nothing is written if any document is refused. No second copy
+    of who may approve exists.
+
+    **It does not approve on merge, on a schedule, or again after an edit.**
+    Each run is an act somebody performed; a stamp that renews itself is the
+    self-asserted string decision 21 refuses. It is still authorisation and not
+    verification, so `approval.checked` stays `"policy"`. Contract:
+    `specs/ksor/approve/spec.md`. Reversed if an identity the tool can verify
+    arrives, which would replace `--by` rather than add to it.
+
 **Open questions — decide independently when the work arrives:** ~~how
 retrieval and abstention are implemented for `serve`~~ — decided 2026-08-19,
 decision 11: the predecessor kernel converts (revision trail: recorded as

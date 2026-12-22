@@ -9,7 +9,7 @@ updated: 2026-09-02.
 `@panaversity/ksor` **0.0.69** on npm (trusted publishing, provenance
 attached). It ships the working `ksor init` described below — including the
 visibility model and the deploy story — AND the bundled content kernel, so
-`ksor build`, `ksor migrate`, `ksor serve`, `ksor ingest`, `ksor schema`,
+`ksor build`, `ksor approve`, `ksor migrate`, `ksor serve`, `ksor ingest`, `ksor schema`,
 `ksor grant`, `ksor takedown`, `ksor calibrate` and `ksor gc` all run from the
 one `ksor` binary. The scaffold ships THREE skills — `intake-interview`,
 `add-sources`, `format-checker`; `make-slides` and `make-summary` were removed

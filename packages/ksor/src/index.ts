@@ -27,6 +27,7 @@ export const verbs = [
   "init",
   "dev",
   "build",
+  "approve",
   "migrate",
   "serve",
   "ingest",

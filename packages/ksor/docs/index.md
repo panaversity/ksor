@@ -35,7 +35,8 @@ instead of their training memory. The corpus grows with each implemented verb.
   surface — the committed ledger first, the denylist row second, so a record
   with no database can withdraw one), `ksor calibrate` (measure the
   abstention floor) and `ksor gc` (reap retired generations). `ksor build`
-  (check the record, generate its indexes, write `build.lock.json`) and
+  (check the record, generate its indexes, write `build.lock.json`),
+  `ksor approve` (write a named actor's approval into a document) and
   `ksor migrate` (rewrite a pre-profile record into the KSoR Profile — a diff
   first, `--write` to apply) need no database. Only `ksor dev` remains designed, not implemented: it prints an
   honest notice and exits `2`.

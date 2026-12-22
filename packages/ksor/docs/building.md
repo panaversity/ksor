@@ -155,3 +155,27 @@ It is not import: reading a foreign bundle into a record is not built. And it
 is not the site or the door — a bundle carries no `llms.txt`, no search index,
 no citations. It is the record, filtered to one viewer, in the format the record
 is already written in.
+
+## For a program: `--json`
+
+`ksor build --json` prints one JSON object on stdout instead of the report.
+Exit codes are the same: `0` passed, `1` refused.
+
+```json
+{
+  "format": 1,
+  "ok": true,
+  "build_id": "sha256:…",
+  "as_of": "…",
+  "source_commit": "…",
+  "dirty": false,
+  "documents": 12,
+  "admitted": 11,
+  "wrote": ["build.lock.json"],
+  "removed": [],
+  "notices": []
+}
+```
+
+A refusal is `{ "format": 1, "ok": false, "refusals": [{ "slug", "path", "why", "fix" }] }`.
+`path` is null when the refusal is about the run and not a file.

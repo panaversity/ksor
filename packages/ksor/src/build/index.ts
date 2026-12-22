@@ -48,7 +48,40 @@ import { lifecycleNotice } from "./lifecycle-notice.js";
 export interface BuildIo {
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
+  /** Set under `--json`: receives the one result object, and `out` prints nothing. */
+  readonly json?: (result: BuildResult) => void;
 }
+
+/**
+ * What `--json` prints: one object on stdout, for a program. The exit code and
+ * stderr are the same as without it.
+ */
+export type BuildResult =
+  | {
+      readonly format: 1;
+      readonly ok: true;
+      readonly build_id: string;
+      readonly as_of: string;
+      readonly source_commit: string | null;
+      readonly dirty: boolean;
+      readonly documents: number;
+      readonly admitted: number;
+      readonly wrote: readonly string[];
+      readonly removed: readonly string[];
+      /** What a person reads beside the verdict: unknown provenance, a check that could not run, a stale bundle. */
+      readonly notices: readonly string[];
+    }
+  | {
+      readonly format: 1;
+      readonly ok: false;
+      readonly refusals: readonly {
+        readonly slug: string;
+        /** Record-relative file, or null when the refusal is about the run itself. */
+        readonly path: string | null;
+        readonly why: string;
+        readonly fix: string;
+      }[];
+    };
 
 export interface BuildOptions {
   readonly version: string;
@@ -56,7 +89,7 @@ export interface BuildOptions {
   readonly drafts: "hidden" | "shown";
 }
 
-export const BUILD_USAGE = `Usage: ksor build [--instance <path>] [--as-of <instant>] [--strict] [--allow-unverifiable-ledger] [--bundles]
+export const BUILD_USAGE = `Usage: ksor build [--instance <path>] [--as-of <instant>] [--strict] [--allow-unverifiable-ledger] [--bundles] [--json]
 
 Generates every knowledge/**/index.md in memory, runs the record checker, and
 on green writes the indexes whose bytes changed plus build.lock.json — the
@@ -78,6 +111,9 @@ toolchain. A refusal (exit 1, slug first on stderr) writes nothing.
                       regenerated for that tree; any OKF consumer reads it
                       with no ksor in the loop. The lock beside them names
                       the build. The directory is replaced on every run.
+  --json              print one JSON object on stdout instead of the report:
+                      the build_id and what was written, or every refusal
+                      as { slug, path, why, fix }. Exit codes are the same
 `;
 
 /** What `--bundles` writes, record-relative. Gitignored by the scaffold's `.ksor/*` rule. */
@@ -133,6 +169,8 @@ function parseArgs(args: readonly string[]): Parsed | string {
     } else if (arg === "--strict") strict = true;
     else if (arg === "--allow-unverifiable-ledger") allowUnverifiable = true;
     else if (arg === "--bundles") bundles = true;
+    else if (arg === "--json")
+      continue; // read by runBuild, before anything can refuse
     else return `unknown argument "${arg}"`;
   }
   return { instance, asOf, strict, allowUnverifiable, bundles };
@@ -164,7 +202,19 @@ function provenanceLine(facts: GitFacts, root: string): string {
 
 function refuse(io: BuildIo, slug: string, why: string, fix: string): number {
   io.err(`error: ${slug}\n${why}\n  fix: ${fix}\n`);
+  io.json?.({ format: 1, ok: false, refusals: [{ slug, path: null, why, fix }] });
   return exitCodes.refused;
+}
+
+/** The record root for a verb: `--instance` (a file, or a directory at or below it), else the cwd. */
+export function recordRootOf(instance: string | null, cwd: string): string | null {
+  return resolveInstanceDir(startOf(instance, cwd));
+}
+
+function startOf(instance: string | null, cwd: string): string {
+  if (instance === null) return cwd;
+  const at = path.resolve(cwd, instance);
+  return existsSync(at) && statSync(at).isFile() ? path.dirname(at) : at;
 }
 
 /** A refusal a viewer set earns before any of it is planned, or `null`. */
@@ -225,30 +275,32 @@ function viewerRefusal(viewers: readonly string[]): ViewerRefusal | null {
 export function runBuild(
   args: readonly string[],
   cwd: string,
-  io: BuildIo,
+  to: BuildIo,
   options: BuildOptions,
 ): number {
   if (args.includes("--help") || args.includes("-h")) {
-    io.out(BUILD_USAGE);
+    to.out(BUILD_USAGE);
     return 0;
   }
+  const io: BuildIo = args.includes("--json")
+    ? { out: () => undefined, err: to.err, json: (r) => to.out(`${JSON.stringify(r)}\n`) }
+    : to;
   const parsed = parseArgs(args);
   if (typeof parsed === "string") {
     io.err(`error: bad-args\n${parsed}\n${BUILD_USAGE}`);
+    io.json?.({
+      format: 1,
+      ok: false,
+      refusals: [{ slug: "bad-args", path: null, why: parsed, fix: "see `ksor build --help`" }],
+    });
     return exitCodes.refused;
   }
-  const start =
-    parsed.instance === null
-      ? cwd
-      : existsSync(parsed.instance) && statSync(parsed.instance).isFile()
-        ? path.dirname(path.resolve(cwd, parsed.instance))
-        : path.resolve(cwd, parsed.instance);
-  const root = resolveInstanceDir(start);
+  const root = recordRootOf(parsed.instance, cwd);
   if (root === null) {
     return refuse(
       io,
       "ksor-instance-missing",
-      `no instance.md at or above ${start} — the record root is the directory holding it`,
+      `no instance.md at or above ${startOf(parsed.instance, cwd)} — the record root is the directory holding it`,
       "run from inside the record, or pass --instance <path>",
     );
   }
@@ -325,6 +377,11 @@ export function runBuild(
     io.err(`error: ${refusals[0]?.slug ?? "ksor-refused"}\n`);
     io.err(`ksor build: ${refusals.length} problem(s) — nothing written:\n\n`);
     for (const r of refusals) io.err(`  ${formatRefusal(r)}\n\n`);
+    io.json?.({
+      format: 1,
+      ok: false,
+      refusals: refusals.map(({ slug, path: file, why, fix }) => ({ slug, path: file, why, fix })),
+    });
     return exitCodes.refused;
   }
 
@@ -454,16 +511,44 @@ export function runBuild(
     })),
     Date.parse(lock.as_of),
   );
+  const provenance = provenanceLine({ ...facts, dirty: lock.dirty }, root);
+  const bundleText = parsed.bundles
+    ? bundlesReport(bundles, viewers)
+    : staleBundlesNotice(root, lock.build_id);
+  io.json?.({
+    format: 1,
+    ok: true,
+    build_id: lock.build_id,
+    as_of: lock.as_of,
+    source_commit: lock.source_commit,
+    dirty: lock.dirty,
+    documents: lock.documents.length,
+    admitted,
+    wrote: [
+      ...pendingIndexes,
+      ...(parsed.bundles ? bundles.map((b) => `${BUNDLES_DIR}/${b.viewer}/`) : []),
+      LOCK_NAME,
+    ],
+    removed: staleIndexes,
+    notices: [
+      lock.source_commit === null || lock.dirty ? provenance : "",
+      change.notice ?? "",
+      notice,
+      bundleText,
+    ]
+      .map((line) => line.trim())
+      .filter((line) => line !== ""),
+  });
   io.out(
     `ksor build: ${lock.documents.length} document(s), ${admitted} admitted to a machine surface at ${lock.as_of}\n` +
       // The LOCK's dirty flag, not the one git reported a moment earlier: this
       // run's regenerated indexes are uncommitted output too, and the line has
       // to describe what was PUBLISHED.
-      `${provenanceLine({ ...facts, dirty: lock.dirty }, root)}\n` +
+      `${provenance}\n` +
       (change.notice === null ? "" : `  ${change.notice}\n`) +
       notice +
       `${pendingIndexes.map((w) => `  wrote ${w}\n`).join("")}${staleIndexes.map((r) => `  removed ${r} (its directory earns no index)\n`).join("")}` +
-      (parsed.bundles ? bundlesReport(bundles, viewers) : staleBundlesNotice(root, lock.build_id)) +
+      bundleText +
       `  wrote build.lock.json — build_id ${lock.build_id}\n`,
   );
   return 0;

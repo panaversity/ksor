@@ -455,7 +455,12 @@ or the agent that drafted it — and nothing has to authorise it.
 
 `approval.by` is **authority**, so it must name an actor `.ksor/governance.yaml`
 lists, and its `at` may not be earlier than `generated.at` — the text that was
-approved has to be the text that was written. That act is yours.
+approved has to be the text that was written. That act is yours, and one command
+writes it:
+
+```sh
+pnpm exec ksor approve knowledge/policies/refunds.md --by human:you
+```
 
 Run `pnpm check` before you commit. It runs the rules as a program, and every
 failure it reports says what is wrong, why the rule exists, and how to fix it.
