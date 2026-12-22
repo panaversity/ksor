@@ -720,7 +720,8 @@ gateway` package, serve-by-spawn) is superseded._
     about 1,320 → 600 ms. The cost is up to six pooled connections for the
     moment a boot runs, against decision 17's own subject — accepted because
     they are returned within the same second and a quiet server still holds
-    zero. Not re-measured on Cloudflare._
+    zero. Re-measured on Cloudflare the same day: composing the door on a
+    fresh Worker instance, median 424 → 115 ms._
 
 18. **One rule, two surfaces, one table** (2026-08-21, from the visibility
     leak's fourth recurrence). The site and the kernel enforce the SAME
