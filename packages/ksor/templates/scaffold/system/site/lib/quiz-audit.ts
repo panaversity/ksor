@@ -25,11 +25,19 @@
  * hold this rule without either taking the other's dependencies.
  */
 
+/** Right indices, ascending: the rule `answersOf` in `quiz-round.ts` states for the page. */
+function answersOf(question: { readonly answer: number | readonly number[] }): readonly number[] {
+  return typeof question.answer === "number"
+    ? [question.answer]
+    : [...question.answer].sort((a, b) => a - b);
+}
+
 /** One question, in the shape the audit needs — a structural subset of the schema. */
 export interface AuditQuestion {
   readonly question: string;
   readonly options: readonly string[];
-  readonly answer: number;
+  /** The right index, or every right index of a question with several. */
+  readonly answer: number | readonly number[];
   readonly explanation?: string | undefined;
 }
 
@@ -90,20 +98,35 @@ function dismissalsOf(letter: string, index: number): readonly RegExp[] {
   );
 }
 
+/** "option A", or "options A and C". */
+function named(indices: readonly number[]): string {
+  const letters = indices.map((index) => LETTERS[index] ?? String(index));
+  return `${letters.length === 1 ? "option" : "options"} ${letters.join(" and ")}`;
+}
+
 /**
- * The option a length strategy would pick, or null when nothing is picked.
+ * The options a length strategy would pick, or null when nothing is picked:
+ * as many as the question asks for, longest (or shortest) first.
  *
  * A TIE is not a win. If two options are the longest, "always pick the longest"
  * does not name an answer, so counting it as a win would report 100% on a quiz
  * whose options are all deliberately the same length — which is the shape the
  * check exists to encourage. Found by the conformance table: options of equal
- * length scored as pick-longest wins on every question.
+ * length scored as pick-longest wins on every question. With several to pick,
+ * a tie between the last one in and the first one out names no set either.
  */
-function uniqueExtreme(options: readonly string[], want: "long" | "short"): number | null {
-  const lengths = options.map((o) => o.length);
-  const target = want === "long" ? Math.max(...lengths) : Math.min(...lengths);
-  const hits = lengths.flatMap((len, i) => (len === target ? [i] : []));
-  return hits.length === 1 ? (hits[0] ?? null) : null;
+function extremes(
+  options: readonly string[],
+  count: number,
+  want: "long" | "short",
+): readonly number[] | null {
+  const ranked = options
+    .map((option, index) => ({ index, length: option.length }))
+    .sort((a, b) => (want === "long" ? b.length - a.length : a.length - b.length));
+  const last = ranked[count - 1];
+  const next = ranked[count];
+  if (last === undefined || next === undefined || last.length === next.length) return null;
+  return answersOf({ answer: ranked.slice(0, count).map((entry) => entry.index) });
 }
 
 /**
@@ -118,31 +141,37 @@ export function auditQuiz(quiz: AuditQuiz): readonly QuizFinding[] {
   const questions = quiz.questions;
   const total = questions.length;
   if (total === 0) return findings;
+  // Two questions share an answer when they mark the same option, or the same
+  // SET of options: that is what a reader repeating themselves would win.
+  const keys = questions.map((q) => answersOf(q).join());
+
+  // Answer-position bias — the predecessor's 451-question bug. The reader sees
+  // how many a question asks for before guessing, so questions asking for one
+  // are measured apart from those asking for two, each group on the same floor
+  // as a whole bank. A bank of one-answer questions is one group.
+  for (const count of new Set(questions.map((q) => answersOf(q).length))) {
+    const group = questions.flatMap((q, i) => (answersOf(q).length === count ? [i] : []));
+    if (group.length < MIN_BANK_FOR_RATIOS) continue;
+    for (const key of new Set(group.map((i) => keys[i]))) {
+      const hits = group.filter((i) => keys[i] === key);
+      const share = hits.length / group.length;
+      if (share <= MAX_INDEX_SHARE) continue;
+      const asked = group.length === total ? "" : `that ask for ${count} `;
+      findings.push({
+        slug: "ksor-quiz-answer-bias",
+        questions: hits.map((i) => i + 1),
+        detail: `${hits.length} of ${group.length} answers ${asked}(${Math.round(share * 100)}%) are ${named(answersOf(questions[hits[0]!]!))}, above ${Math.round(MAX_INDEX_SHARE * 100)}% — a reader can pass by guessing it`,
+      });
+    }
+  }
 
   if (total >= MIN_BANK_FOR_RATIOS) {
-    // Answer-position bias — the predecessor's 451-question bug.
-    const byIndex = new Map<number, number[]>();
-    questions.forEach((q, i) => {
-      byIndex.set(q.answer, [...(byIndex.get(q.answer) ?? []), i + 1]);
-    });
-    for (const [index, numbers] of [...byIndex].sort((a, b) => b[1].length - a[1].length)) {
-      const share = numbers.length / total;
-      if (share > MAX_INDEX_SHARE) {
-        findings.push({
-          slug: "ksor-quiz-answer-bias",
-          questions: numbers,
-          detail: `${numbers.length} of ${total} answers (${Math.round(share * 100)}%) are option ${LETTERS[index] ?? index}, above ${Math.round(MAX_INDEX_SHARE * 100)}% — a reader can pass by guessing it`,
-        });
-        break;
-      }
-    }
-
     // Length bias, both directions: if either "always pick the longest" or
     // "always pick the shortest" wins, the reader never has to read.
     for (const want of ["long", "short"] as const) {
       const label = want === "long" ? "longest" : "shortest";
       const wins = questions.flatMap((q, i) =>
-        uniqueExtreme(q.options, want) === q.answer ? [i + 1] : [],
+        extremes(q.options, answersOf(q).length, want)?.join() === keys[i] ? [i + 1] : [],
       );
       const share = wins.length / total;
       if (share > MAX_STRATEGY_WIN) {
@@ -159,7 +188,7 @@ export function auditQuiz(quiz: AuditQuiz): readonly QuizFinding[] {
   // A run of identical answers. No size floor: it is a pattern at any length.
   let runStart = 0;
   for (let i = 1; i <= total; i++) {
-    const same = i < total && questions[i]?.answer === questions[runStart]?.answer;
+    const same = i < total && keys[i] === keys[runStart];
     if (same) continue;
     const length = i - runStart;
     if (length > MAX_SAME_ANSWER_RUN) {
@@ -167,19 +196,22 @@ export function auditQuiz(quiz: AuditQuiz): readonly QuizFinding[] {
       findings.push({
         slug: "ksor-quiz-answer-run",
         questions: numbers,
-        detail: `questions ${numbers[0]}-${numbers[numbers.length - 1]} all answer option ${LETTERS[questions[runStart]?.answer ?? 0] ?? "?"} — ${length} in a row, above ${MAX_SAME_ANSWER_RUN}`,
+        detail: `questions ${numbers[0]}-${numbers[numbers.length - 1]} all answer ${named(answersOf(questions[runStart]!))} — ${length} in a row, above ${MAX_SAME_ANSWER_RUN}`,
       });
     }
     runStart = i;
   }
 
-  // An explanation that dismisses the answer the quiz marks correct. One of
+  // An explanation that dismisses an answer the quiz marks correct. One of
   // the two is wrong and neither the reader nor the author can tell which.
   const contradicting = questions.flatMap((q, i) => {
     const text = q.explanation ?? "";
     if (text === "") return [];
-    const letter = LETTERS[q.answer] ?? String(q.answer);
-    return dismissalsOf(letter, q.answer).some((re) => re.test(text)) ? [i + 1] : [];
+    return answersOf(q).some((index) =>
+      dismissalsOf(LETTERS[index] ?? String(index), index).some((re) => re.test(text)),
+    )
+      ? [i + 1]
+      : [];
   });
   if (contradicting.length > 0) {
     findings.push({
@@ -302,5 +334,59 @@ export const QUIZ_AUDIT_CASES: readonly QuizAuditCase[] = [
       questions: clean(8).map((q, i) => (i === 5 ? { ...q, question: clean(8)[1]!.question } : q)),
     },
     expect: ["ksor-quiz-duplicate-stem"],
+  },
+  {
+    name: "several-answer questions marking different sets are clean",
+    quiz: {
+      quiz: { title: "Several" },
+      questions: clean(8).map((q, i) =>
+        i === 2 ? { ...q, answer: [0, 2] } : i === 5 ? { ...q, answer: [1, 3] } : q,
+      ),
+    },
+    expect: [],
+  },
+  {
+    name: "every several-answer question marks the same set, in either order",
+    quiz: {
+      quiz: { title: "Same set" },
+      questions: clean(8).map((q, i) => ({ ...q, answer: i % 2 === 0 ? [0, 1] : [1, 0] })),
+    },
+    expect: ["ksor-quiz-answer-bias", "ksor-quiz-answer-run"],
+  },
+  {
+    name: "a biased group is found among questions that ask for one",
+    quiz: {
+      quiz: { title: "Group" },
+      // Five of fifteen: under the ratio for the bank, all of the group.
+      questions: clean(15).map((q, i) => (i % 3 === 0 ? { ...q, answer: [0, 2] } : q)),
+    },
+    expect: ["ksor-quiz-answer-bias"],
+  },
+  {
+    name: "the right options are always the two longest",
+    quiz: {
+      quiz: { title: "Two longest" },
+      questions: clean(8).map((q, i) => {
+        const right = [i % 4, (i + 1) % 4];
+        return {
+          ...q,
+          answer: right,
+          options: q.options.map((o, k) => (right.includes(k) ? `${o} with more words` : o)),
+        };
+      }),
+    },
+    expect: ["ksor-quiz-length-bias"],
+  },
+  {
+    name: "an explanation dismisses one of several marked answers",
+    quiz: {
+      quiz: { title: "Set contradiction" },
+      questions: clean(8).map((q, i) =>
+        i === 2
+          ? { ...q, answer: [1, 3], explanation: "Option D is wrong because it inverts the rule." }
+          : q,
+      ),
+    },
+    expect: ["ksor-quiz-contradiction"],
   },
 ];

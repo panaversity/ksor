@@ -805,7 +805,18 @@ CI — and a first deploy without it serves an empty record. Full walkthrough:
       answer: 0
       explanation: Why that is right, and why the others are not.
       source: Approvals — thresholds
+      reasons: # optional: why each WRONG option is wrong
+        1: A manager may not approve a request from their own team.
+        2: Finance checks the payment, after the approval.
+    - question: Which two purchases need a second approver?
+      options: [A new supplier, A repeat order, Anything above the threshold, Postage]
+      answer: [0, 2] # several right options: the reader must find them all
+      explanation: Both are named in the rule.
   ```
+
+  Write `reasons` whenever you can. A reader who chose wrongly sees why THEIR
+  option was wrong before the explanation. It covers every wrong option or the
+  build refuses. The page says how many to choose, so the question need not.
 
   The reader sees whether they were right **immediately**, then the
   explanation — a quiz here teaches through the mistake, and it does not

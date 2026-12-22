@@ -367,6 +367,18 @@ marker served as text, with the markdown twin asserted in the same test because
 that is the clause that fails if the conversion moves to remark. Proved it can
 fail by disabling one rule and watching it go red.
 
+### Diagrams, tables and quizzes on the site (after 0.0.69)
+
+A `mermaid` fence is drawn at build time, once per theme, so no drawing library
+reaches a reader and nothing is fetched. The twin, `llms-full.txt` and the door
+keep the source. One that cannot be drawn stays a code block and the build names
+its file and line. In a column under 36rem, a table of three or more columns is
+one card per row. Contract: `specs/ksor/diagrams/spec.md`.
+
+A quiz question may have several right options, and may give a reason for each
+wrong one, which the reader who chose it sees first. The build audit covers
+both. Contract: `specs/ksor/quiz/spec.md`.
+
 ### A record can state an equation (after 0.0.62)
 
 `knowledge/` can hold maths, in GitHub's two code-shaped forms: a fence whose

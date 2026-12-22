@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { QUIZ_AUDIT_SLUGS, auditQuiz, type QuizFinding } from "./quiz-audit";
+import { answersOf } from "./quiz-round";
 
 /**
  * The shape of a `<doc>.quiz.yaml`.
@@ -22,8 +23,17 @@ export const QuestionSchema = z.object({
    * choosing.
    */
   options: z.array(z.string().min(1).max(300)).min(2).max(6),
-  /** Zero-based index into `options`. Range is checked below, against THIS question. */
-  answer: z.number().int().min(0),
+  /**
+   * Zero-based index into `options`, or a list of them when the reader must
+   * pick several. Range is checked below, against THIS question.
+   */
+  answer: z.union([z.number().int().min(0), z.array(z.number().int().min(0)).min(2)]),
+  /**
+   * Why each WRONG option is wrong, by its index: what the reader who chose it
+   * needs. All of them or none, checked below, because a reader whose option
+   * was the one skipped is told nothing.
+   */
+  reasons: z.record(z.string(), z.string().min(1).max(600)).optional(),
   /**
    * Required. The predecessor's immediate-feedback model teaches through the
    * mistake, and a wrong answer with no explanation teaches nothing at all —
@@ -55,12 +65,31 @@ export const QuizSchema = z
     // max would admit `answer: 3` on a two-option question, which renders as a
     // quiz nobody can pass and no error anybody can see.
     value.questions.forEach((q, i) => {
-      if (q.answer >= q.options.length) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["questions", i, "answer"],
-          message: `answer ${q.answer} is out of range: question ${i + 1} has ${q.options.length} options, so the last valid index is ${q.options.length - 1}`,
-        });
+      const right = answersOf(q);
+      const refuse = (key: string, message: string): void =>
+        ctx.addIssue({ code: "custom", path: ["questions", i, key], message });
+      for (const index of right) {
+        if (index >= q.options.length) {
+          refuse(
+            "answer",
+            `answer ${index} is out of range: question ${i + 1} has ${q.options.length} options, so the last valid index is ${q.options.length - 1}`,
+          );
+        }
+      }
+      if (new Set(right).size !== right.length) {
+        refuse("answer", `question ${i + 1} lists the same answer twice`);
+      } else if (right.length >= q.options.length) {
+        refuse("answer", `question ${i + 1} marks every option right, so it asks nothing`);
+      }
+      if (q.reasons !== undefined) {
+        const wrong = q.options.flatMap((_, k) => (right.includes(k) ? [] : [String(k)]));
+        const given = Object.keys(q.reasons).sort();
+        if (given.join() !== wrong.join()) {
+          refuse(
+            "reasons",
+            `reasons must name every wrong option of question ${i + 1} and nothing else: expected ${wrong.join(", ")}, found ${given.join(", ") || "none"}`,
+          );
+        }
       }
     });
 

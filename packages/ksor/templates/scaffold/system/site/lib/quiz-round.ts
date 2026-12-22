@@ -51,6 +51,21 @@ export function roundOf<T>(
   return pool.slice(0, size);
 }
 
+/** What a question marks right: one option's index, or every right index. */
+export type Answer = number | readonly number[];
+
+/** The right indices, ascending. A question with one answer is a list of one. */
+export function answersOf(question: { readonly answer: Answer }): readonly number[] {
+  return typeof question.answer === "number"
+    ? [question.answer]
+    : [...question.answer].sort((a, b) => a - b);
+}
+
+/** Right only when the pick is the WHOLE answer. Half of it is not it. */
+export function isRight(question: { readonly answer: Answer }, picked: Answer): boolean {
+  return answersOf(question).join() === answersOf({ answer: picked }).join();
+}
+
 /** True when the bank is bigger than one round, so another round differs. */
 export function hasMoreRounds(bankSize: number, roundSize: number): boolean {
   return bankSize > roundSize;

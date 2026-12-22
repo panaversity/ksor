@@ -1276,6 +1276,86 @@ ${body}
   }, 600_000);
 
   /**
+   * The quiz as a reader takes it (specs/ksor/quiz/spec.md §7, 8, 10, 11).
+   */
+  it("takes a quiz question with several answers, and says why a wrong choice was wrong", async () => {
+    const parent = path.join(project, "knowledge", "asked.md");
+    const quizFile = path.join(project, "knowledge", "asked.quiz.yaml");
+    const quiz = (reasons: string): string => `quiz:
+  title: Asked
+questions:
+  - question: Which two need a second approver?
+    options: [New supplier, Repeat order, Large order]
+    answer: [2, 0]
+    explanation: The rule names both.
+    reasons: ${reasons}
+  - question: Who approves?
+    options: [A manager, An approver]
+    answer: 1
+    explanation: Only an approver may.
+`;
+    try {
+      writeFileSync(
+        parent,
+        concept({ title: "Asked", description: "A quiz host.", order: 39, body: "Text." }),
+      );
+      writeFileSync(quizFile, quiz("{ 1: Zzrepeatzz is exempt. }"));
+      const build = buildScaffold(project);
+      expect(build.status, (build.stdout + build.stderr).slice(-2000)).toBe(0);
+      const outDir = path.join(project, "system", "site", "out");
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch();
+      try {
+        const tab = await browser.newPage();
+        await tab.route("**/*", async (route) => {
+          const { pathname } = new URL(route.request().url());
+          const target = path.resolve(outDir, `.${decodeURIComponent(pathname)}`);
+          const index = path.join(target, "index.html");
+          const file = existsSync(index) ? index : target;
+          if (!existsSync(file)) return route.fulfill({ status: 404, body: "not found" });
+          return route.fulfill({ body: readFileSync(file), contentType: mimeOf(file) });
+        });
+        await tab.goto("http://ksor.test/docs/asked/", { waitUntil: "networkidle" });
+        const section = tab.locator('section[aria-label="Quiz"]');
+        const option = (name: string) => section.getByRole("button", { name });
+        const check = section.getByRole("button", { name: "Check answer" });
+
+        expect(await section.textContent()).toContain("Choose 2.");
+        await option("New supplier").click();
+        expect(await check.isDisabled(), "one of two picked").toBe(true);
+        await option("Repeat order").click();
+        await check.click();
+        // Half right is not right, and the reader's own mistake comes first.
+        const verdict = (await section.getByRole("status").textContent()) ?? "";
+        expect(verdict).toContain("the answers are A and C");
+        expect(verdict.indexOf("Zzrepeatzz")).toBeGreaterThan(-1);
+        expect(verdict.indexOf("Zzrepeatzz")).toBeLessThan(verdict.indexOf("The rule names both"));
+
+        await tab.reload({ waitUntil: "networkidle" });
+        expect(await section.textContent(), "kept across a reload").toContain("0 of 1 correct");
+
+        await section.getByRole("button", { name: "Next" }).click();
+        await option("An approver").click();
+        await section.getByRole("button", { name: "Finish" }).click();
+        await tab.getByRole("button", { name: "Start again" }).click();
+        await option("Large order").click();
+        await option("New supplier").click();
+        await check.click();
+        expect(await section.getByRole("status").textContent()).toContain("Correct");
+      } finally {
+        await browser.close();
+      }
+
+      writeFileSync(quizFile, quiz("{ 0: It is right. }"));
+      const refused = buildScaffold(project);
+      expect(refused.status, "reasons that skip a wrong option").not.toBe(0);
+      expect(refused.stdout + refused.stderr).toContain("reasons must name every wrong option");
+    } finally {
+      for (const leftover of [parent, quizFile]) rmSync(leftover, { force: true });
+    }
+  }, 600_000);
+
+  /**
    * Diagrams and wide tables, end to end (specs/ksor/diagrams/spec.md §3).
    * Served through Playwright's router for the reason the maths case gives:
    * a request to any other host is recorded, not assumed absent.
