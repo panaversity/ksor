@@ -412,7 +412,8 @@ many others name.
   document is.
 
 `ksor build` names every published address that has gone since the last committed
-`build.lock.json`, and says where the text is now when it is unchanged. It
+`build.lock.json`, and says where the text is now when it is unchanged. So commit
+that file with your pages: without it in git, ksor cannot notice. It
 refuses an old address that another document has (`ksor-moved-from-live`,
 `ksor-moved-from-duplicate`) or that was withdrawn (`ksor-moved-from-denied`).
 A checker, site or server older than 0.0.76 refuses a record that has the line, so

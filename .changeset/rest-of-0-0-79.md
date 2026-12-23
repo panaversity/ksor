@@ -9,3 +9,5 @@
 **A withdrawal is finished even when nobody reads the output.** `ksor takedown … | head -1` could stop after writing the file and before writing the database, so your server went on giving out the page. The command now finishes what it does. If you have ever piped or cut off a takedown, run `ksor takedown --apply` once: it writes whatever is missing. And no `ksor … | head -1` ends in a page of Node errors any more.
 
 **`verify.mjs` names a file it cannot find in one sentence.** The script of the add-sources skill printed a Node error for a mistyped name.
+
+**`ksor build` tells you when `build.lock.json` is missing from git.** It compares with that file to notice that the address of a published page is gone. A project that committed its pages and never this file was told nothing. If you see the line: `git add build.lock.json`, and commit it with your pages from then on.

@@ -549,9 +549,9 @@ export function runBuild(
   // the file a notice would be gone the second time somebody builds, and what
   // was never committed was never published. Outside git there is only the file,
   // which holds what the build before this one published.
-  const last = parseLock(
-    (facts.repository ? git(root, ["show", `HEAD:./${LOCK_NAME}`]) : lockOnDisk) ?? "",
-  );
+  const published = facts.repository ? git(root, ["show", `HEAD:./${LOCK_NAME}`]) : lockOnDisk;
+  const last = parseLock(published ?? "");
+  const unkept = facts.repository && published === null ? unkeptLockNotice(root) : "";
   const before = last.ok ? last.lock.documents : [];
   const digests = new Map(lock.documents.map((d) => [d.path, d.sha256]));
   const back = withdrawnElsewhere(root, record.files, denials);
@@ -604,6 +604,7 @@ export function runBuild(
       notice,
       vanished,
       narrowed,
+      unkept,
       starter,
       reviews,
       bundleText,
@@ -625,6 +626,7 @@ export function runBuild(
       notice +
       vanished +
       narrowed +
+      unkept +
       starter +
       reviews +
       `${pendingIndexes.map((w) => `  wrote ${w}\n`).join("")}${staleIndexes.map((r) => `  removed ${r} (its directory earns no index)\n`).join("")}` +
@@ -632,6 +634,21 @@ export function runBuild(
       `  ${kept === null ? "wrote build.lock.json" : "build.lock.json has not changed"} — build_id ${lock.build_id}\n`,
   );
   return 0;
+}
+
+/**
+ * For a project that commits its pages and not the lock: both notices above
+ * have nothing to compare with, and their silence reads as "nothing is gone".
+ * One commit of the pages without it is a new project on its way to its first
+ * build, and hears nothing.
+ */
+function unkeptLockNotice(root: string): string {
+  const commits = git(root, ["log", "-2", "--format=%H", "--", "knowledge"]) ?? "";
+  if (commits.trim().split("\n").length < 2) return "";
+  return (
+    `  ${LOCK_NAME} is not in git, so ksor cannot tell you when the address of a published page is gone\n` +
+    `    commit it with your pages, now and after each build: git add ${LOCK_NAME}\n`
+  );
 }
 
 /** The folder a removed index leaves with nothing in it, and each one above it that is then empty. */

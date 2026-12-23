@@ -171,6 +171,37 @@ describe("ksor build — an address that is gone", () => {
   });
 });
 
+/** With no lock in git there is nothing to compare with, and silence would read as "nothing is gone". */
+describe("ksor build — a lock that was never committed", () => {
+  const said = "build.lock.json is not in git";
+
+  it("is asked for once the pages were committed without it, and not before", () => {
+    const root = repo();
+    expect(build(root).stdout, "the first build, before the first commit of it").not.toContain(
+      said,
+    );
+    rmSync(path.join(root, "knowledge/policies/board-pay.md"));
+    git(root, "add", "knowledge");
+    git(root, "commit", "-q", "-m", "without the lock");
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout.split(said), "said once").toHaveLength(2);
+    expect(r.stdout).toContain("git add build.lock.json");
+    expect(JSON.parse(build(root, "--json").stdout).notices.join("\n")).toContain(said);
+
+    git(root, "add", "build.lock.json");
+    git(root, "commit", "-q", "-m", "with the lock");
+    expect(build(root).stdout).not.toContain(said);
+  });
+
+  it("is not asked for outside git", () => {
+    const root = repo();
+    rmSync(path.join(root, ".git"), { recursive: true });
+    build(root);
+    expect(build(root).stdout).not.toContain(said);
+  });
+});
+
 /** A project nobody put in git publishes too, and the lock on disk is the only account of what. */
 describe("ksor build — outside git", () => {
   const published = (): string => {
