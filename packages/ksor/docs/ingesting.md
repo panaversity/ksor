@@ -188,6 +188,10 @@ pnpm refresh
 - **The commit had added the document?** Then the revert deletes it. Leave the approve
   line out.
 - **You merge through pull requests?** Do this on a branch, and refresh after the merge.
+  When the commit is itself a merge, git says `no -m option was given`: write
+  `git revert --no-commit -m 1 <commit>`.
+- **The commit had withdrawn a document?** A revert cannot lift that, and the build refuses
+  it (`ksor-ledger-shrank`). Use `ksor takedown --revoke`.
 
 Two things a rollback does not do:
 
