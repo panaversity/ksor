@@ -149,7 +149,9 @@ export async function preparePictures(
     for (let next = pictures.pop(); next !== undefined; next = pictures.pop()) {
       const picture = next;
       await prepare(picture).catch((error: unknown) =>
-        say(`[ksor] no light copy of knowledge/${picture}, sent as it is\n  ${reason(error)}`),
+        say(
+          `[ksor] no light copy of knowledge/${picture.split(path.sep).join("/")}, sent as it is\n  ${reason(error)}`,
+        ),
       );
     }
   };
