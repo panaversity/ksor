@@ -1555,6 +1555,31 @@ describe("a page that promises a refusal for a changed document says what the ap
   }
 });
 
+/**
+ * An owner said "undo that" after a withdrawal, and neither page an agent reads first
+ * had the command (2026-12-23).
+ */
+describe("a page that says how to withdraw a document says how to undo it", () => {
+  it.each(["AGENTS.md", "README.md"])("%s", (file) => {
+    const text = read(`${SCAFFOLD}/${file}`).replace(/\s+/g, " ");
+    const undo = /`pnpm exec ksor takedown [^`]*--revoke <id> --actor human:[^`]+`/.exec(text);
+    expect(undo?.index).toBeGreaterThan(text.indexOf("ksor takedown"));
+    expect(text.slice(undo!.index, undo!.index + 250)).toContain(".ksor/takedowns.yaml");
+  });
+});
+
+it("the README and serving.md say the same of a trial without a key", () => {
+  const readme = read(`${SCAFFOLD}/README.md`);
+  const trial = /\*\*Only want to see it work\?\*\*([\s\S]*?)\n\n/.exec(readme)![1]!;
+  const serving = read("packages/ksor/docs/serving.md");
+  const page = /\n## Try it without a key\n([\s\S]*?)\n## /.exec(serving)![1]!;
+  for (const text of [trial, page].map((part) => part.replace(/\s+/g, " "))) {
+    expect(text).toContain("answers every question");
+    expect(text).toMatch(/questions/);
+  }
+  expect(trial).toContain('"Try it without a key"');
+});
+
 /** Examples a reader copies whole, held to the file they copy over. */
 describe("an example that stands for a whole file is that file", () => {
   it("serving.md's `.mcp.json` is the emitted one, plus the reader's record", () => {

@@ -179,7 +179,13 @@ Decision 28: the browser sign-in is removed in the release that ships this.
 
 ## Hosts
 
-- **Anything that runs Node.js**: `pnpm start` behind the owner's own proxy.
+- **Anything that runs Node.js**: `pnpm start` behind the owner's own proxy, with
+  `--hostname 127.0.0.1` when the proxy is on the same machine.
+- **A server of the owner's own, with Docker**: a third service in the recipe that
+  `docs/deploying.md` already has. The site is built on the owner's machine, where the
+  git history is, and the image installs only what `start` needs. The files stay on the
+  page and are not scaffolded: most projects sign nobody in. Run on 2026-12-23 behind
+  Caddy with Dex as the provider.
 - **Vercel**: the site as a Next.js service. That form is in use on the v2 team's
   site; ksor has not deployed it. The emitted `vercel.json` stays the static form.
 - **GitHub Pages, S3, plain nginx**: only with sign-in off.

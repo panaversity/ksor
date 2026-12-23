@@ -282,7 +282,9 @@ pgvector 0.8.0 or newer, and a key for making [embeddings](#words-used-here). Fo
 **Only want to see it work?** You can skip the key. Put
 `embedding: { provider: fake }` in `instance.md`, use a database you can throw away,
 and leave out `GEMINI_API_KEY` and `calibrate` below. It matches words and not meaning,
-and it never says "I don't know", so never put it in front of readers.
+so never put it in front of readers. It answers every question, also one your documents do
+not cover, until you measure a floor with questions of your own: [`docs/serving.md`][serving],
+"Try it without a key".
 
 ### 1. Get a database
 
@@ -442,6 +444,8 @@ empty answer means `pnpm refresh` has not run against that database.
   the old files on your web server: copied over them, the page stays online. With an agent
   server, `pnpm refresh` too. [`docs/ingesting.md`][ingesting], "Withdrawing a document",
   has the rest. If a newer document replaces it, mark the old one `deprecated` instead.
+  **To undo it**: `pnpm exec ksor takedown --revoke <id> --actor human:you`, with the `id`
+  of its entry in `.ksor/takedowns.yaml`. Then commit and rebuild, as before.
 - **A document has an end date** (`stale_after`) or a start date
   (`ksor.effective_from`). The agent server follows the clock. The website does not: it
   is decided when it is built, so it needs a rebuild after that date. Create a deploy
@@ -449,6 +453,8 @@ empty answer means `pnpm refresh` has not run against that database.
   `KSOR_SITE_DEPLOY_HOOK`; `publish.yml` then asks for a rebuild every day.
 - **A publish was a mistake.** `pnpm exec ksor rollback --instance instance.md` shows what
   serving the previous version would change, and does nothing until you add `--apply`.
+  Then put the record right in git: [`docs/ingesting.md`][ingesting], "Undoing a publish",
+  has the commands in order.
 - **You want readers to sign in on the website.** It shows their name and makes **no page
   private**, and the website must then run on a server (`pnpm start`), which GitHub Pages
   and other static hosts are not: [`docs/deploying.md`][deploying], "Sign-in on the
