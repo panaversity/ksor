@@ -4,7 +4,7 @@
 //   node verify.mjs <extraction.txt> <document.md>
 //
 // Exit 0 when every load-bearing token in the document's BODY appears in the
-// extraction; exit 1 and print each one that does not, one per line.
+// extraction; exit 1 and print each one that does not, with its lines.
 //
 // What "load-bearing" means here: numbers (with their separators — 10,000 and
 // 10000 are different claims about the source), a day or year with its English
@@ -90,17 +90,31 @@ const said = (words) => {
 // Body only: frontmatter is the agent's own words by design (title,
 // description, ids). Footnote labels and definition prefixes are ids too, a
 // relative link names a file, and the number that opens a list item is a
-// position.
+// position. No line is dropped, so that a value can be named by its own.
 const body = read(documentPath)
-  .replace(/^---\n[\s\S]*?\n---\n?/, "")
+  .replace(/^---\n[\s\S]*?\n---\n?/, (frontmatter) => frontmatter.replace(/[^\n]/g, ""))
   .replace(/\[\^[^\]]+\]:?/g, " ")
   .replace(/\]\((?!\w+:)[^)\n]*\)/g, "]")
-  .replace(/^[\s>]*\d{1,3}[.)](?=\s)/gm, " ");
+  .replace(/^(?:[^\S\n]|>)*\d{1,3}[.)](?=\s)/gm, " ");
 
-const missing = new Set();
-for (const [token] of body.matchAll(NUMBER)) if (!numbers.has(token)) missing.add(token);
+/** Each value the source does not hold, and the lines it stands on. */
+const missing = new Map();
+const report = ({ 0: token, index }) => {
+  const value = token.replace(/\s+/g, " ");
+  const line = body.slice(0, index).split("\n").length;
+  missing.set(value, (missing.get(value) ?? new Set()).add(line));
+};
+for (const match of body.matchAll(NUMBER)) if (!numbers.has(match[0])) report(match);
 for (const pattern of [CODE, DATE, NAME]) {
-  for (const [token] of body.matchAll(pattern)) if (!said(fold(token))) missing.add(token);
+  for (const match of body.matchAll(pattern)) if (!said(fold(match[0]))) report(match);
 }
-for (const token of [...missing].sort()) console.log(token.replace(/\s+/g, " "));
-process.exit(missing.size === 0 ? 0 : 1);
+if (missing.size === 0) {
+  console.log("ok: every number, date and name is in the source");
+  process.exit(0);
+}
+console.log(`not in the source, by line of ${documentPath}:`);
+const inOrder = [...missing].map(([value, lines]) => [value, [...lines].sort((a, b) => a - b)]);
+for (const [value, lines] of inOrder.sort(([, [a]], [, [b]]) => a - b)) {
+  console.log(`  line ${lines.join(", ")}: ${value}`);
+}
+process.exit(1);
