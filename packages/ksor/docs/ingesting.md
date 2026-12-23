@@ -590,6 +590,11 @@ pnpm exec ksor takedown --instance instance.md <stable-id> \
   --reason "legal request 2026-08" --actor human:j.smith
 ```
 
+**Then build the website and replace the old files with the new ones.** Files copied
+over the old ones leave the page online
+([why](./deploying.md#the-website-on-any-static-host)). Open its old address: it must
+say "not found".
+
 The stable id is what a search result reports as `provenance.stable_id`:
 `knowledge/<path-without-.md>`. A `.md` you leave on the end is taken off for you.
 

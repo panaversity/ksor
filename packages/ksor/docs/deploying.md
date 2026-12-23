@@ -142,12 +142,12 @@ container listens on every address, and `disabled-local` refuses to do that. If 
 container does not answer, read what it printed: it names the fault and the fix.
 Usually it is one of these:
 
-| what you see                                  | why, and what to do                                                                                                                                                                             |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| nothing on port 8080                          | your `.env` sets `KSOR_MCP_HOST`, so the server listens only inside the container. Take it out                                                                                                  |
-| `ECONNREFUSED 127.0.0.1:5432`                 | inside a container, `localhost` is the container. Write `host.docker.internal` in `KSOR_DB_URL`, and on Linux add `--add-host=host.docker.internal:host-gateway`. The next row then applies too |
-| `The server does not support SSL connections` | ksor asks for encryption on every database address except `localhost`. For a database on your own machine or **private network** that has none, add `?sslmode=disable` to `KSOR_DB_URL`         |
-| `ksor-dsn-invalid`                            | Docker keeps quotation marks. Write `KSOR_DB_URL=postgres://…` in `.env` without them                                                                                                           |
+| what you see                                  | why, and what to do                                                                                                                                                                                                                                                                                             |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| nothing on port 8080                          | your `.env` sets `KSOR_MCP_HOST`, so the server listens only inside the container. Take it out                                                                                                                                                                                                                  |
+| `ECONNREFUSED 127.0.0.1:5432`                 | inside a container, `localhost` is the container. Put the address on the command, `-e KSOR_DB_URL=postgres://…@host.docker.internal:5432/…`, and leave `.env` as it is: `pnpm refresh` reads it on your own machine. On Linux add `--add-host=host.docker.internal:host-gateway`. The next row then applies too |
+| `The server does not support SSL connections` | ksor asks for encryption on every database address except `localhost`. For a database on your own machine or **private network** that has none, add `?sslmode=disable` to `KSOR_DB_URL`                                                                                                                         |
+| `ksor-dsn-invalid`                            | Docker keeps quotation marks. Write `KSOR_DB_URL=postgres://…` in `.env` without them                                                                                                                                                                                                                           |
 
 The image holds neither `.env` nor `knowledge/`. Settings come from the host, and
 the documents come from Postgres.
@@ -194,6 +194,11 @@ away from the agent server. And do not add `trailingSlash`: it redirects
 `pnpm build` writes the whole site to `system/site/out/`. It needs no database and
 no key. Upload the folder, hidden files included: `.well-known/` is in it. With
 [sign-in](#sign-in-on-the-website) on there is no folder: `pnpm start` runs the site.
+
+**Replace the folder on your web server, never copy over it.** Copying leaves every
+file that is no longer in the build, so a page you withdrew or gave fewer readers stays
+online. Delete the old folder first, or use
+`rsync -a --delete system/site/out/ <web folder>/`.
 
 - **Tell the record its own address first**, in the frontmatter of `instance.md`.
   Without `site.url`, `sitemap.xml` is published empty. `mcp_url` is what lets an

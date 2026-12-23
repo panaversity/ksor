@@ -401,9 +401,10 @@ empty answer means `pnpm refresh` has not run against that database.
 - **`instance.md` or the floor changed.** Build and deploy the agent server again: it
   carries its own copy.
 - **A document must go.** `pnpm exec ksor takedown` stops the agent server at once and
-  writes `.ksor/takedowns.yaml`. Commit that file and rebuild the website, which goes on
-  showing the page until you do: `docs/ingesting.md`, "Withdrawing a document". If a
-  newer document replaces it, mark the old one `deprecated` instead.
+  writes `.ksor/takedowns.yaml`. Commit that file, rebuild the website and replace the
+  old files on your web server: copied over them, the page stays online.
+  `docs/ingesting.md`, "Withdrawing a document", has the rest. If a newer document
+  replaces it, mark the old one `deprecated` instead.
 - **A document has an end date** (`stale_after`) or a start date
   (`ksor.effective_from`). The agent server follows the clock. The website does not: it
   is decided when it is built, so it needs a rebuild after that date. Create a deploy
