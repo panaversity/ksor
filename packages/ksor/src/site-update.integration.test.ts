@@ -33,6 +33,9 @@ const NOW = (
   }
 ).version;
 
+/** One extension nobody thought to list was one file no upgrade ever brought. */
+const NEW_FILES = ["lib/public-env.mjs", "lib/public-env.d.mts", "components/diagram.tsx"];
+
 let work: string;
 let registry: Server;
 let registryUrl = "";
@@ -56,8 +59,9 @@ function oldSite(dir: string): void {
   put(dir, "lib/table-rule.ts", `// old first line\n${ours("lib/table-rule.ts")}`);
   put(dir, "lib/identity.ts", "// the old identity\n");
   put(dir, "lib/people-rule.ts", "// the old people rule\n");
+  put(dir, "lib/reading-time.ts", "// the old reading time\n");
   put(dir, "lib/gone.ts", "// ksor used to ship this\n");
-  rmSync(path.join(dir, "lib/public-env.mjs"));
+  for (const added of NEW_FILES) rmSync(path.join(dir, added));
   put(
     dir,
     "package.json",
@@ -67,6 +71,12 @@ function oldSite(dir: string): void {
     }),
   );
 }
+
+const git = (root: string, ...args: string[]): void => {
+  const me = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+  const r = spawnSync("git", [...me, ...args], { cwd: root, encoding: "utf8" });
+  if (r.status !== 0) throw new Error(r.stderr);
+};
 
 /** A project on the old release, with whatever its owner did to the site since. */
 function project(edit: (site: string) => void, scaffolded: string | null = OLD): string {
@@ -96,25 +106,9 @@ function project(edit: (site: string) => void, scaffolded: string | null = OLD):
   );
   put(root, "knowledge/.keep", "");
   put(root, "pnpm-workspace.yaml", "packages: []\n");
-  const git = (...args: string[]): void => {
-    const r = spawnSync(
-      "git",
-      [
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@example.com",
-        "-c",
-        "commit.gpgsign=false",
-        ...args,
-      ],
-      { cwd: root, encoding: "utf8" },
-    );
-    if (r.status !== 0) throw new Error(r.stderr);
-  };
-  git("init", "-q");
-  git("add", "-A");
-  git("commit", "-qm", "start");
+  git(root, "init", "-q");
+  git(root, "add", "-A");
+  git(root, "commit", "-qm", "start");
   return root;
 }
 
@@ -191,7 +185,8 @@ describe("updating a site its owner has changed", () => {
         `${readFileSync(path.join(site, "lib/table-rule.ts"), "utf8")}// theirs\n`,
       );
       put(site, "lib/identity.ts", "// their identity\n");
-      rmSync(path.join(site, "lib/people-rule.ts"));
+      // An earlier `migrate` never offered it, so it was never in this project.
+      rmSync(path.join(site, "lib/reading-time.ts"));
       put(
         site,
         "package.json",
@@ -203,6 +198,8 @@ describe("updating a site its owner has changed", () => {
         }),
       );
     });
+    rmSync(path.join(root, "system/site/lib/people-rule.ts"));
+    git(root, "commit", "-qam", "we do not need this one");
     const at = (rel: string): string => readFileSync(path.join(root, "system/site", rel), "utf8");
 
     const shown = await migrate(root);
@@ -220,9 +217,15 @@ describe("updating a site its owner has changed", () => {
     expect(at("lib/identity.ts"), "both, together: marked").toMatch(
       new RegExp(`^<<<<<<< yours\\n// their identity\\n=======[\\s\\S]*>>>>>>> ksor ${NOW}`),
     );
-    expect(at("lib/public-env.mjs"), "new in ksor: added").toBe(ours("lib/public-env.mjs"));
+    for (const added of NEW_FILES) {
+      expect(existsSync(path.join(root, "system/site", added)), `new in ksor: ${added}`).toBe(true);
+    }
+    expect(at("lib/public-env.mjs")).toBe(ours("lib/public-env.mjs"));
     expect(existsSync(path.join(root, "system/site/lib/people-rule.ts")), "deleted stays so").toBe(
       false,
+    );
+    expect(at("lib/reading-time.ts"), "missing, and never deleted by them: added").toBe(
+      ours("lib/reading-time.ts"),
     );
     expect(r.text).toMatch(/you deleted it[^\n]*\n +system\/site\/lib\/people-rule\.ts/);
     expect(existsSync(path.join(root, "system/site/lib/gone.ts")), "never deleted for them").toBe(

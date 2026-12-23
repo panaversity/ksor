@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { publicEnvFrom } from "../templates/scaffold/system/site/lib/public-env.mjs";
+import { publicEnvFrom, signInNotice } from "../templates/scaffold/system/site/lib/public-env.mjs";
 
 describe("publicEnvFrom — the root .env, as the site's build reads it", () => {
   it("drops a comment after a value, as the CLI's parser does", () => {
@@ -47,5 +47,26 @@ describe("publicEnvFrom — the root .env, as the site's build reads it", () => 
         "# heading\r\n\r\nNEXT_PUBLIC_A='x y'\r\nNEXT_PUBLIC_B=\r\nNEXT_PUBLIC_C=plain\r\n",
       ),
     ).toEqual({ NEXT_PUBLIC_A: "x y", NEXT_PUBLIC_B: "", NEXT_PUBLIC_C: "plain" });
+  });
+});
+
+describe("signInNotice — said by the build of a site with sign-in on", () => {
+  const on = {
+    NEXT_PUBLIC_KSOR_SSO_URL: "https://sso.example.com",
+    NEXT_PUBLIC_KSOR_OAUTH_CLIENT_ID: "site",
+    NEXT_PUBLIC_KSOR_OAUTH_REDIRECT_URI: "https://site.example.com/auth/callback",
+  };
+
+  it("says that it makes no page private, and where the answer is", () => {
+    const said = signInNotice(on);
+    expect(said).toContain("does not make any page private");
+    expect(said).toContain("Keeping people out of the site");
+  });
+
+  it("says nothing when no control will render", () => {
+    expect(signInNotice({})).toBeNull();
+    for (const name of Object.keys(on)) {
+      expect(signInNotice({ ...on, [name]: " " }), name).toBeNull();
+    }
   });
 });

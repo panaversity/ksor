@@ -259,6 +259,17 @@ describe("ksor init meets the invoking package manager", () => {
 
     const { agents, website } = wf.jobs;
     for (const job of [agents, website]) expect(job.if).toContain("refs/heads/main");
+    // An owner may start this after another workflow instead (docs/ingesting.md):
+    // that event arrives whether the first one passed or failed, and the site's
+    // deploy hook is for days without a push, never for the workflow just run.
+    expect(agents.if).toContain("github.event_name != 'workflow_run'");
+    expect(agents.if).toContain("github.event.workflow_run.conclusion == 'success'");
+    for (const event of ["push", "workflow_run"]) expect(website.if).not.toContain(event);
+    // The commented trigger is the one the docs give, and it parses.
+    const commented = text.match(/^ {2}# (workflow_run:\n(?: {2}# {3}.*\n)+)/m)?.[1] ?? "";
+    expect(parseYaml(commented.replace(/^ {2}# /gm, ""))).toEqual({
+      workflow_run: { workflows: ["Deploy the site"], types: ["completed"], branches: ["main"] },
+    });
     const steps: {
       id?: string;
       name?: string;

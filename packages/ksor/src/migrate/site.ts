@@ -61,20 +61,6 @@ export function siteVersion(root: string): string | null {
   return version !== undefined && isVersion(version) ? version : null;
 }
 
-/** What a text file of the template is; the site's icon has no diff to review. */
-const SITE_TEXT_EXTENSIONS = new Set([
-  ".ts",
-  ".tsx",
-  ".mjs",
-  ".js",
-  ".json",
-  ".css",
-  ".md",
-  ".yaml",
-  ".yml",
-  ".txt",
-]);
-
 /** Every text file of a template's site, as `ksor init` would have written it here. */
 function renderedSite(
   templatesDir: string,
@@ -91,11 +77,17 @@ function renderedSite(
       const abs = path.join(dir, entry.name);
       const child = `${rel}/${entry.name}`;
       if (entry.isDirectory()) walk(abs, child);
-      else if (SITE_TEXT_EXTENSIONS.has(path.extname(entry.name))) {
+      else {
+        const bytes = readFileSync(abs);
+        // The site's icon has no diff to review. Asked of the bytes, not of a
+        // list of extensions: a list left `public-env.d.mts` out of every
+        // upgrade, silently (found by scripts/upgrade-acceptance.mjs).
+        if (bytes.includes(0)) continue;
         out.set(
           child,
           applyProse(
-            readFileSync(abs, "utf8")
+            bytes
+              .toString("utf8")
               .replaceAll("KSOR-STAMP-NAME", stamps.name)
               .replaceAll("KSOR-STAMP-VERSION", stamps.version),
             manager,
@@ -212,6 +204,21 @@ function threeWay(
   }
 }
 
+/**
+ * Whether this project has never had the file, so nobody can have deleted it.
+ * An update before 0.0.74 left out a file whose extension it did not know, and
+ * only git can tell that from an owner's deletion. A shallow or missing history
+ * cannot, and then it counts as theirs.
+ */
+function neverHeld(root: string, child: string): boolean {
+  const git = (...args: string[]): string | null => {
+    const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+    return r.error === undefined && r.status === 0 ? r.stdout.trim() : null;
+  };
+  if (git("rev-parse", "--is-shallow-repository") !== "false") return false;
+  return git("log", "-1", "--format=%h", "--", child) === "";
+}
+
 /** Versions the owner had set themselves and this update replaces, so none moves unannounced. */
 function replacedVersions(before: string, base: string, after: string): string[] {
   const entries = (text: string): Map<string, unknown> => {
@@ -289,7 +296,7 @@ export function siteUpdate(
     if (was === ours) continue;
     if (before === null) {
       // Theirs to delete, so it is said and never put back.
-      if (was === null) offer(ours, "added");
+      if (was === null || neverHeld(root, child)) offer(ours, "added");
       else did.deleted.push(child);
       continue;
     }

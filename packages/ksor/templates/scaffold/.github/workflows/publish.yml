@@ -15,6 +15,12 @@ on:
   push:
     branches: [main]
     paths: ["knowledge/**", ".ksor/**", "instance.md", "package.json"]
+  # To publish after another workflow has finished, put this in place of `push`,
+  # with that workflow's own `name`:
+  # workflow_run:
+  #   workflows: ["Deploy the site"]
+  #   types: [completed]
+  #   branches: [main]
   schedule:
     - cron: "43 2 * * *"
   workflow_dispatch:
@@ -32,7 +38,10 @@ jobs:
   agents:
     name: Publish to the agent server
     # "Run workflow" offers every branch; only merged knowledge is published.
-    if: github.ref == 'refs/heads/main'
+    # After another workflow: only if that one succeeded.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -83,7 +92,9 @@ jobs:
   # rebuilds on a push, so this covers the days without one.
   website:
     name: Rebuild the website
-    if: github.ref == 'refs/heads/main' && github.event_name != 'push'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
       - env:

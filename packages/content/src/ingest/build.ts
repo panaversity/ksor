@@ -7,7 +7,7 @@
  *
  * Phases (`buildGeneration` sequences them; the embed worker runs BETWEEN,
  * holding no build transaction):
- *   1. `buildStructure` — nodes (parents first), sources, chunks (pending),
+ *   1. `buildDocuments`, then `buildPassages` — nodes (parents first), sources, chunks (pending),
  *      carry-forward. ONE transaction with allocation: the whole structure of
  *      a generation lands or nothing does.
  *   2. the embed worker drains what carry-forward left pending — commit per
@@ -17,6 +17,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
@@ -65,7 +66,14 @@ import { publishedBlock } from "../record/private-keys.js";
 import type { Refusal } from "../record/refusal.js";
 import { reviewNotice } from "../record/review-age.js";
 import { rolledBackBuild, RollbackRefused } from "./rollback.js";
-import { BATCH, buildPendingSql, drain, FAIL_SQL, rowsToInputs, WRITE_SQL } from "./worker.js";
+import {
+  BATCH,
+  buildPendingSql,
+  drain,
+  FAIL_SQL,
+  rowsToInputs,
+  WRITE_BATCH_SQL,
+} from "./worker.js";
 
 // The per-chunk insert columns — byte-similar to the oracle's _CHUNK_INSERT;
 // delivered as multi-row VALUES batches (pg has no executemany pipeline; the
@@ -118,9 +126,51 @@ export interface BuildStats {
   readonly unsearchableSources: readonly string[];
 }
 
+/** What {@link buildDocuments} wrote, and what {@link buildPassages} still has to. */
+export interface DocumentsWritten {
+  readonly nodes: number;
+  /** One per source, in manifest order: its id and its cleaned body. */
+  readonly bodies: readonly (readonly [sourceId: string, body: string])[];
+}
+
+const NODE_INSERT_PREFIX =
+  "INSERT INTO content_nodes (node_id, tenant_id, generation, stable_id, parent_id, kind, slug," +
+  " title, summary, keywords, position, permalink," +
+  " corpus_id, audience, doc_status, owner, superseded_by," +
+  " sources, verified, generated, approval, deprecated, effective_from, stale_after, trust_tier)" +
+  " VALUES ";
+
+const SOURCE_INSERT_PREFIX =
+  "INSERT INTO sources (tenant_id, generation, source_id, node_id, title, origin_path," +
+  " content_hash, embedding_model, chunk_policy, source_commit, frontmatter) VALUES ";
+
+/** Far under Postgres's 65535 bind parameters for either table. */
+const DOCUMENT_ROWS_PER_STATEMENT = 200;
+
 /**
- * Write the whole tree at `generation` (invisible until the flip), then carry
- * embeddings forward. Chunks insert `pending`; carry flips the unchanged ones.
+ * Many rows, one wait on the database. A statement per row is invisible beside
+ * the database and minutes away from it: a record of 800 documents made about
+ * 1,600 of them on EVERY publish, changed or not (measured 2026-12-23).
+ */
+async function insertRows(
+  client: pg.PoolClient,
+  prefix: string,
+  rows: readonly (readonly unknown[])[],
+): Promise<void> {
+  for (let i = 0; i < rows.length; i += DOCUMENT_ROWS_PER_STATEMENT) {
+    const slice = rows.slice(i, i + DOCUMENT_ROWS_PER_STATEMENT);
+    const groups = slice.map(
+      (values, row) =>
+        `(${values.map((_, col) => `$${row * values.length + col + 1}`).join(", ")})`,
+    );
+    await client.query(prefix + groups.join(", "), slice.flat());
+  }
+}
+
+/**
+ * Write every node and source of the tree at `generation` (invisible until the
+ * flip). Its passages are {@link buildPassages}'s, so that a caller can compare
+ * what was just written with what is serving BEFORE paying for them.
  *
  * `modelId` (the embedding space — `provider.modelId`, threaded from the
  * ingest composition root; REQUIRED, no module default) is stamped on every
@@ -131,11 +181,10 @@ export interface BuildStats {
  * `files` maps each manifest path to its on-disk path (the plain-tree
  * adapter's `sources` map); `treeRoot` bounds where those paths may resolve.
  */
-export async function buildStructure(
+export async function buildDocuments(
   client: pg.PoolClient,
   opts: {
     tenantId: string;
-    corpusId: string;
     generation: number;
     manifest: Manifest;
     files: ReadonlyMap<string, string>;
@@ -144,58 +193,52 @@ export async function buildStructure(
     /** The policy's `private_keys`: withheld HERE, so the database never holds them. */
     privateKeys?: readonly string[];
   },
-): Promise<BuildStats> {
+): Promise<DocumentsWritten> {
   const { tenantId, generation, manifest, modelId } = opts;
+  // The ids are made here, not by the column default, so a child can name its
+  // parent without waiting to be told what the parent's row was called.
   const nodeIds = new Map<string, string>();
+  const nodeRows: unknown[][] = [];
   for (const n of topological(manifest.nodes)) {
-    const res = await client.query(
-      "INSERT INTO content_nodes (tenant_id, generation, stable_id, parent_id, kind, slug," +
-        " title, summary, keywords, position, permalink," +
-        " corpus_id, audience, doc_status, owner, superseded_by," +
-        " sources, verified, generated, approval, deprecated, effective_from, stale_after, trust_tier)" +
-        " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11," +
-        " $12, $13::text[], $14, $15, $16, $17::jsonb, $18::jsonb, $19::jsonb, $20::jsonb, $21::jsonb," +
-        " $22::timestamptz, $23::timestamptz, $24) RETURNING node_id",
-      [
-        tenantId,
-        generation,
-        n.stable_id,
-        n.parent !== null ? nodeIds.get(n.parent) : null,
-        n.kind,
-        n.slug,
-        n.title,
-        n.summary,
-        n.keywords.length > 0 ? [...n.keywords] : null,
-        n.position,
-        n.permalink, // confirmed site route or NULL — never a guessed link
-        // Governance the document declared about itself (schema 2.5, the
-        // profile). Carried onto the record so the serving door can enforce
-        // what previously only the site's build-time staging could.
-        manifest.corpus_id,
-        n.governance.audience === null ? null : [...n.governance.audience],
-        n.governance.docStatus,
-        n.governance.owner,
-        n.governance.supersededBy,
-        jsonOrNull(n.governance.sources),
-        jsonOrNull(n.governance.verified),
-        jsonOrNull(n.governance.generated),
-        jsonOrNull(n.governance.approval),
-        jsonOrNull(n.governance.deprecated),
-        n.governance.effectiveFrom,
-        n.governance.staleAfter,
-        n.governance.trustTier,
-      ],
-    );
-    nodeIds.set(n.stable_id, String(res.rows[0].node_id));
+    const nodeId = randomUUID();
+    nodeRows.push([
+      nodeId,
+      tenantId,
+      generation,
+      n.stable_id,
+      n.parent !== null ? nodeIds.get(n.parent) : null,
+      n.kind,
+      n.slug,
+      n.title,
+      n.summary,
+      n.keywords.length > 0 ? [...n.keywords] : null,
+      n.position,
+      n.permalink, // confirmed site route or NULL — never a guessed link
+      // Governance the document declared about itself (schema 2.5, the
+      // profile). Carried onto the record so the serving door can enforce
+      // what previously only the site's build-time staging could.
+      manifest.corpus_id,
+      n.governance.audience === null ? null : [...n.governance.audience],
+      n.governance.docStatus,
+      n.governance.owner,
+      n.governance.supersededBy,
+      jsonOrNull(n.governance.sources),
+      jsonOrNull(n.governance.verified),
+      jsonOrNull(n.governance.generated),
+      jsonOrNull(n.governance.approval),
+      jsonOrNull(n.governance.deprecated),
+      n.governance.effectiveFrom,
+      n.governance.staleAfter,
+      n.governance.trustTier,
+    ]);
+    nodeIds.set(n.stable_id, nodeId);
   }
+  await insertRows(client, NODE_INSERT_PREFIX, nodeRows);
 
   const titles = new Map(manifest.nodes.map((n) => [n.stable_id, n.title]));
   const treeRoot = resolve(opts.treeRoot);
-  let nSources = 0;
-  let nChunks = 0;
-  let nUnsearchable = 0;
-  const unsearchableSources: string[] = [];
-  const chunkRows: unknown[][] = [];
+  const sourceRows: unknown[][] = [];
+  const bodies: [string, string][] = [];
   for (const f of manifest.files) {
     // The manifest's file paths are UNTRUSTED input to the kernel (the oracle's
     // bundle-path-traversal review): resolve each through the adapter's map and
@@ -224,30 +267,50 @@ export async function buildStructure(
     const body = cleanBody(rawBody);
     const sid = sourceId(f.path);
     const title = f.title !== null && f.title !== "" ? f.title : titles.get(f.node)!;
-    await client.query(
-      "INSERT INTO sources (tenant_id, generation, source_id, node_id, title, origin_path," +
-        " content_hash, embedding_model, chunk_policy, source_commit, frontmatter)" +
-        " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
-      [
-        tenantId,
-        generation,
-        sid,
-        nodeIds.get(f.node),
-        title,
-        f.path,
-        contentHash(body),
-        modelId,
-        CHUNK_POLICY,
-        manifest.source_commit,
-        // The author's own bytes, from the SAME split the body came from —
-        // never re-read (`read` serves this verbatim), less the policy's
-        // private keys.
-        split.ok && split.frontmatter !== null
-          ? publishedBlock(split.block, opts.privateKeys ?? [])
-          : null,
-      ],
-    );
-    nSources += 1;
+    sourceRows.push([
+      tenantId,
+      generation,
+      sid,
+      nodeIds.get(f.node),
+      title,
+      f.path,
+      contentHash(body),
+      modelId,
+      CHUNK_POLICY,
+      manifest.source_commit,
+      // The author's own bytes, from the SAME split the body came from —
+      // never re-read (`read` serves this verbatim), less the policy's
+      // private keys.
+      split.ok && split.frontmatter !== null
+        ? publishedBlock(split.block, opts.privateKeys ?? [])
+        : null,
+    ]);
+    bodies.push([sid, body]);
+  }
+  await insertRows(client, SOURCE_INSERT_PREFIX, sourceRows);
+  return { nodes: nodeIds.size, bodies };
+}
+
+/**
+ * Write the passages of the documents {@link buildDocuments} wrote, then carry
+ * embeddings forward. Chunks insert `pending`; carry flips the unchanged ones.
+ */
+export async function buildPassages(
+  client: pg.PoolClient,
+  opts: {
+    tenantId: string;
+    corpusId: string;
+    generation: number;
+    modelId: string;
+    documents: DocumentsWritten;
+  },
+): Promise<BuildStats> {
+  const { tenantId, generation, modelId } = opts;
+  let nChunks = 0;
+  let nUnsearchable = 0;
+  const unsearchableSources: string[] = [];
+  const chunkRows: unknown[][] = [];
+  for (const [sid, body] of opts.documents.bodies) {
     let sourceServable = 0;
     for (const chunk of chunkText(body)) {
       chunkRows.push([
@@ -274,8 +337,7 @@ export async function buildStructure(
     if (sourceServable === 0 && nChunks > 0) unsearchableSources.push(sid);
   }
 
-  // All sources are inserted per-row ABOVE, so the chunk→source FK holds;
-  // nodes/sources stay per-row (nodes need RETURNING for the parent map).
+  // Every source is already written, so the chunk→source FK holds.
   for (let i = 0; i < chunkRows.length; i += CHUNK_ROWS_PER_STATEMENT) {
     const slice = chunkRows.slice(i, i + CHUNK_ROWS_PER_STATEMENT);
     const groups = slice.map((_, row) => {
@@ -330,8 +392,8 @@ export async function buildStructure(
   }
   const health = await generationHealth(client, { tenantId, generation });
   return {
-    nodes: nodeIds.size,
-    sources: nSources,
+    nodes: opts.documents.nodes,
+    sources: opts.documents.bodies.length,
     chunks: nChunks,
     carried,
     pending: health.pending,
@@ -878,9 +940,8 @@ export async function buildGeneration(
         policySha256,
         ledgerIds: ledger.ids,
       });
-      const stats = await buildStructure(c, {
+      const documents = await buildDocuments(c, {
         tenantId: tenant,
-        corpusId: instance.corpusId,
         generation: alloc.generation,
         manifest,
         files,
@@ -889,12 +950,14 @@ export async function buildGeneration(
         privateKeys: policy.privateKeys,
       });
       // Nothing to do? Compare what we JUST wrote against what is already
-      // serving, using the content hashes buildStructure computed — never a
+      // serving, using the content hashes buildDocuments computed — never a
       // second digest of our own, which could disagree with the real one and
       // skip a genuine edit. Identical means this generation is a duplicate, so
       // roll the whole transaction back: no rows persist, no flip, no embedding
       // spend. `pnpm serve` therefore costs nothing when the record has not
-      // changed (2026-08-20).
+      // changed (2026-08-20). Asked BEFORE the passages are written: they are
+      // not part of the comparison, and writing them only to throw them away
+      // took 32 seconds and 116 MB of dead rows on 800 documents (2026-12-23).
       // Skip only when the SOURCE COMMIT matches too. A new commit over
       // identical bytes is still a new build fact — "every build records the
       // exact corpus that produced it" — so it earns a generation; a plain
@@ -917,6 +980,13 @@ export async function buildGeneration(
       ) {
         throw new UnchangedCorpus(active);
       }
+      const stats = await buildPassages(c, {
+        tenantId: tenant,
+        corpusId: instance.corpusId,
+        generation: alloc.generation,
+        modelId,
+        documents,
+      });
       return { ...alloc, stats };
     });
   } catch (error) {
@@ -974,9 +1044,11 @@ export async function buildGeneration(
       (await embedIntent(texts, { provider, intent: "document" })).map(vlit),
     writeBatch: (rows) =>
       runIngest(pool, tenant, async (c) => {
-        for (const [literal, chunkId] of rows) {
-          await c.query(WRITE_SQL, [literal, modelId, chunkId]);
-        }
+        await c.query(WRITE_BATCH_SQL, [
+          modelId,
+          rows.map(([, chunkId]) => chunkId),
+          rows.map(([literal]) => literal),
+        ]);
         // Stamp the build heartbeat each batch so an ABANDONED build (crash
         // mid-embed) is GC-eligible on staleness (oracle review:
         // poison-chunk-wedge).

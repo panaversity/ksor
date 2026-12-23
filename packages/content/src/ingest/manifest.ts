@@ -351,7 +351,7 @@ function validate(nodes: readonly ManifestNode[], files: readonly ManifestFile[]
   }
   // Sibling slug collisions BEFORE ingest, named — the DB enforces
   // nodes_root_slug_uniq (per parent, root included), and left to fire there
-  // it aborts buildStructure with an opaque driver error naming no file
+  // it aborts buildDocuments with an opaque driver error naming no file
   // (review finding #13, 2026-08-19). A slug is a node's URL segment among
   // its siblings; two siblings cannot share one.
   const siblingSlugs = new Map<string, Map<string, string[]>>();

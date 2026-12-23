@@ -41,6 +41,22 @@ function tokenDirection(token: string, modelId: string, dim: number): number[] {
   return out;
 }
 
+/**
+ * Text repeats its words, and a direction is 192 hashes at 1536 dimensions, so
+ * the first few thousand are kept. Bounded: a record's vocabulary is not.
+ */
+const directions = new Map<string, Float64Array>();
+const DIRECTIONS_MAX = 5000;
+
+function knownDirection(token: string, modelId: string, dim: number): ArrayLike<number> {
+  const key = `${dim} ${modelId} ${token}`;
+  const held = directions.get(key);
+  if (held !== undefined) return held;
+  const made = Float64Array.from(tokenDirection(token, modelId, dim));
+  if (directions.size < DIRECTIONS_MAX) directions.set(key, made);
+  return made;
+}
+
 function fakeVector(text: string, modelId: string, dim: number): number[] {
   const tokens = text
     .toLowerCase()
@@ -49,7 +65,7 @@ function fakeVector(text: string, modelId: string, dim: number): number[] {
   // A tiny seed direction so even a token-free text is non-degenerate.
   const out = tokenDirection("", modelId, dim).map((x) => x * 1e-6);
   for (const token of tokens) {
-    const dir = tokenDirection(token, modelId, dim);
+    const dir = knownDirection(token, modelId, dim);
     for (let i = 0; i < dim; i += 1) out[i] = (out[i] ?? 0) + (dir[i] ?? 0);
   }
   return out;

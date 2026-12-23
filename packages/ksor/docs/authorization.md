@@ -312,7 +312,9 @@ row:
 
 The site row is a different flow and not really part of this page: it requests
 `openid profile email` and **no audience**, so it never touches your API and
-needs no grant. It is here only so you do not try to serve it and an assistant
+needs no grant. It also **makes no page private** — it shows a reader's name on a
+site anyone can still read
+([keeping people out](./deploying.md#keeping-people-out-of-the-site)). It is here only so you do not try to serve it and an assistant
 from one application — a public client with no secret and a confidential client
 that sends one cannot be the same registration, and the failure is a `401` at
 the token endpoint that says nothing about why.

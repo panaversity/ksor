@@ -655,6 +655,7 @@ Check which one you got. `/health` says so plainly:
 {
   "corpus_id": "book",
   "generation": "1 · 81 nodes · source 3807493d3f2f1b4c2e6b0a9d8c7f6e5d4c3b2a10",
+  "published_at": "2026-12-23T07:32:15.412Z",
   "abstain_gate": "OFF — no floor calibrated; out-of-corpus questions will be answered, not refused",
   "embedding_space": "gemini-embedding-001/d1536 ok",
   "auth": "disabled"
@@ -666,6 +667,26 @@ Check which one you got. `/health` says so plainly:
 pnpm refresh` on a record that was provisioned and never ingested, which is
 where skipping the publish step leaves it — and it is re-read on every
 readiness probe, so a `refresh` after boot shows here without a restart.
+
+**To notice a publish that has stopped working,** have your monitor find the oldest
+merge that is not being served yet. `<source>` is the first 40 characters of the
+commit `/health` prints:
+
+```sh
+git log --first-parent --reverse --format=%ci <source>..origin/main | head -1
+```
+
+It prints nothing when the newest commit is live. When it prints a date more than
+a day old, the daily job has had its chance and publishing is failing. It says so
+during a rollback too, because the newest version is being held back.
+
+`-dirty` after the commit means it was published, but its committed `index.md`
+files were out of date: run `ksor build` and commit the result.
+
+`published_at` is when the version being served went live, by a publish or a
+rollback, and `null` when nothing is published. An old time is not a fault on its
+own, because a record nobody commits to is not published again. With sign-in on,
+`/health` needs a bearer token, like `/mcp`.
 
 ## What a cold start costs
 

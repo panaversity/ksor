@@ -13,6 +13,8 @@ import {
   withoutSdkResponseModeWarning,
 } from "./boot-report.js";
 
+const AT = "2026-12-23T07:32:15.000Z";
+
 describe("generationPosture — what this door is serving, or that it is serving nothing", () => {
   // The door booted green on a provisioned, never-ingested record and printed
   // db/audience/trust/auth/abstain/serving — six lines about a record with
@@ -27,7 +29,7 @@ describe("generationPosture — what this door is serving, or that it is serving
 
   it("states the generation, what it holds and where it came from", () => {
     const out = generationPosture(
-      { generation: 1, nodes: 7, sourceCommit: "3807493d3f2f1b4c" },
+      { generation: 1, nodes: 7, sourceCommit: "3807493d3f2f1b4c", publishedAt: AT },
       "pnpm refresh",
     );
     expect(out).toBe("1 · 7 nodes · source 3807493d3f2f1b4c");
@@ -35,9 +37,8 @@ describe("generationPosture — what this door is serving, or that it is serving
   });
 
   it("never claims a count it does not have", () => {
-    expect(generationPosture({ generation: 3, nodes: 1, sourceCommit: "unspecified" }, "x")).toBe(
-      "3 · 1 node · source unspecified",
-    );
+    const published = { generation: 3, nodes: 1, sourceCommit: "unspecified", publishedAt: AT };
+    expect(generationPosture(published, "x")).toBe("3 · 1 node · source unspecified");
   });
 });
 

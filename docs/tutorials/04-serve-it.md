@@ -106,6 +106,7 @@ curl -s http://127.0.0.1:8180/health
   "store": "reachable",
   "boot_checks": "passed",
   "generation": "NONE — nothing published; run npm run refresh",
+  "published_at": null,
   "abstain_gate": "OFF — no floor calibrated; out-of-corpus questions will be answered, not refused",
   "embedding_space": "gemini-embedding-001/d1536 ok",
   "auth": "disabled"

@@ -27,7 +27,25 @@ export const VECTOR_TXN_GUCS: Readonly<Record<string, string>> = {
   "hnsw.ef_search": "100",
 };
 
+/**
+ * Which passages may answer: prose, holding at least MIN_CONTENT_CHARS that are
+ * not whitespace. This is the rule, and the text the floor's digest names.
+ */
 const SERVABLE = `c.labels->>'source_type' = 'prose' AND length(regexp_replace(c.content, '\\s', '', 'g')) >= ${MIN_CONTENT_CHARS}`;
+
+/**
+ * The same rule, asked cheaply. The vector arm reads every passage on purpose
+ * (issue #59), and stripping a whole passage to learn that it holds 24
+ * characters was most of what a search cost: 655 ms of about 840 over 7,567
+ * passages, against 65 ms this way (2026-12-23). A prefix that already holds
+ * enough settles it; only one that does not is read to the end, so the two
+ * cannot disagree. `servable-rule.db.test.ts` asks Postgres that.
+ */
+export const servableSql = (content: string): string =>
+  `(length(regexp_replace(left(${content}, 64), '\\s', '', 'g')) >= ${MIN_CONTENT_CHARS}` +
+  ` OR length(regexp_replace(${content}, '\\s', '', 'g')) >= ${MIN_CONTENT_CHARS})`;
+
+const SERVABLE_FAST = `c.labels->>'source_type' = 'prose' AND ${servableSql("c.content")}`;
 
 const GEN_CTE = `
 g AS (
@@ -54,9 +72,9 @@ g AS (
  * tripping over it while trying a fix for issue #59; taking the number as an
  * argument makes the coupling visible instead of textual.
  */
-const armWhere = (kindsParam: string): string => `
+const armWhere = (kindsParam: string, servable = SERVABLE_FAST): string => `
         c.tenant_id = $1 AND c.generation = g.gen
-          AND c.embedding_status = 'embedded' AND ${SERVABLE}
+          AND c.embedding_status = 'embedded' AND ${servable}
           AND n.status = 'published'
           AND (${kindsParam}::text[] IS NULL OR n.kind = ANY(${kindsParam}::text[]))
           AND ${DENY}
@@ -75,11 +93,15 @@ const armWhere = (kindsParam: string): string => `
  * than quietly different answers.
  *
  * The kinds parameter is spelled `$k` rather than its real number, so
- * renumbering a statement is not mistaken for a change in what it selects.
+ * renumbering a statement is not mistaken for a change in what it selects. For
+ * the same reason it holds the plain form of the servable rule, not the cheap one.
  */
-export const GATE_PREDICATE: string = [DENIED_CTE, ADMITTED_CTE, armWhere("$k"), SERVABLE].join(
-  "\n",
-);
+export const GATE_PREDICATE: string = [
+  DENIED_CTE,
+  ADMITTED_CTE,
+  armWhere("$k", SERVABLE),
+  SERVABLE,
+].join("\n");
 
 /** Short enough to paste beside a number in `instance.md`, long enough to collide with nothing. */
 export const GATE_PREDICATE_DIGEST: string = createHash("sha256")

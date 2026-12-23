@@ -54,10 +54,15 @@ export function rowsToInputs(
   ]);
 }
 
-/** $1 = pgvector literal, $2 = embedding_model, $3 = chunk_id. */
-export const WRITE_SQL: string =
-  "UPDATE chunks SET embedding = $1::vector, embedding_status = 'embedded'," +
-  " embedded_at = now(), embedding_model = $2, embed_error = NULL WHERE chunk_id = $3::uuid";
+/**
+ * $1 = embedding_model, $2 = chunk ids, $3 = pgvector literals, pairwise. One
+ * statement for the whole batch: a statement per vector was 32 waits on the
+ * database for every batch written.
+ */
+export const WRITE_BATCH_SQL: string =
+  "UPDATE chunks c SET embedding = v.embedding::vector, embedding_status = 'embedded'," +
+  " embedded_at = now(), embedding_model = $1, embed_error = NULL" +
+  " FROM unnest($2::uuid[], $3::text[]) AS v(chunk_id, embedding) WHERE c.chunk_id = v.chunk_id";
 /** $1 = reason (≤500 code points), $2 = chunk_id. */
 export const FAIL_SQL: string =
   "UPDATE chunks SET embedding_status = 'failed', embed_error = $1 WHERE chunk_id = $2::uuid";

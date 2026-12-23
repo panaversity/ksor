@@ -538,6 +538,8 @@ export async function createDoor(
       generation: bootVerified()
         ? generationPosture(composition.published, composition.refreshHint)
         : "not resolved — boot checks have not passed",
+      // For a monitor: a field it can compare, beside the line a person reads.
+      published_at: bootVerified() ? (composition.published?.publishedAt ?? null) : null,
       // The SAME decision as the boot line, taken by the same function: this
       // was a second hand-written copy of the ladder and it had the same hole —
       // a floor with no digest reported as `floor 0.631` on a door refusing

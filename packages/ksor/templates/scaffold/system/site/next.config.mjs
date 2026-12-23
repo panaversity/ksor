@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { publicEnvFrom } from "./lib/public-env.mjs";
+import { publicEnvFrom, signInNotice } from "./lib/public-env.mjs";
 
 const withMDX = createMDX();
 
@@ -31,6 +31,13 @@ function loadRootEnv() {
   }
 }
 loadRootEnv();
+
+// Next evaluates this file once per worker; they inherit the mark.
+const notice = signInNotice(process.env);
+if (notice !== null && process.env.KSOR_SIGN_IN_SAID === undefined) {
+  process.env.KSOR_SIGN_IN_SAID = "1";
+  console.warn(notice);
+}
 
 /** @type {import('next').NextConfig} */
 const config = {
