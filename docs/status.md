@@ -402,21 +402,25 @@ three real exam pages, with and without a sub-path.
   Worker host refuse to start on an older one, naming the version found and the
   fix. `ksor schema --apply` and `ksor calibrate` check it too. Servers that
   open a connection per request used to run on an old pgvector and now stop as
-  well.
+  well. Run on a real 0.7.4, and on the same data after an upgrade to 1.0.0 with
+  the printed fix. The Worker host was not run on Cloudflare for this.
 - **`slug` in every reply is the document's full id** (its `stable_id`), in
-  `search`, `read`, `outline` and the `retrieval_log` detail. Short names still
-  open a document while only one has them. A shared name is refused with up to
-  twenty full ids and a count of the rest. On a copy of a 723-document book,
-  100 of 100 results opened by the name they came with; on 0.0.74, 28 of 70
-  were refused.
+  `search`, `read` and `outline`, and in the `retrieval_log` rows of a search
+  and a read. A short name still opens a document while only one has it. A
+  shared name is refused with up to twenty full ids and a count of the rest. On
+  a copy of a 723-document book, ten searches gave 100 results: on 0.0.74, 44 of
+  them could not be opened by the name they came with; now all open. A
+  ten-result search grew by about 1,000 characters there.
 - **`ksor ingest` refreshes Postgres's statistics** (`ANALYZE`) before a
-  generation is finished. A login that may not still publishes and says who
-  can. On the same book, with Postgres's own clean-up held back, the first
-  three searches after a first publish took 222 to 339 ms; on 0.0.74 each ran
-  into the 15 second limit.
+  generation is served. A login that may not do it does not stop the publish,
+  and neither does a VACUUM or an index build that keeps the tables busy: ingest
+  waits five seconds at most, publishes, and prints one line saying so and what
+  the owner of the tables can run. After restoring a database from a backup, the
+  owner runs that line once. On a restored copy of the same book without
+  statistics, searches ran into the 15 second limit; after the line, the first
+  three took 510 to 753 ms.
 - **A failed database read leaves its reason in the server's log**: the error
-  code or a short description, never a value, a question or a connection
-  string.
+  code or a short description, never a value, a question or a connection string.
 
 ### Pull requests are built, and pinned actions move (after 0.0.74)
 
