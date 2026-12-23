@@ -25,6 +25,7 @@ describe("activePartOf — a picture that is only a picture", () => {
     ["a script named in a comment", svg('<!-- <script>1</script> " --><path d="M0 0"/>')],
     ["a script shown as character data", svg("<text><![CDATA[<script>1</script>]]></text>")],
     ["an embedded picture", svg('<image href="data:image/png;base64,iVBORw0KGgo="/>')],
+    ["a label that starts with a language's name", svg('<g aria-label="JavaScript: 40%"/>')],
     ["words that only start like a handler", svg('<g inkscape:onx="1" one-off="a" data-on="b"/>')],
     [
       "an old Illustrator export",
@@ -99,6 +100,11 @@ describe("activePartOf — a picture that can run code", () => {
     [
       "a handler given to every element of a kind",
       `<!DOCTYPE svg [<!ATTLIST svg onload CDATA "x()">]>${svg("<path/>")}`,
+      "`<!ATTLIST>`",
+    ],
+    [
+      "a link given to every element of a kind, by a list of choices",
+      `<!DOCTYPE svg [<!ATTLIST a href ( javascript:x ) "javascript:x">]>${svg("<a/>")}`,
       "`<!ATTLIST>`",
     ],
     [

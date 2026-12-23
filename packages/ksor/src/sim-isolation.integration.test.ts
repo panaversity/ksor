@@ -191,6 +191,7 @@ describe.runIf(enabled)("a carried page, in a real browser", () => {
   let page: Page;
   let base: string;
   let other: string;
+  let neighbour: string;
   /** What another site's page was given. */
   const told: string[] = [];
 
@@ -207,6 +208,17 @@ describe.runIf(enabled)("a carried page, in a real browser", () => {
         req.on("end", () => told.push(body));
       }
       res.writeHead(200, { "content-type": "text/html" });
+      const held = new URL(req.url ?? "/", "http://site.invalid").searchParams.get("holds");
+      if (held !== null) {
+        // Holds a carried page, and puts a page of its own in each frame inside it.
+        return res.end(`<!doctype html><iframe src="${held}"></iframe><script>
+let seen;
+setInterval(() => {
+  const inner = frames[0].frames[0];
+  if (inner && inner !== seen) (seen = inner).location = location.origin + "/asks-for-data";
+});
+</script>`);
+      }
       res.end(
         req.url === "/storage"
           ? "<!doctype html><title>other</title><script>localStorage.x = 1; document.title = self.origin;</script>"
@@ -215,13 +227,17 @@ describe.runIf(enabled)("a carried page, in a real browser", () => {
 const tell = (what) => navigator.sendBeacon("/told", JSON.stringify(what));
 addEventListener("message", (event) => tell(event.data));
 tell("arrived");
-parent.postMessage(window.name, "*");
 parent.postMessage("ksor-sim /sims/leaves.html", "*");
+// Apart, or the second question takes the frame away before the first is answered.
+setTimeout(() => parent.postMessage(window.name, "*"), 300);
 </script>`,
       );
     });
     // Another host name as well as another port, so it is another SITE.
-    other = `http://localhost:${await listen(elsewhere)}`;
+    const port = await listen(elsewhere);
+    other = `http://localhost:${port}`;
+    // The site's own host name on another port, which a browser counts as the same site.
+    neighbour = `http://127.0.0.1:${port}`;
 
     site = createServer((req, res) => {
       const url = new URL(req.url ?? "/", "http://site.invalid");
@@ -358,6 +374,16 @@ parent.postMessage("ksor-sim /sims/leaves.html", "*");
       await expect.poll(() => told).toContain('"arrived"');
       await page.waitForTimeout(1000);
       expect(told).toEqual(['"arrived"']);
+    });
+
+    it("and a neighbouring site that holds the page is not given it", async () => {
+      await page.goto(`${base}/sims/leaves.html`);
+      await said("leaves");
+      await expect.poll(() => page.evaluate("JSON.stringify(localStorage)")).toContain("mine");
+      told.length = 0;
+      await page.goto(`${neighbour}/?holds=${encodeURIComponent(`${base}/sims/leaves.html`)}`);
+      await expect.poll(() => told.join("\n")).toContain("kept");
+      expect(told.join("\n")).not.toContain("mine");
     });
   });
 

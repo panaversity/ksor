@@ -293,17 +293,21 @@ under it. It is an ASSET, not an attachment: named freely, as many per
 document as the prose needs.
 
 **A carried page runs apart from your site**, whether a reader plays it in its
-document or opens it on its own. It can run scripts, open tabs, submit forms and
-offer downloads. It cannot read the site's cookies, storage or pages, or act as
-a signed-in reader. What that means for whoever writes the page:
+document or opens it on its own. It cannot read the site's cookies, storage or
+pages, or act as a signed-in reader. It can run scripts and open tabs. Forms,
+dialogs such as `confirm`, and downloads work only when it is opened on its own.
+What that means for whoever writes the page:
 
 - `localStorage` and `sessionStorage` work as usual. What a page saves is its
-  own: no other page sees it, and it may keep about 500,000 characters in each.
-- Cookies, IndexedDB and `fetch` to your own site are refused. Put the data a
-  page needs inside its file.
+  own: no other carried page sees it. It may keep about 500,000 characters in
+  each.
+- Cookies, IndexedDB and `fetch` to your own site are refused, and so is a
+  service that answers only your site. Put the data a page needs inside its file.
+- Another site framed inside it, such as a video player, may not work, because
+  that site cannot use its own cookies or storage there. Link to it instead.
 - Its `scrollIntoView` moves its own boxes, never the document around it.
-- It needs JavaScript, and printing one opened on its own prints what is on the
-  screen.
+- The file must be UTF-8. The page needs JavaScript, and printing one opened on
+  its own prints what is on the screen.
 
 An `https:` link works too, for a page you cannot carry. It is the weaker
 option for a reason worth knowing: many hosts send `X-Frame-Options:
@@ -317,6 +321,8 @@ picture:** one holding a script, an `on…` handler, a `javascript:` link or a
 `foreignObject` is refused as `ksor-asset-active`, because a browser would run
 that code when the file is opened. draw.io and Mermaid write text labels as
 `foreignObject`, so turn HTML labels off before exporting, or export a PNG.
+Illustrator adds one when a file is saved to be edited again: export it without
+"Preserve Illustrator Editing Capabilities".
 
 ## What each key does on the page
 
