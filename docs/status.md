@@ -471,8 +471,9 @@ No page is made private.
 
 A server starts only with the sims its build published (`ksor-site-changed`), and
 takes its sub-path from the build. After a change or a takedown it needs a build and
-a restart. Search, light pictures, sims, language labels and links to headings work
-on it as they do on a site that is files.
+a restart. Search, light pictures, sims, language labels, links to headings and the
+old addresses of moved pages work on it as they do on a site that is files, and an old
+address of a page the reader may not see answers exactly as one that never existed.
 
 Held by `site-sign-in.integration.test.ts` (the rules, against a test provider that
 signs real tokens), `site-server.integration.test.ts` (a built site over HTTP and in
