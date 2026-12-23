@@ -624,7 +624,7 @@ describe("every surface says who the trust tier is a claim by", () => {
  * specifies the divergence; the sentence denied it).
  *
  * Nothing in the emitted repo carried the obligation that follows: the shipped
- * `validate.yml` has no `schedule`, `vercel.json` has no cron, and the README
+ * workflows had no `schedule`, `vercel.json` has no cron, and the README
  * did not contain the word "stale" once. The whole statement of it was a code
  * comment in this repository (found 2026-08-25).
  */
@@ -659,8 +659,8 @@ describe("the emitted docs are true about the artefact they ship with", () => {
     expect(
       /stale_after/.test(text),
       `${file} (${why}): nothing in the emitted repo says a build's admissions expire and ` +
-        `only a rebuild moves the line. The emitted validate.yml has no schedule and ` +
-        `vercel.json has no cron, so if this is unwritten it is nowhere.`,
+        `only a rebuild moves the line. publish.yml asks for one daily, but only once the ` +
+        `adopter adds a deploy hook, so if this is unwritten it is nowhere.`,
     ).toBe(true);
     expect(
       /rebuild/i.test(text),

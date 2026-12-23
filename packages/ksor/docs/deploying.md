@@ -5,6 +5,35 @@ status: draft
 
 # Deploying a Knowledge System of Record
 
+## Which host
+
+Start from what you need. Moving later is a redeploy: the record, the database
+and the agent server's image name no host.
+
+| you need                                      | website             | agent server                                 | database                     |
+| --------------------------------------------- | ------------------- | -------------------------------------------- | ---------------------------- |
+| only a website                                | any static host     | none                                         | none                         |
+| both, with the least to set up                | Vercel              | Vercel, from the same import                 | a managed one, such as Neon  |
+| both, and your stack is already on Cloudflare | any static host     | [a Worker](./deploying-workers.md)           | the same, through Hyperdrive |
+| everything on infrastructure you control      | your own web server | the container, on any runtime that takes one | your own, with pgvector      |
+
+- **Start with the website alone** if you are not sure. It needs no database,
+  key or sign-in, and the agent server can be added to the same record later.
+- **The container is the default agent server** and the one tested on every
+  change. The Worker serves the same answers with nothing to keep running, but
+  it is newer and is not yet tested on every change.
+- **Put the agent server near its database.** A question makes several trips to
+  it, so distance costs more than the choice of host.
+- **Decide who may ask before you choose.** Everything the website publishes is
+  readable by whoever can reach the host, so a private record needs a host that
+  controls access ([Keeping people out of the site](#keeping-people-out-of-the-site)).
+  The agent server needs a sign-in service, or a stated decision to be open
+  ([authorization.md](./authorization.md)).
+
+Then make publishing automatic: the scaffold's
+[publishing job](./ingesting.md#publishing-automatically) updates the agent
+server after each merge.
+
 ## Before you start
 
 Commands on this page use the pnpm spelling (`pnpm build`, `pnpm serve`).

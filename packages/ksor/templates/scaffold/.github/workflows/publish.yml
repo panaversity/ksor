@@ -1,0 +1,96 @@
+# Publishes approved knowledge to the agent server after a merge to main, once a
+# day, and from the Actions tab ("Run workflow").
+#
+# It does nothing until you add repository secrets
+# (Settings → Secrets and variables → Actions):
+#
+#   KSOR_DB_URL            the database your deployed server reads
+#   GEMINI_API_KEY         or OPENAI_API_KEY, whichever provider instance.md names
+#   KSOR_SITE_DEPLOY_HOOK  optional: a deploy hook URL from your website's host
+#
+# Provision that database once, by hand: this job may publish, never apply DDL.
+name: Publish knowledge
+
+on:
+  push:
+    branches: [main]
+    paths: ["knowledge/**", ".ksor/**", "instance.md", "package.json"]
+  schedule:
+    - cron: "43 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, and never cancelled halfway: a waiting run publishes whatever
+# main holds when it starts.
+concurrency:
+  group: publish-knowledge
+  cancel-in-progress: false
+
+jobs:
+  agents:
+    name: Publish to the agent server
+    # "Run workflow" offers every branch; only merged knowledge is published.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - id: secrets
+        env:
+          KSOR_DB_URL: ${{ secrets.KSOR_DB_URL }}
+        run: |
+          if [ -n "$KSOR_DB_URL" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Nothing published: this repository has no KSOR_DB_URL secret. A record with only a website needs none."
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          # The branch, not the commit that started the run: re-running an old
+          # job must not put old text, or a withdrawn document, back.
+          ref: main
+          persist-credentials: false
+          # `ksor build` checks approvals and the takedown ledger against history.
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: "24"
+      # ksor:pm bun
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.secrets.outputs.ready == 'true'
+      # /ksor:pm
+      - name: Install
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          # ksor:pm pnpm
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          # /ksor:pm
+          pnpm install --no-frozen-lockfile
+      # The keys are given to this step alone. An unchanged record costs nothing.
+      - name: Publish
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          KSOR_DB_URL: ${{ secrets.KSOR_DB_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: pnpm refresh
+
+  # A website is files: a document whose `stale_after` or `effective_from`
+  # passes changes nothing there until it is built again. Your host already
+  # rebuilds on a push, so this covers the days without one.
+  website:
+    name: Rebuild the website
+    if: github.ref == 'refs/heads/main' && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          HOOK: ${{ secrets.KSOR_SITE_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$HOOK" ]; then
+            curl --fail --silent --show-error --output /dev/null --request POST "$HOOK"
+          else
+            echo "::notice::Website not rebuilt: this repository has no KSOR_SITE_DEPLOY_HOOK secret."
+          fi

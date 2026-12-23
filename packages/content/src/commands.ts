@@ -1357,6 +1357,17 @@ export async function runContentCli(argv: readonly string[]): Promise<number> {
         `${exc instanceof Error ? exc.message : String(exc)}\n  see: ksor ${command} --help`,
       );
     }
+    // A database nobody provisioned. The driver's own words name a table and
+    // not the step that was missed, and the publishing job an adopter turns on
+    // with two secrets is where most people would meet them (decision 36).
+    if ((exc as { code?: unknown } | null)?.code === "42P01") {
+      return refuse(
+        "ksor-schema-missing",
+        `${exc instanceof Error ? exc.message : String(exc)}\n` +
+          "  why: this database does not have ksor's tables, so there is nowhere to publish to\n" +
+          "  fix: run the scaffold's `provision` script against it once — `ksor schema --apply`, then `ksor grant`",
+      );
+    }
     const code = classifyFailure(exc);
     const message = exc instanceof Error ? exc.message : String(exc);
     // A refusal that escaped as an exception still owes the first stderr line

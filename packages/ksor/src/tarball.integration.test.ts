@@ -68,6 +68,7 @@ const REQUIRED_IN_TARBALL = [
   "templates/scaffold/.agents/skills/format-checker/check.mjs",
   "templates/scaffold/.claude/skills/format-checker/check.mjs",
   "templates/scaffold/.github/workflows/validate.yml",
+  "templates/scaffold/.github/workflows/publish.yml",
 ];
 
 let workDirs: string[] = [];

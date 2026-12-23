@@ -182,12 +182,45 @@ Run it where nothing is watching a clock:
 
 - **From your machine**, with `KSOR_DB_URL` pointing at the deployment's
   database. This is the honest default for a record one person maintains.
-- **From CI**, as a job triggered on changes to `knowledge/` — the right shape
-  once more than one person edits, because it makes publishing an auditable
-  event rather than something someone did locally.
+- **From CI**, with the job the scaffold ships — the right shape once more than
+  one person edits, because it makes publishing an auditable event rather than
+  something someone did locally.
 
 It does not matter whether the process that ingests is the process that serves.
 They meet in the database and nowhere else.
+
+### Publishing automatically
+
+`.github/workflows/publish.yml` runs `pnpm refresh` after a merge to `main` that
+touches the record, once a day, and from the Actions tab. It does nothing until
+you add repository secrets (Settings → Secrets and variables → Actions):
+
+| secret                               | what                                                 |
+| ------------------------------------ | ---------------------------------------------------- |
+| `KSOR_DB_URL`                        | the database your deployed server reads              |
+| `GEMINI_API_KEY` or `OPENAI_API_KEY` | the key for the provider `instance.md` names         |
+| `KSOR_SITE_DEPLOY_HOOK`              | optional: a deploy hook URL from your website's host |
+
+Run `pnpm provision` against that database once, yourself, first — and again
+after an upgrade that changes the schema. The job publishes; it never alters
+tables.
+
+- **It approves nothing.** It publishes what a person approved and merged. A
+  draft stays out, and a record that breaks a rule fails the job with the
+  refusal while the last good version keeps serving.
+- **It publishes `main` as it is when it runs**, never another branch, and never
+  an older commit when an old run is repeated.
+- **The daily run costs nothing when nothing changed.** It retries a publish that
+  failed, and calls the deploy hook, so a website drops a document whose
+  `stale_after` passed on a day nobody merged anything.
+- **A first publish can be long** (above). GitHub stops a job after six hours, so
+  run the first one from your machine if the record is very large.
+
+GitHub pauses scheduled jobs in a public repository after 60 days without
+activity, and says so by email.
+
+A project made before this job existed can copy the file from a fresh
+`ksor init`; [upgrading.md](./upgrading.md) lists what `migrate` leaves to you.
 
 ### If an ingest is interrupted
 

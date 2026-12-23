@@ -59,8 +59,8 @@ itself: the version pinned in `package.json` was stamped by the CLI that
 scaffolded this project and could not be resolved before that happened. Your
 first `pnpm install` writes it in. Commit the result before you push — pnpm
 turns on `--frozen-lockfile` automatically whenever `CI` is set, so an
-uncommitted pin fails your CI rather than warning you. (`vercel.json` already
-installs with `--no-frozen-lockfile`, and the shipped `validate.yml` runs no
+uncommitted pin fails your CI rather than warning you. (`vercel.json`
+and `publish.yml` install with `--no-frozen-lockfile`, and `validate.yml` runs no
 install.)
 
 <!-- /ksor:pm -->
@@ -586,9 +586,19 @@ build, at the instant that build ran, and the answer is written into
 whose `stale_after` passes after your last build keeps appearing in `/llms.txt`
 and in its markdown twin, while `ksor serve` — a process, evaluating per request
 — already refuses it. `ksor build` prints the next instant at which this
-happens. Nothing here rebuilds for you: `validate.yml` runs on pull requests and
-`vercel.json` declares no cron. **If this record uses either key, add a scheduled
-rebuild and redeploy.**
+happens. **If this record uses either key, create a deploy hook at your host and
+save its URL as the repository secret `KSOR_SITE_DEPLOY_HOOK`.** `publish.yml`
+then asks for a rebuild every day. Without it, nothing rebuilds on a schedule.
+
+### Publish automatically
+
+Your host rebuilds the website when you merge. The agent server reads the
+database, so it changes only when the record is published to it.
+`.github/workflows/publish.yml` does that after every merge to `main`, and once a
+day. Turn it on by adding two repository secrets (Settings → Secrets and
+variables → Actions): `KSOR_DB_URL`, and `GEMINI_API_KEY` or `OPENAI_API_KEY`.
+Until then it does nothing. It publishes what you approved and merged, and
+approves nothing itself.
 
 ### The agent surface deploys separately
 
@@ -713,6 +723,7 @@ different coding agent's way of finding the same working contract.
 | `.claude/skills/`                | byte-identical copies of the kit — Claude Code discovers skills only here. The checker enforces the mirror, so the two cannot drift.                                                                     |
 | `.gemini/settings.json`          | points Gemini CLI at `AGENTS.md`; Gemini does not read that filename on its own.                                                                                                                        |
 | `.github/workflows/validate.yml` | your CI: runs the same checker on every pull request and push to main.                                                                                                                                  |
+| `.github/workflows/publish.yml` | publishes merged knowledge to the agent server, once you add its secrets; does nothing before that. |
 | `.gitattributes`                 | markdown is checked out byte-stable on every platform, so the same commit hashes the same everywhere.                                                                                                   |
 | `.gitignore`                     | keeps build output, `node_modules/`, and `.env` out of the record's history — and negates three paths inside `.ksor/`, because the policy, the ledger and the phone book ARE the record.                  |
 

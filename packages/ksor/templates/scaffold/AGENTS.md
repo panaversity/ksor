@@ -235,6 +235,10 @@ pgvector/pgvector:pg17`.
    than failing — an applied schema says "already applied", an existing grant
    says "already granted".
 
+   Once the server is deployed, `.github/workflows/publish.yml` does this after
+   every merge to `main` and once a day. It needs `KSOR_DB_URL` and the provider
+   key as repository secrets, which the owner adds; until then it does nothing.
+
    A refresh on an unchanged record costs **nothing at all**: ingest compares
    the corpus it just read against the generation already serving and, when
    they are identical at the same commit, consumes no generation and writes no
@@ -690,10 +694,9 @@ CI — and a first deploy without it serves an empty record. Full walkthrough:
   until the next build, while `ksor serve` — which evaluates the same rule per
   request — already refuses it. `ksor build` prints the next instant at which
   this goes out of date, and prints which documents it held back and why.
-  Nothing here rebuilds on a schedule: the shipped `validate.yml` runs the
-  checker on pull requests and `vercel.json` declares no cron. If this record
-  uses `stale_after` or `ksor.effective_from`, add a scheduled rebuild and
-  redeploy, or accept that the static half is as current as the last build.
+  If this record uses `stale_after` or `ksor.effective_from`, add the
+  `KSOR_SITE_DEPLOY_HOOK` secret, and `publish.yml` asks the host for a rebuild
+  every day. Without it nothing rebuilds on a schedule, and you accept that the static half is as current as the last build.
 - **Don't want any of it on the published pages?** Set `governance: false`
   under `site:` in `instance.md`. The record keeps every key — the agent
   surface and your audit trail still read them, and `llms.txt`/`llms-full.txt`

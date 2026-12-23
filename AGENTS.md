@@ -1649,6 +1649,26 @@ gateway` package, serve-by-spawn) is superseded._
     Contract: `specs/ksor/diagrams/spec.md`. Reversed to drawing in the browser
     if 13's parser proves to refuse diagrams real records hold.
 
+36. **The scaffold ships a publishing job; it publishes `main` and approves
+    nothing** (owner, 2026-12-23). The site rebuilds on a merge because hosts do
+    that; the agent server changed only when somebody remembered `pnpm refresh`,
+    so the two surfaces told different truths in between (product principle 2).
+    `.github/workflows/publish.yml` closes that window.
+
+    **A CI job, not a Cloudflare Durable Object or Workflow**, both of which were
+    considered. Merging is the act a person performed, and the job belongs beside
+    it: it needs git history for the change-control and ledger checks, a first
+    ingest runs far past a request's limit, and it must not tie publishing to one
+    host. Event-triggered drafting, where an agent proposes a document and a
+    person approves it, is a different job and is not decided here.
+
+    **Its limits are the design.** Never another branch, and never an older commit
+    when an old run is repeated, which would restore a withdrawn text. Never DDL.
+    The credential reaches one step, not the install. With no secret it is a green
+    run that says nothing was published, so a level-0 record owes it nothing
+    (principle 7). Reversed if adopters are mostly not on GitHub, which would make
+    it one recipe of several rather than a scaffold file.
+
 **Open questions — decide independently when the work arrives:** ~~how
 retrieval and abstention are implemented for `serve`~~ — decided 2026-08-19,
 decision 11: the predecessor kernel converts (revision trail: recorded as
