@@ -102,7 +102,7 @@ const TUTORIAL_2_PROMPTS: ReadonlyArray<readonly [string, string | null]> = [
 const TUTORIAL_3_PROMPTS: ReadonlyArray<readonly [string, string | null]> = [
   ["The late-claims procedure is for employees only", null],
   ["Omar has reviewed the expense policy against the finance manual", null],
-  ["The expense policy takes effect on 1 October 2026", null],
+  ["The expense policy takes effect on 1 April 2027", null],
   ["The refund window is now 14 days for unwanted items", "add-sources"],
   ["Withdraw the late-claims procedure from every surface", null],
   ["Priya has rewritten the late-claims procedure", null],
