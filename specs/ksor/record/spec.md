@@ -110,17 +110,32 @@ R23's other half: the stamp dates the text, so an edit must ADVANCE it, and
 the advanced stamp then needs a fresh approval by the first rule). An
 unchanged stamp and a backdated one refuse alike — moving a stamp backward
 changes it without advancing it, and leaves the old approval post-dating the
-new text. Only the body is compared — the bytes after the closing
+new text. For this rule only the body is compared — the bytes after the closing
 fence, line endings and trailing whitespace normalised — so a frontmatter-only
-edit (a `verified` entry, a re-approval) is not a change to the text the stamp
-dates. Every committed version is read, not HEAD's alone: an edit committed
+edit is not a change to the text the stamp dates. Every committed version is read, not HEAD's alone: an edit committed
 without a bump matches HEAD and it is the version behind it that tells — and
 a body committed under a stamp and then reverted still refuses, because that
 stamp now names two texts; the printed remedy (`ksor approve`, which dates
 the text now and approves it again) clears it, and rewriting history is never
-asked for. A path
+asked for. **An approval covers more than the text** (decision 49): against
+every committed version that was `stable` and carried a `ksor.approval.at`, a
+different `title` or `description`, or MORE readers, needs a
+`ksor.approval.at` strictly later than that version's
+(`ksor-approval-outdated`). A title or description that nobody approved can be
+taken back under the same approval: what counts is the first committed version
+that carried it. `generated.at` need not move. Values are compared
+and not their YAML: a folded line or another order of the list is no change.
+More readers means that somebody can open the page now who could not then, as
+`mayReach` decides it: nothing is wider than `public`, `[staff]` to `[board]`
+is wider, and fewer readers need no approval. In both rules an instant later
+than the commit that holds it counts from that commit, so an approval given
+today can follow one dated in the future; the same instant is still the same
+act, and a text is cleared this way only when its approval is newer too. A page yields one refusal: when its text changed too, that is
+`ksor-generated-stale`, and it names the other changes. Neither rule covers
+a page while it is `draft` or `deprecated`, `ksor.effective_from`, `stale_after`, a companion or a picture. A path
 with no committed stable version passes — stable for the first time, or
-renamed, since path is identity. The check is run beside the checker by the
+renamed, since path is identity (`ksor.moved_from` is not followed into
+history). The check is run beside the checker by the
 two publishing verbs — `ksor build` and `ksor ingest` — and never by the
 emitted `check.mjs` (the format gate reads no document history) nor by a
 staged tree;
@@ -140,8 +155,8 @@ _unverified_ (a deliberate divergence from KSP 4.2.2.3; plan §2.13).
 scope descriptor; `ksor-source-unresourced`), `id`, `title`; per-claim
 citation is a GFM footnote **reference and definition** whose label is a
 `sources[].id` — the checker inspects both, and an unmatched label in either
-is `ksor-footnote-unkeyed` (footnotes are the one extension to CommonMark;
-they degrade to readable text); `verified` is a list of `{by, at}` and a bare
+is `ksor-footnote-unkeyed` (footnotes and tables are the two extensions to
+CommonMark; both degrade to readable text); `verified` is a list of `{by, at}` and a bare
 mapping is accepted as a one-element list (OKF §5.2 MUST). `order` is a FINITE
 number (`ksor-frontmatter-invalid`): YAML's core schema resolves `.inf`,
 `-.inf`, `.nan` and an overflowing `1e400` to real numbers, and a position
@@ -628,6 +643,13 @@ names `--removed` as the exit at both scopes; only the `readded` one names
 denial of the path before that, for a text that must stay withdrawn where it is:
 the revocation alone would serve it.
 
+A `removed` entry that no document ever stood behind is a **notice**, not a
+refusal. Before 0.0.76 a mistyped name was recorded as already removed, so the
+build agreed with it while the page meant stayed published. `ksor build` names
+such an entry when git's whole history never held its path and a document that is
+not withdrawn has nearly the same name, with the withdrawal and the revocation to
+run. On a history it cannot read in full it says nothing.
+
 It also refuses a `subtree` entry naming the record ROOT, `knowledge/#section`:
 only the site can carry that out — `denies()` reads the empty prefix as
 everything, while the serving side walks `parent_id` from the node the denylist
@@ -673,9 +695,10 @@ duplicate key, non-plain tag, second document, non-mapping),
 `description`, §2.2), `ksor-language-unknown` (§2.8), `ksor-audience-missing`, `ksor-audience-unregistered`,
 `ksor-stable-ungenerated`, `ksor-stable-unapproved`,
 `ksor-approver-unauthorised`, `ksor-generated-after-approval`,
-`ksor-generated-stale` (§2.2 — the one rule that reads git history, run
-beside `checkRecord` by `ksor build` and `ksor ingest`, each of which says
-when it could not run; the emitted `check.mjs` does not run it),
+`ksor-generated-stale` and `ksor-approval-outdated` (§2.2 — the two rules that
+read git history, run beside `checkRecord` by `ksor build` and `ksor ingest`,
+each of which says when they could not run; the emitted `check.mjs` does not run
+them),
 `ksor-deprecated-unattributed`, `ksor-deprecator-unauthorised`,
 `ksor-reserved-type-unsourced`, `ksor-reserved-type-unowned`,
 `ksor-source-unresourced`, `ksor-actor-form` (§2.3 — the four

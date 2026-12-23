@@ -118,7 +118,7 @@ npx ksor build
 ksor build: 6 document(s), 5 approved and current for everyone
 source: unspecified — knowledge/ is in a git repository with no commits yet, so this build cannot be traced back to a reviewed commit.
   next: commit the record (git add -A && git commit). The build after that records the commit.
-  change-control: not checked — the repository has no commits yet, so whether a stable concept's body changed under its `generated.at` (KSP R23) was not checked
+  change-control: not checked — the repository has no commits yet, so ksor cannot tell whether an approved page's text, title, description or readers changed without a new approval
   1 document(s) held back from the public version, or from part of it:
     refund-policy.md — draft, until somebody approves it
   instance.md still carries the starter text, so the website and every assistant say this
@@ -133,8 +133,8 @@ source: unspecified — knowledge/ is in a git repository with no commits yet, s
 Two lines are worth reading. `source: unspecified` is the record saying it
 cannot trace this build to a reviewed commit — you have not made one yet — and
 `change-control: not checked` is the same honesty about a different question:
-with no history, whether an approved document was edited after its approval
-(KSP R23) is unanswerable, so it is reported rather than passed. Both go away
+with no history, whether an approved document was changed after its approval
+is unanswerable, so it is reported rather than passed. Both go away
 at the commit two steps down.
 
 Your `build_id` will differ if your document says something else, or if you are on a later ksor

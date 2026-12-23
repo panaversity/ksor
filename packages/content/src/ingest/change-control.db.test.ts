@@ -103,6 +103,7 @@ describe.runIf(adminDsn !== "")("ksor ingest verifies generated.at against histo
     await expect(ingest(root, reports)).resolves.toBeGreaterThan(0);
     expect(reports.join("\n")).toContain("change-control: not checked");
     expect(reports.join("\n")).toContain("not in a git repository");
+    expect(reports.join("\n")).toContain("text, title, description or readers");
   });
 
   it("publishes a document its own author approved, and leaves saying so to the build before it", async () => {
@@ -128,6 +129,42 @@ describe.runIf(adminDsn !== "")("ksor ingest verifies generated.at against histo
     await expect(ingest(root, [])).rejects.toSatisfy(
       (e: unknown) => e instanceof RecordRefused && e.refusals[0]?.slug === "ksor-generated-stale",
       "expected RecordRefused with ksor-generated-stale first",
+    );
+    const after = await pool.query("SELECT count(*)::int AS n FROM ingestion_runs");
+    expect(after.rows[0].n).toBe(before.rows[0].n);
+  });
+
+  it("a new title nobody approved is refused too, and two pages end with one command", async () => {
+    const root = await fresh();
+    const beta = join(root, "knowledge/notes/beta.md");
+    writeFileSync(beta, profileDoc({ title: "Beta", body: BODY }));
+    writeIndexesAndLock(root);
+    git(root, "init", "-q", "-b", "main");
+    git(root, "config", "user.email", "t@example.com");
+    git(root, "config", "user.name", "t");
+    git(root, "config", "commit.gpgsign", "false");
+    git(root, "add", "-A");
+    git(root, "commit", "-qm", "first");
+    const alpha = join(root, "knowledge/notes/alpha.md");
+    for (const [file, title] of [
+      [alpha, "Alpha"],
+      [beta, "Beta"],
+    ] as const) {
+      const text = readFileSync(file, "utf8");
+      const next = text.replace(new RegExp(`title: "?${title}"?`), "title: Another name");
+      expect(next, text).not.toBe(text);
+      writeFileSync(file, next);
+    }
+    writeIndexesAndLock(root);
+    const before = await pool.query("SELECT count(*)::int AS n FROM ingestion_runs");
+    const refused = await ingest(root, []).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(RecordRefused);
+    expect((refused as RecordRefused).refusals.map((r) => r.slug)).toEqual([
+      "ksor-approval-outdated",
+      "ksor-approval-outdated",
+    ]);
+    expect((refused as RecordRefused).message).toContain(
+      "ksor approve knowledge/notes/alpha.md knowledge/notes/beta.md --by human:<you>",
     );
     const after = await pool.query("SELECT count(*)::int AS n FROM ingestion_runs");
     expect(after.rows[0].n).toBe(before.rows[0].n);

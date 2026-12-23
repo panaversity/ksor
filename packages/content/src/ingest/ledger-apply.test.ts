@@ -86,6 +86,19 @@ describe("foldLedger — the state each stable_id ends in", () => {
     expect(s?.denial.id).toBe("d1");
   });
 
+  // What a version published before the last lift held is still withdrawn text.
+  // A pinned read and a rollback ask the row when that was, so the row has to
+  // name the LAST lift, whichever of the two denials it was for.
+  it.each([
+    ["the later denial first", R4 + R1, "r1", "d1"],
+    ["the earlier denial first", R1 + R4, "r4", "d4"],
+  ])("two denials, both lifted, %s: the row names the last lift", (_, lifts, last, denial) => {
+    const [s, ...rest] = fold(D1 + D4 + lifts);
+    expect(rest).toEqual([]);
+    expect(s?.revokedBy?.id).toBe(last);
+    expect(s?.denial.id).toBe(denial);
+  });
+
   it("agrees with inForce on every ledger: denied here iff a live denial names it", () => {
     for (const text of [D1, D1 + R1, D1 + D2, D1 + D4 + R4, D1 + R1 + D4, D1 + R1 + D4 + R4]) {
       const parsed = parseLedger(text, ".ksor/takedowns.yaml");

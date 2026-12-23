@@ -27,7 +27,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -39,6 +39,7 @@ import { grantIngest } from "./grant.js";
 import { buildGeneration } from "./ingest/build.js";
 import {
   instanceOf,
+  policyText,
   profileDoc,
   writeIndexesAndLock,
   writeRecord,
@@ -595,6 +596,158 @@ describe.runIf(adminDsn !== "")("a pin does not outlive a restriction (db)", () 
         expect(doc.text).toContain("reviewed once a year");
         expect(doc.snapshot_status).toBe("refreshed (not in that version)");
       }
+    },
+    240_000,
+  );
+
+  /** Writes documents, the policy and the ledger, and publishes; the version it made. */
+  const publish = async (
+    docs: Record<string, string>,
+    over: { ledger?: string; privateKeys?: string } = {},
+  ): Promise<number> => {
+    for (const [name, text] of Object.entries(docs)) {
+      mkdirSync(path.dirname(path.join(work2, "knowledge", name)), { recursive: true });
+      writeFileSync(path.join(work2, "knowledge", name), text, "utf8");
+    }
+    const policy = `${policyText(["internal"])}private_keys: [${over.privateKeys ?? ""}]\n`;
+    writeFileSync(path.join(work2, ".ksor", "governance.yaml"), policy, "utf8");
+    ledger += over.ledger ?? "";
+    if (ledger !== "") writeFileSync(path.join(work2, ".ksor", "takedowns.yaml"), ledger, "utf8");
+    const label = randomBytes(6).toString("hex");
+    writeIndexesAndLock(work2, `sha256:${label}`);
+    const built = await buildGeneration(pool2, inst2, {
+      provider: buildShippedProvider("fake", { apiKey: null }),
+      recordRoot: work2,
+      flip: true,
+      sourceCommit: label,
+    });
+    expect(built.flipped, built.refusal ?? "").toBe(true);
+    return built.generation;
+  };
+  let ledger = "";
+  let entries = 0;
+  // Dated long before any version here was built: a lift is written in a pull
+  // request, and another version may go out before it is merged.
+  const entry = (rest: string): { id: string; text: string } => {
+    const at = `2026-08-22T09:00:${String((entries += 1)).padStart(2, "0")}Z`;
+    const id = `${at}-aaaaaa`;
+    return {
+      id,
+      text: `- id: "${id}"\n${rest}  by: "human:ciso"\n  at: "${at}"\n  reason: "legal"\n`,
+    };
+  };
+  const denies = (stableId: string): { id: string; text: string } =>
+    entry(
+      `  stable_id: "${stableId}"\n  scope: ${stableId.endsWith("#section") ? "subtree" : "node"}\n  expected: present\n`,
+    );
+  const lifts = (id: string): string => entry(`  revokes: "${id}"\n`).text;
+
+  const HELD =
+    `The terms ${SECRET} were agreed with one supplier and are not to be named outside the ` +
+    `team that made them, whatever the reader was told before this page was written.`;
+  const NOW =
+    "Terms are agreed with each supplier in writing, once a year, and the team that made them " +
+    "answers any question about them before the end of the week.";
+  const page = (title: string, text: string, over: object = {}): string =>
+    profileDoc({ title, body: `# ${title}\n\n${text}\n`, ...over });
+
+  /** What a public caller is handed at `address` with a token for `version`. */
+  const pinned = async (
+    address: string,
+    version: number,
+  ): Promise<{ all: string; status: string }> => {
+    const doc = await readDocument(doorAt("public"), address, { snapshotToken: pinFor(version) });
+    return { all: JSON.stringify(doc), status: doc.snapshot_status };
+  };
+
+  it.each([
+    ["the page, in a version of its own", "terms/one.md", "knowledge/terms/one", true],
+    ["the page, and lifted in the same version", "terms/two.md", "knowledge/terms/two", false],
+    ["the folder it is in", "deals/three.md", "knowledge/deals#section", true],
+  ])(
+    "never serves a text that was withdrawn, after the withdrawal of %s is lifted for another text",
+    async (_, file, target, apart) => {
+      const title = `Terms ${file}`;
+      let held = await publish({ [file]: page(title, HELD) });
+      const denial = denies(target);
+      if (apart) held = await publish({}, { ledger: denial.text });
+      const lifted = await publish(
+        { [file]: page(title, NOW) },
+        { ledger: (apart ? "" : denial.text) + lifts(denial.id) },
+      );
+      for (const address of [path.basename(file, ".md"), `knowledge/${file.slice(0, -3)}`]) {
+        const got = await pinned(address, held);
+        expect(got.all, `read ${address} with a token for version ${held}`).not.toContain(SECRET);
+        expect(got.all).toContain("in writing, once a year");
+        expect(got.status).toBe("refreshed (not in that version)");
+      }
+
+      // A version published with the lift in its record holds what was meant to
+      // be read, so a token for that one works as it always did.
+      await publish({ [file]: page(title, "Ask the purchasing team, who know every supplier.") });
+      const later = await pinned(`knowledge/${file.slice(0, -3)}`, lifted);
+      expect(later.all).toContain("in writing, once a year");
+      expect(later.status).toBe("pinned");
+    },
+    240_000,
+  );
+
+  // Two branches that both withdraw a page leave two entries for it. The page is
+  // withdrawn until the second lift, whichever entry that one is for.
+  it("never serves a text that was withdrawn twice, after both are lifted", async () => {
+    const [first, second] = [denies("knowledge/twice"), denies("knowledge/twice")];
+    const held = await publish(
+      { "twice.md": page("Twice", HELD) },
+      { ledger: first.text + second.text + lifts(second.id) },
+    );
+    await publish({ "twice.md": page("Twice", NOW) }, { ledger: lifts(first.id) });
+    const got = await pinned("twice", held);
+    expect(got.all).not.toContain(SECRET);
+    expect(got.all).toContain("in writing, once a year");
+    expect(got.status).toBe("refreshed (not in that version)");
+  }, 240_000);
+
+  it.each([
+    ["and the page still has it", true],
+    ["and it left the page as well", false],
+  ])(
+    "never serves a key the record keeps private since, %s",
+    async (_, kept) => {
+      const name = kept ? "kept" : "left";
+      const key = { extra: `editors: [${SECRET}]` };
+      const open = await publish({
+        [`${name}.md`]: page(`Editors ${name}`, "Written for everybody, in the open.", key),
+      });
+      await publish(
+        { [`${name}.md`]: page(`Editors ${name}`, NOW, kept ? key : {}) },
+        { privateKeys: "editors" },
+      );
+      const got = await pinned(name, open);
+      expect(got.all).not.toContain(SECRET);
+      expect(got.all).toContain("in writing, once a year");
+      expect(got.status).toBe("refreshed (not in that version)");
+      const other = await pinned("handbook", open);
+      expect(other.status, "a page that never had the key").toBe("pinned");
+    },
+    240_000,
+  );
+
+  it.each([
+    ["given to staff only", { audience: ["internal"] }, false],
+    ["withdrawn there", {}, true],
+  ])(
+    "never serves the text of a page that moved and was %s, when another page has its address",
+    async (what, over, withdraw) => {
+      const name = withdraw ? "rates" : "fees";
+      const before = await publish({ [`${name}.md`]: page(what, HELD) });
+      await publish(
+        { [`${name}.md`]: page(`Our ${name}`, NOW), [`old-${name}.md`]: page(what, HELD, over) },
+        withdraw ? { ledger: denies(`knowledge/old-${name}`).text } : {},
+      );
+      const got = await pinned(name, before);
+      expect(got.all).not.toContain(SECRET);
+      expect(got.all).toContain("in writing, once a year");
+      expect(got.status).toBe("refreshed (not in that version)");
     },
     240_000,
   );

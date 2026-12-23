@@ -426,6 +426,20 @@ describe("ksor init meets the invoking package manager", () => {
     expect(publish.filter((line) => !validate.includes(line))).toEqual([]);
   });
 
+  // Each one tried in a real project of its manager: it changes the site's
+  // package.json and the one lockfile. `npm --prefix system/site install`, in
+  // the style of the project's own scripts, writes a second lockfile.
+  it("says how to add a package to the site, in the manager's own words", () => {
+    for (const [agent, command] of [
+      [AGENTS.pnpm, "pnpm -C system/site add <name>"],
+      [AGENTS.npm, "npm install -w system/site <name>"],
+      [AGENTS.bun, "bun add --cwd system/site <name>"],
+    ] as const) {
+      const guide = readFileSync(path.join(scaffold(agent).root, "AGENTS.md"), "utf8");
+      expect(guide, agent).toContain(`Any other package:\n  \`${command}\`.`);
+    }
+  });
+
   it("is deterministic per manager: two npm scaffolds are byte-identical", () => {
     const a = scaffold(AGENTS.npm).root;
     const b = scaffold(AGENTS.npm).root;

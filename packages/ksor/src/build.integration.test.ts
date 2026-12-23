@@ -5,6 +5,7 @@
  */
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -171,6 +172,37 @@ describe("ksor build — an address that is gone", () => {
   });
 });
 
+/** With no lock in git there is nothing to compare with, and silence would read as "nothing is gone". */
+describe("ksor build — a lock that was never committed", () => {
+  const said = "build.lock.json is not in git";
+
+  it("is asked for once the pages were committed without it, and not before", () => {
+    const root = repo();
+    expect(build(root).stdout, "the first build, before the first commit of it").not.toContain(
+      said,
+    );
+    rmSync(path.join(root, "knowledge/policies/board-pay.md"));
+    git(root, "add", "knowledge");
+    git(root, "commit", "-q", "-m", "without the lock");
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout.split(said), "said once").toHaveLength(2);
+    expect(r.stdout).toContain("git add build.lock.json");
+    expect(JSON.parse(build(root, "--json").stdout).notices.join("\n")).toContain(said);
+
+    git(root, "add", "build.lock.json");
+    git(root, "commit", "-q", "-m", "with the lock");
+    expect(build(root).stdout).not.toContain(said);
+  });
+
+  it("is not asked for outside git", () => {
+    const root = repo();
+    rmSync(path.join(root, ".git"), { recursive: true });
+    build(root);
+    expect(build(root).stdout).not.toContain(said);
+  });
+});
+
 /** A project nobody put in git publishes too, and the lock on disk is the only account of what. */
 describe("ksor build — outside git", () => {
   const published = (): string => {
@@ -210,8 +242,11 @@ describe("ksor build — a page that was public and is not now", () => {
     const root = repo();
     const doc = path.join(root, "knowledge/policies/board-pay.md");
     const restricted = readFileSync(doc, "utf8");
-    const open = restricted.replace("audience: [internal]", "audience: [public]");
-    expect(open).not.toBe(restricted);
+    // Opening it is approved, closing it needs nobody (decision 49).
+    const open = restricted
+      .replace("audience: [internal]", "audience: [public]")
+      .replace('by: "human:cfo", at: 2026-08-21', 'by: "human:cfo", at: 2026-08-22');
+    expect(open).toContain("audience: [public]");
     const said = "policies/board-pay.md — now for internal only";
     writeFileSync(doc, open);
     build(root);
@@ -794,6 +829,55 @@ describe("ksor build — a record-wide legal hold", () => {
   });
 });
 
+describe("ksor build — what a passing build still has to say", () => {
+  /** What an older ksor recorded for a name that matched nothing. */
+  const withdraw = (root: string, name: string): void => {
+    const ledger = path.join(root, ".ksor/takedowns.yaml");
+    writeFileSync(
+      ledger,
+      `${readFileSync(ledger, "utf8")}- id: 2026-08-25T10:00:00Z-cccccc\n  stable_id: knowledge/${name}\n  scope: node\n  expected: removed\n  by: human:ciso\n  at: 2026-08-25T10:00:00Z\n  reason: out of date\n`,
+    );
+  };
+
+  it("names a withdrawal of a mistyped name, and not one of a page git once had", () => {
+    const mistyped = repo();
+    withdraw(mistyped, "policies/bord-pay");
+    const r = build(mistyped);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("`2026-08-25T10:00:00Z-cccccc` withdraws nothing");
+    expect(r.stdout).toContain('--reason "<why>" knowledge/policies/board-pay\n');
+    expect(JSON.parse(build(mistyped, "--json").stdout).notices.join("\n")).toContain(
+      "withdraws nothing",
+    );
+
+    const deleted = repo();
+    const page = path.join(deleted, "knowledge/policies/bord-pay.md");
+    copyFileSync(path.join(deleted, "knowledge/policies/board-pay.md"), page);
+    git(deleted, "add", "-A");
+    git(deleted, "commit", "-q", "-m", "a page");
+    rmSync(page);
+    withdraw(deleted, "policies/bord-pay");
+    const quiet = build(deleted);
+    expect(quiet.status, quiet.stderr).toBe(0);
+    expect(quiet.stdout).not.toContain("withdraws nothing");
+  });
+
+  it("says that the sitemap is empty where a website has no address, until it has one", () => {
+    const root = repo();
+    expect(build(root).stdout, "a record with no website").not.toContain("site.url");
+    mkdirSync(path.join(root, "system/site"), { recursive: true });
+    expect(build(root).stdout).toMatch(/^ {2}site\.url: .*sitemap\.xml.*$/m);
+    const instance = path.join(root, "instance.md");
+    writeFileSync(
+      instance,
+      readFileSync(instance, "utf8").replace("---\n", "---\nsite:\n  url: https://r.example.com\n"),
+    );
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).not.toContain("site.url");
+  });
+});
+
 describe("ksor build — the ledger against its history (record spec §5)", () => {
   it("a deleted ledger line is refused as ksor-ledger-shrank, naming git history as the baseline", () => {
     const root = repo();
@@ -890,6 +974,7 @@ describe("ksor build — the ledger against its history (record spec §5)", () =
     // R23 ran against what a depth-1 clone holds, and says that is all it saw.
     expect(allowed.stdout).toContain("change-control: checked against");
     expect(allowed.stdout).toContain("shallow");
+    expect(allowed.stdout).toMatch(/the title, the description or the readers/);
   });
 
   it("outside any repository the committed lock is the only baseline, source_commit is null and the tree is dirty", () => {
@@ -927,7 +1012,7 @@ describe("ksor build — the ledger against its history (record spec §5)", () =
  * stable concept nothing links to and no ledger entry names, so it can be
  * edited, renamed and re-stamped without tripping any other rule.
  */
-describe("ksor build — change control (KSP R23): a stable body may not change under its generated.at", () => {
+describe("ksor build — change control (KSP R23, decision 49): an approval covers what it was given for", () => {
   const DOC = "knowledge/policies/board-pay.md";
   const STAMP = "2026-08-20T09:00:00Z";
   const STAMP_LINE = `generated: { by: "ksor-starter/0.0.1", at: ${STAMP} }`;
@@ -1006,11 +1091,86 @@ describe("ksor build — change control (KSP R23): a stable body may not change 
     expect(r.stderr).not.toContain(git(root, "rev-parse", "--short=7", "HEAD"));
   });
 
-  it("a frontmatter-only edit is not a body change", () => {
+  it("a frontmatter key that no approval covers is not a change to the text", () => {
     const root = repo();
-    edit(root, "description: Board pay, in one sentence.", "description: How directors are paid.");
+    edit(root, STAMP_LINE, `${STAMP_LINE}\norder: 7`);
     const r = build(root, "--as-of", AS_OF);
     expect(r.status, r.stderr).toBe(0);
+  });
+
+  /** Only the approval moves: what `ksor approve` writes when the text is as it was. */
+  const approveAgain = (root: string, from: string, at: string): string => {
+    edit(root, from, `  approval: { by: "human:cfo", at: ${at} }`);
+    return `  approval: { by: "human:cfo", at: ${at} }`;
+  };
+
+  it("a new description or title is refused until it is approved, uncommitted or committed", () => {
+    for (const [from, to] of [
+      ["description: Board pay, in one sentence.", "description: How directors are paid."],
+      ["title: Board pay", "title: Directors"],
+    ] as const) {
+      const root = repo();
+      edit(root, from, to);
+      for (const commit of [false, true]) {
+        if (commit) git(root, "commit", "-qam", "changed without an approval");
+        const r = build(root, "--as-of", AS_OF);
+        expect(r.status, `${r.stdout}${r.stderr}`).toBe(1);
+        expect(r.stderr.split("\n")[0]).toBe("error: ksor-approval-outdated");
+        expect(r.stderr).toContain(`"${from.split(": ")[1]}"`);
+        expect(r.stderr).toContain(`"${to.split(": ")[1]}"`);
+        expect(existsSync(path.join(root, "build.lock.json"))).toBe(false);
+      }
+      approveAgain(root, APPROVAL_LINE, "2026-08-27T09:00:00Z");
+      const built = build(root, "--as-of", AS_OF);
+      expect(built.status, built.stderr).toBe(0);
+    }
+  });
+
+  it("more readers need an approval and fewer need none; what was closed needs one to open again", () => {
+    const root = repo();
+    edit(root, "audience: [internal]", "audience: [public]");
+    const opened = build(root, "--as-of", AS_OF);
+    expect(opened.status).toBe(1);
+    expect(opened.stderr.split("\n")[0]).toBe("error: ksor-approval-outdated");
+    expect(opened.stderr).toContain("it was for internal, and now it is for everyone");
+    approveAgain(root, APPROVAL_LINE, "2026-08-27T09:00:00Z");
+    expect(build(root, "--as-of", AS_OF).status).toBe(0);
+    git(root, "add", "-A");
+    git(root, "commit", "-qm", "open, and approved");
+
+    edit(root, "audience: [public]", "audience: [internal]");
+    const closed = build(root, "--as-of", AS_OF);
+    expect(closed.status, closed.stderr).toBe(0);
+    git(root, "commit", "-qam", "close it, with no approval");
+    edit(root, "audience: [internal]", "audience: [public]");
+    expect(build(root, "--as-of", AS_OF).stderr).toMatch(/^error: ksor-approval-outdated/);
+  });
+
+  it("a git revert of an approved new title needs an approval of its own", () => {
+    const root = repo();
+    edit(root, "title: Board pay", "title: Directors");
+    approveAgain(root, APPROVAL_LINE, "2026-08-27T09:00:00Z");
+    git(root, "commit", "-qam", "new title, approved");
+    git(root, "revert", "--no-edit", "HEAD");
+    const r = build(root, "--as-of", AS_OF);
+    expect(r.status).toBe(1);
+    expect(r.stderr.split("\n")[0]).toBe("error: ksor-approval-outdated");
+    expect(r.stderr).toContain('the title was "Directors"');
+  });
+
+  it("several pages are refused once each, and end with one command for all of them", () => {
+    const root = repo();
+    const other = "knowledge/policies/purchase-approval.md";
+    edit(root, "title: Board pay", "title: Directors");
+    editBody(root);
+    const file = path.join(root, other);
+    writeFileSync(file, readFileSync(file, "utf8").replace(/^title: .*$/m, "title: Buying"));
+    const r = build(root, "--as-of", AS_OF);
+    expect(r.stderr).toContain("ksor build: 2 problem(s)");
+    expect(r.stderr).toContain(`ksor approve ${DOC} ${other} --by human:<you>\n`);
+    // The text changed as well, so that is the refusal, and it says both.
+    expect(r.stderr).toContain("problem: ksor-generated-stale");
+    expect(r.stderr).toContain('the title was "Board pay"');
   });
 
   it("a concept stable for the first time, and a renamed one, have no history to compare — both pass", () => {
@@ -1142,6 +1302,7 @@ Economy below six hours.
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain("change-control: not checked");
     expect(r.stdout).toContain("no commits yet");
+    expect(r.stdout).toContain("text, title, description or readers");
   });
 });
 

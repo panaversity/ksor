@@ -587,7 +587,10 @@ function checkAgainstPolicy(concept: Concept, policy: Policy, refusals: Refusal[
         slug: "ksor-approver-unauthorised",
         path: concept.path,
         why: `\`ksor.approval.by: ${concept.approval.by}\` is not in the approval authority set the policy resolves for this concept (${approvers.actors.join(", ")})`,
-        fix: `have an actor the policy names approve it, then run \`ksor approve ${concept.path} --by human:<you>\`, or extend the policy in a reviewed change`,
+        fix:
+          concept.status === "stable"
+            ? `have an actor the policy names approve it, then run \`ksor approve ${concept.path} --by human:<you>\`, or extend the policy in a reviewed change`
+            : `take \`ksor.approval\` out of it: a page that is \`${concept.status}\` needs none. Or extend the policy in a reviewed change`,
       });
     }
   }

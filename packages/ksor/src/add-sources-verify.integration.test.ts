@@ -341,6 +341,26 @@ describe("what it does not claim", () => {
     expect(r.status).toBe(0);
   });
 
+  it("names a file it cannot read in one sentence, exit 1", () => {
+    const real = path.join(dir, "real.txt");
+    writeFileSync(real, SOURCE);
+    const run = (...files: string[]) =>
+      spawnSync(process.execPath, [VERIFY, ...files], { encoding: "utf8", cwd: dir });
+    for (const files of [
+      ["reel.txt", real],
+      [real, "reel.txt"],
+    ]) {
+      const r = run(...files);
+      expect({ code: r.status, err: r.stderr }).toEqual({
+        code: 1,
+        err: "there is no file reel.txt: check the name, and the folder you are in\n",
+      });
+    }
+    const folder = run(dir, real);
+    expect(folder.status).toBe(1);
+    expect(folder.stderr.trimEnd().split("\n"), folder.stderr).toHaveLength(1);
+  });
+
   it("refuses to run without both paths, exit 2", () => {
     const r = spawnSync(process.execPath, [VERIFY], { encoding: "utf8" });
     expect(r.status).toBe(2);

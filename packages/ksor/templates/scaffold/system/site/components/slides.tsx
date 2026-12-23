@@ -39,7 +39,7 @@ export function Slides({
   language,
 }: {
   slides: SlidesEntry;
-  language: Language | undefined;
+  language?: Language | undefined;
 }): ReactElement {
   const [loaded, setLoaded] = useState(false);
   const provider = slides.provider ?? slides.derivedProvider;

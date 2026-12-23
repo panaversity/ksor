@@ -162,6 +162,12 @@ function spellings(manager: Exclude<PackageManager, "pnpm">): readonly [string, 
     ["pnpm exec ksor", manager === "npm" ? "npx ksor" : "bunx ksor"],
     ["pnpm dlx", manager === "npm" ? "npx" : "bunx"],
     ["pnpm add -D", manager === "npm" ? "npm i -D" : "bun add -d"],
+    // Not the `--prefix` of the rule below: for an install that writes a second
+    // lockfile and a second node_modules inside the site.
+    [
+      "pnpm -C system/site add",
+      manager === "npm" ? "npm install -w system/site" : "bun add --cwd system/site",
+    ],
     [
       "pnpm -C system/site",
       manager === "npm" ? "npm --prefix system/site run" : "cd system/site && bun run",

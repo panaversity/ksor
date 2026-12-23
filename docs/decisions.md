@@ -73,6 +73,19 @@ longer ships, when it is exactly what ksor shipped and git has a copy. One the
 owner changed, or git does not have, is kept and named. Without this, a removed
 feature's files stay in every upgraded project for ever._
 
+_Revision 2026-12-23 (0.0.79): with `--write`, `ksor migrate --write-site` also
+REPLACES a file outside the website, when it is byte for byte what the version
+the project came from wrote for THAT project: name, package manager, version and
+the `ksor-starter/<version>` its policy holds are filled in before comparing, and
+in the new file. Such a file has nothing of the owner's in it, so replacing it
+loses nothing. A project from 0.0.60 was left with 18 files to copy by hand; now
+6 are named (measured on a copy). A file the owner changed is named and never
+touched. A workflow and `.mcp.json` are named and never replaced, because the new
+one would act by itself. `knowledge/`, `.ksor/`, `instance.md`, `.env` and
+lockfiles are outside this rule. The merge now asks where it used to go wrong
+without a word: a name given twice, a package version the owner raised, a site
+with a sign-in of its own._
+
 ## 5. Toolchain
 
 **Toolchain** per the `research/base-environment.md` §2 ledger: TS 7 native
@@ -219,6 +232,9 @@ lets an ordinary user do; a host that does not needs `PORT=8080`, and the
 server says so when it stops. `.gitignore` gains `.dev.vars*`, `.wrangler/`
 and `next-env.d.ts`, which the scaffold no longer carries because each build
 writes it again._
+
+_Revision 2026-12-23: "exactly ONE extension" above is wrong. There are two,
+footnotes and tables; decision 27 has the revision._
 
 ## 9. Site shell: one in core — Next.js + Fumadocs + shadcn
 
@@ -805,6 +821,10 @@ still await an identity source the tool can verify, and
 `approval.checked` stays `"policy"` — the flip is a public-envelope change
 and is not made as a side effect of this._
 
+_Revision 2026-12-23 (0.0.79): when the reader of a command's output goes away,
+the talking stops and the act finishes. A process that ended there could stop
+between the ledger file and the database row of a takedown._
+
 ## 22. Navigation is a SHAPE, not a length
 
 **Navigation is a SHAPE, not a length** (2026-08-22, issue #55 — the first
@@ -1282,6 +1302,14 @@ pure CommonMark renderer is still readable text, where a directive is
 literal colons. This revises decision 8's "CommonMark only" and settles
 nothing about the directive grammar, which remains unratified.
 
+_Revision 2026-12-23: there are two extensions, not one. Tables are GFM too,
+and `packages/ksor/docs/writing.md` has documented them while this entry said
+footnotes were the only one. They pass the same test footnotes did: a plain
+reader shows readable text. Callouts, maths, diagrams, tabs and embeds are not
+extensions. Each is written in ordinary CommonMark (a blockquote, a fence, a
+code span, a link title) that the site draws in its own way. The directive
+grammar stays unratified._
+
 **What it cost, recorded rather than argued away.** Day one publishes
 nothing until a human approves — one conversational turn, and the claim
 made visible. _Reversed 2026-08-25 — see the revision below._ Every
@@ -1498,6 +1526,11 @@ older the project relies on GitHub, where `Format checker` (pull requests
 and `main`) and `Full build` (pull requests) fetch the whole history.
 Vercel does not wait for them, so a project that needs that makes them
 required before a merge._
+
+_Revision 2026-12-23 (0.0.78): the first of the two costs is gone. `ksor build`
+leaves `build.lock.json` alone when only the time is new and no date has changed
+the badge of a page since. The first build after a commit still records that
+commit, once. A build given `--as-of` writes what it was told._
 
 ## 30. The shipped DEFAULT stays `gemini-embedding-001` at 1536 dimensions
 
@@ -1766,6 +1799,13 @@ _Revision 2026-12-23: `--actor` must be somebody the policy names, as for
 withdraw. Until then it took any name, so the row said who acted and nothing
 said they might. It is authorisation and not verification (decision 21)._
 
+_Revision 2026-12-23 (0.0.79): a lift is judged by its place in the ledger, not by
+the date written on it. A text withdrawn and later lifted is refused in an older
+version even when the lift was written before that version went out. A version
+token pins a text, not a permission: a pinned read gives today's version, and says
+so, when the pinned one holds a text withdrawn since, a text now on a page the
+caller may not read, or a frontmatter key made private since._
+
 ## 38. Reader history may expire; the record's own acts may not
 
 **Reader history may expire; the record's own acts may not** (owner,
@@ -1860,6 +1900,11 @@ must be UTF-8. Held in a real browser by
 §6. Reversed if browsers offer a way to serve one page of a site as another
 origin without a frame.
 
+_Revision 2026-12-23 (0.0.79): `ksor migrate` names the carried pages that exchange
+messages with the owner's site, because that stops with no build or check to say
+so. The isolation is unchanged. There is no way to mark a page as the owner's own:
+such a page could act as a signed-in reader, and that is the owner's decision._
+
 ## 42. An author may approve their own text, and the tools say so
 
 **An author may approve their own text, and the tools say so** (owner,
@@ -1873,6 +1918,10 @@ not proof (decision 21). When the text changed and `--generated-by` was not
 given, `ksor approve` says whose name it kept. Reversed to a rule an owner
 can switch on if a record needs a second person enforced and its repository
 host cannot do it.
+
+_Revision 2026-12-23 (0.0.78): only `ksor build` prints it. In one ordinary
+publish the same sentence came from three commands, and a sentence read three
+times is read as a fault._
 
 ## 43. A document that moved keeps its old addresses; its id is still the path
 
@@ -2076,6 +2125,46 @@ the MCP server already uses; one session cannot be ended from the server, only
 all of them, by changing the secret. Contract:
 `specs/ksor/server-sign-in/spec.md`. Reversed if owners turn out to need
 sign-in on static hosts more than they need the token kept off the page.
+
+## 49. An approval covers what readers are told a page is, and who may read it
+
+**An approval covers what readers are told a page is, and who may read it**
+(owner, 2026-12-23). Until now only the text was
+compared with git, so an approved page could be renamed, described as something
+else or opened to everyone, and still say who had approved it. An approved page
+now needs a new approval when its title or its description changes, or when more
+readers may read it (`ksor-approval-outdated`, at `ksor build` and
+`ksor ingest`).
+
+**Fewer readers need no approval.** Closing a page is urgent, takes nothing from
+what was approved, and must not wait for somebody who is asleep. Opening it again
+is a decision, so it needs one, also when the page was open before.
+
+**All of history counts, as it does for the text.** An approval is compared with
+every approved version of the page, so a change that was committed, or an old
+title that came back, is seen as well. A change that nobody approved can be taken
+back without asking anybody: the page then says again what its own approval covered. `generated.at` does not move: it dates the
+text, and `ksor approve` says what else the approval now covers.
+
+**An act cannot be later than the commit that holds it.** An approval dated in
+the future counts from its commit. So does the date of a text, when its approval is
+new as well. Otherwise nothing approved
+today could follow it, and the refusal would name a command that cannot settle it.
+
+**What it does not cover**, and the documents say so: a page while it is `draft` or
+`deprecated`, so a deprecated page can be opened to more readers, and a page closed
+that way can come back as it was approved before; the summary, flashcards,
+quiz and slides beside a page; its pictures; the dates it is valid between; every
+other key; a page that was moved, whose earlier versions are at another address; and
+who belongs to a group, which ksor does not know. A group that gets a new name
+counts as more readers. It is still permission and not proof of identity
+(decision 21).
+
+Costs: an old project can stop at a change nobody approved long ago, and settles it
+with one command for all of its pages. On a 724-page book with 5,724 commits, no
+page is stopped, and the build did not get slower (2026-12-23). Contract:
+`specs/ksor/record/spec.md` §2.2. Reversed if owners approve titles without
+reading them, which would make it noise in front of the approvals that matter.
 
 ## Open questions
 

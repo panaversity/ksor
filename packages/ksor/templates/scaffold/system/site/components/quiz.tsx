@@ -87,7 +87,7 @@ export function Quiz({
 }: {
   quiz: QuizEntry;
   /** The author's: on the questions and answers, never on the site's own words. */
-  language: Language | undefined;
+  language?: Language | undefined;
 }): ReactElement {
   const size = quiz.questionsPerRound;
   const banked = quiz.questions.length;

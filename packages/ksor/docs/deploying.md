@@ -461,8 +461,14 @@ deleted a withdrawal. Set the host to fetch everything. Vercel's documentation s
 fetches ten commits, so the `vercel.json` in your project builds with
 `--allow-unverifiable-ledger`. The build then compares with the committed
 `build.lock.json` instead, and still refuses when a withdrawal is gone. **An older
-project has `"buildCommand": "pnpm build"` there.** Change it to
-`"pnpm exec ksor build --allow-unverifiable-ledger && pnpm -C system/site build"`.
+project has `"buildCommand": "pnpm build"` there**, or the same for npm or bun. Change
+it to the line for your package manager:
+
+| package manager | `buildCommand`                                                                     |
+| --------------- | ---------------------------------------------------------------------------------- |
+| pnpm            | `pnpm exec ksor build --allow-unverifiable-ledger && pnpm -C system/site build`    |
+| npm             | `npx ksor build --allow-unverifiable-ledger && npm --prefix system/site run build` |
+| bun             | `bunx ksor build --allow-unverifiable-ledger && cd system/site && bun run build`   |
 
 **What the build checks.** `pnpm build` is `ksor build`, then the site. `ksor build`
 refuses a record that breaks a rule, before anything is written. Your host runs it
@@ -586,7 +592,8 @@ see. The rest is not hidden in it, it is not there.
   engines to stay away. That is not a lock.
 - **To look at a restricted page while you write it**:
   `KSOR_AUDIENCE=public,internal pnpm dev`. A plain `pnpm dev` shows the public
-  site, so the page is a `404` there.
+  site, so the page is a `404` there. `pnpm dev` opens on your own computer only;
+  `KSOR_DEV_HOST=0.0.0.0` in front of it opens it to everybody on your network.
 - **On Vercel**, make a second project from the same repository, add
   `KSOR_AUDIENCE=public,internal` to its environment variables, and turn on
   Deployment Protection. Not tried by us.

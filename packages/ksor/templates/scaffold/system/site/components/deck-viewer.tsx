@@ -37,7 +37,7 @@ export function DeckViewer({
 }: {
   readonly slides: readonly DeckSlide[];
   readonly title: string;
-  readonly language: Language | undefined;
+  readonly language?: Language | undefined;
 }): ReactElement {
   const [index, setIndex] = useState(0);
   const frameRef = useRef<HTMLDivElement>(null);

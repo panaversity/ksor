@@ -167,6 +167,11 @@ Decision 28: the browser sign-in is removed in the release that ships this.
 - `ksor migrate --write-site` **removes a file ksor no longer ships** when it is
   exactly what ksor shipped and git has it. A changed one is kept and named.
 - A project without sign-in has nothing to do.
+- A site that already signs readers in with routes of its own under `app/auth/`
+  keeps them: `migrate` leaves out the files of this sign-in and names each one.
+  Its owner takes `output` out of `staticSite` in `next.config.mjs`, and `start`
+  then holds that server to the same two rules: nothing keeps a page after it is
+  withdrawn, and a sim the build did not publish stops it.
 
 ## Hosts
 

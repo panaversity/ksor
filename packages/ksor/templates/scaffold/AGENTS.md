@@ -114,10 +114,10 @@ say how to fix it.
   audience: if somebody must not, use a second repository.**
 - **`stable`** also carries `generated: { by, at }` and
   `ksor.approval: { by, at }` by an actor the policy authorises. `generated.at`
-  dates the TEXT, and is no later than the approval: edit a stable document's
-  body and `ksor build` and `ksor ingest` refuse `ksor-generated-stale` until the
-  owner approves it again (`ksor approve`, below, moves both dates). A changed
-  title, description or readers (`ksor.audience`) is not refused: ask first.
+  dates the TEXT, and is no later than the approval. Change its text
+  (`ksor-generated-stale`), title or description, or let more people read it
+  (`ksor-approval-outdated`), and `ksor build` and `ksor ingest` refuse it until
+  the owner approves it again: `ksor approve`, below. Fewer readers need none.
 - **`deprecated`** carries `ksor.deprecated: { by, at }` and usually
   `ksor.superseded_by: <id>`, a stable document every reader of this one may
   read. A replaced document is deprecated, never deleted.
@@ -285,11 +285,11 @@ You own `system/site/` outright — these are the seams, cheapest first:
   accented follows.
 - **Logo and favicon** — replace `system/site/app/icon.png`, which is
   both.
-- **Components** — the site is a shadcn/ui project (`system/site/components.json`),
-  so `pnpm dlx shadcn@latest add <name> -c system/site` writes one into
+- **Components** — the site is a shadcn/ui project:
+  `pnpm dlx shadcn@latest add <name> -c system/site` writes one into
   `system/site/components/ui/`, in the site's colours. Look there first: badge,
-  button, card, dropdown-menu, progress and separator are in use. A new one can add
-  a package: commit `package.json` and the lockfile with it.
+  button, card, dropdown-menu, progress and separator are in use. Any other package:
+  `pnpm -C system/site add <name>`. Commit `package.json` and the lockfile.
 - **Anything deeper** — edit the site like the Next.js app it is; critical
   rule 1 still holds. The whole shell is replaceable behind a five-clause contract:
   render the record, `llms.txt`, per-page md artifacts, browser smoke, and no

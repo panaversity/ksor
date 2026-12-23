@@ -24,6 +24,7 @@ import {
 
 const ARGS: TakedownArgs = {
   stableId: undefined,
+  others: [],
   scope: undefined,
   reason: undefined,
   revoke: undefined,
@@ -55,6 +56,19 @@ describe("which act was asked for", () => {
     const p = planTakedown(args({ stableId: "knowledge/x", reason: "r", apply: true }));
     expect(p.ok).toBe(false);
     if (!p.ok) expect(p.refusal.slug).toBe("ksor-takedown-ambiguous");
+  });
+
+  // `knowledge/policies/*` is one word to type and many to receive. The first
+  // page was withdrawn, the rest were not, and nothing said so.
+  it("refuses a second page rather than leaving it out in silence", () => {
+    const p = planTakedown(
+      args({ stableId: "knowledge/x", others: ["knowledge/y", "knowledge/z"], reason: "r" }),
+    );
+    expect(p.ok).toBe(false);
+    if (p.ok) return;
+    expect(p.refusal.slug).toBe("ksor-takedown-ambiguous");
+    expect(p.refusal.why).toContain("knowledge/y, knowledge/z");
+    expect(p.refusal.fix).toContain("--scope subtree");
   });
 
   it("reads a denial, a revocation, an amendment, apply, list and ledger", () => {

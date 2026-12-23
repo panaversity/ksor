@@ -71,7 +71,8 @@ It compares with the last committed `build.lock.json` (outside a git repository,
 with the one the last build left) and names every address
 that was published and is not there now, unless a document claims it. Where the
 text is the same, it names the new address and the line to add. A notice, never
-a refusal.
+a refusal. A project that has committed its pages more than once and never the
+lock has nothing to compare with, and is told so in one line.
 
 It also says when a withdrawn page is gone from its address and its text is
 published at another one, or something is published at an address it had before.

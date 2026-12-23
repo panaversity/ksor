@@ -40,6 +40,8 @@ import {
   MAX_OUTLINE_LIMIT,
   outline as outlineQuery,
   UnknownSlug,
+  type DocumentFrontmatter,
+  type DocumentNode,
 } from "./lib/read.js";
 import { codePointLength, windowDocument, type DocumentChunk } from "./lib/windowing.js";
 import { EmptyQueryError as EmbedEmptyQueryError } from "./lib/query-embed.js";
@@ -863,6 +865,12 @@ export function sectionVocabulary(chunks: readonly DocumentChunk[]): string {
   );
 }
 
+interface Opened {
+  readonly node: DocumentNode;
+  readonly chunks: DocumentChunk[];
+  readonly frontmatter: DocumentFrontmatter;
+}
+
 export async function readDocument(
   ctx: ServiceContext,
   slug: string,
@@ -915,26 +923,35 @@ export async function readDocument(
   }
   const scope = { tenantId: inst.tenantId, corpusId: inst.corpusId, pinnedGeneration: pinned };
 
-  const { node, chunks, frontmatter } = await runRead(
+  const {
+    node,
+    chunks,
+    frontmatter: { block: frontmatter },
+  } = await runRead(
     ctx.pool,
     inst.tenantId,
     async (client) => {
+      const open = async (generation: number | null): Promise<Opened> => {
+        const found = await findDocument(client, { ...scope, pinnedGeneration: generation }, slug);
+        // Chunks pin to the generation the resolve saw — a mid-flip re-resolve
+        // against active would find nothing (oracle rule, carried).
+        const pinnedScope = { ...scope, pinnedGeneration: found.generation };
+        // In the SAME transaction as the chunks, so the frontmatter an agent
+        // reads is the frontmatter of the bytes it was handed — and, pipelined,
+        // in the same round trip: neither needs the other's answer.
+        const body = await documentBody(client, pinnedScope, found.nodeId);
+        return { node: found, chunks: body[0], frontmatter: body[1] };
+      };
+      const asked = await open(pinned).catch((error: unknown) => {
+        if (pinned === null || !(error instanceof UnknownSlug)) throw error;
+        return null;
+      });
+      if (asked !== null && !asked.frontmatter.exposes) return asked;
       // A version this caller may not read the page in, and one that did not
       // have the page, are one answer: the page as it is now. Telling the two
       // apart would say that something else was there.
-      const found = await findDocument(client, scope, slug).catch((error: unknown) => {
-        if (pinned === null || !(error instanceof UnknownSlug)) throw error;
-        refreshed = "refreshed (not in that version)";
-        return findDocument(client, { ...scope, pinnedGeneration: null }, slug);
-      });
-      // Chunks pin to the generation the resolve saw — a mid-flip re-resolve
-      // against active would find nothing (oracle rule, carried).
-      const pinnedScope = { ...scope, pinnedGeneration: found.generation };
-      // In the SAME transaction as the chunks, so the frontmatter an agent
-      // reads is the frontmatter of the bytes it was handed — and, pipelined,
-      // in the same round trip: neither needs the other's answer.
-      const [chunks, frontmatter] = await documentBody(client, pinnedScope, found.nodeId);
-      return { node: found, chunks, frontmatter };
+      if (pinned !== null) refreshed = "refreshed (not in that version)";
+      return open(null);
     },
     servingScope(ctx),
   );

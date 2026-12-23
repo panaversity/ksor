@@ -702,6 +702,41 @@ ${body}
       expect(await told(at), at).toBe("noindex, nofollow");
     }
   }, 180_000);
+
+  // The last one: it changes the project. A site that signed readers in before
+  // ksor did it on a server has routes of its own, and none of ksor's.
+  it("is a server too for an owner who signs readers in themselves", async () => {
+    const config = path.join(site, "next.config.mjs");
+    const text = readFileSync(config, "utf8");
+    expect(text).toContain('{ ...shared, output: "export" }');
+    writeFileSync(config, text.replace('{ ...shared, output: "export" }', "{ ...shared }"));
+    mkdirSync(path.join(site, "app", "auth", "ours"), { recursive: true });
+    writeFileSync(
+      path.join(site, "app", "auth", "ours", "route.ts"),
+      `export const dynamic = "force-dynamic";
+export const GET = (): Response => new Response("ours");
+`,
+    );
+    writeFileSync(path.join(project, ".env"), "");
+    const build = buildScaffold(project);
+    const said = `${build.stdout}\n${build.stderr}`;
+    expect(build.status, said.slice(-3000)).toBe(0);
+    expect(said).not.toContain("sign-in is on");
+    expect(build.stdout).toContain("ksor: the website is ready to run on a server: ");
+
+    await start();
+    const ours = await fetch(`${origin}/auth/ours/`);
+    expect([await ours.text(), ours.headers.get("cache-control")]).toEqual(["ours", "no-store"]);
+    // ksor's own routes are not in it.
+    expect((await fetch(`${origin}/auth/login/`)).status).toBe(404);
+    const page = await fetch(`${origin}/docs/returns/`);
+    expect([page.status, page.headers.get("cache-control")]).toEqual([200, PAGE]);
+    await stop();
+    const draft = path.join(site, "public", "sims", "draft.html");
+    writeFileSync(draft, "<!doctype html><title>Not published</title>");
+    await expect(start()).rejects.toThrow("error: ksor-site-changed");
+    rmSync(draft);
+  }, 300_000);
 });
 
 describe.runIf(!enabled)("a site with sign-in on (gated)", () => {

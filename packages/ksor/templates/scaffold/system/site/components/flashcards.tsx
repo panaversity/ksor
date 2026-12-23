@@ -119,7 +119,7 @@ export function Flashcards({
 }: {
   deck: DeckEntry;
   /** The author's: on the cards, never on the site's own words. */
-  language: Language | undefined;
+  language?: Language | undefined;
 }): ReactElement {
   // Server render and first client render must agree, so the deck starts in
   // authored order with everything new; the persisted schedule is applied on

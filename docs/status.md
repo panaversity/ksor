@@ -121,7 +121,8 @@ therefore refused on every build too, whether it is not a path segment
 in the emitted `check.mjs`, which stays the format gate: a `stable` body that differs from any committed version
 stable under a `generated.at` the tree has not ADVANCED past — the same
 instant, or one moved backward — is `ksor-generated-stale`, read from every
-committed version of the path through a few `rev-parse` probes, one
+committed version of the path (with it, a new title, a new description or more readers under an old
+approval is `ksor-approval-outdated`, below) through a few `rev-parse` probes, one
 `git log`, and one `git cat-file --batch` per 256 objects; where history is
 unreadable each program prints
 `change-control: not checked` beside its verdict rather than passing.
@@ -135,7 +136,7 @@ script is `ksor build` then the site build, `export-denylist` gone. **The
 starter PUBLISHES on the first build** (owner, 2026-08-25): all five ship
 `status: stable` with `ksor.approval` naming `ksor-starter/<cli version>`, a
 PRODUCER actor the emitted policy authorises, so `ksor init` then `ksor build`
-reports `5 admitted to a machine surface` instead of `0`. This replaces
+publishes 5 documents instead of none. This replaces
 decision 27's day-one cost, whose real price was the whole first surface — an
 empty `llms.txt`, empty `/md/` twins and a door that answered nothing. The new
 cost is that a non-human actor holds approval authority in the adopter's own
@@ -428,7 +429,7 @@ upgraded and rebuilt.
 
 `ksor init` emits a second job in `validate.yml`, `Full build`: on every pull
 request it installs and runs the project's own build, for pnpm, npm and bun. It
-refuses an approved page edited without a new approval, and a quiz, deck or
+refuses an approved page changed without a new approval, and a quiz, deck or
 formula the site refuses; the format checker passes all of these. It needs no
 secrets and builds the public site only, so a quiz on a draft or a restricted
 page is not read. `ksor init` also emits `.github/dependabot.yml`: actions
@@ -460,6 +461,52 @@ used to report `unchanged`.
 narrowed or withdrawn, also when another page has its old address now. It knows
 the page by its text, so one that was also edited is not caught. It says how
 many documents in the older version hold notes.
+
+### An approval covers the title, the description and the readers (after 0.0.78)
+
+Decision 49. `ksor build` and `ksor ingest` refuse an approved page whose title or
+description changed, or that more people may read, until it is approved again
+(`ksor-approval-outdated`). Fewer readers need no approval. One refusal for a page says
+what changed, from what to what, and several pages end with one `ksor approve` command
+for all of them. `ksor approve` prints what the new approval covers and leaves the
+text's date alone. A text dated in the future no longer keeps a changed page from
+being approved.
+
+A version whose text was read already is not read again, so the check costs less than
+before: `ksor build` on a copy of a 724-page book with 5,724 commits took 38 to 47 seconds before
+and 27 to 33 after, on the same shared machine, and no page was refused.
+
+Not covered: a page while it is `deprecated` (still on the website), the summary,
+flashcards, quiz, slides and pictures beside a page, the dates
+it is valid between, and what else changed in the step that moved a page.
+
+### Upgrading an older project, and smaller faults (after 0.0.78)
+
+**Upgrading.** `ksor migrate --write-site --write` also updates the files outside
+the website that the owner never changed, and names every other one with the
+reason. It stops, and names the file, when a merge gives a file the same thing
+twice. It keeps a package version the owner raised. It leaves ksor's sign-in files
+out of a site that has its own, and names the pages of the record that exchange
+messages with the site. `system/site` has a new script, `typecheck`, which names a
+file that does not fit before the long build. `ksor build` says when `site.url` is
+missing and when a withdrawal withdraws nothing. Tried by an AI agent on copies of
+projects made with the published 0.0.60, 0.0.75, 0.0.77 and 0.0.78, with npm and
+pnpm: after settling 1 to 3 files each, the type check and the site build passed,
+and a second `migrate` changed nothing. Not tried: bun, Windows, and an upgrade of
+a large real project with this version. Not built: a way to mark a carried page as
+the owner's own.
+
+**Smaller faults.** A pinned read gives today's version, and says so, when the
+older one holds a text that was withdrawn since, a text now on a page the caller may
+not read, or a frontmatter key made private since. A command finishes its act when
+nobody reads its output any more; before, `ksor takedown … | head -1` could leave
+the file written and the database not. A server refused because `PORT` made it
+public names `KSOR_MCP_PORT`. `ksor build` says when `build.lock.json` was never
+committed. `verify.mjs` names a file it cannot read in one sentence. The recipe for
+a server of your own is checked against a new project of each package manager, and
+its two service files by Docker and Caddy in CI; nobody has followed it on a real
+server. Tutorials 2 and 3 show a run of 2026-12-23; tutorial 4 keeps its scores
+from 2026-09-02.
 
 ### What three trial runs stumbled over (after 0.0.77)
 
@@ -583,9 +630,9 @@ ingest` refuse a link whose `#heading` is not on the page it opens
   site's own words keep theirs. A label only: nothing is translated, documents
   are not linked to translations, and agent search in those languages is
   unchanged.
-- **Own-approval notice.** `ksor build`, `ksor ingest` and `ksor approve` print
-  one line per actor who approved, or was the only reviewer of, `stable` text
-  the record says they wrote. Nothing is refused. A new project prints it on
+- **Own-approval notice.** `ksor build` prints one line per actor who approved,
+  or was the only reviewer of, `stable` text the record says they wrote. (Until
+  0.0.78 `ksor ingest` and `ksor approve` printed it too.) Nothing is refused. A new project prints it on
   every build for its starter samples, until they are deleted.
 
 ### Light pictures (after 0.0.75)
@@ -625,8 +672,8 @@ Walked on 2026-12-23 with the built CLI, a real Postgres and a site built from
 a packed tarball in a browser, using the fake embedding provider.
 
 Not built: a `ksor move` command, redirect rules for hosts, and following an
-old path through history in the change check, so `ksor-generated-stale` does
-not see an edit made in the same change as a move. A rollback cannot recognise
+old path through history in the change check, so neither `ksor-generated-stale` nor
+`ksor-approval-outdated` sees an edit made in the same change as a move. A rollback cannot recognise
 a page that was moved without `moved_from`, given fewer readers and edited.
 
 ### What a command says when something is wrong (after 0.0.75)

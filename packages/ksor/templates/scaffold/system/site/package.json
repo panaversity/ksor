@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node next-no-telemetry.mjs build --webpack",
     "dev": "node next-no-telemetry.mjs dev",
-    "start": "node next-no-telemetry.mjs start"
+    "start": "node next-no-telemetry.mjs start",
+    "typecheck": "node next-no-telemetry.mjs typegen && tsc --noEmit"
   },
   "dependencies": {
     "class-variance-authority": "0.7.1",

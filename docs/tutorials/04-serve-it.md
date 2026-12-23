@@ -13,21 +13,25 @@ record refuses below that line; a real coding agent has asked it three
 questions and been refused exactly once, correctly; and you have seen a
 document withdrawn from the door between two questions.
 
-Every command and every output below was run on 2026-09-02 and pasted as it
-appeared, with the conventions that follow. A `build_id` is shown as `sha256:…`,
-because it hashes the toolchain version along with the record and yours will not
-match. And the door is on port **8180** throughout, because 8080 was held by
-another record on the machine this was captured on — `ksor serve` refused it by
-name and suggested `KSOR_MCP_PORT`, so that is what was used. On your machine
+The output on this page is from two runs, because measuring needs an embedding key.
+**The scores, both measurements, the drift report and what the agent said** are from
+2026-09-02, with a real key. ksor words some of those blocks differently today, and
+each place says so. **Everything else** was run again on 2026-12-23, from the **Do it
+yourself** folds: the build, the empty server, both publishes, the withdrawal. That
+second run had no key, so a stand-in answered for the embedding service. The numbers
+of documents and passages are ksor's own count, and no score on this page comes from it.
+
+Some conventions. A `build_id` is shown as `sha256:…`, because it hashes the toolchain
+version along with the record and yours will not match. The door is shown on port
+**8180** throughout. In the first run 8080 was held by another record on that machine —
+`ksor serve` refused it by name and suggested `KSOR_MCP_PORT`, so that is what was used;
+the second run had a port of its own. On your machine
 leave the variable off and read `8080` wherever this says `8180`. JSON
 envelopes are pretty-printed and trimmed to the fields under discussion, and
 the agent's replies are re-wrapped to this page's width; nothing is reworded. A
 console block that begins or ends with `...` is one you are joining mid-stream —
 `npm run refresh` runs three commands and prints all of them, and the blocks
-below show the half under discussion. Three kinds of line were added after the
-walk, because ksor has printed them since: one caveat, marked where it appears,
-and in step 3 the line that starts with `result:` and the one that says who the
-measurement was made for. No other line on this page is missing from the run.
+below show the half under discussion.
 
 **You need:** the `handbook` from tutorial 2, with the `.env` you wrote in hello
 world — `KSOR_DB_URL`, `GEMINI_API_KEY`, `KSOR_AUTH=disabled-local` — and a
@@ -49,12 +53,14 @@ npx ksor build
 ```
 
 ```
-ksor build: 3 document(s), 3 admitted to a machine surface at 2026-09-02T13:55:53.046Z
-source: 11efcbd83b8007f8d8029d7fc5bcfac4b0ed2230
-  wrote build.lock.json — build_id sha256:…
+ksor build: 3 document(s), 3 approved and current for everyone
+source: 9376bea43d3b2374e616e4425dfd6d3987e58685 (the last commit that changed the record)
+  approved by whoever wrote them, or reviewed by nobody else (the names are the record's, not proof):
+    human:priya — approved 3
+  build.lock.json has not changed — build_id sha256:…
 ```
 
-Three documents, three admitted, and a clean `source` commit. The site is
+Three documents, three approved, and a clean `source` commit. The site is
 right. The door is about to tell you it has nothing.
 
 ## 1. Serve nothing, and be told so
@@ -111,6 +117,7 @@ curl -s http://127.0.0.1:8180/health
   "published_at": null,
   "abstain_gate": "OFF — no floor calibrated; out-of-corpus questions will be answered, not refused",
   "embedding_space": "gemini-embedding-001/d1536 ok",
+  "embedding_provider": "not asked yet",
   "auth": "disabled"
 }
 ```
@@ -136,31 +143,29 @@ curl -s http://127.0.0.1:8180/health
 
 ```
 ...
-run 1: building generation 1 (embed gemini:gemini-embedding-001/d1536/RETRIEVAL_DOCUMENT)
-structure: 4 nodes, 3 sources, 6 chunks; carried 0, pending 6
-embedding 6 pending chunks (batch 32) ...
-embedded 6, failed 0
-source: 11efcbd83b8007f8d8029d7fc5bcfac4b0ed2230
-ingest: generation 1 — 4 nodes, 6 chunks; embedded 6, carried 0, failed 0
-pre-flip delta vs gen 0: 0 -> 4 nodes (+4 / -0)
-  added:   ["knowledge/finance#section","knowledge/finance/expense-policy","knowledge/finance/late-claims","knowledge/refund-policy"]
-FLIPPED active generation -> 1
-gc: nothing collectable (active/rollback/grace all hold)
+building generation 1: 3 document(s) in 6 passage(s)
+embedding 6 passage(s) with gemini:gemini-embedding-001/d1536/RETRIEVAL_DOCUMENT ...
+source: 9c08991212c35b0119e8edc13b7163c6cde1426c (the newest commit here)
+published generation 1: assistants can now read 3 document(s).
+...
+gc: nothing to remove
+```
+
+Six passages, each embedded once — the whole cost of publishing a record this
+size. This `source` is the newest commit of the project. The build's is the last one
+that changed the record, so the two differ when a later commit changed something
+else, here the lock. And the server you left running already knows:
+
+```json
+"generation": "1 · 4 nodes · source 9c08991212c35b0119e8edc13b7163c6cde1426c"
 ```
 
 Four nodes: your three documents and the `finance` folder, a node of its own.
-Six chunks, six embedding calls — the whole cost of publishing a record this
-size. And the server you left running already knows:
-
-```json
-"generation": "1 · 4 nodes · source 11efcbd83b8007f8d8029d7fc5bcfac4b0ed2230"
-```
-
 The generation is re-read on every health probe, so a `refresh` shows without
 a restart. Restart it anyway, to see the boot block name what it serves:
 
 ```
-  generation  1 · 4 nodes · source 11efcbd83b8007f8d8029d7fc5bcfac4b0ed2230
+  generation  1 · 4 nodes · source 9c08991212c35b0119e8edc13b7163c6cde1426c
   ...
   abstain     OFF — no floor calibrated; out-of-corpus questions will be answered, not refused
 ```
@@ -263,19 +268,17 @@ retrieval:
   floor_digest: 8bfb07d0e6f5
 ```
 
-The first line is the answer, and the rest is where it comes from. It separated: the best out-of-corpus probe scored
-0.578, your weakest real question 0.656, and the floor is the midpoint, 0.617.
+The first line is the answer, and the rest is where it comes from. (Today's
+ksor prints the block to paste right after the answer, and the figures last.) It
+separated: the best out-of-corpus probe scored 0.578, your weakest real question 0.656,
+and the floor is the midpoint, 0.617.
 The weakest question is listed by name because **the floor is set by the
 weakest of them** — a vague question drags it down, and a question the record
 does not actually answer invalidates the measurement.
 
-The **second** `CAVEAT` is the line that was added after the walk, and it is
-worth knowing why. When this was captured, `ksor calibrate` did not print it:
-a run given no `--ooc-file` scored against the built-in probes and then
-reported that probes had been supplied, so the one warning written for exactly
-this moment stayed silent. The review of this tutorial found that, using this
-block as the evidence; it is fixed, and the caveat above is what the current
-release prints here.
+Three lines of that block are newer than the run: the first two, and the **second**
+`CAVEAT`. That caveat was added because of this run, which gave no `--ooc-file` and
+was told that its own probes had been used, when they were the built-in ones.
 
 **Do not paste it yet** — and the tool has now told you why. The twenty
 out-of-corpus probes it measured against are built in, and they are all far
@@ -321,6 +324,10 @@ these out-of-corpus probes scored at or above your weakest in-corpus question:
     in-corpus side, because a probe the record answers is not out of corpus
     — or it genuinely does not separate, and the floor stays uncalibrated.
 ```
+
+(Today's ksor names those questions right after the first line. And instead of "widen the
+probe set" it says that more questions can only bring the two sides closer, and that
+what helps is putting right the ones that overlap.)
 
 **No floor.** One near-miss — _can a customer exchange an item?_ — scored
 0.662, above your weakest real question, and the tool refused to print a
@@ -368,18 +375,14 @@ npx ksor calibrate --instance instance.md --queries-file questions.txt --ooc-fil
 
 ```
 ...
-run 2: building generation 2 (embed gemini:gemini-embedding-001/d1536/RETRIEVAL_DOCUMENT)
-structure: 4 nodes, 3 sources, 7 chunks; carried 5, pending 2
-embedding 2 pending chunks (batch 32) ...
-embedded 2, failed 0
-source: 29ffdd7d13a2d5e22feb2e7009f5bf3b3a6777fc
-ingest: generation 2 — 4 nodes, 7 chunks; embedded 2, carried 5, failed 0
-pre-flip delta vs gen 1: 4 -> 4 nodes (+0 / -0)
-FLIPPED active generation -> 2
+building generation 2: 3 document(s) in 7 passage(s), 5 of them unchanged
+embedding 2 passage(s) with gemini:gemini-embedding-001/d1536/RETRIEVAL_DOCUMENT ...
+source: 83c7a2652a833e9f0564639f8bcc10fc9e93ddc5 (the newest commit here)
+published generation 2: 1 changed (knowledge/refund-policy.md). Assistants get this from now on.
 ...
 ```
 
-Two chunks embedded, five carried forward unchanged: an edit costs what the
+Two passages embedded, five carried forward unchanged: an edit costs what the
 edit touched. Then the measurement, on generation 2:
 
 ```
@@ -435,7 +438,7 @@ Then restart `ksor serve` — the floor is read at boot.
 ksor serve · handbook
   db          direct endpoint · local
   audience    public
-  generation  2 · 4 nodes · source 29ffdd7d13a2d5e22feb2e7009f5bf3b3a6777fc
+  generation  2 · 4 nodes · source 83c7a2652a833e9f0564639f8bcc10fc9e93ddc5
   trust       unverified
   auth        DISABLED — 127.0.0.1 only, and a public bind will refuse to boot
   abstain     floor 0.643 — below it, this record abstains
@@ -613,7 +616,7 @@ environment reads like a person and is whatever the shell happened to be.
 
 ```
 takedown: knowledge/finance/late-claims denied (scope: node, expected: present)
-  recorded as `2026-09-02T14:01:15.834Z-aa6e77` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger
+  recorded as `2026-12-23T19:36:10.829Z-3b9769` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger
   the row is written — no agent is served it from this request on, and the website drops it at its next build
 ```
 

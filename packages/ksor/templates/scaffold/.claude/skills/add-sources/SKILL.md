@@ -2,7 +2,7 @@
 name: add-sources
 description: Turn what the owner has into governed knowledge in knowledge/ — a document, a page, pasted text, notes, or something nobody ever wrote down that they tell you. Use when the owner shares material to add, says "add this to the knowledge base", asks how to get existing content in, or wants to write down what they know from memory with no source to hand. Not for editing the site.
 metadata:
-  version: "2.2.0"
+  version: "2.2.1"
 ---
 
 # Add sources
@@ -152,7 +152,8 @@ source, and it is named like any other:
 
 3. `verify.mjs` compares with the old file, so it now also lists the corrected
    values and the date of the correction. Nothing else may be new.
-4. An approved document whose text changed needs approving again: finish below.
+4. An approved document needs approving again when its text, title or description
+   changed, or when more people may read it: finish below.
 
 A rule that is replaced as a whole is a new document, and the old one is
 `deprecated` and points at it (`AGENTS.md`).

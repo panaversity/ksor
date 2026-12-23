@@ -79,8 +79,8 @@ instead of their training memory. The corpus grows with each implemented verb.
   - **[upgrading.md](./upgrading.md)** — moving an existing record onto a newer
     ksor. `ksor migrate` offers a diff and changes nothing without `--write`;
     `--write-site` is the one flag to remember, because it is the only path by
-    which a dependency bump reaches a project already scaffolded. Includes the
-    files migrate leaves to you, which it names.
+    which a dependency bump reaches a project already scaffolded. It updates the
+    files you never changed, and names those it leaves to you.
   - **[authorization.md](./authorization.md)** — putting the record behind an
     authorization server, with worked recipes for four of them — two self-hosted,
     one hosted, one an organisation's own — executed rather than written. `ksor serve` refuses to boot unauthenticated on a public bind,
@@ -105,7 +105,9 @@ Knowledge lives in `knowledge/` and never inside the site. A document is an
 OKF concept in the KSoR Profile: `type`, `title`, `description`, `status`
 (`draft | stable | deprecated`) and `ksor.audience` are required, and a
 `stable` one additionally carries `generated` and a `ksor.approval` by an
-actor the Governance Policy authorises. Keys the profile does not know are
+actor the Governance Policy authorises. That approval covers the text, the title, the
+description and who may read the page: after a change to one of them the document needs a
+new one, unless fewer people may read it (`writing.md`, "What an approval covers"). Keys the profile does not know are
 PRESERVED rather than refused; the pre-profile ones (`visibility`, `owner`,
 `provenance`, `effective`, `superseded`, `sor_id`) are refused by name, each
 naming its replacement. `pnpm check` explains any violation and how to fix it.

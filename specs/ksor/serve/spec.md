@@ -118,6 +118,27 @@ draft, or for other readers, in the pinned version is read as it is now, with
 `snapshot: "refreshed (not in that version)"` — the same answer as for a page that
 version did not have.
 
+**A pin gives back nothing that was taken away since.** The same answer is given,
+and the page is read as it is now, when the pinned version holds:
+
+- a page whose withdrawal, or its folder's, was lifted since. A lift is often for
+  the text that took the place of the withdrawn one. "Since" is asked of the
+  ledger that version was published with, never of a date: a lift is dated when it
+  is written, and another version may go out before it is merged. `ksor rollback`
+  asks the same question the same way.
+- a page whose words are now only where this caller may not read them, though
+  another page has its address.
+- a page that moved on, where this caller may not read it now or its withdrawal was
+  lifted since. Both versions naming one old address is how it is known, as in
+  `ksor rollback`; a move that nothing declares, of a text that changed too, is not.
+- a frontmatter key that the record's `private_keys` withholds now. The older
+  version is not rewritten, so the whole page is read from the current one.
+
+It errs towards the current version: a page whose lift was for the very same text
+is read from the current one too, and the words are the same. A version published
+with the lift in its ledger, and a page that never had the key, are pinned as
+before. Held by `packages/content/src/governance-chain.db.test.ts`.
+
 **Serving fails safe** (decision 7). Serve refuses to boot unauthenticated
 at all: a local run says so explicitly with `KSOR_AUTH=disabled-local` and
 binds loopback; a public bind additionally refuses unless the SSO door is

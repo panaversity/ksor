@@ -208,7 +208,7 @@ that nobody but the owner may reverse it.
   everyone. What governance a record has reached is derived from it and never
   declared, and `ksor init` writes no empty folder.
 - **8.** In a scaffold `knowledge/` is the record and all code is under `system/`.
-  `knowledge/` is CommonMark, with GFM footnotes as the one extension decided on;
+  `knowledge/` is CommonMark, with two GFM extensions, footnotes and tables;
   maths and diagrams are written as ordinary code. The set of files at the root is
   closed: a new one needs a revision of this decision and a row in
   `specs/ksor/init/spec.md`, and the `Dockerfile` names no host and does not run
@@ -376,8 +376,8 @@ that nobody but the owner may reverse it.
 - **41.** An `x.sim.html` runs in a frame that belongs to no site, and that
   isolation is in the published page itself, never only in the component around
   it. An SVG in the record must be only a picture (`ksor-asset-active`).
-- **42.** An author may approve their own text. `ksor build`, `ksor ingest` and
-  `ksor approve` say so, one line per actor, and never refuse for it.
+- **42.** An author may approve their own text. `ksor build` says so, one line per
+  actor, and never refuses for it.
 - **43.** `ksor.moved_from` lists the addresses a document had; they lead to it
   and are never its id. To whoever may not read the document, an old address
   answers as if it never existed, and one that is in use, claimed twice or
@@ -405,6 +405,11 @@ that nobody but the owner may reverse it.
   refresh token is kept unless `KSOR_SITE_KEEP_TOKENS=1`. It makes no page
   private, and private pages may not rest on its thirty-day session. A server
   answers only for what its build published.
+- **49.** An approval covers a page's title, its description and who may read it, as
+  well as its text. A change to one of them needs a newer approval, against all of the
+  page's history, and more readers do too; fewer readers need none, so that anybody can
+  close a page at once. The files beside a page, its pictures and its dates are not
+  covered, and the documents say so.
 
 **Not decided yet.** Two answers are needed before a second record exists: which
 half of `schema.sql` is governance that every record shares (issue #17), and what
@@ -465,7 +470,8 @@ that slice:
   the body byte-exact.
 - **Reproducibility is a testable claim.** The same corpus tree, toolchain and
   `as_of` give the same `build_id`. Test it by building twice with the same
-  `--as-of` and comparing `build.lock.json`: the two are byte-identical. Moving
+  `--as-of` and comparing `build.lock.json`: the two are byte-identical. Without
+  it, a second build of an unchanged record leaves the file alone. Moving
   `as_of` across an `effective_from` or a `stale_after` changes what is published,
   so it must change the id.
 

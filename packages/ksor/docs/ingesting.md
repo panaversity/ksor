@@ -104,6 +104,12 @@ The fix, once somebody who may approve it has read the new text, is
 approves it again. The check reads every committed version of the file, so an
 edit committed without a new approval is refused on a clean tree too.
 
+The same check refuses `ksor-approval-outdated`: an approved document with a new title, a
+new description or more readers, and no newer approval. The message says what changed. The
+command is the same, and leaves `generated.at` alone, because the text did not change.
+Fewer readers need no approval. [What an approval covers](./writing.md#what-an-approval-covers)
+has the whole list.
+
 Ingest reads git for this, and a container that received the record without
 its `.git` cannot. It then prints `change-control: not checked` on stderr and
 continues: a check that could not run is reported, never counted as passed.
@@ -140,8 +146,10 @@ Three consequences worth knowing:
 **Publishing stops when more than 15% of the documents are gone, not counting the
 samples that came with the project; one deleted page never stops it unless it was
 most of the record.** Readers keep what they had. When you did mean to delete them,
-say so for that one run: `KSOR_ALLOW_SHRINK=1 pnpm refresh`. Do not keep that in
-`.env`, where it would switch the check off for every later publish. To choose
+say so for that one run: `KSOR_ALLOW_SHRINK=1 pnpm refresh`. On GitHub: Actions,
+"Publish knowledge", "Run workflow", and tick "Many documents were removed on
+purpose". Do not keep the setting in `.env`, where it would switch the check off for
+every later publish. To choose
 another share, set `KSOR_MAX_SHRINK` (`0.15` is 15%). It is then kept to exactly, for
 one page too.
 
@@ -157,9 +165,9 @@ pnpm exec ksor rollback --instance instance.md --apply --actor human:<you>  # do
 
 The next request is answered from the older generation. Then **put the record
 right in git**: `git revert` or edit the document, run `ksor approve` on it, merge,
-and refresh. A revert needs the new approval too: it brings the old date back with
-the old text, and the build refuses that (`ksor-generated-stale`). Two things a
-rollback does not do:
+and refresh. A revert needs the new approval too: it brings the old approval back with
+the old page, and the build refuses that (`ksor-generated-stale`, or
+`ksor-approval-outdated` when the text is the same). Two things a rollback does not do:
 
 - **It does not change the website**, which is built from git. That changes when
   you revert and rebuild.

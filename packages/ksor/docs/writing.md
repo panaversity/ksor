@@ -383,6 +383,44 @@ option for a reason worth knowing: many hosts send `X-Frame-Options:
 SAMEORIGIN`, which forbids any other site from framing them, and a browser
 enforces that whatever this record does. Check before you rely on one.
 
+## What an approval covers
+
+What a reader is told, and who that reader may be:
+
+| You change, on an approved page                       | Does it need a new approval?         |
+| ----------------------------------------------------- | ------------------------------------ |
+| the text                                              | yes (`ksor-generated-stale`)         |
+| the title or the description                          | yes (`ksor-approval-outdated`)       |
+| `ksor.audience`, so that **more** people may read it  | yes (`ksor-approval-outdated`)       |
+| `ksor.audience`, so that **fewer** people may read it | no: anybody can close a page at once |
+| any other key, such as `order` or `verified`          | no                                   |
+
+`ksor build` and `ksor ingest` compare the page with every approved version in git.
+When something changed without an approval, they name it, from what to what, and give
+you the command:
+
+```sh
+pnpm exec ksor approve knowledge/returns.md --by human:<you>
+```
+
+- **Read the change first.** If the new title or description is a mistake, put the old
+  one back: that needs no approval. If something else is wrong, correct the page, then
+  run the command.
+- **All of its history counts.** A page that was closed to some readers while it was
+  `stable`, and is opened again, needs an approval. So does a page whose old title came
+  back after a newer one was approved.
+- **Only `stable` pages are compared.** A `deprecated` page is still on the website, so look
+  at its title and its readers yourself when somebody changes it. The same goes for a page
+  that was a draft for a time, and says something else when it comes back.
+- **`public` means everybody**, so adding a group beside it changes nothing.
+  `[staff]` to `[staff, board]` is more readers, and so is `[staff]` to `[board]`.
+- **Closing a page does not take the old one off the internet.** Build and publish the
+  website again, then `pnpm refresh`.
+
+**An approval does not cover** the summary, flashcards, quiz and slides beside the page,
+its pictures, or the dates it is valid between (`ksor.effective_from`, `stale_after`).
+They are published with it and nobody is asked, so look for them when you review a change.
+
 ## Moving a document
 
 A document's address is its path, so moving the file changes the address. Write
@@ -402,6 +440,9 @@ that is not there (`ksor-link-dead`). A corrected link changes the text of that 
 approved page needs a new approval too. Look for the links before you move a document that
 many others name.
 
+**Change nothing else on the page in the same step.** `ksor build` compares a page with the
+versions at its own address, so after a move it cannot see what else you changed.
+
 - **On the website**, the old address opens the page where it is now. Quiz
   answers and flashcard progress go with it.
 - **For agents**, `read` with the full old id returns the document, under its
@@ -412,7 +453,8 @@ many others name.
   document is.
 
 `ksor build` names every published address that has gone since the last committed
-`build.lock.json`, and says where the text is now when it is unchanged. It
+`build.lock.json`, and says where the text is now when it is unchanged. So commit
+that file with your pages: without it in git, ksor cannot notice. It
 refuses an old address that another document has (`ksor-moved-from-live`,
 `ksor-moved-from-duplicate`) or that was withdrawn (`ksor-moved-from-denied`).
 A checker, site or server older than 0.0.76 refuses a record that has the line, so

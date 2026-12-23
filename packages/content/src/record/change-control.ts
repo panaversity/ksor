@@ -1,5 +1,6 @@
 /**
- * KSP R23 — the first verification tooth in approval.
+ * Does an approval still cover the page that carries it? Two rules, one read
+ * of git: KSP R23 for the text, and decision 49 for the rest.
  *
  * A `stable` concept's `generated.at` dates its TEXT, and `ksor.approval.at`
  * ratifies the text of that date. Until now the checker compared the two
@@ -15,17 +16,24 @@
  * edit — a `verified` entry, a re-approval — is not a change to the text the
  * stamp dates.
  *
+ * Decision 49: what readers are told a page is, and who may read it, are
+ * approved too. A new title or description, or MORE readers, needs an approval
+ * later than the one that covered the old ones (`ksor-approval-outdated`).
+ * `generated.at` stays, because the text did not change. Fewer readers need
+ * nothing, so that anybody can close a page at once.
+ *
  * What it does NOT verify, and says so: who reviewed anything. R22 and R25
  * need an identity the platform can vouch for, and `approval.checked` stays
- * `"policy"` (decision 21). This is the one rule in the record module that
- * reads git, so it sits beside `git-ledger.ts` and is run by the two
+ * `"policy"` (decision 21). These are the only rules in the record module that
+ * read git, so they sit beside `git-ledger.ts` and are run by the two
  * publishing verbs — `ksor build` and `ksor ingest` — each of which SAYS when
  * history could not be read rather than passing a check that did not run. The
- * emitted `check.mjs` does not run it: that is the format gate an agent runs
+ * emitted `check.mjs` does not run them: that is the format gate an agent runs
  * after every edit, and a stamp is verified where the record is published.
  */
 import { spawnSync } from "node:child_process";
 
+import { mayReach } from "../lib/audience-rule.js";
 import { normalizeText, splitFrontmatter } from "./frontmatter.js";
 import { git } from "./git-ledger.js";
 import { parseInstant } from "./instant.js";
@@ -89,8 +97,13 @@ export function committedVersions(root: string, paths: readonly string[]): Commi
   // `git-ledger.ts` records. The pathspec is cwd-relative; the names are not.
   const prefix = (git(root, ["rev-parse", "--show-prefix"]) ?? "").trim();
   const log = git(root, [
+    // A setting that cuts names short would leave no page with a history.
+    "-c",
+    "diff.relative=false",
     "log",
     "--full-history",
+    // By descent, not by the clocks of the machines that committed.
+    "--topo-order",
     "-m",
     "--format=%x1e%H %cI",
     "--name-only",
@@ -169,7 +182,16 @@ function readBlobs(root: string, specs: readonly string[]): readonly (string | n
   return out;
 }
 
-interface StableVersion {
+/** What an approval covers besides the text, as one version of a page says it. */
+interface Told {
+  readonly title: string | null;
+  readonly description: string | null;
+  readonly audience: readonly string[] | null;
+  /** Null where that version carries no approval, so there is nothing a later one must follow. */
+  readonly approvedAt: number | null;
+}
+
+interface StableVersion extends Told {
   readonly sha: string;
   readonly committedAt: string;
   readonly generatedAt: number;
@@ -183,6 +205,32 @@ function comparable(body: string): string {
   return normalizeText(body).trimEnd();
 }
 
+/** A title as a reader sees it: how the YAML breaks the line is not part of it. */
+function oneLine(value: unknown): string | null {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : null;
+}
+
+function mapping(value: unknown): Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null
+    ? (value as Readonly<Record<string, unknown>>)
+    : {};
+}
+
+function instantOf(value: unknown): number | null {
+  return typeof value === "string" ? parseInstant(value) : null;
+}
+
+function toldIn(frontmatter: Readonly<Record<string, unknown>>): Told {
+  const ksor = mapping(frontmatter["ksor"]);
+  const audience = ksor["audience"];
+  return {
+    title: oneLine(frontmatter["title"]),
+    description: oneLine(frontmatter["description"]),
+    audience: Array.isArray(audience) ? audience.map(String) : null,
+    approvedAt: instantOf(mapping(ksor["approval"])["at"]),
+  };
+}
+
 /**
  * A committed version as a stable, stamped text — or null: a draft's body is
  * free, and a version the profile cannot read (no fence, broken YAML, no
@@ -193,79 +241,207 @@ function stableVersionOf(version: CommittedVersion, path: string): StableVersion
   if (!split.ok || split.frontmatter === null || split.frontmatter["status"] !== "stable") {
     return null;
   }
-  const generated = split.frontmatter["generated"];
-  if (typeof generated !== "object" || generated === null) return null;
-  const at = (generated as Readonly<Record<string, unknown>>)["at"];
-  if (typeof at !== "string") return null;
-  const generatedAt = parseInstant(at);
+  const stamp = mapping(split.frontmatter["generated"])["at"];
+  const generatedAt = instantOf(stamp);
   if (generatedAt === null) return null;
   return {
+    ...toldIn(split.frontmatter),
     sha: version.sha,
     committedAt: version.committedAt,
     generatedAt,
-    stamp: at,
+    stamp: String(stamp),
     body: comparable(split.body),
   };
 }
 
 /**
- * The rule, pure: for every `stable` concept whose body differs from a
+ * The stable versions, newest first. A text is read once, where it was first
+ * committed: a merge lists its files once per parent, and on a 724-page book
+ * with 5,724 commits more than half of the 26,297 versions are repeats
+ * (2026-12-23).
+ */
+function stableVersionsOf(versions: readonly CommittedVersion[], path: string): StableVersion[] {
+  const oldest = new Map<string, CommittedVersion>();
+  for (const version of versions) oldest.set(version.text, version);
+  return versions.flatMap((version) =>
+    oldest.get(version.text) === version ? (stableVersionOf(version, path) ?? []) : [],
+  );
+}
+
+/**
+ * Is `at` a later act than `then`, which `version` holds? An act cannot be
+ * later than the commit that holds it, so one dated in the future counts from
+ * that commit. Otherwise nothing done today could follow it, and the refusal
+ * would name a command that cannot settle it.
+ */
+function follows(at: number, then: number, version: StableVersion): boolean {
+  const held = Date.parse(version.committedAt);
+  return at !== then && at > (held < then ? held : then);
+}
+
+/** The words for an audience list: `public` is everyone, whoever else is named. */
+function readers(audience: readonly string[]): string {
+  if (audience.includes("public")) return "everyone";
+  return audience.length < 2
+    ? audience.join("")
+    : `${audience.slice(0, -1).join(", ")} and ${audience.at(-1)}`;
+}
+
+/**
+ * What the approval in this frontmatter does not cover, in words, from what to
+ * what. Empty when it covers everything, or when there is no approval at all.
+ */
+export function changedSinceApproval(
+  path: string,
+  frontmatter: Readonly<Record<string, unknown>>,
+  versions: readonly CommittedVersion[],
+): string[] {
+  return uncovered(toldIn(frontmatter), stableVersionsOf(versions, path));
+}
+
+function uncovered(page: Told, versions: readonly StableVersion[]): string[] {
+  const { approvedAt, audience } = page;
+  if (approvedAt === null) return [];
+  // Of the versions that differ, the one that was approved last, and within one
+  // approval the first commit of it: what somebody approved, and not a step
+  // that nobody did.
+  const approved = (differs: (version: StableVersion) => boolean): StableVersion | null => {
+    let found: StableVersion | null = null;
+    for (const version of versions) {
+      if (version.approvedAt === null || follows(approvedAt, version.approvedAt, version)) continue;
+      if (found !== null && version.approvedAt < (found.approvedAt ?? 0)) continue;
+      if (differs(version)) found = version;
+    }
+    return found;
+  };
+  const changes: string[] = [];
+  // Taking back a change that nobody approved asks nothing of anybody: the page
+  // says again what this approval covered when it was first committed. Not so
+  // for readers, because opening a closed page is a decision.
+  const first = versions.findLast((v) => v.approvedAt === approvedAt);
+  for (const key of ["title", "description"] as const) {
+    const now = page[key];
+    const then = approved(
+      (v) =>
+        v[key] !== null && v[key] !== now && !(v.approvedAt === approvedAt && first?.[key] === now),
+    );
+    if (then === null) continue;
+    changes.push(
+      `the ${key} was ${JSON.stringify(then[key])} in commit ${then.sha.slice(0, 7)} and is ${JSON.stringify(now)} now`,
+    );
+  }
+  const fewer = audience && approved((v) => v.audience !== null && !mayReach(audience, v.audience));
+  if (fewer) {
+    changes.push(
+      `in commit ${fewer.sha.slice(0, 7)} it was for ${readers(fewer.audience ?? [])}, and now it is for ${readers(audience)}`,
+    );
+  }
+  return changes;
+}
+
+/**
+ * The rules, pure. For every `stable` concept whose body differs from a
  * committed version that was `stable`, the tree's `generated.at` must be
  * strictly LATER than that version's. Equal is the defect this rule exists to
  * catch — edit the sentence, leave the stamp — and EARLIER is the same defect
  * with one more keystroke: backdating the stamp changes it without advancing
  * it, so the approval that ratified the old text still post-dates the new one.
  * Only strictly-later clears a version, which is exactly what the refusal's
- * own `fix` prints. All of history, not only HEAD's version — an edit
- * committed without a bump matches HEAD exactly, and it is the version BEHIND
- * it that tells (the shape CI sees). A path with no committed stable version
- * passes: stable for the first time, or renamed, since path is identity.
+ * own `fix` prints. The same holds for `ksor.approval.at` when the title or the
+ * description differs or more readers are let in. All of history, not only
+ * HEAD's version — an edit committed without a bump matches HEAD exactly, and
+ * it is the version BEHIND it that tells (the shape CI sees). A path with no
+ * committed stable version passes: stable for the first time, or renamed,
+ * since path is identity.
  * Instants are compared as instants, so two spellings of one moment are one
  * stamp.
+ *
+ * One refusal for a page, whatever changed on it: one approval settles it all.
  */
-export function checkGeneratedStale(
+export function checkStillApproved(
   concepts: readonly Concept[],
   files: ReadonlyMap<string, string>,
   versions: ReadonlyMap<string, readonly CommittedVersion[]>,
 ): Refusal[] {
   const refusals: Refusal[] = [];
   for (const concept of concepts) {
-    if (concept.status !== "stable" || concept.generatedAt === null) continue;
-    const text = files.get(concept.path);
+    const { path, generatedAt, approval } = concept;
+    if (concept.status !== "stable" || generatedAt === null) continue;
+    const text = files.get(path);
     if (text === undefined) continue;
-    const split = splitFrontmatter(text, concept.path);
+    const split = splitFrontmatter(text, path);
     if (!split.ok) continue;
     const body = comparable(split.body);
-    for (const version of versions.get(concept.path) ?? []) {
-      const stable = stableVersionOf(version, concept.path);
-      if (stable === null || stable.generatedAt < concept.generatedAt || stable.body === body) {
-        continue;
-      }
-      const authored = (concept.frontmatter["generated"] as { readonly at?: unknown } | undefined)
-        ?.at;
-      const stamp =
-        typeof authored === "string" ? authored : new Date(concept.generatedAt).toISOString();
-      const under =
-        stable.generatedAt === concept.generatedAt
-          ? `under the same \`generated.at\` (${stamp})`
-          : `under \`generated.at\` ${stable.stamp}, LATER than the ${stamp} this file now carries ` +
-            "(the stamp was moved backward, which changes it without advancing it)";
+    const committed = stableVersionsOf(versions.get(path) ?? [], path);
+    const changes = uncovered(toldIn(concept.frontmatter), committed).join("; ");
+    // Behind a future date, only a new approval says that this is a later text.
+    const later = (v: StableVersion): boolean =>
+      generatedAt > v.generatedAt ||
+      (follows(generatedAt, v.generatedAt, v) &&
+        approval !== null &&
+        (v.approvedAt === null || follows(approval.at, v.approvedAt, v)));
+    const stable = committed.find((v) => v.body !== body && !later(v));
+    if (stable === undefined) {
+      if (changes === "" || approval === null) continue;
       refusals.push({
-        slug: "ksor-generated-stale",
-        path: concept.path,
+        slug: "ksor-approval-outdated",
+        path,
         why:
-          `the body differs from the one committed at ${stable.sha.slice(0, 7)} (${stable.committedAt}), ` +
-          `where this concept was \`stable\` ${under} — that instant dates ` +
-          "the text, so an edit to a stable concept must advance it, or the approval that ratified the old " +
-          "text reads as ratifying the new one (KSP R23)",
+          `${changes}. Its approval is still the one of ${iso(approval.at)}, and an approval covers the ` +
+          "title, the description and who may read the page, not only the text",
         fix:
-          `have the new text approved, then run \`ksor approve ${concept.path} --by human:<you>\`: it dates ` +
-          "the text now and approves it again, so type neither `generated.at` nor `ksor.approval.at` in by hand",
+          `if this is right, have it approved: \`ksor approve ${path} --by human:<you>\`. ` +
+          "If it is not, correct it first, then run the same command",
       });
-      break;
+      continue;
     }
+    const authored = mapping(concept.frontmatter["generated"])["at"];
+    const stamp = typeof authored === "string" ? authored : iso(generatedAt);
+    const under =
+      stable.generatedAt === generatedAt
+        ? `under the same \`generated.at\` (${stamp})`
+        : `under \`generated.at\` ${stable.stamp}, LATER than the ${stamp} this file now carries ` +
+          "(the stamp was moved backward, which changes it without advancing it)";
+    refusals.push({
+      slug: "ksor-generated-stale",
+      path,
+      why:
+        `the body differs from the one committed at ${stable.sha.slice(0, 7)} (${stable.committedAt}), ` +
+        `where this concept was \`stable\` ${under} — that instant dates ` +
+        "the text, so an edit to a stable concept must advance it, or the approval that ratified the old " +
+        `text reads as ratifying the new one (KSP R23)${changes === "" ? "" : `. Nor does the approval cover this: ${changes}`}`,
+      fix:
+        `have the new text approved, then run \`ksor approve ${path} --by human:<you>\`: it dates ` +
+        "the text now and approves it again, so type neither `generated.at` nor `ksor.approval.at` in by hand",
+    });
   }
   return refusals;
+}
+
+const iso = (ms: number): string => new Date(ms).toISOString().replace(".000Z", "Z");
+
+/**
+ * One command for every page that only an approval is missing on, or `""` when
+ * that is one page or none: a single refusal names its own. Whether an approval
+ * is the answer is for each refusal's `fix` to say: `ksor approve` makes a draft
+ * `stable`, so a list drawn from the slugs alone published one (2026-12-23). A
+ * page with another problem is left out, because `ksor approve` writes nothing
+ * until all of the pages it is given pass.
+ */
+export function approveTogether(
+  refusals: readonly { readonly path: string; readonly fix: string }[],
+  /** How this person types `ksor`. */
+  command: string,
+): string {
+  const other = new Set(
+    refusals.filter((r) => !r.fix.includes(`ksor approve ${r.path} `)).map((r) => r.path),
+  );
+  const pages = [...new Set(refusals.map((r) => r.path))].filter((path) => !other.has(path));
+  if (pages.length < 2) return "";
+  return (
+    `  ${pages.length} pages need nothing but a new approval. Read what changed on each, then approve them together:\n` +
+    `    ${command} approve ${pages.join(" ")} --by human:<you>\n`
+  );
 }
 
 export interface ChangeControl {
@@ -286,7 +462,7 @@ export function checkChangeControl(
   const paths = concepts.filter((c) => c.status === "stable").map((c) => c.path);
   const history = committedVersions(root, paths);
   const refusals =
-    history.versions === null ? [] : checkGeneratedStale(concepts, files, history.versions);
+    history.versions === null ? [] : checkStillApproved(concepts, files, history.versions);
   return { refusals, notice: changeControlNotice(history) };
 }
 
@@ -297,7 +473,7 @@ export function checkChangeControl(
  */
 function changeControlNotice(history: CommittedHistory): string | null {
   const what =
-    "so whether a stable concept's body changed under its `generated.at` (KSP R23) was not checked";
+    "so ksor cannot tell whether an approved page's text, title, description or readers changed without a new approval";
   if (!history.repository) {
     return `change-control: not checked — knowledge/ is not in a git repository (or git is not installed), ${what}`;
   }
@@ -310,8 +486,9 @@ function changeControlNotice(history: CommittedHistory): string | null {
   if (history.shallow) {
     const read = [...history.versions.values()].reduce((n, list) => n + list.length, 0);
     return (
-      `change-control: checked against the ${read} committed version(s) this shallow clone holds — a stable ` +
-      "version beyond the shallow boundary was not read; fetch full history (`git fetch --unshallow`; in CI, " +
+      `change-control: checked against the ${read} committed version(s) this shallow clone holds — an ` +
+      "approved version older than those was not read, so a change to the text, the title, the description or " +
+      "the readers since then is not seen; fetch full history (`git fetch --unshallow`; in CI, " +
       "`fetch-depth: 0`) to check all of it"
     );
   }

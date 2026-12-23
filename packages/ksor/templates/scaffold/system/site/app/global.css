@@ -388,6 +388,7 @@ html > body[data-scroll-locked] {
    in it, and the code is the part somebody actually has to read. */
 .prose [data-orientation]:has([data-tab-value][data-state="active"]) figure {
   margin: 1.25rem;
+  border-radius: var(--radius-xl);
   background-color: var(--card);
   border-color: color-mix(in oklab, var(--ksor-tool) 18%, transparent);
 }
@@ -1038,9 +1039,16 @@ html > body[data-scroll-locked] {
    `.prose` — it is inside the views wrapper, and inside a tab panel when the
    document has a summary — so the reset above never reached it and the top of
    every document sat 20px lower than the rule above it intended (measured
-   after the empty view strip was removed, which is what exposed it). */
+   after the empty view strip was removed, which is what exposed it).
+
+   Not the panel of a code tab, whose block touched its tabs (2026-12-23). */
 #nd-page .prose > .ksor-views > :first-child,
-#nd-page .prose > .ksor-views [role="tabpanel"] > :first-child {
+#nd-page
+  .prose
+  > .ksor-views
+  [data-orientation]:not(:has(> [role="tablist"] [data-tab-value]))
+  > [role="tabpanel"]
+  > :first-child {
   margin-top: 0;
 }
 

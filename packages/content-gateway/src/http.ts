@@ -27,6 +27,7 @@ import {
   AuthConfigError,
   buildAuth,
   envInt,
+  portHint,
   resolveBind,
   runWithIdentity,
   transportSecurityFromEnv,
@@ -342,7 +343,8 @@ export async function createDoor(
       `refusing an UNAUTHENTICATED PUBLIC bind (${bind.host}) — KSOR_AUTH=disabled-local is the ` +
         "loopback dev posture, not a licence to serve the corpus to the internet with no auth. " +
         "Configure the SSO door (KSOR_SSO_URL + KSOR_MCP_RESOURCE_URL + KSOR_JWT_ALLOWED_AUDIENCES), " +
-        "bind loopback, or set KSOR_AUTH=disabled-public to accept the risk deliberately.",
+        "bind loopback, or set KSOR_AUTH=disabled-public to accept the risk deliberately." +
+        (options.bind === undefined ? portHint(process.env) : ""),
     );
   }
   const security = resolveSecurity(bind);

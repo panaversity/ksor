@@ -987,7 +987,7 @@ describe("the scaffold makes 'nothing phones home' true", () => {
         `${SCAFFOLD}/system/site/package.json script "${name}" runs next with Next.js ` +
           "telemetry ON, and README.md says nothing phones home. Run it as " +
           "`node next-no-telemetry.mjs …` — a `VAR=1 next` prefix breaks under cmd.exe.",
-      ).toMatch(/^node next-no-telemetry\.mjs (build|dev|start)\b/);
+      ).toMatch(/^node next-no-telemetry\.mjs (build|dev|start|typegen)\b/);
     }
   });
 
@@ -1493,11 +1493,10 @@ describe("deploying.md opens with the whole order, zero to live", () => {
 });
 
 /**
- * `ksor-generated-stale` compares the body. A new title, description or audience on an
- * approved document builds with no word said, and both pages promised a refusal
- * (tried 2026-12-23).
+ * An approval covers more than the text (decision 49), and it stops at the page:
+ * nobody is asked about the quiz beside it.
  */
-describe("a page that promises a refusal for a changed document says what it does not cover", () => {
+describe("a page that promises a refusal for a changed document says what the approval covers", () => {
   for (const page of [
     "packages/ksor/README.md",
     `${SCAFFOLD}/README.md`,
@@ -1505,7 +1504,16 @@ describe("a page that promises a refusal for a changed document says what it doe
   ]) {
     it(page, () => {
       const text = read(page).replace(/\s+/g, " ");
-      expect(text).toMatch(/title, description or (list of )?readers.{0,20} (is|are) not refused/);
+      expect(text).toMatch(/title,? (or )?(the )?description/);
+      expect(text).toMatch(/more (people|readers)/);
+      expect(text).not.toMatch(/not refused, so look/);
+    });
+  }
+
+  for (const page of [`${SCAFFOLD}/README.md`, "packages/ksor/docs/writing.md"]) {
+    it(`${page} says that the files beside a page are not covered`, () => {
+      const text = read(page).replace(/[\s*]+/g, " ");
+      expect(text).toMatch(/does not cover the summary, flashcards, quiz and slides beside/i);
     });
   }
 });

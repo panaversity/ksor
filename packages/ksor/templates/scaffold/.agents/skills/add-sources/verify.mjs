@@ -35,11 +35,24 @@ if (!extractionPath || !documentPath) {
   process.exit(2);
 }
 
+const textOf = (file) => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    console.error(
+      error.code === "ENOENT"
+        ? `there is no file ${file}: check the name, and the folder you are in`
+        : `${file} cannot be read as a file (${error.code})`,
+    );
+    process.exit(1);
+  }
+};
+
 // One spelling for what a PDF and a person write differently: the end of a
 // line, an accent stored as its own character, and the dash of a range or a
 // code, which is rarely a hyphen.
 const read = (file) =>
-  readFileSync(file, "utf8")
+  textOf(file)
     .replace(/\r\n?/g, "\n")
     .normalize("NFC")
     .replace(/(?<=[\p{Lu}\p{Nd}])[\u2010-\u2015\u2212](?=\p{Nd})/gu, "-");

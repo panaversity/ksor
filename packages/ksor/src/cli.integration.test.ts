@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -49,6 +49,17 @@ describe("ksor CLI (built artifact)", () => {
     );
     expect(result.stdout).toContain("takedown");
     expect(result.stdout).toContain("github.com/panaversity/ksor");
+  });
+
+  it("ends quietly when the reader has enough, as `ksor --help | head -1` does", async () => {
+    const child = spawn(process.execPath, [distCli, "--help"], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    child.stdout.destroy();
+    let err = "";
+    child.stderr.on("data", (chunk) => (err += chunk));
+    const code = await new Promise((resolve) => child.on("close", resolve));
+    expect({ code, err }).toEqual({ code: 0, err: "" });
   });
 
   it("a verb's --help reaches THAT verb, not the generic usage", () => {

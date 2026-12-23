@@ -19,6 +19,7 @@ import path from "node:path";
 
 import {
   admittedViewersOf,
+  approveTogether,
   canonicalViewers,
   checkChangeControl,
   checkRecord,
@@ -51,11 +52,13 @@ import {
 
 import { exitCodes } from "../index.js";
 import { bundleDigest, planBundles, type Bundle } from "./bundles.js";
+import { emptyWithdrawalNotice } from "./empty-withdrawal-notice.js";
 import { gitFacts, ignoredGovernance, type GitFacts } from "./git.js";
 import { countLine, heldBackNotice } from "./held-back.js";
 import { keptLock, lockText } from "./kept-lock.js";
 import { lifecycleNotice } from "./lifecycle-notice.js";
 import { narrowedNotice } from "./narrowed-notice.js";
+import { siteAddressNotice } from "./site-address-notice.js";
 import { vanishedNotice } from "./vanished-notice.js";
 
 export interface BuildIo {
@@ -100,6 +103,8 @@ export interface BuildOptions {
   readonly version: string;
   /** `KSOR_DRAFTS=show` admits drafts to human surfaces; recorded in the lock. */
   readonly drafts: "hidden" | "shown";
+  /** How this person types `ksor` (local-command.ts). */
+  readonly command: string;
 }
 
 export const BUILD_USAGE = `Usage: ksor build [--instance <path>] [--as-of <instant>] [--strict] [--allow-unverifiable-ledger] [--bundles] [--json]
@@ -389,8 +394,8 @@ export function runBuild(
 
   const record = loadRecord(root);
   const result = checkRecord(record, { mode: "build", ledgerBaselines: baselines });
-  // KSP R23 runs BESIDE the checker, not inside it: it is the one rule that
-  // reads git, and `checkRecord` also judges staged trees and fixtures that
+  // Change control runs BESIDE the checker, not inside it: its two rules are the
+  // ones that read git, and `checkRecord` also judges staged trees and fixtures that
   // have no checkout. Where history cannot be read the check SAYS so on the
   // success path below — the `source: unspecified` posture, never a pass.
   const change = checkChangeControl(root, result.concepts, record.files);
@@ -399,6 +404,7 @@ export function runBuild(
     io.err(`error: ${refusals[0]?.slug ?? "ksor-refused"}\n`);
     io.err(`ksor build: ${refusals.length} problem(s) — nothing written:\n\n`);
     for (const r of refusals) io.err(`  ${formatRefusal(r)}\n\n`);
+    io.err(approveTogether(refusals, options.command));
     io.json?.({
       format: 1,
       ok: false,
@@ -544,14 +550,28 @@ export function runBuild(
     asOf,
   );
   const starter = carriesStarterText(record.files.get("instance.md") ?? "") ? STARTER_NOTICE : "";
+  // One thing at a time: a record still about ksor is not ready for an address.
+  const address =
+    starter === "" && instance.ok && existsSync(path.join(root, "system", "site"))
+      ? siteAddressNotice(instance.instance.site)
+      : "";
+  // Only the whole history can say that a document was never there.
+  const empty =
+    facts.born && facts.historyUnreadable === null
+      ? emptyWithdrawalNotice(
+          denials,
+          result.concepts.map((c) => c.id),
+          (p) => git(root, ["log", "--full-history", "-1", "--format=%h", "--", p])?.trim() !== "",
+        )
+      : "";
   const reviews = reviewNotice(result.concepts) + ownApprovalNotice(result.concepts);
   // The COMMITTED lock, and no other: every build rewrites the file, so against
   // the file a notice would be gone the second time somebody builds, and what
   // was never committed was never published. Outside git there is only the file,
   // which holds what the build before this one published.
-  const last = parseLock(
-    (facts.repository ? git(root, ["show", `HEAD:./${LOCK_NAME}`]) : lockOnDisk) ?? "",
-  );
+  const published = facts.repository ? git(root, ["show", `HEAD:./${LOCK_NAME}`]) : lockOnDisk;
+  const last = parseLock(published ?? "");
+  const unkept = facts.repository && published === null ? unkeptLockNotice(root) : "";
   const before = last.ok ? last.lock.documents : [];
   const digests = new Map(lock.documents.map((d) => [d.path, d.sha256]));
   const back = withdrawnElsewhere(root, record.files, denials);
@@ -604,7 +624,10 @@ export function runBuild(
       notice,
       vanished,
       narrowed,
+      unkept,
+      empty,
       starter,
+      address,
       reviews,
       bundleText,
     ]
@@ -625,13 +648,31 @@ export function runBuild(
       notice +
       vanished +
       narrowed +
+      unkept +
+      empty +
       starter +
+      address +
       reviews +
       `${pendingIndexes.map((w) => `  wrote ${w}\n`).join("")}${staleIndexes.map((r) => `  removed ${r} (its directory earns no index)\n`).join("")}` +
       bundleText +
       `  ${kept === null ? "wrote build.lock.json" : "build.lock.json has not changed"} — build_id ${lock.build_id}\n`,
   );
   return 0;
+}
+
+/**
+ * For a project that commits its pages and not the lock: both notices above
+ * have nothing to compare with, and their silence reads as "nothing is gone".
+ * One commit of the pages without it is a new project on its way to its first
+ * build, and hears nothing.
+ */
+function unkeptLockNotice(root: string): string {
+  const commits = git(root, ["log", "-2", "--format=%H", "--", "knowledge"]) ?? "";
+  if (commits.trim().split("\n").length < 2) return "";
+  return (
+    `  ${LOCK_NAME} is not in git, so ksor cannot tell you when the address of a published page is gone\n` +
+    `    commit it with your pages, now and after each build: git add ${LOCK_NAME}\n`
+  );
 }
 
 /** The folder a removed index leaves with nothing in it, and each one above it that is then empty. */

@@ -59,13 +59,17 @@ the contract and performs nothing. `--json` is `specs/ksor/approve/spec.md` §2.
    record's own map, and anyone with the repository has the files.
 2. **Check.** Runs the record checker (record spec §6) against the tree with
    the fresh indexes, and beside it the change-control check against git
-   history (record spec §2.2, `ksor-generated-stale`): a `stable` body that
+   history (record spec §2.2, `ksor-generated-stale` and
+   `ksor-approval-outdated`): a `stable` body that
    differs from a committed version stable under a `generated.at` this tree
    has not advanced past — the same instant, or one moved backward —
    refuses here as it does at ingest (the emitted `check.mjs` does not run
-   it — it is the format gate, and reads no document history). Any refusal exits
+   it — it is the format gate, and reads no document history). So does a new
+   title, a new description or more readers under an approval no later than the
+   one that covered the old ones. Any refusal exits
    `1` with the slug on the first stderr line; nothing is written, so a red
-   build leaves the tree as it found it. Where history cannot be read —
+   build leaves the tree as it found it. When two or more pages need nothing but
+   an approval, stderr ends with one `ksor approve` command for all of them. Where history cannot be read —
    outside a repository, before the first commit, or on a shallow clone
    admitted by `--allow-unverifiable-ledger` — stdout carries
    `change-control: not checked — …` (or `checked against the N committed
@@ -84,7 +88,11 @@ version(s) this shallow clone holds`) beside the provenance line, and the
    had for `public` and this build does not, which stays online until the site is
    published again and with assistants until the next refresh; and, while
    `instance.md` still carries the starter's own sentences, one notice that every
-   surface repeats them. A withdrawn document is given that reason alone.
+   surface repeats them. Without those sentences, a project with a site is told
+   in one line that `site.url` is missing, because its sitemap is then published
+   empty. A withdrawal that a mistyped name made empty is named with the commands
+   that put it right (record spec §5). A withdrawn document is given that reason
+   alone.
 4. **Bundles** (`--bundles`, plan §4.2): for `public` and each registered
    audience X, an OKF bundle at `.ksor/out/bundles/<X>/` built for the viewer
    list `[public, X]` exactly: the admitted concepts (§2), companions beside
@@ -271,8 +279,9 @@ give a directory with no admitted concept no entry in its parent; exclude
 no `llms.txt` line, no twin except the record-root `/md/index.md`); read
 denials from `.ksor/takedowns.yaml` in ledger order. Human and machine
 surfaces admit by the record spec's §2.5 table; `KSOR_DRAFTS=show` admits
-drafts to human surfaces only, and a `shown` build carries
-`<meta name="robots" content="noindex">`. Every page whose twin exists
+drafts to human surfaces only. A `shown` build, and a build for more readers than
+`public`, carry `<meta name="robots" content="noindex">`; the second also has
+`Disallow: /` in `robots.txt` and an empty sitemap. Every page whose twin exists
 carries `rel="alternate" type="text/markdown"`; every page carries
 `rel="describedby"`. `llms.txt`, `llms-full.txt`, every twin and
 `/.well-known/mcp/server.json` carry `build_id`, `source_commit` (with
@@ -297,10 +306,10 @@ spec §5): the lock is hand-editable and travels in the same change as the
 ledger, so on its own it cannot see an entry DELETED — recomputing
 `ledger_sha256` and emptying `ledger_entries` made the two agree about a
 denial that was gone, and the denied document staged again (reproduced
-2026-08-25). On a shallow clone the site reads the commits it holds, says
-`ksor-ledger-unverifiable` beside the build, and does not refuse every shallow
-CI checkout — `ksor build` refuses that state unless
-`--allow-unverifiable-ledger` is explicit. The drafts switch must
+2026-08-25). On a shallow clone the site reads the commits it holds and prints a
+note of what it compared with, which is no refusal and carries no slug: `ksor
+build` refuses that state unless `--allow-unverifiable-ledger` is explicit, so a
+person has already said to go on. The drafts switch must
 agree in BOTH directions: a `drafts: shown` lock refuses a build that did not
 ask for drafts, because one preview lock accidentally committed would
 otherwise publish every draft on every later production deploy. `as_of` and
@@ -311,7 +320,18 @@ stamped verbatim into every machine artefact. The site
 refuses `ksor-site-outdated` when the lock's `ksor_version` is newer than
 the site's stamped rule-module version — the adopter-owned site is upgraded
 by `ksor migrate --write-site`, which merges what ksor changed into it
-(decision 4).
+(decision 4). The same command replaces a file outside the site when it is byte
+for byte what an earlier ksor wrote for this project, and names every other one
+it leaves, with the reason: the owner changed it, has none, or the new one would
+start to act by itself (`.mcp.json`, and a file in `.github/` that differs in more
+than its comments).
+
+Inside the site it asks rather than leaves something that does not work: a file
+where both sides changed the same lines, and a file that a clean merge gave the
+same name twice, both end in `ksor-site-conflicts`. A version the owner raised
+past ksor's stays. Where the site has sign-in routes of its own, ksor's sign-in
+files are left out and named. Carried pages that exchange messages with the site
+are named, because no build notices when that stops (decision 41).
 
 Asset staging resolves relative and bundle-absolute links through the record
 checker's resolver, including percent-encoded paths and fragments. Encoded
@@ -340,8 +360,11 @@ links do not bypass document, companion, audience, or path-containment rules.
    or BACKDATED `generated.at` is `ksor-generated-stale` — uncommitted, or
    committed without a bump and built on a clean tree — naming the commit
    whose body differs and the stamp, with a bump alone then refused
-   `ksor-generated-after-approval` and bump plus re-approval building; a
-   frontmatter-only edit, a concept stable for the first time and a renamed
+   `ksor-generated-after-approval` and bump plus re-approval building; a new title, a new description or more readers under the old
+   approval is `ksor-approval-outdated`, uncommitted or committed, a revert to
+   the title of an older approval included, and a new approval alone builds;
+   taking back a title that nobody approved builds as well; fewer readers,
+   another frontmatter key, a concept stable for the first time and a renamed
    one are not refused; a body committed only in a hand-resolved MERGE — in
    neither parent — is compared too, and the merge is the commit named; a record below its repository root is read at its
    own path; a repository with no commit builds and prints `change-control:

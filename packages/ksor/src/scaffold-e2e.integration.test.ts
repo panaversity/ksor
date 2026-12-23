@@ -2607,6 +2607,15 @@ deck:
         });
         expect(paper, `${ink} on ${paper}`).not.toBe("rgba(0, 0, 0, 0)");
 
+        // Its code stands clear of the tabs, as far as from the panel's edge.
+        const [above, beside] = await tab
+          .locator('[role="tabpanel"] > figure', { hasText: "alpha" })
+          .evaluate((el) => {
+            const style = getComputedStyle(el);
+            return [style.marginTop, style.marginLeft];
+          });
+        expect(above).toBe(beside);
+
         const dots = tab.getByRole("button", { name: /^Slide \d+: / });
         expect(await dots.count()).toBe(2);
         await go("/docs/long-talk/");

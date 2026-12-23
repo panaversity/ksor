@@ -18,7 +18,7 @@ import type pg from "pg";
 import { runIngest, runRead } from "../db.js";
 import { assertGovernanceServable } from "../governance-gate.js";
 import type { ContentInstance } from "../instance.js";
-import { DENIED_CTE } from "../lib/takedown.js";
+import { DENIED_CTE, liftedSince } from "../lib/takedown.js";
 import { actorKind } from "../record/actor.js";
 import { denies } from "../record/ledger.js";
 import { bodyWithoutNotes, yamlWithoutNotes } from "../record/notes.js";
@@ -89,9 +89,10 @@ export interface RollbackPlan {
   }[];
   /**
    * Withdrawn since, and the denial lifted since: for the text that took its
-   * place. The text of the older generation is served nowhere now. Refuses.
+   * place. The text of the older generation is served nowhere now. Refuses. `now`
+   * is the page to withdraw instead, or null when that is the old address.
    */
-  readonly lifted: readonly { readonly id: string; readonly here: boolean }[];
+  readonly lifted: readonly { readonly id: string; readonly now: string | null }[];
   /** Hold the value of a key the current generation withholds. Always refuses. */
   readonly exposed: readonly string[];
   /** Hold notes their editors hid, from a ksor that published them. Reported, never refused. */
@@ -243,9 +244,9 @@ export async function planRollback(
     );
     const lifts = (
       await client.query<{ stable_id: string; scope: "node" | "subtree" }>(
-        "SELECT stable_id, scope FROM takedown_denylist" +
-          " WHERE tenant_id = $1 AND corpus_id = $2 AND revoked_at > $3::timestamptz",
-        [...key, run.rows[0]?.started_at ?? null],
+        "SELECT d.stable_id, d.scope FROM takedown_denylist d" +
+          ` WHERE d.tenant_id = $1 AND d.corpus_id = $2 AND ${liftedSince("d", "$3")}`,
+        [...key, to],
       )
     ).rows.map((r) => ({ stableId: r.stable_id, scope: r.scope }));
     const widened = both.filter((d) => widens(d.old, d.current)).map((d) => d.id);
@@ -280,15 +281,20 @@ export async function planRollback(
       return [{ id, now: narrowed[0], withdraw: nowhere ? null : id }];
     });
     const refused = new Set([...widened, ...moved.map((m) => m.id)]);
-    const lifted = [...then].flatMap(([id, old]) =>
-      served(then, id) &&
-      !refused.has(id) &&
-      old.text !== null &&
-      denies(lifts, conceptIdOf(id)) &&
-      !(byText.get(old.text) ?? []).some(([other, d]) => served(now, other) && !widens(old, d))
-        ? [{ id, here: now.has(id) }]
-        : [],
-    );
+    const lifted = [...then].flatMap(([id, old]) => {
+      const target = declared.get(id);
+      const places = [id, target, forgotten.get(id)].filter((place) => place !== undefined);
+      if (
+        !served(then, id) ||
+        refused.has(id) ||
+        old.text === null ||
+        !places.some((place) => denies(lifts, conceptIdOf(place))) ||
+        (byText.get(old.text) ?? []).some(([other, d]) => served(now, other) && !widens(old, d))
+      ) {
+        return [];
+      }
+      return [{ id, now: now.has(id) ? id : (target ?? null) }];
+    });
     const started: unknown = run.rows[0]?.started_at;
     return {
       from,
@@ -334,7 +340,7 @@ export async function assertRollbackAllowed(
       ...plan.moved.map((d) =>
         d.withdraw === null ? null : d.withdraw === d.id ? gone(d.id) : withdrawing(d.withdraw),
       ),
-      ...plan.lifted.map((d) => (d.here ? withdrawing(d.id) : gone(d.id))),
+      ...plan.lifted.map((d) => (d.now === null ? gone(d.id) : withdrawing(d.now))),
     ];
     throw new RollbackRefused(
       "ksor-rollback-widens",

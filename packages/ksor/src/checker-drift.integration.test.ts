@@ -157,6 +157,7 @@ describe("the emitted check.mjs judges the conformance fixture exactly as the ke
       // `ksor build` in build.integration.test.ts and against `ksor ingest`
       // in content's change-control.db.test.ts.
       "ksor-generated-stale": "build.integration.test.ts (KSP R23 describe)",
+      "ksor-approval-outdated": "build.integration.test.ts (KSP R23 describe)",
     };
     const uncovered = REFUSAL_SLUGS.filter((s) => !covered.has(s) && elsewhere[s] === undefined);
     expect(uncovered, `slugs with no fixture record: ${uncovered.join(", ")}`).toEqual([]);

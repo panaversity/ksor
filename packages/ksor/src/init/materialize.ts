@@ -61,6 +61,28 @@ function isTextFile(file: string): boolean {
 }
 
 /**
+ * What a project gets for one template file, or null for one that is copied as
+ * it is. `ksor migrate` asks too: a file is unchanged when it is still this.
+ */
+export function stampedText(
+  from: string,
+  isRoot: boolean,
+  stamps: Stamps,
+  manager: PackageManager,
+): string | null {
+  if (!isTextFile(from)) return null;
+  const stamped = readFileSync(from, "utf8")
+    .replaceAll("KSOR-STAMP-NAME", stamps.name)
+    .replaceAll("KSOR-STAMP-VERSION", stamps.version);
+  // The manifest is transformed structurally; every other text file gets the
+  // prose translation (manager blocks + spellings). Both are pure functions of
+  // shipped bytes, so byte-determinism per manager holds.
+  return isRoot && path.basename(from) === "package.json"
+    ? transformManifest(stamped, manager)
+    : applyProse(stamped, manager);
+}
+
+/**
  * Copy the template tree into targetDir, applying the two stamps to text
  * files. Byte-determinism holds because templates are shipped bytes and the
  * stamps are pure string substitution.
@@ -105,25 +127,14 @@ function materializeTree(
         created.push(to);
       }
       materializeTree(from, to, stamps, manager, created, false);
-    } else if (isTextFile(from)) {
-      const stamped = readFileSync(from, "utf8")
-        .replaceAll("KSOR-STAMP-NAME", stamps.name)
-        .replaceAll("KSOR-STAMP-VERSION", stamps.version);
-      // The manifest is transformed structurally; every other text file gets
-      // the prose translation (manager blocks + spellings). Both are pure
-      // functions of shipped bytes, so byte-determinism per manager holds.
-      const text =
-        isRoot && entry.name === "package.json"
-          ? transformManifest(stamped, manager)
-          : applyProse(stamped, manager);
-      // Tracked before the write: a mid-write ENOSPC leaves a partial file
-      // the rollback must still remove (review finding, 2026-08-18).
-      created.push(to);
-      writeFileSync(to, text);
-    } else {
-      created.push(to);
-      copyFileSync(from, to);
+      continue;
     }
+    const text = stampedText(from, isRoot, stamps, manager);
+    // Tracked before the write: a mid-write ENOSPC leaves a partial file
+    // the rollback must still remove (review finding, 2026-08-18).
+    created.push(to);
+    if (text === null) copyFileSync(from, to);
+    else writeFileSync(to, text);
   }
 }
 

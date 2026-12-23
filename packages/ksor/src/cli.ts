@@ -205,7 +205,11 @@ async function main(args: readonly string[]): Promise<number> {
       args.slice(args.indexOf("build") + 1),
       process.cwd(),
       { out: (text) => process.stdout.write(text), err: (text) => process.stderr.write(text) },
-      { version: pkg.version, drafts: process.env["KSOR_DRAFTS"] === "show" ? "shown" : "hidden" },
+      {
+        version: pkg.version,
+        drafts: process.env["KSOR_DRAFTS"] === "show" ? "shown" : "hidden",
+        command: here ?? "ksor",
+      },
     );
   }
 
@@ -296,6 +300,15 @@ async function main(args: readonly string[]): Promise<number> {
   }
   process.stdout.write(`ksor ${verb}: designed but not implemented in ${pkg.version}.\n${notice}`);
   return exitCodes.notImplemented;
+}
+
+// `ksor … | head -1` closes the pipe after one line. That ends the talking and
+// never the act: a takedown says what it wrote to the file before it writes the
+// database row, so stopping there would leave the page served.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") throw error;
+  });
 }
 
 // Every fix names the command as `ksor`. Said once, at the end, rather than

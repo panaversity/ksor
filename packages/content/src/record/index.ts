@@ -78,8 +78,10 @@ export {
 } from "./lock.js";
 export { git, historicLedger, INPUTS, type HistoricLedger } from "./git-ledger.js";
 export {
+  approveTogether,
+  changedSinceApproval,
   checkChangeControl,
-  checkGeneratedStale,
+  checkStillApproved,
   committedVersions,
   type ChangeControl,
   type CommittedHistory,
