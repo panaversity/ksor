@@ -2117,7 +2117,8 @@ title that came back, is seen as well. `generated.at` does not move: it dates th
 text, and `ksor approve` says what else the approval now covers.
 
 **An act cannot be later than the commit that holds it.** An approval dated in
-the future counts from its commit, for the text too. Otherwise nothing approved
+the future counts from its commit. So does the date of a text, when its approval is
+new as well. Otherwise nothing approved
 today could follow it, and the refusal would name a command that cannot settle it.
 
 **What it does not cover**, and the documents say so: the summary, flashcards,

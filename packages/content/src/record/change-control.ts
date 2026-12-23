@@ -362,9 +362,13 @@ export function checkStillApproved(
     const body = comparable(split.body);
     const committed = stableVersionsOf(versions.get(path) ?? [], path);
     const changes = uncovered(toldIn(concept.frontmatter), committed).join("; ");
-    const stable = committed.find(
-      (v) => v.body !== body && !follows(generatedAt, v.generatedAt, v),
-    );
+    // Behind a future date, only a new approval says that this is a later text.
+    const later = (v: StableVersion): boolean =>
+      generatedAt > v.generatedAt ||
+      (follows(generatedAt, v.generatedAt, v) &&
+        approval !== null &&
+        (v.approvedAt === null || follows(approval.at, v.approvedAt, v)));
+    const stable = committed.find((v) => v.body !== body && !later(v));
     if (stable === undefined) {
       if (changes === "" || approval === null) continue;
       refusals.push({

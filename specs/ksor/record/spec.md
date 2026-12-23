@@ -128,7 +128,7 @@ More readers means that somebody can open the page now who could not then, as
 is wider, and fewer readers need no approval. In both rules an instant later
 than the commit that holds it counts from that commit, so an approval given
 today can follow one dated in the future; the same instant is still the same
-act. A page yields one refusal: when its text changed too, that is
+act, and a text is cleared this way only when its approval is newer too. A page yields one refusal: when its text changed too, that is
 `ksor-generated-stale`, and it names the other changes. Neither rule covers
 `ksor.effective_from`, `stale_after`, a companion or a picture. A path
 with no committed stable version passes — stable for the first time, or

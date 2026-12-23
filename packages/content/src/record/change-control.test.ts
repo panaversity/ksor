@@ -317,6 +317,16 @@ describe("ksor-approval-outdated (decision 49)", () => {
     ]);
   });
 
+  // The stamp is after the commit, so it looks like a later one. The approval is
+  // still the old one, so nobody has approved this text.
+  it("takes no text moved back behind a future date without an approval of its own", () => {
+    const future = "2027-08-28T09:00:00Z";
+    const history = was({ approvalAt: future, generatedAt: future });
+    const back = { body: EDITED, generatedAt: "2026-09-01T09:00:00Z" };
+    expect(slugs(text({ ...back, approvalAt: future }), history)).toEqual(["ksor-generated-stale"]);
+    expect(slugs(text({ ...back, approvalAt: "2026-09-01T09:00:00Z" }), history)).toEqual([]);
+  });
+
   it("says what a new approval covers, for `ksor approve` to print", () => {
     const history = was({ audience: "[staff]" });
     const said = (o: Shape): string[] =>
