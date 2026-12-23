@@ -806,6 +806,24 @@ describe("ksor init — scaffold contents (spec: emitted-tree contract)", () => 
     ).toBe(true);
   });
 
+  it("gitignores the Worker host's local secrets, and the types file every build rewrites", () => {
+    const dir = workDir();
+    runInit(["my-sor"], dir);
+    const root = path.join(dir, "my-sor");
+    for (const rel of [
+      ".dev.vars",
+      ".dev.vars.staging",
+      ".wrangler/state/v3/x.sqlite",
+      "system/site/next-env.d.ts",
+    ]) {
+      const r = spawnSync("git", ["check-ignore", "-q", "--no-index", rel], { cwd: root });
+      expect(r.status, rel).toBe(0);
+    }
+    const example = ["check-ignore", "-q", "--no-index", ".dev.vars.example"];
+    expect(spawnSync("git", example, { cwd: root }).status, "an example is committed").toBe(1);
+    expect(existsSync(path.join(root, "system/site/next-env.d.ts"))).toBe(false);
+  });
+
   // Absent is EMPTY, not missing: a record with no takedown yet has no ledger
   // file, and the checker must read that as "nothing is denied" rather than
   // refuse. `ksor takedown` creates it on the first denial.
