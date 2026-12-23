@@ -30,6 +30,7 @@ import {
 import { attachmentKindOf, howToSet } from "@panaversity/ksor-content";
 
 import { exitCodes } from "../index.js";
+import { applyProse } from "../init/manager.js";
 import { ACTOR_FORM, isWritableActor } from "./actor.js";
 import { DenialReadError, readDbDenials, type DbDenial } from "./denials.js";
 import {
@@ -44,6 +45,7 @@ import {
   baseTemplates,
   indentOf,
   isVersion,
+  managerOf,
   SiteBaseError,
   siteUpdate,
   siteVersion,
@@ -942,7 +944,7 @@ function checkerChanges(root: string, templatesDir: string): FileChange[] {
       const abs = path.join(root, rel);
       if (!existsSync(src) || !existsSync(abs)) continue;
       const before = readFileSync(abs, "utf8");
-      const after = readFileSync(src, "utf8");
+      const after = applyProse(readFileSync(src, "utf8"), managerOf(root));
       if (before !== after) out.push({ path: rel, before, after, generated });
     }
   }

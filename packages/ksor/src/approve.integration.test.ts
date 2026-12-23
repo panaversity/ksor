@@ -135,6 +135,16 @@ describe("ksor approve", () => {
     expect(read(root)).toMatch(/generated: \{ by: "scribe\/1\.2\.0", at: 20/);
   });
 
+  // The example used to name a person only, which nudged an agent to say that
+  // somebody had written what it wrote itself.
+  it("asks for it when the document does not say, and shows how a tool names itself", () => {
+    const root = repo({ "refunds.md": DRAFT.replace(/^generated: .*\n/m, "") });
+    const r = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(r.status).toBe(1);
+    expect(r.stderr.split("\n")[0]).toBe("error: ksor-stable-ungenerated");
+    expect(r.stderr).toMatch(/a tool and its version \(`my-agent\/1\.0`\), or the person/);
+  });
+
   it.each([
     ["nobody named", [DOC], "ksor-approve-unattributed"],
     ["an actor the policy does not name", [DOC, "--by", "human:eve"], "ksor-approver-unauthorised"],

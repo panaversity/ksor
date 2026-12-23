@@ -428,7 +428,7 @@ function mergeSiteManifest(before: string, template: string, base: string | null
  * run that knows — but a migration is a different run, so it reads the tree.
  * An unrecognized tree falls back to pnpm, exactly as init does.
  */
-function managerOf(root: string): PackageManager {
+export function managerOf(root: string): PackageManager {
   if (existsSync(path.join(root, "pnpm-workspace.yaml"))) return "pnpm";
   if (existsSync(path.join(root, "bun.lock")) || existsSync(path.join(root, "bun.lockb"))) {
     return "bun";

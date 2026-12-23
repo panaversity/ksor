@@ -258,7 +258,9 @@ function approvedBlock(
     return {
       slug: "ksor-stable-ungenerated",
       why: `${rel} does not say what produced its text (\`generated\`), and an approval ratifies a text somebody wrote`,
-      fix: "pass --generated-by with who or what wrote it, e.g. --generated-by human:kim",
+      fix:
+        "pass --generated-by with what wrote it: a tool and its version (`my-agent/1.0`), or the " +
+        "person who did (`human:kim`)",
     };
   }
 
