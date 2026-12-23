@@ -22,7 +22,9 @@ updates:
   # /ksor:pm
   # ksor:pm pnpm npm
   - package-ecosystem: npm
-    directory: /
+    # Every folder with a package.json. The site's packages are listed in its own
+    # folder, and a folder missing here gets its fixes one by one, not grouped.
+    directories: ["/", "/system/site"]
     schedule:
       interval: monthly
     open-pull-requests-limit: 0

@@ -795,26 +795,6 @@ scaffold was built and tested against, and that pin is the whole reason two
 machines produce the same site. Bump it deliberately instead — take the newer
 pin a newer `ksor init` emits, or raise it yourself and re-run `pnpm build`.
 
-<!-- ksor:pm pnpm npm -->
-
-**On GitHub, Dependabot can propose security fixes.** Turn on "Dependabot
-security updates" in the repository's Settings → Advanced Security: no file can
-do that for you. `.github/dependabot.yml` then gathers the fixes into one pull
-request, and `Full build` builds your site with them before you merge.
-
-<!-- /ksor:pm -->
-<!-- ksor:pm pnpm -->
-
-A version released less than 48 hours ago fails that build with
-`ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`. Run the job again once it is older.
-
-<!-- /ksor:pm -->
-<!-- ksor:pm bun -->
-
-Dependabot has no security updates for bun, so run `bun audit` now and then.
-
-<!-- /ksor:pm -->
-
 It also reads worse than it is, for one structural reason worth knowing: **this
 site is a static export.** `pnpm build` writes HTML, JS and CSS to
 `system/site/out/`, and no framework server ever runs in front of your readers —
@@ -827,6 +807,29 @@ advisory in the **build** toolchain, which does run, on your machine and in your
 CI; and any advisory at all if you later add a served route and stop exporting.
 Read what an advisory affects before deciding it is inert — the static export is
 a reason, not a blanket.
+
+<!-- ksor:pm pnpm npm -->
+
+**On GitHub, Dependabot can propose the fixes for you to merge.** Turn on
+"Dependabot security updates" in the repository's Settings → Advanced Security:
+no file can do that for you. `.github/dependabot.yml` then gathers them into one
+pull request, and `Full build` builds your site with them before you decide.
+`ksor migrate --write-site` can later put back the version ksor ships; it names
+each one it replaces, so you can raise it again.
+
+<!-- /ksor:pm -->
+<!-- ksor:pm pnpm -->
+
+pnpm refuses a version released less than 48 hours ago
+(`ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`), so a fix that new has to wait. Run
+the job again once it is older.
+
+<!-- /ksor:pm -->
+<!-- ksor:pm bun -->
+
+Dependabot has no security updates for bun, so run `bun audit` now and then.
+
+<!-- /ksor:pm -->
 
 ---
 

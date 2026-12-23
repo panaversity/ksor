@@ -21,6 +21,7 @@ import { cleanupLocalKsor, expectLocalKsorResolved, injectLocalKsor } from "./e2
 import { starterApprover } from "./e2e-starter.js";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 
 // Spec acceptance (4)+(5): the scaffolded site serves the example document in
 // a REAL browser — both themes, zero console errors, zero external requests —
@@ -772,42 +773,43 @@ ${body}
   /**
    * Why validate.yml has a second job. Both faults below pass the format
    * checker, which reads neither document history nor a quiz, and used to be
-   * found only after the merge, by whoever built the site.
+   * found only after the merge, by whoever built the site. The commands are read
+   * from the emitted file, so a job that stopped building goes red here.
    */
   it("refuses on a pull request what the format checker lets through", () => {
+    const workflow = parseYaml(
+      readFileSync(path.join(project, ".github", "workflows", "validate.yml"), "utf8"),
+    ) as { jobs: Record<"check" | "build", { steps: { run?: string }[] }> };
+    const run = (job: "check" | "build"): { status: number | null; output: string } => {
+      const command = workflow.jobs[job].steps.at(-1)?.run ?? "";
+      expect(command, `the last step of ${job}`).not.toBe("");
+      const result = spawnSync(command, { cwd: project, encoding: "utf8", shell: true });
+      return { status: result.status, output: `${result.stdout}${result.stderr}` };
+    };
     const starter = path.join(project, "knowledge", "what-is-a-ksor.md");
     const quizFile = path.join(project, "knowledge", "what-is-a-ksor.quiz.yaml");
     const committed = readFileSync(starter, "utf8");
-    const check = (): ReturnType<typeof spawnSync> =>
-      spawnSync(process.execPath, [".agents/skills/format-checker/check.mjs"], {
-        cwd: project,
-        encoding: "utf8",
-      });
-    const quiz = (length: number): string =>
-      `quiz:\n  title: Too long\nquestions:\n` +
-      `  - question: ${"q".repeat(length)}\n` +
-      `    options: ["option alpha", "option gamma"]\n` +
-      `    answer: 0\n    explanation: It follows from the document.\n`;
+    const refusedOnlyByTheBuild = (reason: string): void => {
+      const quick = run("check");
+      expect(quick.status, quick.output).toBe(0);
+      const full = run("build");
+      expect(full.status, full.output.slice(-2000)).not.toBe(0);
+      expect(full.output).toContain(reason);
+    };
     try {
-      // The control for both: 400 characters is the site's limit, not over it.
-      writeFileSync(quizFile, quiz(400));
-      const control = buildScaffold(project);
-      expect(control.status, `${control.stdout}${control.stderr}`.slice(-2000)).toBe(0);
-
-      writeFileSync(quizFile, quiz(401));
-      const quick = check();
-      expect(quick.status, `${quick.stdout}${quick.stderr}`).toBe(0);
-      const long = buildScaffold(project);
-      expect(long.status, "a question over the limit must refuse the build").not.toBe(0);
-      expect(`${long.stdout}${long.stderr}`).toContain("questions.0.question");
+      // One character over the site's limit for a question.
+      writeFileSync(
+        quizFile,
+        `quiz:\n  title: Too long\nquestions:\n` +
+          `  - question: ${"q".repeat(401)}\n` +
+          `    options: ["option alpha", "option gamma"]\n` +
+          `    answer: 0\n    explanation: It follows from the document.\n`,
+      );
+      refusedOnlyByTheBuild("questions.0.question");
       rmSync(quizFile);
 
       writeFileSync(starter, `${committed}\nOne sentence nobody approved.\n`);
-      const again = check();
-      expect(again.status, `${again.stdout}${again.stderr}`).toBe(0);
-      const stale = buildScaffold(project);
-      expect(stale.status, "an unapproved edit must refuse the build").not.toBe(0);
-      expect(`${stale.stdout}${stale.stderr}`).toContain("ksor-generated-stale");
+      refusedOnlyByTheBuild("ksor-generated-stale");
     } finally {
       rmSync(quizFile, { force: true });
       writeFileSync(starter, committed);

@@ -143,12 +143,16 @@ diff -ru /tmp/fresh/vercel.json ./vercel.json
 If your `validate.yml` has no `Full build` job, a pull request is checked only by
 the format checker. It does not notice an approved text edited without a new
 approval, or a quiz, deck or formula the site refuses, so those stop your website
-after the merge. The new file also builds the project on every pull request:
+after the merge. The new file also builds the project on every pull request. Copy
+it from a `fresh` made by your own package manager, as above:
 
 ```sh
 cp /tmp/fresh/.github/workflows/validate.yml .github/workflows/validate.yml
 cp /tmp/fresh/.github/dependabot.yml .github/dependabot.yml
 ```
+
+These commands overwrite. If you have changed your `validate.yml`, copy only its
+`build` job. If you already have a `dependabot.yml`, add only the entries it lacks.
 
 - **An edit to an approved page now needs its new approval inside the pull
   request.** If you approve after merging, or a workflow does it for you, those

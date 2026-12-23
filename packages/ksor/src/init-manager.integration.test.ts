@@ -374,11 +374,19 @@ describe("ksor init meets the invoking package manager", () => {
         expect(text).toMatch(/no security updates for bun/i);
         return;
       }
+      // Dependabot applies an entry to a security fix only when it names the folder
+      // of the manifest at fault. The site's packages are in the site's folder, so
+      // `/` alone would leave `next` out of the group.
+      const manifests = (readdirSync(root, { recursive: true }) as string[])
+        .filter((file) => path.basename(file) === "package.json")
+        .map((file) => path.posix.join("/", path.dirname(file).split(path.sep).join("/")))
+        .toSorted();
+      expect(manifests).toContain("/system/site");
       expect(file.updates).toEqual([
         actions,
         {
           "package-ecosystem": "npm",
-          directory: "/",
+          directories: manifests,
           schedule: { interval: "monthly" },
           // No routine version updates; security updates are not counted here.
           "open-pull-requests-limit": 0,
