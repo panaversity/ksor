@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import type { QuizEntry, QuizQuestion } from "@/lib/attachments";
+import { firstSaved } from "@/lib/identity";
 import { type Answer, answersOf, hasMoreRounds, isRight, roundOf } from "@/lib/quiz-round";
 
 /**
@@ -38,9 +39,9 @@ function storageKey(quizPath: string): string {
   return `ksor:quiz:${quizPath}`;
 }
 
-function readPersisted(quizPath: string): Record<string, Answer> {
+function readPersisted(savedUnder: readonly string[]): Record<string, Answer> {
   try {
-    const raw = window.localStorage.getItem(storageKey(quizPath));
+    const raw = firstSaved(window.localStorage, savedUnder.map(storageKey));
     if (raw === null) return {};
     const record = JSON.parse(raw) as Persisted;
     // A version bump discards rather than migrates: the only thing lost is
@@ -100,10 +101,10 @@ export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    setAnswers(readPersisted(quiz.path));
+    setAnswers(readPersisted(quiz.savedUnder));
     if (canRedraw) setRound(roundOf(quiz.questions, size, Math.random));
     setHydrated(true);
-  }, [quiz.path, quiz.questions, size, canRedraw]);
+  }, [quiz.savedUnder, quiz.questions, size, canRedraw]);
 
   const current = round[index];
   const chosen = current === undefined ? undefined : answers[current.hash];

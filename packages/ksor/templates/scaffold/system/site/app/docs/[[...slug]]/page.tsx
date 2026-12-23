@@ -5,8 +5,12 @@ import {
   folderOfRoute,
   folderSlugs,
   getSortedPages,
+  entryFor,
   markdownPath,
+  movedPage,
+  movedSlugs,
   source,
+  type KnowledgePage,
 } from "@/lib/source";
 import { RecordIndex } from "@/components/record-index";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
@@ -24,7 +28,7 @@ import {
   type Successor,
 } from "@/components/governance";
 import { predecessorsOf, readGovernance, resolveSuccessorUrl } from "@/lib/governance";
-import { showGovernance } from "@/lib/shared";
+import { showGovernance, siteUrl } from "@/lib/shared";
 import { stagePageOf } from "@/lib/stage-manifest";
 import { RecordBreadcrumb } from "@/components/record-breadcrumb";
 import { RecordToc, RecordTocPopover, TocItems } from "@/components/record-toc";
@@ -76,13 +80,47 @@ function FolderPage({ dir }: { dir: string }): ReactElement {
   );
 }
 
+/** A page's address as a browser asks for it: nothing adds the sub-path here. */
+function addressOf(page: KnowledgePage): string {
+  return `${basePath}${page.url}/`;
+}
+
+/**
+ * What an address answers after its page has moved (`ksor.moved_from`): the
+ * browser goes on by itself, and a reader it does not take there has the link.
+ *
+ * In no list a reader or a crawler is given, because it holds nothing. Not
+ * marked `noindex` either: that would drop the old address from a search engine
+ * instead of handing what it had to the new one, which the canonical link does.
+ */
+function MovedPage({ to }: { to: KnowledgePage }): ReactElement {
+  return (
+    <TocItems items={[]}>
+      <DocsPage
+        toc={[]}
+        slots={{
+          breadcrumb: RecordBreadcrumb,
+          toc: { provider: TOCProvider, main: RecordToc, popover: RecordTocPopover },
+        }}
+      >
+        <meta httpEquiv="refresh" content={`0; url=${addressOf(to)}`} />
+        <DescribedBy />
+        <DocsTitle>This page has moved</DocsTitle>
+        <RecordIndex entries={[entryFor(to)]} heading="It is now here" />
+      </DocsPage>
+    </TocItems>
+  );
+}
+
 export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
   const params = await props.params;
   const page = source.getPage(params.slug);
   if (!page) {
     const dir = folderOfRoute(routeOf(params.slug));
-    if (dir === null) notFound();
-    return <FolderPage dir={dir} />;
+    if (dir !== null) return <FolderPage dir={dir} />;
+    const to = movedPage(params.slug);
+    if (to === null) notFound();
+    return <MovedPage to={to} />;
   }
 
   const MDX = page.data.body;
@@ -251,7 +289,7 @@ export async function generateStaticParams() {
       "the staged record holds neither a document nor a folder index — the stage is missing or empty; run `ksor build` and check knowledge/ (`pnpm check` says the same).",
     );
   }
-  return [...params, ...folders];
+  return [...params, ...folders, ...movedSlugs(source.getPages()).map((slug) => ({ slug }))];
 }
 
 export async function generateMetadata(props: PageProps<"/docs/[[...slug]]">): Promise<Metadata> {
@@ -259,8 +297,12 @@ export async function generateMetadata(props: PageProps<"/docs/[[...slug]]">): P
   const page = source.getPage(params.slug);
   if (!page) {
     const dir = folderOfRoute(routeOf(params.slug));
-    if (dir === null) notFound();
-    return { title: folderHeading(dir) };
+    if (dir !== null) return { title: folderHeading(dir) };
+    const to = movedPage(params.slug);
+    if (to === null) notFound();
+    const site = siteUrl();
+    const canonical = site === null ? addressOf(to) : new URL(addressOf(to), site);
+    return { title: to.data.title, alternates: { canonical } };
   }
 
   // The markdown twin, advertised rather than left to be guessed — and only
