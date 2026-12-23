@@ -133,7 +133,7 @@ describe.runIf(enabled)("scaffold e2e — the site, in a real browser", () => {
 
   afterAll(() => {
     if (work) rmSync(work, { recursive: true, force: true });
-  });
+  }, 120_000);
 
   /**
    * A stable, approved concept in the profile's shape (record spec §2), with
@@ -797,6 +797,13 @@ ${body}
       expect(full.output).toContain(reason);
     };
     try {
+      // The test before this one removed its own document and left the index
+      // that names it. Settled first, or the quick check refuses that instead.
+      const settled = spawnSync(process.execPath, [distCli, "build"], {
+        cwd: project,
+        encoding: "utf8",
+      });
+      expect(settled.status, `${settled.stdout}${settled.stderr}`).toBe(0);
       // One character over the site's limit for a question.
       writeFileSync(
         quizFile,
