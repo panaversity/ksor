@@ -26,6 +26,7 @@ transaction and writes a `generation_activated` row carrying the actor and
 | `bad-args`              | `--apply` without `--actor`, or an actor that is not one        |
 | `ksor-rollback-nothing` | nothing published, one generation only, or already rolled back  |
 | `ksor-rollback-widens`  | a document in both would reach readers the current one excludes |
+| `ksor-rollback-exposes` | the older one holds a frontmatter key since made private        |
 | `ksor-rolled-back`      | `ksor ingest` of the build or the commit that was rolled back   |
 
 The door's own governance checks also run on the older generation first, so a
@@ -37,7 +38,7 @@ lands between the plan and the act refuses the act.
 `packages/content/src/rollback.db.test.ts`, through the commands against
 Postgres: the plan, the actor, the audit row, one step only, the hold surviving
 `gc` and a date-only change of `build_id`, release by a correction and by
-`--republish`, and the widening refusal.
+`--republish`, and both refusals to show readers something they had lost.
 
 ## Out of scope
 

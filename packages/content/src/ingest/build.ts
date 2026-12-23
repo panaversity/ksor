@@ -461,6 +461,8 @@ export function policyRow(policy: Policy): Record<string, unknown> {
     approval_authorities: policy.approvalRules,
     takedown_authorities: { actors: policy.takedownActors },
     ownership: policy.ownership,
+    // Read by `ksor rollback`: a key private now must not come back.
+    private_keys: policy.privateKeys,
   };
 }
 

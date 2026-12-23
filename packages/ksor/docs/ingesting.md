@@ -170,6 +170,8 @@ It refuses, changing nothing, when:
 - there is no earlier generation, or it already went back. One step is kept.
 - the older generation would show a document to readers it has been taken away
   from since (`ksor-rollback-widens`). Withdraw that document first.
+- the older generation holds a frontmatter key you have since listed in
+  `private_keys` (`ksor-rollback-exposes`). Correct the record in git instead.
 
 ## How long reader history is kept
 

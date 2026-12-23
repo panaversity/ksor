@@ -19,6 +19,7 @@ import { runIngest, runRead } from "../db.js";
 import { assertGovernanceServable } from "../governance-gate.js";
 import type { ContentInstance } from "../instance.js";
 import { DENIED_CTE } from "../lib/takedown.js";
+import { publishedBlock, withheldKeys } from "../record/private-keys.js";
 import { rollback } from "./generation.js";
 
 /** Refused by a rule of this act; `slug` is the first line the CLI prints. */
@@ -43,12 +44,15 @@ export interface RollbackPlan {
   readonly leaving: readonly string[];
   /** Would reach readers the current generation keeps them from. Always refuses. */
   readonly widened: readonly string[];
+  /** Hold the value of a key the current generation withholds. Always refuses. */
+  readonly exposed: readonly string[];
 }
 
 const DOCUMENTS_SQL = `
 WITH RECURSIVE g AS (SELECT $3::bigint AS gen), ${DENIED_CTE}
-SELECT n.stable_id, n.audience, n.doc_status
+SELECT n.stable_id, n.audience, n.doc_status, s.frontmatter
   FROM content_nodes n JOIN g ON n.generation = g.gen
+  LEFT JOIN sources s ON s.node_id = n.node_id AND s.tenant_id = n.tenant_id
  WHERE n.tenant_id = $1 AND n.corpus_id = $2 AND n.doc_status IS NOT NULL
    AND n.node_id NOT IN (SELECT node_id FROM denied)
  ORDER BY n.stable_id`;
@@ -56,6 +60,7 @@ SELECT n.stable_id, n.audience, n.doc_status
 interface Doc {
   readonly audience: readonly string[];
   readonly status: string;
+  readonly frontmatter: string;
 }
 
 export async function planRollback(
@@ -90,9 +95,17 @@ export async function planRollback(
         stable_id: string;
         audience: string[] | null;
         doc_status: string;
+        frontmatter: string | null;
       }[];
       return new Map(
-        rows.map((r) => [r.stable_id, { audience: r.audience ?? [], status: r.doc_status }]),
+        rows.map((r) => [
+          r.stable_id,
+          {
+            audience: r.audience ?? [],
+            status: r.doc_status,
+            frontmatter: r.frontmatter ?? "",
+          },
+        ]),
       );
     };
     // The door serves `stable` alone (record spec §2.5), so a document that
@@ -105,6 +118,19 @@ export async function planRollback(
       const current = now.get(id);
       return current === undefined ? [] : [{ id, old, current }];
     });
+    // Each generation holds the frontmatter as it was published, and the policy
+    // of its day decided what to leave out. A key made private since is still in
+    // the older one. The newer one's policy names those keys, and for a
+    // generation from before 0.0.73 its documents say which were left out.
+    const policy = await client.query(
+      "SELECT policy -> 'private_keys' AS keys FROM ingestion_runs" +
+        " WHERE tenant_id = $1 AND corpus_id = $2 AND generation = $3",
+      [...key, from],
+    );
+    const named = (policy.rows[0]?.keys ?? []) as string[];
+    const secret = [
+      ...new Set([...named, ...[...now.values()].flatMap((d) => withheldKeys(d.frontmatter))]),
+    ];
     const started: unknown = run.rows[0]?.started_at;
     return {
       from,
@@ -121,6 +147,9 @@ export async function planRollback(
             d.old.audience.some((a) => !d.current.audience.includes(a)),
         )
         .map((d) => d.id),
+      exposed: [...then]
+        .filter(([, d]) => publishedBlock(d.frontmatter, secret) !== d.frontmatter)
+        .map(([id]) => id),
     };
   });
 }
@@ -137,6 +166,14 @@ export async function assertRollbackAllowed(
       `generation ${plan.to} would show ${plan.widened.length} document(s) to readers the current one keeps them from: ${plan.widened.join(", ")}\n` +
         "  why: their `ksor.audience` was narrowed since, and the older generation carries the older list\n" +
         "  fix: withdraw them first (`ksor takedown`), or put the text right in git and run your `refresh` script",
+    );
+  }
+  if (plan.exposed.length > 0) {
+    throw new RollbackRefused(
+      "ksor-rollback-exposes",
+      `generation ${plan.to} holds frontmatter this record now keeps private, in: ${plan.exposed.join(", ")}\n` +
+        "  why: it was published before `private_keys` named that key, and would publish it again\n" +
+        "  fix: put the text right in git and run your `refresh` script, which leaves the key out",
     );
   }
   await assertGovernanceServable(pool, instance, plan.to, { report: () => undefined });

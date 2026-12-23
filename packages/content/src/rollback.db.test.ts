@@ -14,7 +14,7 @@ import { runContentCli } from "./commands.js";
 import { contentPool, runIngest } from "./db.js";
 import { grantIngest } from "./grant.js";
 import { applySchema, assertSchemaCompatible } from "./schema.js";
-import { profileDoc, writeRecord } from "./ingest/fixtures/record-fixture.js";
+import { policyText, profileDoc, writeRecord } from "./ingest/fixtures/record-fixture.js";
 
 const adminDsn = process.env["KSOR_DB_URL"] ?? "";
 const DB = `ksor_rollback_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
@@ -212,6 +212,38 @@ describe.runIf(adminDsn !== "")("rolling back, and forgetting readers (db)", () 
     expect(r.text).toContain("ksor-rollback-widens");
     expect(r.text).toContain("knowledge/shipping");
     expect(await active()).toBe(at);
+  });
+
+  it.each([
+    ["withheld from a document that still has it", true],
+    ["and taken out of every document in the same change", false],
+  ])("refuses to publish a key made private since: %s", async (_, kept) => {
+    const withKey = {
+      ...good,
+      "refunds.md": good["refunds.md"].replace("ksor:\n", "editors: [zara]\nksor:\n"),
+    };
+    expect((await run("ingest", "--instance", record(withKey), "--flip")).code).toBe(0);
+    const root = join(work, `r${(n += 1)}`);
+    writeRecord(root, {
+      name: T,
+      instance: instance(),
+      docs: {
+        ...(kept ? withKey : good),
+        "shipping.md": doc("Shipping", "Shipping takes two weeks."),
+      },
+      buildId: `sha256:build-${n}`,
+      policy: `${policyText()}private_keys: [editors]\n`,
+    });
+    const at = join(root, "instance.md");
+    const published = await run("ingest", "--instance", at, "--flip");
+    expect(published.code, published.text).toBe(0);
+    const before = await active();
+    const r = await run("rollback", "--instance", at, "--apply", "--actor", "human:ops");
+    expect(r.code, r.text).toBe(1);
+    expect(r.text).toContain("ksor-rollback-exposes");
+    expect(r.text).toContain("knowledge/refunds");
+    expect(r.text, "the value itself is not printed").not.toContain("zara");
+    expect(await active()).toBe(before);
   });
 
   describe("reader history", () => {

@@ -1683,6 +1683,8 @@ gateway` package, serve-by-spawn) is superseded._
     **It never widens an audience.** A document narrowed since the older
     generation refuses the whole rollback (`ksor-rollback-widens`), because the
     older row carries the older list and a pointer move says nothing about it.
+    The same for a frontmatter key made private since (`ksor-rollback-exposes`,
+    decision 33), which the older generation still holds.
     Takedowns have no generation and hold throughout.
 
     **It holds until the record changes.** The daily job (decision 36) would
