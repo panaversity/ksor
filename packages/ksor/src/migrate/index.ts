@@ -561,7 +561,7 @@ export async function runMigrate(
         io.err(
           `error: ksor-site-manifest-unreadable\n${rel} is not JSON that can be read, so nothing written\n` +
             "  why: ksor's versions are put in between yours, and what cannot be read cannot be kept\n" +
-            "  fix: correct it, then run this again. A comment, or a comma after the last entry, is enough\n",
+            "  fix: correct it, then run this again. A comment, or a comma after the last entry, can be the cause\n",
         );
         return exitCodes.refused;
       }

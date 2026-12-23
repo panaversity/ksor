@@ -300,16 +300,18 @@ The last one is for:
 - **`.github/`**. GitHub runs a workflow because it is there, so
   [you decide](#pull-requests-are-built-copy-github).
 - **`.mcp.json`**. It says which servers your assistant connects to.
-- **`Dockerfile` and `.dockerignore`**, which go together, when one of them is yours. Also
-  when there is a password in your `.npmrc`: the new pair puts that file into the image.
-  Take the password out of it first, or keep your pair. Also when pnpm patches a package
-  for you: take both, add `COPY patches ./patches` above the install in the `Dockerfile`
-  and `!patches` to `.dockerignore`, or the image does not build.
+- **`Dockerfile` and `.dockerignore`**, which go together, when one of them is yours. Two
+  other cases:
+  - There is a password in your `.npmrc`. The new pair puts that file into the image, so
+    take the password out of it first, or keep your pair.
+  - pnpm patches a package for you. Take both, add `COPY patches ./patches` above the
+    install in the `Dockerfile` and `!patches` to `.dockerignore`, or the image does not
+    build.
 - **`vercel.json`**, when `build` in your `package.json` has steps of your own.
 - **`.gitattributes`** in a Windows checkout, which needs
   [one more step](#line-endings-copy-gitattributes-then-re-check-out-once).
 
-Not looked at: `.npmrc` and the lockfile.
+It does not update `.npmrc` or the lockfile, and does not name them.
 
 To compare a file, make a new project beside yours:
 
