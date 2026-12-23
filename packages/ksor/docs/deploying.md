@@ -63,8 +63,8 @@ Do these in order. **A website alone needs only steps 1, 2 and 6.**
    pnpm exec ksor calibrate --instance instance.md
    ```
 
-6. **Put the website up.** Build it and upload `system/site/out/`. More:
-   [The website](#the-website-on-any-static-host).
+6. **Put the website up.** Write its address in `instance.md`, build, and upload
+   `system/site/out/`. More: [The website](#the-website-on-any-static-host).
 
    ```sh
    pnpm build
@@ -72,7 +72,8 @@ Do these in order. **A website alone needs only steps 1, 2 and 6.**
 
 7. **Put the agent server up**, with the [settings below](#settings-for-the-agent-server).
    **Vercel does steps 6 and 7 from one import**: [Vercel](#vercel-both-from-one-import).
-   On Cloudflare, a [Worker](./deploying-workers.md) takes the container's place.
+   On a Linux machine of your own, both are in [one recipe](#your-own-server). On
+   Cloudflare, a [Worker](./deploying-workers.md) takes the container's place.
 
    ```sh
    docker build -t my-record .
@@ -99,12 +100,12 @@ After that, what a change needs depends on what changed:
 Start from what you need. Moving later is a redeploy: the record, the database
 and the agent server's image name no host.
 
-| you need                                      | website             | agent server                                 | database                     |
-| --------------------------------------------- | ------------------- | -------------------------------------------- | ---------------------------- |
-| only a website                                | any static host     | none                                         | none                         |
-| both, with the least to set up                | Vercel              | Vercel, from the same import                 | a managed one, such as Neon  |
-| both, and your stack is already on Cloudflare | any static host     | [a Worker](./deploying-workers.md)           | the same, through Hyperdrive |
-| everything on infrastructure you control      | your own web server | the container, on any runtime that takes one | your own, with pgvector      |
+| you need                                      | website                   | agent server                                 | database                     |
+| --------------------------------------------- | ------------------------- | -------------------------------------------- | ---------------------------- |
+| only a website                                | any static host           | none                                         | none                         |
+| both, with the least to set up                | Vercel                    | Vercel, from the same import                 | a managed one, such as Neon  |
+| both, and your stack is already on Cloudflare | any static host           | [a Worker](./deploying-workers.md)           | the same, through Hyperdrive |
+| everything on a machine of your own           | [Caddy](#your-own-server) | the container, [beside it](#your-own-server) | your own, with pgvector      |
 
 - **Start with the website alone** if you are not sure. The agent server can be
   added to the same record later.
@@ -129,7 +130,8 @@ file**: the image gets exactly the versions in it, and the build stops when it d
 not match `package.json`. Every change to ksor builds this image and asks it a
 question on plain Docker. We have run it on Vercel too, but not since it stopped
 running as root (2026-12-23). If your host does not let an ordinary user listen on
-port 80, set `PORT=8080` there. To try it on your own machine:
+port 80, set `PORT=8080` there. To try it on your own machine
+(to keep it running, see [Your own server](#your-own-server)):
 
 ```sh
 docker build -t my-record .
@@ -175,6 +177,9 @@ container, and which addresses go to which.
    `KSOR_AUTH=disabled-public` ([what each one does](#settings-for-the-agent-server)).
 5. Deploy, then [verify](#verifying-a-deployment). `/mcp` opened in a browser
    answers `405`. That is right: it means the agent server is there.
+6. **Write the address Vercel gave you in `instance.md`**, as `site.url` and `mcp_url`
+   ([both lines](#the-website-on-any-static-host)), commit and push. Until then
+   `sitemap.xml` is empty, and the site does not tell assistants where the server is.
 
 Deploy by merging, not with `vercel deploy`. The command leaves `.git` behind, so
 the site it publishes cannot say which commit it came from.
@@ -188,6 +193,192 @@ this page.
 Before you edit `vercel.json`: keep the rule for `/(.*)` last, or it takes `/mcp`
 away from the agent server. And do not add `trailingSlash`: it redirects
 `POST /mcp`, which breaks every assistant.
+
+## Your own server
+
+The website and the agent server on one Linux machine, with https. Both come back by
+themselves after a restart. We followed this text on 2026-12-23 with Docker 29 and
+Caddy 2, on a test machine without a public name, so Caddy made the certificate itself.
+
+**You need:**
+
+- A server you reach with `ssh`, with [Docker](https://docs.docker.com/engine/install/)
+  and `rsync` on it, where `docker ps` works without `sudo`. Docker starts with the
+  machine on Debian and Ubuntu. On another Linux,
+  [switch that on](https://docs.docker.com/engine/install/linux-postinstall/).
+- A name such as `records.example.com` that points at the server, and ports 80 and 443
+  open to everyone.
+- Steps 1 to 5 of [Zero to live](#zero-to-live), with a database the server can reach. Do
+  you want the database on this machine too? Read
+  [that part](#the-database-on-the-same-server) before you start.
+- The two addresses in `instance.md`, [as shown below](#the-website-on-any-static-host).
+
+The web server is [Caddy](https://caddyserver.com), which gets its https certificate and
+renews it by itself. nginx works too, with [this block](#the-website-on-any-static-host)
+and a certificate that you look after.
+
+**1. Write two files in your project**, in a new folder `system/server/`. Put your own
+name in place of `records.example.com`, and commit them. The first,
+`system/server/compose.yaml`, says what runs:
+
+```yaml
+services:
+  web:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - ./www:/srv/www:ro
+      - certificates:/data
+  agent: # no `ports` line: only Caddy can reach it
+    build: ./agent
+    restart: unless-stopped
+    env_file: agent.env
+volumes:
+  certificates:
+```
+
+The second, `system/server/caddy/Caddyfile`, says which address goes where:
+
+```
+(site) {
+	root * {args[0]}
+	header *.md Content-Type "text/markdown; charset=utf-8"
+	file_server
+	handle_errors 404 {
+		rewrite * /404.html
+		file_server
+	}
+}
+
+records.example.com {
+	@agent path /mcp /mcp/* /ready /health /.well-known/oauth-protected-resource*
+	reverse_proxy @agent agent:80
+	import site /srv/www/public
+}
+```
+
+**2. Write the settings on the server.** They hold your keys, so they never go into the
+project. After `ssh you@records.example.com`:
+
+```sh
+mkdir -p my-record/www/public my-record/agent
+nano my-record/agent.env
+chmod 600 my-record/agent.env
+```
+
+The file holds five lines ([what each one does](#settings-for-the-agent-server)):
+
+```sh
+KSOR_DB_URL=postgresql://…
+GEMINI_API_KEY=…
+KSOR_AUTH=disabled-public
+KSOR_ALLOWED_HOSTS=records.example.com
+KSOR_SNAPSHOT_KEYS=k1=<what `openssl rand -hex 32` prints>
+```
+
+`disabled-public` lets anyone ask, on your key, so set a spending limit with your
+provider. To ask people to sign in instead, put the three sign-in settings in its place.
+
+**3. Send it and start it**, from the project on your own machine. These are also the
+commands for every update:
+
+```sh
+S=you@records.example.com
+ssh $S 'cd my-record && rsync -a --delete www agent before/'
+rsync -a system/server/ $S:my-record/
+pnpm build && rsync -a --delete system/site/out/ $S:my-record/www/public/
+rsync -aR --delete Dockerfile package.json pnpm-lock.yaml pnpm-workspace.yaml instance.md system/gateways $S:my-record/agent/
+ssh $S 'cd my-record && docker compose up -d --build'
+```
+
+- **In an npm project**, write `package-lock.json .npmrc` in place of
+  `pnpm-lock.yaml pnpm-workspace.yaml`. In a bun project, `bun.lock` (not tried by us).
+- The second line keeps a copy of what is there now, in `before/`.
+- Keep the `&&` after the build. A build that is refused leaves the last one in the
+  folder, and without `&&` you would send that.
+
+**4. Check it**: [Verifying a deployment](#verifying-a-deployment). If something does not
+answer, `docker compose ps` and `docker compose logs web agent` say why. Run them in
+`my-record` on the server.
+
+**Give no other service a `ports` line that is open to everyone.** Docker opens such a port
+even where a firewall program such as ufw closes it.
+
+### Changing it later
+
+| you changed                                          | do this                                                                                                                                                          |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a document                                           | `pnpm refresh` for agents, then step 3 for the website                                                                                                           |
+| `instance.md`, the version of ksor, the gateway file | step 3                                                                                                                                                           |
+| `Caddyfile`                                          | step 3, then on the server `docker compose exec web caddy reload --config /etc/caddy/Caddyfile`. It names a mistake in the file, and the site stays up as it was |
+| `agent.env`                                          | on the server: `docker compose up -d`                                                                                                                            |
+| nothing, but you want the newest Caddy and Node.js   | on the server: `docker compose pull web && docker compose build --pull agent && docker compose up -d`                                                            |
+
+**To go back** to the website and the agent server as they were before the last step 3:
+
+```sh
+ssh $S 'cd my-record && rsync -a --delete before/www before/agent . && docker compose up -d --build'
+```
+
+The documents agents are given are in the database, and go back with
+[`ksor rollback`](./ingesting.md#undoing-a-publish).
+
+**After you withdraw a page or give it fewer readers**, do step 3, then
+`ssh $S 'rm -r my-record/before'`. That copy still holds the page, and going back would put
+it online again.
+
+### The database on the same server
+
+Add a third service to `compose.yaml`, and its line under `volumes:`
+
+```yaml
+services:
+  # web and agent, as above
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    ports: ["127.0.0.1:5432:5432"] # this machine only
+    env_file: db.env
+    volumes: ["database:/var/lib/postgresql/data"]
+volumes:
+  certificates:
+  database:
+```
+
+In step 2, write a second file, `my-record/db.env`, with a password you make with
+`openssl rand -hex 24`, and give `agent.env` the address that goes with it:
+
+```sh
+# my-record/db.env
+POSTGRES_PASSWORD=<password>
+
+# my-record/agent.env
+KSOR_DB_URL=postgresql://postgres:<password>@db:5432/postgres?sslmode=disable
+```
+
+After step 3 the agent server starts again and again, because nothing is published yet.
+Publish from your own machine, through `ssh`. Leave this running in one terminal:
+
+```sh
+ssh -N -L 15432:127.0.0.1:5432 $S
+```
+
+In another, put
+`KSOR_DB_URL=postgresql://postgres:<password>@localhost:15432/postgres` in your own `.env`.
+Then prepare the database, publish, and
+[measure the floor](./ingesting.md#turning-the-abstention-gate-on):
+
+```sh
+pnpm provision
+pnpm refresh
+```
+
+- **The publishing job on GitHub cannot reach this database.** Publish as above.
+- **If the database is lost**, the same two commands fill it again from your documents. Only
+  the history of who read what is gone. To keep that too, save
+  `docker compose exec db pg_dump -U postgres postgres > backup.sql` somewhere else.
 
 ## The website, on any static host
 
@@ -211,8 +402,11 @@ online. Delete the old folder first, or use
   ```
 
 - **Under a path**, such as `https://example.com/handbook/`: build with
-  `KSOR_BASE_PATH=/handbook pnpm build`.
-- **To go back**, upload the previous folder.
+  `KSOR_BASE_PATH=/handbook pnpm build`, and put what is in `system/site/out/` into a
+  folder of the same name, `<web folder>/handbook/`. `pnpm preview` shows it at that
+  path on your own machine first.
+- **To go back**, upload the previous folder, but never one from before you withdrew a
+  page or gave it fewer readers. That folder still holds the page.
 
 With nginx, this serves the site with its own "not found" page and readable
 Markdown copies, and puts the agent server on the same domain (tried on
@@ -342,11 +536,11 @@ to put something in front of it. Pick the row you have.
 **Put a gate in front of the whole site.** Nothing in ksor changes, and it protects
 every file, because the request never reaches them.
 
-| host          | what to turn on                                                                                      |
-| ------------- | ---------------------------------------------------------------------------------------------------- |
-| Vercel        | Deployment Protection (password, or SSO on paid plans)                                               |
-| Cloudflare    | Cloudflare Access in front of the deployment                                                         |
-| anything else | an authenticating reverse proxy — nginx with `auth_request`, oauth2-proxy, Caddy with `forward_auth` |
+| host            | what to turn on                                                                                                                                                                              |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vercel          | Deployment Protection (password, or SSO on paid plans)                                                                                                                                       |
+| Cloudflare      | Cloudflare Access in front of the deployment                                                                                                                                                 |
+| your own server | one password for everybody: [below](#a-staff-site-behind-a-password). A name for each reader: your sign-in service in front, with oauth2-proxy, nginx `auth_request` or Caddy `forward_auth` |
 
 ### "Some documents are restricted, most are not"
 
@@ -360,13 +554,18 @@ see. The rest is not hidden in it, it is not there.
 
 - **Name the group first**, under `audiences:` in `.ksor/governance.yaml`. A group it
   does not name is refused.
-- **Both write to `system/site/out/`.** Upload the first before you start the
-  second, or give each its own job.
+- **Both write to `system/site/out/`.** Upload each one before you build the next, or
+  give each its own job. Build the public one last, so that the folder left on your machine
+  is one that anybody may see.
+- **A page that was public stays on the public site** until you build that site again and
+  replace it. Copies that people or search engines have already taken are out of your
+  hands.
 - **Put `KSOR_AUDIENCE` on the command, not in `.env`.** The site build does not
   read it from there, and builds the public site.
 - **`public` must be in the list.** Staff read the public pages too, so
   `KSOR_AUDIENCE=internal` alone is refused (`ksor-viewer-omits-public`).
-- **The staff pages say so.** Each carries the label "not for publication".
+- **The staff pages say so.** Each carries the label "not for publication", and asks search
+  engines to stay away. That is not a lock.
 - **To look at a restricted page while you write it**:
   `KSOR_AUDIENCE=public,internal pnpm dev`. A plain `pnpm dev` shows the public
   site, so the page is a `404` there.
@@ -376,6 +575,62 @@ see. The rest is not hidden in it, it is not there.
 
 For agents it is the same: a second copy of the agent server with
 `KSOR_AUDIENCE=public,internal`, its own address, and sign-in on.
+
+### A staff site behind a password
+
+This adds a staff site to [Your own server](#your-own-server), for a group you named
+`staff`. Do it in this order, so that the password is there before the pages.
+
+1. Point a second name, here `staff.example.com`, at the server.
+2. On the server, in `my-record`, turn a long password into the form Caddy keeps. It asks
+   for the password twice:
+
+   ```sh
+   docker compose exec web caddy hash-password
+   ```
+
+3. Add this to the end of `system/server/caddy/Caddyfile`, with what it printed in place of
+   `<hash>`. `staff` is the user name:
+
+   ```
+   staff.example.com {
+   	basic_auth {
+   		staff <hash>
+   	}
+   	import site /srv/www/staff
+   }
+   ```
+
+4. Send the file, and check that the new address asks for the password. This must print
+   `401`:
+
+   ```sh
+   S=you@records.example.com
+   ssh $S 'mkdir -p my-record/www/staff'
+   rsync -a system/server/ $S:my-record/
+   ssh $S 'cd my-record && docker compose exec web caddy reload --config /etc/caddy/Caddyfile'
+   curl -s -o /dev/null -w '%{http_code}\n' https://staff.example.com/
+   ```
+
+5. Build and send the staff site, then the public one. Do both after every change, and after
+   a withdrawal above all:
+
+   ```sh
+   KSOR_AUDIENCE=public,staff pnpm build && rsync -a --delete system/site/out/ $S:my-record/www/staff/
+   pnpm build && rsync -a --delete system/site/out/ $S:my-record/www/public/
+   ```
+
+**What one password does not give you:**
+
+- **No names.** Everybody signs in as `staff`, so nobody can say who read what.
+- **The pages are private only as long as the password is.** Somebody who leaves still knows
+  it. Change it that day: steps 2 to 4 again, with the new form in place of the old one.
+- **It covers the website only.** Do not put a staff agent server behind it: that one needs
+  sign-in ([authorization.md](./authorization.md)).
+
+Pages that only some signed-in readers can open, on one site and by name, are
+[a proposal](https://github.com/panaversity/ksor/blob/main/specs/ksor/private-pages/spec.md).
+They are not built.
 
 ### "Different readers see different documents, decided per request"
 
@@ -576,14 +831,14 @@ With sign-in on, add `-H "authorization: Bearer <token>"` to the last one.
 provider key: with a wrong key `/ready` is still `true`. What the reply holds
 tells you what to do:
 
-| in the reply                                                       | it means                                                                                   |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `"ok":true`, your document under `stable_id`, no `degraded_reason` | it works                                                                                   |
-| `degraded_reason`, with or without an answer                       | the server's provider key is wrong or out of quota. An answer beside it matched words only |
-| `"reason":"unpublished"`                                           | nothing was ever published: `pnpm refresh` ([ingesting.md](./ingesting.md))                |
-| `"reason":"abstained"`                                             | it looked, and nothing it may show you answers the question                                |
-| `ksor-uncalibrated`                                                | the floor in `instance.md` is not valid, so it declines everything: calibrate              |
-| a web page                                                         | the rule that sends everything to the site comes before the one that serves `/mcp`         |
+| in the reply                                                       | it means                                                                                                      |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `"ok":true`, your document under `stable_id`, no `degraded_reason` | it works                                                                                                      |
+| `degraded_reason`, with or without an answer                       | the server's provider key is wrong or out of quota. An answer beside it matched words only                    |
+| `"reason":"unpublished"`                                           | nothing was ever published: `pnpm refresh` ([ingesting.md](./ingesting.md))                                   |
+| `"reason":"abstained"`                                             | it looked, and nothing it may show you answers the question ([more](./ingesting.md#it-says-it-does-not-know)) |
+| `ksor-uncalibrated`                                                | the floor in `instance.md` is not valid, so it declines everything: calibrate                                 |
+| a web page                                                         | the rule that sends everything to the site comes before the one that serves `/mcp`                            |
 
 `/health` tells a person what is being served:
 
@@ -610,6 +865,13 @@ tells you what to do:
   has searched since the server started, which is one more reason to send a search.
 - **`published_at`** is when that version went live. An old time is not a fault: a
   record nobody changes is not published again.
+- **The website may name another commit**, as `source_commit` in its `llms.txt`. That is
+  not a fault either: it is often built just before the commit. When this prints nothing,
+  both come from the same record:
+
+  ```sh
+  git diff --stat <one commit> <the other> -- knowledge .ksor instance.md
+  ```
 
 **To notice that publishing has stopped working**, have your monitor look for the
 oldest merge that is not being served yet. `<source>` is the first 40 characters of
