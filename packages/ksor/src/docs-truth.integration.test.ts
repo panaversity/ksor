@@ -1492,6 +1492,24 @@ describe("deploying.md opens with the whole order, zero to live", () => {
   });
 });
 
+/**
+ * `ksor-generated-stale` compares the body. A new title, description or audience on an
+ * approved document builds with no word said, and both pages promised a refusal
+ * (tried 2026-12-23).
+ */
+describe("a page that promises a refusal for a changed document says what it does not cover", () => {
+  for (const page of [
+    "packages/ksor/README.md",
+    `${SCAFFOLD}/README.md`,
+    `${SCAFFOLD}/AGENTS.md`,
+  ]) {
+    it(page, () => {
+      const text = read(page).replace(/\s+/g, " ");
+      expect(text).toMatch(/title, description or (list of )?readers.{0,20} (is|are) not refused/);
+    });
+  }
+});
+
 /** Examples a reader copies whole, held to the file they copy over. */
 describe("an example that stands for a whole file is that file", () => {
   it("serving.md's `.mcp.json` is the emitted one, plus the reader's record", () => {

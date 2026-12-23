@@ -210,8 +210,9 @@ pnpm build
   You need it the first time only.
 - **The build lists each document it left out**, and why.
 - **Commit after the build**, so that the index pages it writes are in the same commit.
-- **Changed an approved document? Approve it again.** The build refuses
-  `ksor-generated-stale` until you do.
+- **Changed the text of an approved document? Approve it again.** The build refuses
+  `ksor-generated-stale` until you do. A new title, description or list of readers
+  (`ksor.audience`) is not refused, so look for those when you review a change.
 - **Moving a document changes every page that links to it**, so each of those needs
   approving again too: [`docs/writing.md`][writing], "Moving a document".
 
