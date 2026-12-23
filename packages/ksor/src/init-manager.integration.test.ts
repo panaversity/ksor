@@ -436,8 +436,7 @@ describe("ksor init meets the invoking package manager", () => {
       [AGENTS.bun, "bun add --cwd system/site <name>"],
     ] as const) {
       const guide = readFileSync(path.join(scaffold(agent).root, "AGENTS.md"), "utf8");
-      expect(guide.split("**A package for the site**"), agent).toHaveLength(2);
-      expect(guide, agent).toContain(command);
+      expect(guide, agent).toContain(`Any other package:\n  \`${command}\`.`);
     }
   });
 

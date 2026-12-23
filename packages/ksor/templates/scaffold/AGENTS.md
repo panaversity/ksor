@@ -285,29 +285,11 @@ You own `system/site/` outright — these are the seams, cheapest first:
   accented follows.
 - **Logo and favicon** — replace `system/site/app/icon.png`, which is
   both.
-- **Components** — the site is a shadcn/ui project (`system/site/components.json`),
-  so `pnpm dlx shadcn@latest add <name> -c system/site` writes one into
+- **Components** — the site is a shadcn/ui project:
+  `pnpm dlx shadcn@latest add <name> -c system/site` writes one into
   `system/site/components/ui/`, in the site's colours. Look there first: badge,
-  button, card, dropdown-menu, progress and separator are in use. A new one can add
-  a package: commit `package.json` and the lockfile with it.
-
-<!-- ksor:pm pnpm -->
-
-- **A package for the site** — `pnpm -C system/site add <name>`, from the project folder.
-
-<!-- /ksor:pm -->
-<!-- ksor:pm npm -->
-
-- **A package for the site** — `npm install -w system/site <name>`, from the project
-  folder. `--prefix`, as the scripts use it, writes a second lockfile.
-
-<!-- /ksor:pm -->
-<!-- ksor:pm bun -->
-
-- **A package for the site** — `bun add --cwd system/site <name>`, from the project folder.
-
-<!-- /ksor:pm -->
-
+  button, card, dropdown-menu, progress and separator are in use. Any other package:
+  `pnpm -C system/site add <name>`. Commit `package.json` and the lockfile.
 - **Anything deeper** — edit the site like the Next.js app it is; critical
   rule 1 still holds. The whole shell is replaceable behind a five-clause contract:
   render the record, `llms.txt`, per-page md artifacts, browser smoke, and no
