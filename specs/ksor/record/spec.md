@@ -636,7 +636,11 @@ paths one apart in case; a concept `x.md` beside a directory `x/`),
 `.html`/`.htm` that is not a `<name>.sim.html` carried page — refused in its
 own words, because it is the one extension an author gets right and still has
 refused — anything but markdown, `png/jpg/jpeg/gif/svg/webp` and `.sim.html`), `ksor-asset-corrupt` (a PNG
-whose signature or chunk CRC fails), `ksor-attachment-near-miss` (`.yml`,
+whose signature or chunk CRC fails), `ksor-asset-active` (an SVG that could run
+code when opened at its own address: a script element, `foreignObject`, an
+`on…` handler, a `javascript:` link, a stylesheet transform, or an entity that
+stands for markup or another file — a plain entity declaration is admitted,
+because old Illustrator exports carry them), `ksor-attachment-near-miss` (`.yml`,
 `.json`, `.markdown` one character off a companion), `ksor-link-dead` (a
 record-internal link that resolves to no concept, companion, asset,
 directory, index or the root), `ksor-link-escapes` (a `..` that climbs out of
