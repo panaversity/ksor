@@ -17,7 +17,7 @@ import type pg from "pg";
 
 import { isPipelined } from "@panaversity/ksor-postgres";
 
-import { admitted, ADMITTED, ADMITTED_CTE, admittedCte } from "./admit.js";
+import { admitted, ADMITTED, ADMITTED_CTE, admittedCte, rowAdmits } from "./admit.js";
 import {
   GOVERNANCE_COLUMN_COUNT,
   governanceColumns,
@@ -70,6 +70,10 @@ live AS (
  * deprecated, expired or de-verified goes on reading in full for the token's
  * life. Outline judges on the generation it walks, which is the generation its
  * rows describe.
+ *
+ * That is one half. The pinned row is asked too (`rowAdmits`), because its TEXT
+ * is what a read hands over: a page rewritten for everybody would otherwise
+ * show a public caller the text it held while it was for staff, or a draft.
  */
 const DENIED_LIVE_CTE = deniedCte("denied_live", "live");
 const ADMITTED_LIVE_CTE = `${DENIED_LIVE_CTE},
@@ -120,7 +124,7 @@ JOIN content_nodes self ON self.node_id = n.node_id AND self.tenant_id = $1
 JOIN live ON TRUE
 JOIN content_nodes now ON now.tenant_id = $1 AND now.generation = live.gen
                       AND now.stable_id = self.stable_id
-WHERE n.slug = $4 AND ${DENY} AND ${ADMITTED_LIVE}
+WHERE n.slug = $4 AND ${DENY} AND ${ADMITTED_LIVE} AND ${rowAdmits("self")}
 ORDER BY n.path`;
 
 /**
@@ -139,7 +143,7 @@ JOIN live ON TRUE
 JOIN content_nodes now ON now.tenant_id = $1 AND now.generation = live.gen
                       AND now.stable_id = n.stable_id
 WHERE n.tenant_id = $1 AND n.stable_id = $4 AND n.status = 'published' AND ${DENY}
-  AND ${ADMITTED_LIVE}`;
+  AND ${ADMITTED_LIVE} AND ${rowAdmits("n")}`;
 
 /**
  * The document that was once at $4 (`ksor.moved_from`), by its FULL old

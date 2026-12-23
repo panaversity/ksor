@@ -112,6 +112,12 @@ time, not only at issue time. A document that moved since the snapshot and is
 asked for by its old address is read as it is now (`snapshot: "refreshed
 (moved)"`, [moved pages](../moved-pages/spec.md) §2).
 
+**A pin opens only what the caller could have read then.** Admission is asked of
+the record as it is now AND of the version the text comes from. A page that was a
+draft, or for other readers, in the pinned version is read as it is now, with
+`snapshot: "refreshed (not in that version)"` — the same answer as for a page that
+version did not have.
+
 **Serving fails safe** (decision 7). Serve refuses to boot unauthenticated
 at all: a local run says so explicitly with `KSOR_AUTH=disabled-local` and
 binds loopback; a public bind additionally refuses unless the SSO door is
