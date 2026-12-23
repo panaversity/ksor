@@ -27,6 +27,7 @@ import { createRemoteJWKSet, errors as joseErrors, jwtVerify } from "jose";
 
 import { defaultWarn, type Env, type WarnLog } from "./env.js";
 import { resolveJwks, type JwksResolution } from "./jwks-discovery.js";
+import { portHint } from "./serve.js";
 
 export type AuthConfig = {
   /** The AS base; JWKS at `${ssoUrl}/api/auth/jwks`. */
@@ -290,7 +291,8 @@ export function buildAuth(
       "nobody has said who may read this record — refusing to boot unauthenticated\n" +
         (deps.loopback === false
           ? `  fix: ${signIn}\n` +
-            "  or, only if anyone who can reach this server may read the record: KSOR_AUTH=disabled-public"
+            "  or, only if anyone who can reach this server may read the record: KSOR_AUTH=disabled-public" +
+            portHint(env)
           : "  fix: for a server only this machine can reach, set KSOR_AUTH=disabled-local in .env\n" +
             `  or, ${signIn}`),
     );

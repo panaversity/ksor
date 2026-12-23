@@ -67,3 +67,16 @@ export function resolveBind(env: Env = process.env): Bind {
   }
   return { host, port: Number(raw) };
 }
+
+/**
+ * The last line of a refusal to serve everyone, when PORT is what made the
+ * server public. Empty when it is not: somebody who asked for another port on
+ * their own computer is told about sign-in, and not about the port.
+ */
+export function portHint(env: Env): string {
+  if (!env.PORT || env.KSOR_MCP_HOST) return "";
+  return (
+    `\n  or, for another port on your own computer: KSOR_MCP_PORT=${env.PORT} instead of ` +
+    `PORT=${env.PORT}, which is how a hosting service makes a server public`
+  );
+}

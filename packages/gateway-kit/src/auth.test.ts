@@ -140,6 +140,21 @@ describe("buildAuth postures (the smoke-test list)", () => {
     expect(said(false)).toContain("KSOR_AUTH=disabled-public");
   });
 
+  it("says which setting changes the port when PORT is what made the server public", () => {
+    const said = (env: Record<string, string>, loopback = false): string => {
+      try {
+        buildAuth(env, { loopback });
+      } catch (error) {
+        return (error as Error).message;
+      }
+      return "it booted";
+    };
+    expect(said({ PORT: "8081" })).toContain("KSOR_MCP_PORT=8081 instead of PORT=8081");
+    expect(said({ PORT: "8081" }), "the refusal itself stands").toContain("refusing to boot");
+    expect(said({ PORT: "8081", KSOR_MCP_HOST: "0.0.0.0" })).not.toContain("KSOR_MCP_PORT");
+    expect(said({}), "nothing set PORT").not.toContain("KSOR_MCP_PORT");
+  });
+
   it("an empty audience allowlist refuses to boot (confused deputy)", () => {
     const env = { ...SSO_ENV, KSOR_JWT_ALLOWED_AUDIENCES: " , ," };
     expect(() => buildAuth(env)).toThrowError(AuthConfigError);
