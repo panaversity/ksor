@@ -508,7 +508,8 @@ that no surface carried out and that every later check agreed with. The honest
 case, a file deleted earlier that must stay withdrawn (or a path that must not
 appear), is said with `--already-removed`; said of something that is still
 there it is refused too (`ksor-takedown-not-removed`), because the next build
-would refuse the entry.
+would refuse the entry. The report then lists the ids like the one named that
+the record still holds, because a slip here withdraws nothing.
 
 `--instance` is resolved by the ONE rule every verb shares
 (an `instance.md`, or a directory at or below the record root); taking the
