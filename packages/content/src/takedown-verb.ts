@@ -52,6 +52,8 @@ export type TakedownMode =
 
 export interface TakedownArgs {
   readonly stableId: string | undefined;
+  /** What was typed after it. */
+  readonly others: readonly string[];
   readonly scope: string | undefined;
   readonly reason: string | undefined;
   readonly revoke: string | undefined;
@@ -97,6 +99,13 @@ export function planTakedown(args: TakedownArgs): Planned {
       "ksor-takedown-ambiguous",
       "more than one act was named in one invocation",
       "run one act at a time: a denial, --revoke, --removed, --apply, --list or --ledger",
+    );
+  }
+  if (args.others.length > 0) {
+    return refuse(
+      "ksor-takedown-ambiguous",
+      `one page is withdrawn at a time, and more was named: ${args.others.slice(0, 5).join(", ")}${args.others.length > 5 ? ", …" : ""}. Nothing is withdrawn`,
+      "run it once for each page, or withdraw their folder: ksor takedown --actor <who> --reason <why> --scope subtree knowledge/<folder>. A reason of several words goes in quotes",
     );
   }
   if (args.alreadyRemoved && (args.stableId ?? "") === "") {

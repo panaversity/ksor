@@ -1049,6 +1049,7 @@ async function takedownCommand(args: string[]): Promise<number> {
 
   const planned = planTakedown({
     stableId: positionals[0],
+    others: positionals.slice(1),
     scope: values.scope,
     reason: values.reason,
     revoke: values.revoke,
