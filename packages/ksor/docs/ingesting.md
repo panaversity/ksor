@@ -14,6 +14,9 @@ embedding cost on every cold start and would need write credentials at runtime.
 So **a first deploy with no ingest serves an empty record.** It is not broken;
 nothing was ever published to it.
 
+Commands here are spelled for pnpm. In a project made with npm, read
+`npm run refresh` for `pnpm refresh` and `npx ksor` for `pnpm exec ksor`.
+
 ## `ksor ingest` or `pnpm refresh`?
 
 Both, and they are not alternatives — one contains the other.
@@ -96,10 +99,10 @@ document history): a `stable` document whose body differs from a committed versi
 that was `stable`, without `generated.at` having advanced past that version's,
 is refused `ksor-generated-stale`, before anything is written. The stamp dates
 the text, so leaving it alone and moving it backward are refused alike.
-The fix is the one it prints — have the new text approved and run `ksor approve`,
-which moves `generated.at` and `ksor.approval.at` together — and the check
-reads every committed version of the file, so an edit committed without a bump
-is refused on a clean tree too.
+The fix, once somebody who may approve it has read the new text, is
+`pnpm exec ksor approve <file> --by human:<you>`: it dates the text now and
+approves it again. The check reads every committed version of the file, so an
+edit committed without a new approval is refused on a clean tree too.
 
 Ingest reads git for this, and a container that received the record without
 its `.git` cannot. It then prints `change-control: not checked` on stderr and
@@ -144,7 +147,7 @@ Something wrong went out. `ksor rollback` serves the previous generation again,
 without embedding anything:
 
 ```sh
-pnpm exec ksor rollback --instance instance.md                             # what readers would gain and lose
+pnpm exec ksor rollback --instance instance.md                             # what readers would gain, lose, and get in an older version
 pnpm exec ksor rollback --instance instance.md --apply --actor human:<you>  # do it
 ```
 
@@ -228,23 +231,16 @@ keeps those rows, whoever asks. Three things to know:
 ## Did it work?
 
 The failure this page opens with — a healthy door serving an empty record — is
-invisible unless you look. Three checks, cheapest first:
+invisible unless you look. Look at `generation` in `/health`:
 
 ```sh
-# 1. the door knows which corpus it serves, and its embedding space is intact
 curl -s http://127.0.0.1:8080/health
-
-# 2. something is actually published — ask for the record's structure
-curl -s -X POST http://127.0.0.1:8080/mcp \
-  -H 'content-type: application/json' \
-  -H 'accept: application/json, text/event-stream' \
-  -H 'mcp-protocol-version: 2025-11-25' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"outline","arguments":{}}}'
 ```
 
-An empty `nodes` array means nothing was published — the ingest did not run, or
-ran without `--flip`. Then search for a phrase you know is in the record and
-check the hits carry `provenance.stable_id` and `generation`.
+It names the commit being served. `NONE` means nothing was published: the ingest
+did not run, or ran without `--flip`. Then ask one real question, which is the only
+check that uses the provider key:
+[Verifying a deployment](./deploying.md#verifying-a-deployment).
 
 **`provenance.stable_id` is also how you name a document to `takedown`.** It is
 `knowledge/<path-without-.md>` — always, since path is identity and nothing
@@ -320,6 +316,9 @@ tables.
   to `main` is not covered.
 - **It publishes `main` as it is when it runs**, never another branch, and never
   an older commit when an old run is repeated.
+- **So the branch must be called `main`.** A project made before 0.0.75 may be on
+  `master`, and then the job never runs and nothing says so. Rename it before you push:
+  `git branch -m main`.
 - **The daily run costs nothing when nothing changed.** It retries a publish that
   failed, and calls the deploy hook, so a website drops a document whose
   `stale_after` passed on a day nobody merged anything.
@@ -399,9 +398,10 @@ the direct endpoint only if you actually hit pooler connection limits.
 
 ## Turning the abstention gate on
 
-This is a separate act, done once, **after** the record is serving — because it
-is a measurement of this corpus in this embedding space, and there is nothing to
-measure until the corpus is in there.
+This is a separate act, done once, **after the record is published and before you
+build the agent server for a host**. It measures this corpus in this embedding
+space, so there is nothing to measure until the corpus is in there. It needs no
+running server.
 
 ```sh
 pnpm exec ksor calibrate --instance instance.md
@@ -435,7 +435,10 @@ different distributions and must never be compared as interchangeable.
 Either way it ends with a block to paste into **`instance.md`**'s frontmatter,
 exactly as printed — the floor, the measurement recorded beside it as a comment, and
 `floor_digest`, the digest of the retrieval predicate the floor was measured
-through. Paste it, then restart `ksor serve`: the floor is read at boot.
+through. Paste it, commit, and restart `ksor serve`: the floor is read at boot.
+**A container or a Worker carries its own copy of `instance.md`, so there a restart
+changes nothing: build and deploy it again.** `/health` shows the floor in use under
+`abstain_gate`.
 
 ```yaml
 retrieval:
@@ -446,19 +449,20 @@ retrieval:
 If the file already declares `retrieval:`, merge the keys into the block it has
 rather than adding a second one — a duplicate key is refused.
 
-A measurement that does not separate in-corpus from out-of-corpus prints **no
-floor at all**, and a `vector_floor: uncalibrated` block instead. That block is
-the fail-closed state: every serve refuses until a real number replaces it.
+**The first line says whether there is a floor at all.** `NO usable floor` means that
+some question your record does not cover scored as high as one it does. You then have
+two choices:
 
-Until you do, `/health` reports the gate as `OFF (no floor declared — will not
-refuse out-of-corpus questions)` and every search envelope carries
-`gate: "off"`. That is honest absence, and an agent reading the envelope knows
-an answer is not evidence of coverage.
+- **Leave `retrieval:` out.** The server answers every question from the closest
+  passage it has. `/health` says the gate is `OFF`, and every reply carries
+  `gate: "off"`, so an agent knows that an answer does not prove the record covers it.
+- **Paste the block it prints**, `vector_floor: uncalibrated`. The server refuses every
+  question until a real number replaces it.
 
 **Never copy a floor from another corpus.** The number means nothing away from
 the corpus and embedding space it was measured in.
 
-If calibrate reports `NOT separable`, read what it names underneath: it lists
+To get a floor, read what it names underneath: it lists
 the out-of-corpus probes that scored at or above your weakest in-corpus
 question. Usually one of them is a question your record actually answers, and it
 belongs on the in-corpus side — moving it separates the measurement. Sometimes
@@ -515,7 +519,60 @@ know about what it is:
 - **It is not a calibration.** When it says WATCH, re-run `ksor calibrate` —
   that is the measurement, and it is the thing that produces a new number.
 
+## It says it does not know
+
+"This record does not cover that" is often the right answer. When you believe the
+record does cover it, look at these in order. Ask the assistant for the `search`
+reply it got, or [send the search yourself](./deploying.md#verifying-a-deployment).
+
+1. **Read the reason.** Only `"reason":"abstained"` means it looked and declined.
+
+   | the reply holds          | do this                                                                                                      |
+   | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+   | `"reason":"unavailable"` | the server's provider key is wrong or out of quota. `embedding_provider` in `/health` says if it was refused |
+   | `"reason":"unpublished"` | `pnpm refresh`: nothing was ever published                                                                   |
+   | `ksor-uncalibrated`      | [measure the floor](#turning-the-abstention-gate-on): the one in `instance.md` is not valid                  |
+   | `"reason":"abstained"`   | go on to 2                                                                                                   |
+
+2. **Ask whether this server has the document at all**, by its path without `.md`:
+
+   ```sh
+   curl -s http://127.0.0.1:8080/mcp \
+     -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read","arguments":{"slug":"knowledge/policies/leave"}}}'
+   ```
+
+   `no document with slug` never says why, because a reader must not learn that a
+   restricted page exists. You can find out from the repository:
+
+   | the cause                                                                     | how to see it                                                           |
+   | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+   | it is a draft, was replaced, has passed `stale_after`, or is not yet in force | `pnpm exec ksor build` names each document it left out, and why         |
+   | it was approved or edited after the last publish                              | `generation` in `/health` names the commit being served. `pnpm refresh` |
+   | it is for an audience this server does not serve                              | `ksor.audience` in the document, against `KSOR_AUDIENCE` on the server  |
+   | it was withdrawn                                                              | `pnpm exec ksor takedown --instance instance.md --ledger`               |
+
+3. **It has the document and still declines: look at the floor.** The reply shows
+   both numbers, `gate.floor` and `top_cosine`. If the question is a fair one, add it
+   to a file of real questions and measure again with
+   `pnpm exec ksor calibrate --instance instance.md --queries-file questions.txt`.
+   Do not lower the number by hand: it is also what makes the server refuse a
+   question your record does not answer.
+
+4. **The document does not say it.** Then the refusal is right and the record has a
+   gap. Have the owner write the answer down.
+
 ## Withdrawing a document
+
+Withdrawing is for a text nobody may see any more, such as after a legal request.
+Three other things look like it and are not:
+
+| what you want                  | do this                                                                                                 |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| nobody may read it from now on | a takedown: this section                                                                                |
+| a newer document replaces it   | `status: deprecated` with `ksor.superseded_by`. People still find the page, marked; agents no longer do |
+| only some people may read it   | change `ksor.audience`, then publish and rebuild the site                                               |
+| the last publish was a mistake | [undo the publish](#undoing-a-publish)                                                                  |
 
 A takedown is a committed ledger entry FIRST and a database row second, written
 in one act — so it reaches the door immediately and the site at its next build,
@@ -529,12 +586,13 @@ pnpm exec ksor takedown --instance instance.md <stable-id> \
 The stable id is what a search result reports as `provenance.stable_id`:
 `knowledge/<path-without-.md>`.
 
-| to…                                                       | add                                                                       |
-| --------------------------------------------------------- | ------------------------------------------------------------------------- |
-| withdraw a section and everything ever added beneath it   | `--scope subtree`                                                         |
-| record the entry where no database is reachable           | `--file-only`; without it, an unset DSN is refused by name                |
-| write the rows for entries that reached the database late | `--apply`                                                                 |
-| record that a withdrawn document was then deleted         | `--removed <entry-id>`, not `--revoke`: a revocation says the hold LIFTED |
+| to…                                                       | add                                                                                                                                      |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| withdraw a section and everything ever added beneath it   | `--scope subtree`                                                                                                                        |
+| record the entry where no database is reachable           | `--file-only`; without it, an unset DSN is refused by name                                                                               |
+| write the rows for entries that reached the database late | `--apply`                                                                                                                                |
+| withdraw a document whose file was deleted earlier        | `--already-removed`; without it, a name that matches no document is refused (`ksor-takedown-unmatched`) and the closest names are listed |
+| record that a withdrawn document was then deleted         | `--removed <entry-id>`, not `--revoke`: a revocation says the hold LIFTED                                                                |
 
 `--actor` is required, and there is no default. A name taken from the
 environment reads like a person and is whatever the shell happened to be
