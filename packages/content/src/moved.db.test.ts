@@ -24,7 +24,7 @@ import { grantIngest } from "./grant.js";
 import { instanceOf, profileDoc, writeRecord } from "./ingest/fixtures/record-fixture.js";
 import { keyRingFromEnv, mint } from "./lib/snapshot.js";
 import { applySchema } from "./schema.js";
-import { readDocument, type ServiceContext } from "./service.js";
+import { outlineDocuments, readDocument, type ServiceContext } from "./service.js";
 
 const adminDsn = process.env["KSOR_DB_URL"] ?? "";
 const DB = `ksor_moved_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
@@ -183,11 +183,25 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       }
     }
 
+    /** What `outline` answers for `address`: what is under it, or the refusal's words. */
+    async under(address: string, door: ServiceContext = this.door()): Promise<string> {
+      try {
+        const { nodes } = await outlineDocuments(door, { node: address });
+        return `${nodes.length} under it`;
+      } catch (error) {
+        const said = `${(error as Error).name}: ${(error as Error).message}`;
+        return said.replaceAll(address, "<address>");
+      }
+    }
+
     /** The old address answers exactly as an address where nothing ever was. */
     async tellsNothing(viewer: readonly string[] = ["public"]): Promise<void> {
       const said = await this.at(OLD, viewer);
       expect(said).toContain("no document with slug");
       expect(said).toBe(await this.at(NEVER, viewer));
+      const listed = await this.under(OLD, this.door(viewer));
+      expect(listed).toContain("no node with slug");
+      expect(listed).toBe(await this.under(NEVER, this.door(viewer)));
     }
   }
 
@@ -229,6 +243,7 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       expect(await w.at(OLD), "the control").toBe(NEW);
       const door = { ...w.door(), minTrustTier: 2 as const };
       await expect(readDocument(door, OLD)).rejects.toThrow(/no document with slug/);
+      expect(await w.under(OLD, door)).toBe(await w.under(NEVER, door));
     });
 
     it("and staff, who may read it, are led to it", async () => {
@@ -279,6 +294,7 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       expect(reply.text).toContain(TEXT);
       expect(reply.provenance).toMatchObject({ stable_id: NEW, generation: 2 });
       expect(reply.snapshot_status).toBe("unpinned");
+      expect(await w.under(OLD), "outline takes what read takes").toBe(await w.under(NEW));
     });
 
     it("answers to its full old address only, so it never stands in for a live page", async () => {

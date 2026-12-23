@@ -539,12 +539,12 @@ breaks its page in the preview. Contract: `specs/ksor/pictures/spec.md`.
 ### A moved document keeps its old address (after 0.0.75)
 
 `ksor.moved_from` on a document lists the addresses it had before
-(`specs/ksor/moved-pages/spec.md`, decision 43). `read` with the full old id
-returns the document under its current one, and the site has a page at the old
-address that sends the reader on; quiz answers and flashcard progress follow.
-For anybody who may not read the document, the old address answers as if
-nothing had ever been there. The record is refused when an old address is in
-use, claimed twice or withdrawn.
+(`specs/ksor/moved-pages/spec.md`, decision 43). `read` and `outline` take the
+full old id, and `read` returns the document under its current one, and the
+site has a page at the old address that sends the reader on; quiz answers and
+flashcard progress follow. For anybody who may not read the document, the old
+address answers as if nothing had ever been there. The record is refused when
+an old address is in use, claimed twice or withdrawn.
 
 Withdrawing the document withdraws its old addresses. `ksor takedown` on an
 address it has left is refused and names the current one, and withdrawing a
@@ -560,9 +560,8 @@ a packed tarball in a browser, using the fake embedding provider.
 
 Not built: a `ksor move` command, redirect rules for hosts, and following an
 old path through history in the change check, so `ksor-generated-stale` does
-not see an edit made in the same change as a move. `outline` does not follow
-old addresses. A rollback cannot recognise a page that was moved without
-`moved_from`, given fewer readers and edited.
+not see an edit made in the same change as a move. A rollback cannot recognise
+a page that was moved without `moved_from`, given fewer readers and edited.
 
 ### A record of 800 documents (after 0.0.73)
 
