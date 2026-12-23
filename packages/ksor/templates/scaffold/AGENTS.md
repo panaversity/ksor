@@ -127,7 +127,8 @@ say how to fix it.
   never put a secret in one. `id`, `name`, `visibility`, `owner` and `sor_id` at
   the top level are refused by name.
 - **Notes to the team are not published:** `<!-- … -->` in the text and `# …` in
-  the frontmatter. Anyone who can clone the repository still reads them.
+  the frontmatter. Anyone who can clone the repository still reads them, and
+  the body of `instance.md` is sent to agents whole, notes included.
 
 ### Structuring the record
 

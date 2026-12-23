@@ -119,10 +119,10 @@ ingested before you named it keeps the value until `ksor gc` removes it.
 
 Editors' notes are never published: `<!-- … -->` and an unused `[//]: # (…)` in
 the text, and `# …` in the frontmatter. The site, the bundles and the MCP server
-carry an empty `<!-- -->` where the note was. Comments inside code samples are
-kept, since the page shows them. Anyone who can clone still reads every note.
-The body of `instance.md` is different: it is the MCP server's instructions, and
-it is sent as you wrote it.
+carry an empty mark, such as `<!-- -->`, where a note was in the text. Comments
+inside code samples are kept, since the page shows them. Anyone who can clone
+still reads every note. The body of `instance.md` is different: it is the MCP
+server's instructions, and it is sent as you wrote it.
 
 The site shell
 at `system/site/` is replaceable behind a five-clause surface contract — the
