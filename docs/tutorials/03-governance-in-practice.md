@@ -9,19 +9,16 @@ every surface through a ledger, then put back. Fourteen times the record will
 refuse to publish something, and each time it is right — eleven on the path
 this tutorial walks, and three more on branches it only names.
 
-Every command and every output below was run on 2026-09-02 and pasted as it
-appeared, with two conventions. Hashes are shortened — a `build_id` to
-`sha256:…`, a document's `sha256` in the lock to its first characters —
-because the first hashes the toolchain version along with the record and the
-second hashes bytes you will have typed for yourself, so neither will match
-yours. And every build prints a `source:` line naming the commit it read and a
-`wrote …` line naming what it wrote; both are shown where they are the point
-and left out where they are not. The counts and the refusals will match yours, and
-timestamps and the ledger's entry ids carry the instant you ran them. ksor says more
-now than it did that day. The lines that name what a build held back from the public
-version are shown once, in the step they belong to, as they printed on 2026-12-23.
-Two are left out: which documents nobody but their writer approved, and which
-changed after somebody reviewed them.
+Every command below was run on 2026-12-23, from the **Do it yourself** folds, and
+its output pasted as it appeared, with three conventions. Hashes are shortened — a
+`build_id` to `sha256:…`, a document's `sha256` in the lock to its first characters —
+because the first hashes the toolchain version along with the record and the second
+hashes bytes you will have typed for yourself, so neither will match yours. Every
+build also prints a `source:` line naming the commit it read, a list of who approved
+what, and a `wrote …` line naming what it wrote: they are shown where they are the
+point and left out where they are not. So is the last line of a refusal, which says to
+type `npx ksor` where it says `ksor`. The counts and the refusals will match yours;
+timestamps and the ledger's entry ids carry the instant you ran them.
 
 **You need** the `handbook` from tutorial 2, and nothing else — no database,
 no key. Each step gives you a prompt for your coding agent, and the same work
@@ -37,9 +34,11 @@ npx ksor build
 ```
 
 ```
-ksor build: 3 document(s), 3 admitted to a machine surface at 2026-09-02T13:32:59.564Z
-source: 3177e1bc4a3977a852ca4b5c96ea7730a09f82c6
-  wrote build.lock.json — build_id sha256:…
+ksor build: 3 document(s), 3 approved and current for everyone
+source: 9376bea43d3b2374e616e4425dfd6d3987e58685 (the last commit that changed the record)
+  approved by whoever wrote them, or reviewed by nobody else (the names are the record's, not proof):
+    human:priya — approved 3
+  build.lock.json has not changed — build_id sha256:…
 ```
 
 Three documents, all public, all approved by `human:priya`. Now the rest.
@@ -83,18 +82,23 @@ Then `npx ksor build`, and `npm run build` for the site.
 </details>
 
 ```
-ksor build: 3 document(s), 3 admitted to a machine surface at 2026-12-23T14:39:19.163Z
+ksor build: 3 document(s), 2 approved and current for everyone, 3 for internal
   1 document(s) held back from the public version, or from part of it:
     finance/late-claims.md — for internal only
+  1 page(s) that everyone could read at the last committed build are now for fewer readers:
+    finance/late-claims.md — now for internal only
+    What was public stays online until you publish the website again. If you run a server for
+    assistants, they get it until the next `npm run refresh`. Earlier copies stay in git.
 ```
 
-Still three admitted — that count is documents admitted to _some_ viewer.
-The lock has it for every document:
+Two for everyone, three for employees: the count is given for each audience. And the
+build says what it cannot do for you: a page that was public stays online until you
+publish the website again. The lock has it for every document:
 
 ```
   {
     "path": "finance/late-claims.md",
-    "sha256": "2c2d239cca1f902a…",
+    "sha256": "a42b4d47c4a6414c…",
     "status": "stable",
     "audience": [
       "internal"
@@ -165,13 +169,13 @@ A `verified` entry on the document, and a name for Omar in `.ksor/people.yaml`:
 
 ```yaml
 verified:
-  - { by: "human:omar", at: 2026-09-02T14:00:00Z }
+  - { by: "human:omar", at: 2026-12-23T19:32:00Z }
 ```
 
 </details>
 
 ```
-ksor build: 3 document(s), 3 admitted to a machine surface at 2026-09-02T13:35:19.929Z
+ksor build: 3 document(s), 2 approved and current for everyone, 3 for internal
 ```
 
 Nothing about admission moved — a tier is not permission. What moved is the
@@ -179,9 +183,9 @@ page's strip, and the twin now says `trust_tier: human-reviewed`:
 
 ```
 Status     stable
-Trust      human-reviewed   Omar Haddad · 2026-09-02
+Trust      human-reviewed   Omar Haddad · 2026-12-23
 Owner      Priya Patel
-Approved   Priya Patel · 2026-09-02
+Approved   Priya Patel · 2026-12-23
 ```
 
 The tier is derived from `verified`, never declared: no entry is `unverified`,
@@ -206,50 +210,54 @@ ksor build: 1 problem(s) — nothing written:
 ## 3. Lifecycle: a policy that takes effect on a date
 
 > **Ask your agent:**
-> The expense policy takes effect on 1 October 2026 and must be reviewed within
+> The expense policy takes effect on 1 April 2027 and must be reviewed within
 > a year. Record both, and show me what a build publishes today and what it
-> publishes on 1 October.
+> publishes on 1 April.
 
 <details><summary>Do it yourself</summary>
 
 Two instants on the document, each with an explicit offset — a bare
-`2026-10-01` is refused, `ksor-instant-form`, because an embargo has to compare
+`2027-04-01` is refused, `ksor-instant-form`, because an embargo has to compare
 across time zones:
 
 ```yaml
-stale_after: 2027-10-01T00:00:00Z
+stale_after: 2028-04-01T00:00:00Z
 ksor:
-  effective_from: 2026-10-01T00:00:00Z
+  effective_from: 2027-04-01T00:00:00Z
 ```
 
-Then `npx ksor build`, and again with `--as-of 2026-10-01T00:00:00Z`.
+(If 1 April 2027 has passed when you read this, take a date that has not.) Then
+`npx ksor build`, and again with `--as-of 2027-04-01T00:00:00Z`.
 
 </details>
 
-Today's build holds the policy off every machine surface and says so:
+Today's build keeps the policy from every machine surface and says so:
 
 ```
-ksor build: 3 document(s), 2 admitted to a machine surface at 2026-09-02T13:35:52.049Z
-  1 document(s) held off the machine surfaces (llms.txt, llms-full.txt, the markdown twins and the bundles) — each still publishes as a page, with a badge:
-    finance/expense-policy.md — not effective until 2026-10-01T00:00:00.000Z
-  this build decided that at 2026-09-02T13:35:52.049Z and static output cannot re-decide itself:
-    at 2026-10-01T00:00:00.000Z finance/expense-policy.md reaches its effective_from, and until a build runs after that
-    instant these files disagree with `ksor serve`, which evaluates at request time.
-    Rebuild and redeploy on a schedule if this record uses stale_after.
+ksor build: 3 document(s), 1 approved and current for everyone, 2 for internal
+  1 document(s) held back from the public version, or from part of it:
+    finance/late-claims.md — for internal only
+  1 document(s) kept from assistants by a date (llms.txt, llms-full.txt, the markdown copies and the bundles) — each is still a page, with a badge:
+    finance/expense-policy.md — not effective until 2027-04-01T00:00:00.000Z
+  the dates were read at 2026-12-23T19:33:29.972Z, and published files do not change by themselves:
+    at 2027-04-01T00:00:00.000Z finance/expense-policy.md reaches its effective_from. Until you build and publish the
+    website after that, it says one thing and `ksor serve`, which reads the dates at
+    every request, says another. A build every day keeps them together.
 ```
 
 The page still renders, with a badge: a person reading ahead is fine, an
 agent citing a policy not yet in force is not. And the notice means what it
-says — static output decided this once, so a record
-with dates rebuilds on a schedule. Now the same tree, evaluated on 1 October:
+says — static output decided this once, so a record with dates rebuilds on a schedule. Now the same tree, evaluated on 1 April:
 
 ```
-$ npx ksor build --as-of 2026-10-01T00:00:00Z
-ksor build: 3 document(s), 3 admitted to a machine surface at 2026-10-01T00:00:00.000Z
-  this build decided that at 2026-10-01T00:00:00.000Z and static output cannot re-decide itself:
-    at 2027-10-01T00:00:00.000Z finance/expense-policy.md reaches its stale_after, and until a build runs after that
-    instant these files disagree with `ksor serve`, which evaluates at request time.
-    Rebuild and redeploy on a schedule if this record uses stale_after.
+$ npx ksor build --as-of 2027-04-01T00:00:00Z
+ksor build: 3 document(s), 2 approved and current for everyone, 3 for internal at 2027-04-01T00:00:00.000Z
+  1 document(s) held back from the public version, or from part of it:
+    finance/late-claims.md — for internal only
+  the dates were read at 2027-04-01T00:00:00.000Z, and published files do not change by themselves:
+    at 2028-04-01T00:00:00.000Z finance/expense-policy.md reaches its stale_after. Until you build and publish the
+    website after that, it says one thing and `ksor serve`, which reads the dates at
+    every request, says another. A build every day keeps them together.
 ```
 
 Admitted — and the notice has moved to the next boundary, the review date a
@@ -258,24 +266,26 @@ year out. It names one instant at a time: the next one this tree crosses.
 This is the product invariant, worth running with your own hands: same tree,
 same toolchain, same `as_of` gives the same `build_id`. Build twice at that
 instant and diff the locks — nothing. Then evaluate a year later, past the
-review date, and diff against the October lock:
+review date, and diff against the April lock:
 
 ```
-$ npx ksor build --as-of 2027-10-01T00:00:00Z
-ksor build: 3 document(s), 2 admitted to a machine surface at 2027-10-01T00:00:00.000Z
-  1 document(s) held off the machine surfaces (llms.txt, llms-full.txt, the markdown twins and the bundles) — each still publishes as a page, with a badge:
-    finance/expense-policy.md — past stale_after 2027-10-01T00:00:00.000Z
+$ npx ksor build --as-of 2028-04-01T00:00:00Z
+ksor build: 3 document(s), 1 approved and current for everyone, 2 for internal at 2028-04-01T00:00:00.000Z
+  1 document(s) held back from the public version, or from part of it:
+    finance/late-claims.md — for internal only
+  1 document(s) kept from assistants by a date (llms.txt, llms-full.txt, the markdown copies and the bundles) — each is still a page, with a badge:
+    finance/expense-policy.md — past stale_after 2028-04-01T00:00:00.000Z
 ```
 
 ```
 3c3
-<   "build_id": "sha256:0592c0be…",
+<   "build_id": "sha256:64f9e834…",
 ---
->   "build_id": "sha256:b83ab19b…",
+>   "build_id": "sha256:7b1be957…",
 12c12
-<   "as_of": "2026-10-01T00:00:00.000Z",
+<   "as_of": "2027-04-01T00:00:00.000Z",
 ---
->   "as_of": "2027-10-01T00:00:00.000Z",
+>   "as_of": "2028-04-01T00:00:00.000Z",
 41,44c41
 <       "admitted": [
 <         "internal",
@@ -285,14 +295,15 @@ ksor build: 3 document(s), 2 admitted to a machine surface at 2027-10-01T00:00:0
 >       "admitted": []
 ```
 
-The `build_id` hashes what each build **admitted**, not the clock — and the
-toolchain version, so your two ids will not be these. One detail proves it:
-today's build and the 2027 one carry the _same_ id, because both admitted the
+Below that the diff has the checksum and the number of files of each audience's
+version, which changed for the same reason. The `build_id` hashes what each build
+**admitted**, not the clock — and the toolchain version, so your two ids will not be these. One detail proves it:
+today's build and the 2028 one carry the _same_ id, because both admitted the
 same set. Moving `as_of` across an `effective_from` or a `stale_after` changes
 what a build publishes and so changes the id; moving it anywhere else does not.
 
 Before going on, put the policy into effect (`effective_from:
-2026-09-01T00:00:00Z`) and take `stale_after` off so the builds below stay
+2026-12-01T00:00:00Z`) and take `stale_after` off so the builds below stay
 short. A real policy keeps its review date; the notice above is the reminder.
 
 ## 4. Replacing a document
@@ -323,7 +334,7 @@ Write `knowledge/returns-policy.md` as a `stable`, approved document. Then on
 ```yaml
 status: deprecated
 ksor:
-  deprecated: { by: "human:priya", at: 2026-09-02T15:00:00Z }
+  deprecated: { by: "human:priya", at: 2026-12-23T19:33:00Z }
   superseded_by: returns-policy
 ```
 
@@ -333,15 +344,15 @@ public — every reader of the old page must be able to read the new one.
 </details>
 
 ```
-ksor build: 4 document(s), 3 admitted to a machine surface at 2026-12-23T14:39:22.304Z
+ksor build: 4 document(s), 2 approved and current for everyone, 3 for internal
   2 document(s) held back from the public version, or from part of it:
     finance/late-claims.md — for internal only
     refund-policy.md — deprecated: still a page, and not given to assistants
   wrote knowledge/index.md
 ```
 
-Four documents, three admitted: a deprecated document reaches no machine
-surface, so an agent asking about refunds is answered from the current policy
+Four documents, and none of the counts has the old one: a deprecated document reaches
+no machine surface, so an agent asking about refunds is answered from the current policy
 only. For people it stays — above the old page's title, before anything else:
 
 ```
@@ -352,8 +363,8 @@ because the record never deletes what it replaces.
 Status     deprecated
 Trust      unverified   not independently reviewed
 Owner      Priya Patel
-Approved   Priya Patel · 2026-09-01
-Withdrawn  Priya Patel · 2026-09-02
+Approved   Priya Patel · 2026-12-23
+Withdrawn  Priya Patel · 2026-12-23
 ```
 
 And the new page names what it replaced — derived from the pointer, never
@@ -363,7 +374,7 @@ declared:
 Status     stable
 Trust      unverified   not independently reviewed
 Owner      Priya Patel
-Approved   Priya Patel · 2026-09-02
+Approved   Priya Patel · 2026-12-23
 Replaces   Refund policy
 ```
 
@@ -404,7 +415,7 @@ entry". With both:
 
 ```
 takedown: knowledge/finance/late-claims denied (scope: node, expected: present)
-  recorded as `2026-09-02T13:36:37.644Z-8b7a1a` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger
+  recorded as `2026-12-23T19:34:17.769Z-28248d` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger
   --file-only: the entry is written and the row is not — apply it with `ksor takedown --apply` where the database is reachable
 ```
 
@@ -414,23 +425,23 @@ The act is a file, `.ksor/takedowns.yaml`, committed with the record:
 # The takedown ledger (record spec §5): append-only, written only by
 # `ksor takedown`, and validated by the record checker, `ksor build` and
 # ingest. Lift a denial with a revocation entry; never delete a line.
-- id: "2026-09-02T13:36:37.644Z-8b7a1a"
+- id: "2026-12-23T19:34:17.769Z-28248d"
   stable_id: "knowledge/finance/late-claims"
   scope: node
   expected: present
   by: "human:priya"
-  at: "2026-09-02T13:36:37.644Z"
+  at: "2026-12-23T19:34:17.769Z"
   reason: "The director's-claim step is wrong; withdrawn until rewritten"
 ```
 
 ```
-ksor build: 4 document(s), 2 admitted to a machine surface at 2026-12-23T14:39:23.760Z
+ksor build: 4 document(s), 2 approved and current for everyone, 2 for internal
   2 document(s) held back from the public version, or from part of it:
     finance/late-claims.md — withdrawn in .ksor/takedowns.yaml
     refund-policy.md — deprecated: still a page, and not given to assistants
 ```
 
-Two. The procedure is `stable`, approved, and admitted to no viewer at all —
+Employees have two now, as everyone has. The procedure is `stable`, approved, and admitted to no viewer at all —
 the lock says `"admitted": []`, so not the employee build either. Takedown
 overrides every other act. Commit it.
 
@@ -444,8 +455,8 @@ ksor build: 1 problem(s) — nothing written:
 
   .ksor/takedowns.yaml
     problem: ksor-takedown-dangling
-    why: entry `2026-09-02T13:36:37.644Z-8b7a1a` denies `knowledge/finance/late-claims`, which resolves to no concept — a renamed denied document would otherwise republish under its new path
-    fix: restore the file, or record its removal with `ksor takedown --actor <who> --removed 2026-09-02T13:36:37.644Z-8b7a1a` (and deny the new path if it was renamed)
+    why: entry `2026-12-23T19:34:17.769Z-28248d` denies `knowledge/finance/late-claims`, which resolves to no concept — a renamed denied document would otherwise republish under its new path
+    fix: restore the file, or record its removal with `ksor takedown --actor <who> --removed 2026-12-23T19:34:17.769Z-28248d` (and deny the new path if it was renamed)
 ```
 
 Without that check a rename would quietly republish a withdrawn document.
@@ -463,22 +474,22 @@ its entry — never by editing the ledger:
 ```sh
 npx ksor approve knowledge/finance/late-claims.md --by human:priya
 npx ksor takedown --actor human:priya --file-only \
-  --revoke 2026-09-02T13:36:37.644Z-8b7a1a --reason "Rewritten and re-approved"
+  --revoke 2026-12-23T19:34:17.769Z-28248d --reason "Rewritten and re-approved"
 ```
 
 </details>
 
 ```
-takedown: revoked `2026-09-02T13:36:37.644Z-8b7a1a`
-  recorded as `2026-09-02T13:36:40.709Z-75de6e` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger
+takedown: revoked `2026-12-23T19:34:17.769Z-28248d`
+  recorded as `2026-12-23T19:34:23.403Z-19620b` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger
   --file-only: the entry is written and the row is not — apply it with `ksor takedown --apply` where the database is reachable
 ```
 
 ```
-ksor build: 4 document(s), 3 admitted to a machine surface at 2026-09-02T13:36:41.256Z
+ksor build: 4 document(s), 2 approved and current for everyone, 3 for internal
 ```
 
-Three again. The ledger holds two entries and always will: what was withdrawn,
+Three again for employees. The ledger holds two entries and always will: what was withdrawn,
 by whom, why, and when it came back. On the served rung `ksor takedown --apply`
 writes each entry's row under the actor it recorded.
 
@@ -519,7 +530,7 @@ ksor build: 1 problem(s) — nothing written:
 
   .ksor/takedowns.yaml
     problem: ksor-ledger-shrank
-    why: the ledger is append-only and lost `2026-09-02T13:36:40.709Z-75de6e` (seen in git history, build.lock.json)
+    why: the ledger is append-only and lost `2026-12-23T19:34:23.403Z-19620b` (seen in git history, build.lock.json)
     fix: restore the deleted entries; lift a denial with a revocation entry, never by removing a line
 ```
 
@@ -532,7 +543,7 @@ written. Restore the file and the build is green.
 ```
 knowledge/
 ├── finance/
-│   ├── expense-policy.md     ← human-reviewed, effective from 2026-09-01
+│   ├── expense-policy.md     ← human-reviewed, effective from 2026-12-01
 │   └── late-claims.md        ← employees only; withdrawn, rewritten, restored
 ├── refund-policy.md          ← deprecated, pointing at its successor
 └── returns-policy.md         ← the current policy; says what it replaced
@@ -549,7 +560,7 @@ successor that was not there, a withdrawal by nobody, a takedown by nobody, one
 the door could not be told about, a denied document under a new name, and a
 ledger something was deleted from. Three more fire on the branches this
 tutorial only names, and are worth trying by hand: a document declaring the
-`trust_tier` the build derives (`ksor-derived-key`), a bare `2026-10-01` where
+`trust_tier` the build derives (`ksor-derived-key`), a bare `2027-04-01` where
 an instant belongs (`ksor-instant-form`), and a revocation left naming a denial
 somebody deleted (`ksor-ledger-invalid`). And one thing the record did without
 refusing: it held a policy off every machine surface until the day it took

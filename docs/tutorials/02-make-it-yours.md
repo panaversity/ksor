@@ -11,13 +11,12 @@ bring in knowledge that already lives in a file without losing a single number,
 and write down knowledge that has only ever lived in someone's head — and see
 the record refuse, twice, on your behalf.
 
-Every command and every output below was run on 2026-09-02 and pasted as it
-appeared, with one convention: a `build_id` is shown as `sha256:…`, because it
-hashes the toolchain version along with the record and yours will not match.
-The document counts and everything else will. ksor says more now than it did that
-day. A build also names what it held back from the public version, which is shown
-below as it printed on 2026-12-23. The rest is left out here: that `instance.md`
-still has the starter text, and which documents nobody but their writer approved.
+Every command below was run on 2026-12-23, from the **Do it yourself** folds, and
+its output pasted as it appeared, with two conventions. A `build_id` is shown as
+`sha256:…`, because it hashes the toolchain version along with the record and yours
+will not match. And the first build is shown whole: after that, the `source:` line,
+the list of who approved what and the `wrote …` lines are left out where they are
+not the point.
 
 **You need:** the `handbook` from hello world, and one thing of yours — a
 policy PDF, a Word document, a page — or nothing but what you know. For a PDF,
@@ -38,7 +37,15 @@ npx ksor build
 ```
 
 ```
-ksor build: 6 document(s), 6 admitted to a machine surface at 2026-09-02T04:28:55.709Z
+ksor build: 6 document(s), 6 approved and current for everyone
+source: 68040ecd211b03c59fca58b80b1eaff49840bb86 (the last commit that changed the record)
+  instance.md still carries the starter text, so the website and every assistant say this
+  record is about ksor. Run the intake interview (.agents/skills/intake-interview) to describe
+  your own.
+  approved by whoever wrote them, or reviewed by nobody else (the names are the record's, not proof):
+    human:you — approved 1
+    ksor-starter/0.0.78 — approved 5
+  build.lock.json has not changed — build_id sha256:…
 ```
 
 Six published. One is yours, approved by `human:you` — the placeholder the
@@ -62,7 +69,7 @@ authority lists — and leave `ksor-starter/…` where it is, for now:
 
 ```yaml
 approval_authorities:
-  - actors: [human:priya, ksor-starter/0.0.55]
+  - actors: [human:priya, ksor-starter/0.0.78]
 takedown_authorities:
   actors: [human:priya]
 ```
@@ -86,6 +93,11 @@ error: ksor-approver-unauthorised
 ksor build: 1 problem(s) — nothing written:
 
   knowledge/refund-policy.md
+    problem: ksor-approver-unauthorised
+    why: `ksor.approval.by: human:you` is not in the approval authority set the policy resolves for this concept (human:priya, ksor-starter/0.0.78)
+    fix: have an actor the policy names approve it, then run `ksor approve knowledge/refund-policy.md --by human:<you>`, or extend the policy in a reviewed change
+
+  note: where this says `ksor`, type `npx ksor` in this project
 ```
 
 That is correct: an approval by an actor the policy does not authorise is
@@ -95,7 +107,7 @@ handle in the same change — approver, generator, owner — and the record is
 green again:
 
 ```
-ksor build: 6 document(s), 6 admitted to a machine surface at 2026-09-02T04:28:56.671Z
+ksor build: 6 document(s), 6 approved and current for everyone
 ```
 
 Commit it. The record is now Acme's, with the samples still in it.
@@ -160,17 +172,19 @@ Here is that check running on the document as it was first written:
 
 ```
 $ node .agents/skills/add-sources/verify.mjs /tmp/expense.txt knowledge/finance/expense-policy.md
-14
+not in the source, by line of knowledge/finance/expense-policy.md:
+  line 19: 14
 EXIT=1
 ```
 
-One line: `14`. The manual says claims are paid within **10** working days;
-the document said 14. Nothing else about the page was wrong — the headings,
+One value: the `14` on line 19. The manual says claims are paid within **10** working
+days; the document said 14. Nothing else about the page was wrong — the headings,
 the thresholds, the names all matched — and a reader would never have noticed.
 Fix it, and:
 
 ```
 $ node .agents/skills/add-sources/verify.mjs /tmp/expense.txt knowledge/finance/expense-policy.md
+ok: every number, date and name is in the source
 EXIT=0
 ```
 
@@ -180,12 +194,12 @@ sentence that was left out, and it cannot tell a paraphrase from an invention.
 That is what reading it back on the site is for.
 
 ```
-ksor build: 7 document(s), 6 admitted to a machine surface at 2026-12-23T14:39:03.594Z
+ksor build: 7 document(s), 6 approved and current for everyone
   1 document(s) held back from the public version, or from part of it:
     finance/expense-policy.md — draft, until somebody approves it
 ```
 
-Seven documents. Six admitted — the new one is a draft, and a draft reaches no
+Seven documents. Six approved — the new one is a draft, and a draft reaches no
 machine surface.
 
 **Then the question that finds the missing pages.** Your agent should ask,
@@ -211,9 +225,9 @@ it is named like any other source — who, their role, when, and who asked:
 
 ```yaml
 sources:
-  - id: priya-2026-09-02
+  - id: priya-2026-12-23
     title: Interview with Priya Patel, Head of Finance
-    resource: "Interview with human:priya (Head of Finance), 2026-09-02T10:00:00Z, conducted by human:you"
+    resource: "Interview with human:priya (Head of Finance), 2026-12-23T10:00:00Z, conducted by human:you"
 ```
 
 Anything you were not sure of does not become prose. It becomes a line the
@@ -228,13 +242,13 @@ down without checking.
 </details>
 
 ```
-ksor build: 8 document(s), 6 admitted to a machine surface at 2026-12-23T14:39:04.518Z
+ksor build: 8 document(s), 6 approved and current for everyone
   2 document(s) held back from the public version, or from part of it:
     finance/expense-policy.md — draft, until somebody approves it
     finance/late-claims.md — draft, until somebody approves it
 ```
 
-Eight. Still six admitted. Two drafts are waiting on you.
+Eight. Still six approved. Two drafts are waiting on you.
 
 That `Open question:` line is the honest shape of institutional knowledge. The
 record now says _exactly_ what Priya was sure of, and says out loud what she
@@ -265,16 +279,23 @@ npx ksor approve knowledge/finance/expense-policy.md knowledge/finance/late-clai
   --by human:priya --generated-by human:priya
 ```
 
+```
+ksor approve: 2 document(s) approved by human:priya at 2026-12-23T19:31:03Z
+  knowledge/finance/expense-policy.md: draft → stable, text dated 2026-12-23T19:31:03Z
+  knowledge/finance/late-claims.md: draft → stable, text dated 2026-12-23T19:31:03Z
+  next: `npx ksor build`, then commit both
+```
+
 It writes `status: stable` and the two acts publishing requires into each document,
 dated now:
 
 ```yaml
 status: stable
-generated: { by: "human:priya", at: 2026-09-02T09:00:00Z }
 ksor:
   owner: "human:priya"
   audience: [public]
-  approval: { by: "human:priya", at: 2026-09-02T11:00:00Z }
+  approval: { by: "human:priya", at: 2026-12-23T19:31:03Z }
+generated: { by: "human:priya", at: 2026-12-23T19:31:03Z }
 ```
 
 Then commit and build.
@@ -282,13 +303,18 @@ Then commit and build.
 </details>
 
 ```
-ksor build: 8 document(s), 8 admitted to a machine surface at 2026-09-02T04:28:58.600Z
-source: a05bfee025c3bca26fa07bb099db4433fdfcf9a5
+ksor build: 8 document(s), 8 approved and current for everyone
+source: ae30b7a46ba1cde779d3a1a54db3be19162b6d88 (the last commit that changed the record)
+  approved by whoever wrote them, or reviewed by nobody else (the names are the record's, not proof):
+    human:priya — approved 3
+    ksor-starter/0.0.78 — approved 5
   wrote build.lock.json — build_id sha256:…
 ```
 
-Eight admitted. Both approvals carry your handle and the instant you gave them,
-and `people.yaml` prints your name on the page.
+Eight approved. Both new approvals carry your handle and the instant you gave them,
+and `people.yaml` prints your name on the page. The list says that the person who
+wrote each document is the one who approved it. That is allowed, and it is said so
+that a team notices when nobody else read a text.
 
 ## 5. Retire the samples
 
@@ -310,14 +336,24 @@ npx ksor build
 </details>
 
 ```
-ksor build: 3 document(s), 3 admitted to a machine surface at 2026-09-02T04:28:59.083Z
-source: a05bfee025c3bca26fa07bb099db4433fdfcf9a5 (dirty) — an input differs from that commit, so it does not contain the bytes this build published.
+ksor build: 3 document(s), 3 approved and current for everyone
+source: ae30b7a46ba1cde779d3a1a54db3be19162b6d88 (the last commit that changed the record), plus changes that are not committed yet, so that commit does not hold everything this build published.
+  next: commit them with build.lock.json (git add -A && git commit). The build after that records the new commit.
+  5 published address(es) are gone since the last committed build, and a link to one no longer finds its page:
+    knowledge/governance-ladder
+    knowledge/surfaces/for-agents
+    knowledge/surfaces/for-people
+    knowledge/surfaces/overview
+    knowledge/what-is-a-ksor
+    where a page moved, add its old address to `ksor.moved_from` on the document, and the old address leads to it
 ```
 
 Three documents, all yours. Read the second line: the build says its `source`
 commit does not contain what it just published, because you have not committed
-the deletion. That is provenance being precise rather than polite. Commit, and
-it will name a commit that does.
+the deletion. That is provenance being precise rather than polite. Then it names the
+five addresses that are gone, which is right here: nothing moved, so there is nothing
+to add. Commit, and the next build names the new commit and lists no
+address.
 
 Two things to know before you do this in anger. **The order mattered**: a
 record is never empty, so deleting the five before writing one of yours refuses
@@ -341,8 +377,10 @@ approval_authorities:
 </details>
 
 ```
-ksor build: 3 document(s), 3 admitted to a machine surface at 2026-09-02T04:28:59.663Z
-source: f22879939064c74c7f38b79d713324cc39f28171
+ksor build: 3 document(s), 3 approved and current for everyone
+source: 9376bea43d3b2374e616e4425dfd6d3987e58685 (the last commit that changed the record)
+  approved by whoever wrote them, or reviewed by nobody else (the names are the record's, not proof):
+    human:priya — approved 3
   wrote build.lock.json — build_id sha256:…
 ```
 
