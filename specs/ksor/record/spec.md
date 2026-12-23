@@ -641,6 +641,13 @@ names `--removed` as the exit at both scopes; only the `readded` one names
 denial of the path before that, for a text that must stay withdrawn where it is:
 the revocation alone would serve it.
 
+A `removed` entry that no document ever stood behind is a **notice**, not a
+refusal. Before 0.0.76 a mistyped name was recorded as already removed, so the
+build agreed with it while the page meant stayed published. `ksor build` names
+such an entry when git's whole history never held its path and a document that is
+not withdrawn has nearly the same name, with the withdrawal and the revocation to
+run. On a history it cannot read in full it says nothing.
+
 It also refuses a `subtree` entry naming the record ROOT, `knowledge/#section`:
 only the site can carry that out — `denies()` reads the empty prefix as
 everything, while the serving side walks `parent_id` from the node the denylist

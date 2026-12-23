@@ -110,7 +110,7 @@ Take the new version, then see what it would change in your project. Nothing is
 written until you say so, and your own changes to the website are kept:
 
 ```bash
-npm install @panaversity/ksor@latest
+npm install --save-exact @panaversity/ksor@latest
 npx ksor migrate --instance instance.md --write-site
 ```
 

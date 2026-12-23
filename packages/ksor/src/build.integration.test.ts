@@ -5,6 +5,7 @@
  */
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -825,6 +826,55 @@ describe("ksor build — a record-wide legal hold", () => {
     expect(r.stderr).toContain("knowledge/#section");
     expect(r.stderr).toContain("--scope subtree knowledge/<section>");
     expect(r.stderr).toContain("--revoke 2026-08-25T09:00:00Z-eeeeee");
+  });
+});
+
+describe("ksor build — what a passing build still has to say", () => {
+  /** What an older ksor recorded for a name that matched nothing. */
+  const withdraw = (root: string, name: string): void => {
+    const ledger = path.join(root, ".ksor/takedowns.yaml");
+    writeFileSync(
+      ledger,
+      `${readFileSync(ledger, "utf8")}- id: 2026-08-25T10:00:00Z-cccccc\n  stable_id: knowledge/${name}\n  scope: node\n  expected: removed\n  by: human:ciso\n  at: 2026-08-25T10:00:00Z\n  reason: out of date\n`,
+    );
+  };
+
+  it("names a withdrawal of a mistyped name, and not one of a page git once had", () => {
+    const mistyped = repo();
+    withdraw(mistyped, "policies/bord-pay");
+    const r = build(mistyped);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("`2026-08-25T10:00:00Z-cccccc` withdraws nothing");
+    expect(r.stdout).toContain('--reason "<why>" knowledge/policies/board-pay\n');
+    expect(JSON.parse(build(mistyped, "--json").stdout).notices.join("\n")).toContain(
+      "withdraws nothing",
+    );
+
+    const deleted = repo();
+    const page = path.join(deleted, "knowledge/policies/bord-pay.md");
+    copyFileSync(path.join(deleted, "knowledge/policies/board-pay.md"), page);
+    git(deleted, "add", "-A");
+    git(deleted, "commit", "-q", "-m", "a page");
+    rmSync(page);
+    withdraw(deleted, "policies/bord-pay");
+    const quiet = build(deleted);
+    expect(quiet.status, quiet.stderr).toBe(0);
+    expect(quiet.stdout).not.toContain("withdraws nothing");
+  });
+
+  it("says that the sitemap is empty where a website has no address, until it has one", () => {
+    const root = repo();
+    expect(build(root).stdout, "a record with no website").not.toContain("site.url");
+    mkdirSync(path.join(root, "system/site"), { recursive: true });
+    expect(build(root).stdout).toMatch(/^ {2}site\.url: .*sitemap\.xml.*$/m);
+    const instance = path.join(root, "instance.md");
+    writeFileSync(
+      instance,
+      readFileSync(instance, "utf8").replace("---\n", "---\nsite:\n  url: https://r.example.com\n"),
+    );
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).not.toContain("site.url");
   });
 });
 

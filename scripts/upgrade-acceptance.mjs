@@ -19,7 +19,15 @@
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -111,6 +119,12 @@ try {
       "NEXT_PUBLIC_KSOR_OAUTH_CLIENT_ID=record-site\n" +
       "NEXT_PUBLIC_KSOR_OAUTH_REDIRECT_URI=https://record.example.com/auth/callback\n",
   );
+  // Outside the site they wrote in two files, and left the rest as ksor made it.
+  const agents = path.join(project, "AGENTS.md");
+  writeFileSync(agents, `${readFileSync(agents, "utf8")}\nAsk Sara before you publish.\n`);
+  const ignore = path.join(project, ".gitignore");
+  writeFileSync(ignore, `${readFileSync(ignore, "utf8")}\nour-notes/\n`);
+  const changed = [agents, ignore].map((file) => [file, readFileSync(file, "utf8")]);
   git("add", "-A");
   git("commit", "-qm", `a project on ksor ${from}`);
 
@@ -131,6 +145,38 @@ try {
     .filter((file) => existsSync(path.join(project, file)))
     .filter((file) => /^(?:<{7}|>{7}) /m.test(readFileSync(path.join(project, file), "utf8")));
   must(marked.length === 0, `both sides changed the same lines in: ${marked.join(", ")}`);
+
+  // Outside the site: what they changed is there and named, and what they never
+  // changed is what a new project of this name gets, but for the approver of its
+  // samples, whose name is in their policy.
+  for (const [file, text] of changed) {
+    const name = path.basename(file);
+    must(readFileSync(file, "utf8").startsWith(text), `the update changed ${name}`);
+    must(said.includes(`    ${name} (you changed it)\n`), `${name} is not named:\n${said}`);
+  }
+  const beside = path.join(work, "new");
+  mkdirSync(beside);
+  run(process.execPath, [cli, "init", "demo"], { ...inProject, cwd: beside });
+  const version = JSON.parse(
+    readFileSync(path.join(repoRoot, "packages/ksor/package.json")),
+  ).version;
+  for (const file of [
+    "README.md",
+    "Dockerfile",
+    ".dockerignore",
+    ".env.example",
+    "vercel.json",
+    ".agents/skills/intake-interview/SKILL.md",
+    ".claude/skills/intake-interview/SKILL.md",
+    ".agents/skills/add-sources/SKILL.md",
+    ".agents/skills/add-sources/verify.mjs",
+  ]) {
+    const wanted = readFileSync(path.join(beside, "demo", file), "utf8").replaceAll(
+      `ksor-starter/${version}`,
+      `ksor-starter/${from}`,
+    );
+    must(readFileSync(path.join(project, file), "utf8") === wanted, `${file} is not this ksor's`);
+  }
 
   // Step 4 on npm is a CLEAN install; the page says why.
   for (const stale of ["node_modules", "system/site/node_modules", "package-lock.json"]) {
@@ -223,6 +269,12 @@ try {
   for (const [name, version] of Object.entries(pins)) {
     must(deps[name] === version, `${name} is ${deps[name]}, and this ksor ships ${version}`);
   }
+  // Once is enough: what is left is the owner's, and running it again adds nothing.
+  git("add", "-A");
+  git("commit", "-qm", "upgrade ksor");
+  const again = run("npx", ["--no-install", ...migrate, "--actor", "human:owner"], inProject);
+  must(again.includes("nothing to migrate"), `a second run found more to do:\n${again}`);
+  must(git("status", "--porcelain") === "", "a second run changed files");
   console.log(`upgrade acceptance (${from} -> this build): ok`);
 } catch (error) {
   console.error(`upgrade acceptance: ${error.message}`);

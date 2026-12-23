@@ -461,8 +461,14 @@ deleted a withdrawal. Set the host to fetch everything. Vercel's documentation s
 fetches ten commits, so the `vercel.json` in your project builds with
 `--allow-unverifiable-ledger`. The build then compares with the committed
 `build.lock.json` instead, and still refuses when a withdrawal is gone. **An older
-project has `"buildCommand": "pnpm build"` there.** Change it to
-`"pnpm exec ksor build --allow-unverifiable-ledger && pnpm -C system/site build"`.
+project has `"buildCommand": "pnpm build"` there**, or the same for npm or bun. Change
+it to the line for your package manager:
+
+| package manager | `buildCommand`                                                                     |
+| --------------- | ---------------------------------------------------------------------------------- |
+| pnpm            | `pnpm exec ksor build --allow-unverifiable-ledger && pnpm -C system/site build`    |
+| npm             | `npx ksor build --allow-unverifiable-ledger && npm --prefix system/site run build` |
+| bun             | `bunx ksor build --allow-unverifiable-ledger && cd system/site && bun run build`   |
 
 **What the build checks.** `pnpm build` is `ksor build`, then the site. `ksor build`
 refuses a record that breaks a rule, before anything is written. Your host runs it

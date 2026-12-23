@@ -52,11 +52,13 @@ import {
 
 import { exitCodes } from "../index.js";
 import { bundleDigest, planBundles, type Bundle } from "./bundles.js";
+import { emptyWithdrawalNotice } from "./empty-withdrawal-notice.js";
 import { gitFacts, ignoredGovernance, type GitFacts } from "./git.js";
 import { countLine, heldBackNotice } from "./held-back.js";
 import { keptLock, lockText } from "./kept-lock.js";
 import { lifecycleNotice } from "./lifecycle-notice.js";
 import { narrowedNotice } from "./narrowed-notice.js";
+import { siteAddressNotice } from "./site-address-notice.js";
 import { vanishedNotice } from "./vanished-notice.js";
 
 export interface BuildIo {
@@ -548,6 +550,20 @@ export function runBuild(
     asOf,
   );
   const starter = carriesStarterText(record.files.get("instance.md") ?? "") ? STARTER_NOTICE : "";
+  // One thing at a time: a record still about ksor is not ready for an address.
+  const address =
+    starter === "" && instance.ok && existsSync(path.join(root, "system", "site"))
+      ? siteAddressNotice(instance.instance.site)
+      : "";
+  // Only the whole history can say that a document was never there.
+  const empty =
+    facts.born && facts.historyUnreadable === null
+      ? emptyWithdrawalNotice(
+          denials,
+          result.concepts.map((c) => c.id),
+          (p) => git(root, ["log", "--full-history", "-1", "--format=%h", "--", p])?.trim() !== "",
+        )
+      : "";
   const reviews = reviewNotice(result.concepts) + ownApprovalNotice(result.concepts);
   // The COMMITTED lock, and no other: every build rewrites the file, so against
   // the file a notice would be gone the second time somebody builds, and what
@@ -609,7 +625,9 @@ export function runBuild(
       vanished,
       narrowed,
       unkept,
+      empty,
       starter,
+      address,
       reviews,
       bundleText,
     ]
@@ -631,7 +649,9 @@ export function runBuild(
       vanished +
       narrowed +
       unkept +
+      empty +
       starter +
+      address +
       reviews +
       `${pendingIndexes.map((w) => `  wrote ${w}\n`).join("")}${staleIndexes.map((r) => `  removed ${r} (its directory earns no index)\n`).join("")}` +
       bundleText +

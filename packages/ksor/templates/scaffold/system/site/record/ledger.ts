@@ -442,13 +442,10 @@ export function checkLedgerAgainstTree(ledger: Ledger, tree: TreeShape): Refusal
       refusals.push({
         slug: "ksor-takedown-dangling",
         path,
-        why:
-          dir === null
-            ? `entry \`${d.id}\` denies ${what}, which resolves to no concept — a renamed denied document would otherwise republish under its new path`
-            : `entry \`${d.id}\` denies ${what}, which no longer exists — a renamed folder would otherwise republish`,
+        why: `withdrawal \`${d.id}\` names ${what}, and no ${dir === null ? "document" : "folder"} is there. If it was renamed, its text is published again under the new name`,
         // `--removed`, never `--revoke`: a revocation records a lift that never
         // happened, and drops the hold if the path ever comes back.
-        fix: `restore the ${it}, or record its removal with \`ksor takedown --actor <who> --removed ${d.id}\` (and deny the new path if it was renamed)`,
+        fix: `if you deleted it, say so: \`ksor takedown --actor human:<you> --removed ${d.id}\`. If you renamed it, withdraw the new name as well: \`ksor takedown --actor human:<you> --reason "<why>"${dir === null ? "" : " --scope subtree"} knowledge/<new name>\`. Otherwise put the ${it} back`,
       });
     } else {
       refusals.push({

@@ -88,7 +88,11 @@ version(s) this shallow clone holds`) beside the provenance line, and the
    had for `public` and this build does not, which stays online until the site is
    published again and with assistants until the next refresh; and, while
    `instance.md` still carries the starter's own sentences, one notice that every
-   surface repeats them. A withdrawn document is given that reason alone.
+   surface repeats them. Without those sentences, a project with a site is told
+   in one line that `site.url` is missing, because its sitemap is then published
+   empty. A withdrawal that a mistyped name made empty is named with the commands
+   that put it right (record spec §5). A withdrawn document is given that reason
+   alone.
 4. **Bundles** (`--bundles`, plan §4.2): for `public` and each registered
    audience X, an OKF bundle at `.ksor/out/bundles/<X>/` built for the viewer
    list `[public, X]` exactly: the admitted concepts (§2), companions beside
@@ -302,10 +306,10 @@ spec §5): the lock is hand-editable and travels in the same change as the
 ledger, so on its own it cannot see an entry DELETED — recomputing
 `ledger_sha256` and emptying `ledger_entries` made the two agree about a
 denial that was gone, and the denied document staged again (reproduced
-2026-08-25). On a shallow clone the site reads the commits it holds, says
-`ksor-ledger-unverifiable` beside the build, and does not refuse every shallow
-CI checkout — `ksor build` refuses that state unless
-`--allow-unverifiable-ledger` is explicit. The drafts switch must
+2026-08-25). On a shallow clone the site reads the commits it holds and prints a
+note of what it compared with, which is no refusal and carries no slug: `ksor
+build` refuses that state unless `--allow-unverifiable-ledger` is explicit, so a
+person has already said to go on. The drafts switch must
 agree in BOTH directions: a `drafts: shown` lock refuses a build that did not
 ask for drafts, because one preview lock accidentally committed would
 otherwise publish every draft on every later production deploy. `as_of` and
@@ -316,7 +320,10 @@ stamped verbatim into every machine artefact. The site
 refuses `ksor-site-outdated` when the lock's `ksor_version` is newer than
 the site's stamped rule-module version — the adopter-owned site is upgraded
 by `ksor migrate --write-site`, which merges what ksor changed into it
-(decision 4).
+(decision 4). The same command replaces a file outside the site when it is byte
+for byte what an earlier ksor wrote for this project, and names every other one
+it leaves, with the reason: the owner changed it, has none, or the new one would
+start to act by itself (`.github/`, `.mcp.json`).
 
 Asset staging resolves relative and bundle-absolute links through the record
 checker's resolver, including percent-encoded paths and fragments. Encoded

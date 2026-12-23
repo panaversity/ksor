@@ -49,7 +49,8 @@ import {
   SiteBaseError,
   siteUpdate,
   siteVersion,
-  uncommittedSite,
+  uncommitted,
+  type SiteBase,
   type SiteUpdate,
 } from "./site.js";
 import {
@@ -103,10 +104,11 @@ name (ksor-migrate-underivable), and so is a denial it cannot attribute.
   --write-site        bring system/site up to this ksor, keeping your changes:
                       what ksor changed since your site's version is merged
                       into your files, and where both changed the same lines
-                      they are marked for you to settle (exit 1). Also names
-                      the files outside the site that ksor changed and leaves
-                      to you, and adds .claude/settings.json if you have none,
-                      so that Claude Code asks you before it approves
+                      they are marked for you to settle (exit 1). A file
+                      outside the site gets the new version if you never
+                      changed it; the others are named, and left to you. Adds
+                      .claude/settings.json if you have none, so that Claude
+                      Code asks you before it approves
   --site-from <version>
                       the ksor version your system/site came from, when it is
                       not the one in system/site/lib/rules-version.ts
@@ -538,10 +540,6 @@ export async function runMigrate(
     changes.push({ path: policyPath, before: policyBefore, after: policyAfter });
   }
 
-  // ── .gitignore ─────────────────────────────────────────────────────────
-  const gitignore = gitignoreChange(root);
-  if (gitignore !== null) changes.push(gitignore);
-
   // ── the emitted checker and the manifest that runs it ──────────────────
   // Neither is behind a flag: a stale checker REFUSES the record this run
   // writes (and the shipped validate.yml runs that exact file), and the root
@@ -555,31 +553,38 @@ export async function runMigrate(
   let site: SiteUpdate | null = null;
   if (parsed.writeSite) {
     const name = identity.ok ? identity.name : path.basename(root);
-    const recorded = parsed.siteFrom ?? siteVersion(root) ?? scaffoldedVersion(oldFm);
+    const scaffolded = scaffoldedVersion(oldFm);
+    const recorded = parsed.siteFrom ?? siteVersion(root) ?? scaffolded;
+    const current = { version: options.version, templatesDir: options.templatesDir };
+    let base: SiteBase | null = null;
+    let began: SiteBase | null = null;
     try {
-      const base =
-        recorded === null
-          ? null
-          : baseTemplates(recorded, {
-              version: options.version,
-              templatesDir: options.templatesDir,
-            });
-      try {
-        site = siteUpdate(root, options.templatesDir, { name, version: options.version }, base);
-      } finally {
-        base?.dispose();
+      if (recorded !== null) base = baseTemplates(recorded, current);
+      // Asked only when there is something to bring: a second run needs no network.
+      if (scaffolded !== null && scaffolded !== recorded && recorded !== options.version) {
+        began = beganWith(scaffolded, current, io);
       }
+      site = siteUpdate(root, options.templatesDir, { name, version: options.version }, base, {
+        began,
+        starter: starterOf(policyBefore) ?? `ksor-starter/${scaffolded ?? options.version}`,
+      });
     } catch (error) {
       if (!(error instanceof SiteBaseError)) throw error;
       io.err(`error: ksor-site-base-unavailable\n${error.message}\n`);
       return exitCodes.environment;
+    } finally {
+      base?.dispose();
+      began?.dispose();
     }
     if (site.changes.length > 0 && parsed.write && recorded !== null) {
-      const dirty = uncommittedSite(root);
+      const dirty = uncommitted(
+        root,
+        site.changes.map((c) => c.path),
+      );
       if (dirty.length > 0) {
         io.err(
-          `error: ksor-site-uncommitted\nsystem/site has uncommitted changes: ${dirty.slice(0, 5).join(", ")}\n` +
-            "  why: the update merges into your files in place, and git is how you would get the old ones back\n" +
+          `error: ksor-site-uncommitted\nthese files have uncommitted changes: ${dirty.slice(0, 5).join(", ")}\n` +
+            "  why: the update writes into your files in place, and git is how you would get the old ones back\n" +
             "  fix: commit or stash them, then run this again\n",
         );
         return exitCodes.refused;
@@ -587,6 +592,10 @@ export async function runMigrate(
     }
     changes.push(...site.changes);
   }
+  // ── .gitignore, unless the whole new one is coming ─────────────────────
+  const gitignore = gitignoreChange(root);
+  if (gitignore !== null && !changes.some((c) => c.path === ".gitignore")) changes.push(gitignore);
+
   // After the site, because what the site brings is what the scripts need.
   const manifest = manifestChange(root, options.templatesDir, site);
   if (manifest !== null) changes.push(manifest);
@@ -594,13 +603,17 @@ export async function runMigrate(
   if (refusals.length > 0) return refusal(io, refusals);
   if (changes.length === 0) {
     io.out("ksor migrate: nothing to migrate — this record is already in the KSoR Profile.\n");
+    if (site !== null) io.out(site.advice);
     return 0;
   }
   if (!parsed.write) {
     io.out(renderDiff(changes));
-    if (site !== null) io.out(site.summary);
+    if (site !== null) io.out(site.summary + site.advice);
     io.out(
       `\nksor migrate: ${changes.length} file(s) would change. Re-run with --write to apply.\n` +
+        // The page an owner opened first is the one their old version came with.
+        `The steps are in node_modules/@panaversity/ksor/docs/upgrading.md. If you read it before you\n` +
+        `installed ksor ${options.version}, read it again: each version brings its own.\n` +
         (namesPlaceholder(changes)
           ? `The diff names \`${PLACEHOLDER_ACTOR}\` where the person running this migration goes;\n` +
             "applying it needs --actor human:<id> (a governance act never names an actor the tool\n" +
@@ -642,7 +655,7 @@ export async function runMigrate(
     writeFileSync(abs, change.after);
     io.out(`${change.before === null ? "wrote" : "rewrote"} ${change.path}\n`);
   }
-  if (site !== null) io.out(site.summary);
+  if (site !== null) io.out(site.summary + site.advice);
   const steps = nextSteps(root, changes);
   io.out(
     `\nksor migrate: ${changes.length} file(s) written. Next:\n` +
@@ -688,6 +701,7 @@ function nextSteps(root: string, changes: readonly FileChange[]): string[] {
   const needsInstall = changes.some(
     (c) =>
       c.path === "system/site/package.json" ||
+      c.path === "pnpm-workspace.yaml" ||
       (c.path === "package.json" &&
         JSON.stringify(tableIn(c.before, "overrides")) !==
           JSON.stringify(tableIn(c.after, "overrides"))),
@@ -696,8 +710,21 @@ function nextSteps(root: string, changes: readonly FileChange[]): string[] {
     needsInstall ? INSTALL[manager] : null,
     own("build", "ksor build"),
     own("check", null),
+    ignoredButTracked(root, NEXT_ENV)
+      ? `git rm --cached ${NEXT_ENV}, because every build writes that file again`
+      : null,
     "commit the result",
   ].filter((step) => step !== null);
+}
+
+/** Next.js writes it, and every scaffold before 0.0.76 left it to be committed. */
+const NEXT_ENV = "system/site/next-env.d.ts";
+
+function ignoredButTracked(root: string, rel: string): boolean {
+  const ok = (...args: string[]): boolean => spawnSync("git", args, { cwd: root }).status === 0;
+  return (
+    ok("ls-files", "--error-unmatch", "--", rel) && ok("check-ignore", "-q", "--no-index", rel)
+  );
 }
 
 /** One table of a package.json, empty when the file or the table is not there to read. */
@@ -719,6 +746,35 @@ function scaffoldedVersion(fm: Readonly<Record<string, unknown>>): string | null
     if (typeof version === "string" && isVersion(version)) return version;
   }
   return null;
+}
+
+/** The approver of the starter's samples, as this project's own policy names it. */
+function starterOf(policy: string | null): string | null {
+  const parsed = policy === null ? null : parsePolicy(policy, ".ksor/governance.yaml");
+  if (parsed?.ok !== true) return null;
+  const approvers = parsed.policy.approvalRules.flatMap((rule) => rule.actors);
+  return approvers.find((actor) => actor.startsWith("ksor-starter/")) ?? null;
+}
+
+/**
+ * The version the project was made with, for the files an earlier upgrade left
+ * at it. Not worth stopping for: without it, those are left once more.
+ */
+function beganWith(
+  version: string,
+  current: { readonly version: string; readonly templatesDir: string },
+  io: MigrateIo,
+): SiteBase | null {
+  try {
+    return baseTemplates(version, current);
+  } catch (error) {
+    if (!(error instanceof SiteBaseError)) throw error;
+    io.err(
+      `ksor ${version}, which this project began with, could not be fetched, so a file from it that\n` +
+        "you never changed may be listed below as one you changed.\n",
+    );
+    return null;
+  }
 }
 
 /** The last commit that touched the file — `generated.at` is when the text was produced, not when it was migrated. */
@@ -784,9 +840,10 @@ async function collectDenials(
     // security ones included (found live on 0.0.70, 2026-12-22).
     if (hasLedger || fm["format"] === 2) {
       io.err(
-        `not reading ${dsnEnv}: it is unset, so any denylist row this record's ledger does not\n` +
-          `account for stays unaccounted for (\`ksor ingest\` refuses it as ksor-takedown-unledgered).\n` +
-          `To record them, ${howToSet(dsnEnv, "postgresql://...")}.\n`,
+        `No database was read, because ${dsnEnv} is not set. That is right if you have never run an\n` +
+          "agent server. If you have, a withdrawal that only its database knows is not in this record yet,\n" +
+          "and `ksor ingest` stops at it (ksor-takedown-unledgered). To record it now,\n" +
+          `${howToSet(dsnEnv, "postgresql://...")}.\n`,
       );
       return [];
     }

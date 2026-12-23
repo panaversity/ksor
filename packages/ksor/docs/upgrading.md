@@ -16,8 +16,8 @@ What changed in each version is in `node_modules/@panaversity/ksor/CHANGELOG.md`
 Start with nothing uncommitted, so that the change you read is only this one.
 
 ```sh
-# npm (for bun: `bun add`, `bunx`, `bun run`, and bun.lock)
-npm install @panaversity/ksor@latest                      # 1. take the new tool
+# npm (for bun: `bun add --exact`, `bunx`, `bun run`, and bun.lock)
+npm install --save-exact @panaversity/ksor@latest         # 1. take the new tool
 git commit -am "Take the new ksor"
 npx ksor migrate --instance instance.md --write-site      # 2. read what it would change
 npx ksor migrate --instance instance.md --write-site --write --actor human:<you>   # 3. do it
@@ -38,6 +38,9 @@ pnpm build && pnpm check                                  # 5. build and check
 git add -A && git commit -m "Upgrade ksor"                # 6. keep it
 ```
 
+- **After step 1, open this page again**, from
+  `node_modules/@panaversity/ksor/docs/upgrading.md`. Each version of ksor brings its
+  own, and the one you had before step 1 describes the older version.
 - **Step 3 may end with `ksor-site-conflicts`**: you and ksor changed the same lines.
   Settle the files it lists before step 4
   ([how](#your-changes-to-the-site-are-kept)).
@@ -63,10 +66,20 @@ git add -A && git commit -m "Upgrade ksor"                # 6. keep it
 
 ## Then make it live
 
-**Only a website?** Push, and your host rebuilds it. **On Vercel, look at
-`buildCommand` in `vercel.json` first**: `"pnpm build"` stops there with
-`ksor-ledger-unverifiable`.
-[The command to put in its place](./deploying.md#the-website-on-any-static-host).
+**Only a website?** Push, and your host rebuilds it.
+
+- **On Vercel**, an older `buildCommand` in `vercel.json` stops with
+  `ksor-ledger-unverifiable`. Step 3 replaces a `vercel.json` that you never changed. If
+  you did change it, step 3 prints the command to put in
+  ([the same, for each package manager](./deploying.md#the-website-on-any-static-host)).
+- **Does search find your site?** The website lists its pages for search engines in
+  `sitemap.xml`, and that list is empty until `instance.md` gives the site's address.
+  `ksor build` says so. Add it, with your own address:
+
+  ```yaml
+  site:
+    url: https://records.example.com
+  ```
 
 If you also run an agent server:
 
@@ -100,6 +113,7 @@ Then it refuses every search until you
 | root `package.json`: `preview`, `start`, `overrides`                    | **only with `--write-site`**, because the new site needs them. Your own entries stay        |
 | `build.lock.json`                                                       | DELETED when this ksor cannot read it — see below                                           |
 | `system/site/**`                                                        | **only with `--write-site`** — what ksor changed, merged into your files                    |
+| files outside the website, such as `README.md` and `Dockerfile`         | **only with `--write-site`, and only one you never changed** — see below                    |
 | `.claude/settings.json`                                                 | **only with `--write-site`, and only if you have none** — see below                         |
 | `.gemini/settings.json`, `.ksor/people.yaml`, the `add-sources` checker | **only with `--write-site`**, and only if your project never had them                       |
 
@@ -172,7 +186,18 @@ replaces it.
 It fetches the old version with `npm`, so it needs the network. It reads that
 version from `system/site/lib/rules-version.ts`; if your site came from a
 different one, say which with `--site-from 0.0.60`. It will not write over
-uncommitted changes in `system/site`.
+uncommitted changes in any file it would update.
+
+### Files outside the website
+
+A file outside `system/site` that you **never changed** gets the new version:
+`AGENTS.md`, `README.md`, the skills, `Dockerfile` with `.dockerignore`, `vercel.json`,
+`.env.example`, `.gitignore` and the others ksor wrote. "Never changed" means that it is,
+byte for byte, what ksor wrote for your project, so nothing of yours is in it. The new
+one has your project's name, your package manager's commands, and the
+`ksor-starter/...` approver that your own policy names.
+
+A file you changed is named and left as it is.
 
 ### Claude Code asks before it approves
 
@@ -182,9 +207,9 @@ Claude Code then asks you before it runs `ksor approve`, `ksor takedown` or
 
 - **If you already have that file, it is not touched.** Copy the `ask` and `deny`
   lists into yours from a fresh `ksor init`.
-- **Copy the `add-sources` skill too**, in both `.agents/skills/` and
-  `.claude/skills/`. The older one tells an assistant to type the approval into the
-  document itself, and then nobody is asked.
+- **If step 3 says that you changed the `add-sources` skill**, compare yours with a new
+  one, in both `.agents/skills/` and `.claude/skills/`. An older one tells an assistant
+  to type the approval into the document itself, and then nobody is asked.
 - **If a script of yours approves with `claude -p`**, that command is refused from
   then on, because nobody is there to answer. Run `ksor approve` in the script
   itself.
@@ -193,44 +218,58 @@ Claude Code then asks you before it runs `ksor approve`, `ksor takedown` or
 
 ## What `migrate` does not carry
 
-These files are yours, and `migrate` leaves them as they are. With `--write-site` it
-**names the ones ksor changed** since the version yours came from, and says of each
-whether you have it and whether you ever changed it. One you never changed is safe to
-copy over. Keep that list: once the update is written it is not printed again. Compare
-the others with a new project:
+With `--write-site` it names every file outside the website that ksor changed and that
+it did not update, and says why. Keep that list: once the update is written it is not
+printed again.
 
-- `AGENTS.md`, `README.md`, `CLAUDE.md`
-- the skills in `.agents/skills/` and `.claude/skills/`, other than the format checker
-- `.github/workflows/validate.yml` and `publish.yml`, and `.github/dependabot.yml`
-- `Dockerfile` and `.dockerignore`, which go together, and `vercel.json`. If pnpm patches a
-  package for you, add `COPY patches ./patches` above the install in the new `Dockerfile` and
-  `!patches` to `.dockerignore`, or the image does not build
-- `.env.example`, `.mcp.json`, `.gitattributes`, and new lines in `.gitignore`
-- `pnpm-workspace.yaml` or `.npmrc`, and the lockfile
+| it says                       | what to do                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------ |
+| `(you changed it)`            | compare it with a new project, as below, and take what you want                |
+| `(you have none)`             | it is new, or you deleted it. Copy it if you want it                           |
+| `(yours is unchanged, but …)` | nothing of yours is in it, and the line says why the new one is yours to place |
+
+The last one is for:
+
+- **`.github/`**. GitHub runs a workflow because it is there, so
+  [you decide](#pull-requests-are-built-copy-github).
+- **`.mcp.json`**. It says which servers your assistant connects to.
+- **`Dockerfile` and `.dockerignore`**, which go together, when one of them is yours. Also
+  when pnpm patches a package for you: take both, add `COPY patches ./patches` above the
+  install in the `Dockerfile` and `!patches` to `.dockerignore`, or the image does not
+  build.
+- **`vercel.json`**, when `build` in your `package.json` has steps of your own.
+- **`.gitattributes`** in a Windows checkout, which needs
+  [one more step](#line-endings-copy-gitattributes-then-re-check-out-once).
+
+Not looked at: `.npmrc` and the lockfile.
+
+To compare a file, make a new project beside yours:
 
 ```sh
 V=$(npx ksor --version)                   # pnpm: pnpm exec ksor --version
 (cd /tmp && npx "@panaversity/ksor@$V" init fresh)   # pnpm: pnpm dlx. bun: bunx
-diff -ru --exclude=node_modules /tmp/fresh/.agents ./.agents
 diff -u /tmp/fresh/AGENTS.md ./AGENTS.md
 ```
 
-**Use your project's own manager** for the second line: some files are written for it.
-**And name the version, as here.** pnpm does not pick a version that was published in
-the last day, so `pnpm dlx @panaversity/ksor@latest` can give you an older project to
-compare with.
+- **Use your project's own manager** for the second line: some files are written for it.
+- **Name the version, as here.** pnpm does not pick a version that was published in
+  the last day, so `pnpm dlx @panaversity/ksor@latest` can give you an older project to
+  compare with.
+- **`AGENTS.md`, `README.md` and the `intake-interview` skill are written for the new
+  project.** If you copy one, change `fresh` to your project's name, and
+  `ksor-starter/...` to the one in your `.ksor/governance.yaml`. An assistant that reads
+  the wrong one puts an approver in your policy that your sample documents do not have,
+  and the build refuses them.
 
-**When you come from before 0.0.76**, four things are worth doing once:
+**When you come from before 0.0.76**, three things are worth doing once:
 
 - **Is your branch `master`?** `git branch -m main`, and make it the default branch on
   GitHub. `publish.yml` runs on `main` only.
-- **Take the new `.gitignore`**, then `git rm --cached system/site/next-env.d.ts`: every
-  build writes that file again.
-- **Have you withdrawn anything?** Read what `pnpm exec ksor takedown --ledger` prints. An
-  older ksor recorded a mistyped name as a withdrawal, and the page stayed. Withdraw the
-  right one now.
-- **Did an assistant turn files into documents for you?** Take the new `add-sources` and
-  run its `verify.mjs` on them again: the older one missed some wrong numbers and dates.
+- **Have you withdrawn anything?** An older ksor recorded a mistyped name as a
+  withdrawal, and the page stayed. `ksor build` now names one that looks like that, with
+  the two commands that put it right. `ksor takedown --ledger` prints them all.
+- **Did an assistant turn files into documents for you?** Run the new `verify.mjs` of the
+  `add-sources` skill on them again: the older one missed some wrong numbers and dates.
 
 ### Pull requests are built: copy `.github`
 

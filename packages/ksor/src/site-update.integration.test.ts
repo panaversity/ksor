@@ -14,6 +14,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -24,9 +25,13 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { emittedName, stampedText } from "./init/materialize.js";
+
 const CLI = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const SITE = fileURLToPath(new URL("../templates/scaffold/system/site", import.meta.url));
 const OLD = "0.0.1";
+/** A later release, which changed only AGENTS.md. */
+const LATER = "0.0.2";
 const NOW = (
   JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
     version: string;
@@ -48,7 +53,18 @@ let n = 0;
 
 const TEMPLATE = path.join(SITE, "../..");
 /** Shipped by the old release: these as they are now, except where one is named below. */
-const OLD_OUTSIDE = ["CLAUDE.md", "AGENTS.md", "vercel.json", ".gitattributes"];
+const OLD_OUTSIDE = [
+  "CLAUDE.md",
+  "AGENTS.md",
+  "README.md",
+  "vercel.json",
+  ".gitattributes",
+  "Dockerfile",
+  "dockerignore",
+  "package.json",
+  ".agents/skills/intake-interview/SKILL.md",
+  ".github/workflows/validate.yml",
+];
 
 const ours = (rel: string): string => readFileSync(path.join(SITE, rel), "utf8");
 const put = (root: string, rel: string, text: string): void => {
@@ -81,14 +97,40 @@ function oldSite(dir: string): void {
   );
 }
 
-/** The old release's files outside the site: one the same as today's, three older, one retired. */
+/** The old release's files outside the site: two the same as today's, the rest older, one retired. */
 function oldOutside(dir: string): void {
   for (const rel of OLD_OUTSIDE) {
     const now = readFileSync(path.join(TEMPLATE, rel), "utf8");
-    put(dir, rel, rel === "CLAUDE.md" ? now : `# how ${rel} used to begin\n${now}`);
+    put(dir, rel, OLDER[rel]?.(now) ?? `# how ${rel} used to begin\n${now}`);
   }
   put(dir, ".agents/skills/make-slides/SKILL.md", "# a skill ksor used to ship\n");
 }
+const OLDER: Readonly<Record<string, (now: string) => string>> = {
+  "CLAUDE.md": (now) => now,
+  "package.json": (now) => now.replace(/ *"start": .*\n/, ""),
+  "vercel.json": (now) => now.replace(/"buildCommand": "[^"]*"/, '"buildCommand": "pnpm build"'),
+};
+
+/** Those files in a project, as `ksor init` of the old release wrote them there. */
+function scaffolded(root: string): void {
+  const from = path.join(work, "old", "package", "templates", "scaffold");
+  for (const rel of OLD_OUTSIDE) {
+    const file = path.join(from, rel);
+    const stamps = { name: "acme", version: OLD };
+    const text = stampedText(file, !rel.includes("/"), stamps, "pnpm");
+    put(root, emittedName(rel), text ?? readFileSync(file, "utf8"));
+  }
+  const policy = path.join(root, ".ksor/governance.yaml");
+  const starter = `[human:cfo, ksor-starter/${OLD}]`;
+  writeFileSync(policy, readFileSync(policy, "utf8").replace("[human:cfo]", starter));
+}
+const commitAll = (root: string): void => {
+  git(root, "add", "-A");
+  git(root, "commit", "-qm", "the project");
+};
+/** What the update said it left, and why. */
+const leftIn = (text: string): string =>
+  /ksor changed these too[^\n]*\n((?: {4}.*\n)+)/.exec(text)?.[1] ?? "";
 
 const git = (root: string, ...args: string[]): void => {
   const me = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
@@ -157,13 +199,23 @@ beforeAll(async () => {
   const pkg = path.join(work, "old", "package");
   oldSite(path.join(pkg, "templates", "scaffold", "system", "site"));
   oldOutside(path.join(pkg, "templates", "scaffold"));
-  put(pkg, "package.json", JSON.stringify({ name: "@panaversity/ksor", version: OLD }));
-  const packed = spawnSync("tar", ["-czf", "old.tgz", "package"], { cwd: path.join(work, "old") });
-  expect(packed.status, String(packed.stderr)).toBe(0);
-  const tarball = readFileSync(path.join(work, "old", "old.tgz"));
+  const later = path.join(work, "later", "package");
+  cpSync(pkg, later, { recursive: true });
+  put(later, "templates/scaffold/AGENTS.md", "# AGENTS.md of the later release\n");
+  const tarballs = new Map<string, Buffer>();
+  for (const [version, dir] of [
+    [OLD, pkg],
+    [LATER, later],
+  ] as const) {
+    put(dir, "package.json", JSON.stringify({ name: "@panaversity/ksor", version }));
+    const packed = spawnSync("tar", ["-czf", "p.tgz", "package"], { cwd: path.dirname(dir) });
+    expect(packed.status, String(packed.stderr)).toBe(0);
+    tarballs.set(version, readFileSync(path.join(dir, "../p.tgz")));
+  }
   registry = createServer((req, res) => {
-    if ((req.url ?? "").endsWith(".tgz")) {
-      res.end(tarball);
+    const asked = /([\d.]+)\.tgz$/.exec(req.url ?? "")?.[1];
+    if (asked !== undefined) {
+      res.end(tarballs.get(asked));
       return;
     }
     res.setHeader("content-type", "application/json");
@@ -171,16 +223,19 @@ beforeAll(async () => {
       JSON.stringify({
         name: "@panaversity/ksor",
         "dist-tags": { latest: OLD },
-        versions: {
-          [OLD]: {
-            name: "@panaversity/ksor",
-            version: OLD,
-            dist: {
-              tarball: `${registryUrl}old.tgz`,
-              integrity: `sha512-${createHash("sha512").update(tarball).digest("base64")}`,
+        versions: Object.fromEntries(
+          [...tarballs].map(([version, bytes]) => [
+            version,
+            {
+              name: "@panaversity/ksor",
+              version,
+              dist: {
+                tarball: `${registryUrl}${version}.tgz`,
+                integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
+              },
             },
-          },
-        },
+          ]),
+        ),
       }),
     );
   });
@@ -336,14 +391,13 @@ describe("updating a site its owner has changed", () => {
 
     const r = await migrate(root, "--write");
     expect(r.code, r.text).toBe(0);
-    const named = /ksor changed these too[^\n]*\n((?: {4}.*\n)+)/.exec(r.text)?.[1] ?? "";
-    expect(named, r.text).toContain("    .gitattributes (yours is unchanged)\n");
-    expect(named).toContain("    AGENTS.md\n");
+    const named = leftIn(r.text);
+    expect(named, r.text).toContain("    AGENTS.md (you changed it)\n");
     expect(named).toContain("    vercel.json (you have none)\n");
     // It would start publishing, so it is the owner's to add.
     expect(named).toContain("    .github/workflows/publish.yml (you have none)\n");
-    expect(named).toContain("    .mcp.json\n");
-    for (const quiet of ["CLAUDE.md", "knowledge/", "instance.md", "package.json", "lock"]) {
+    expect(named).toContain("    .mcp.json (you changed it)\n");
+    for (const quiet of ["CLAUDE.md", "knowledge/", "instance.md", "package.json", "lock."]) {
       expect(named, quiet).not.toContain(quiet);
     }
     expect(r.text).toContain("docs/upgrading.md");
@@ -357,6 +411,131 @@ describe("updating a site its owner has changed", () => {
       expect(read(rel), rel).toBe(readFileSync(path.join(TEMPLATE, rel), "utf8"));
       expect(named).not.toContain(rel);
     }
+  });
+
+  it("takes the new version of a file they never changed, written for their project", async () => {
+    const root = project(() => undefined);
+    scaffolded(root);
+    const agents = path.join(root, "AGENTS.md");
+    writeFileSync(agents, readFileSync(agents, "utf8").replaceAll("\n", "\r\n"));
+    commitAll(root);
+    const read = (rel: string): string => readFileSync(path.join(root, rel), "utf8");
+    /** As `ksor init` writes it today, but for the approver this project's samples have. */
+    const today = (rel: string): string => {
+      const file = path.join(TEMPLATE, rel);
+      const stamps = { name: "acme", version: NOW };
+      return (stampedText(file, true, stamps, "pnpm") ?? readFileSync(file, "utf8")).replaceAll(
+        `ksor-starter/${NOW}`,
+        `ksor-starter/${OLD}`,
+      );
+    };
+
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(0);
+    const said = /updated outside the site[^\n]*\n((?: {4}.*\n)+)/.exec(r.text)?.[1] ?? "";
+    const taken = [
+      "README.md",
+      "vercel.json",
+      ".gitattributes",
+      "Dockerfile",
+      "dockerignore",
+      ".agents/skills/intake-interview/SKILL.md",
+    ];
+    for (const rel of taken) {
+      expect(said, r.text).toContain(`    ${emittedName(rel)}\n`);
+      expect(read(emittedName(rel)), rel).toBe(today(rel));
+    }
+    expect(said).toContain("    AGENTS.md\n");
+    expect(read("AGENTS.md"), "its line endings stay").toBe(
+      today("AGENTS.md").replaceAll("\n", "\r\n"),
+    );
+    expect(read("README.md")).toMatch(/^# acme\n/);
+    // The approver a fresh project names is not one this policy knows.
+    expect(read("README.md")).toContain(`ksor-starter/${OLD}`);
+    expect(read("README.md")).not.toContain(`ksor-starter/${NOW}`);
+    // This one would start to run by itself.
+    const workflow = ".github/workflows/validate.yml";
+    expect(leftIn(r.text)).toContain(`    ${workflow} (yours is unchanged, but GitHub`);
+    expect(read(workflow)).toMatch(/^# how /);
+
+    commitAll(root);
+    const again = await migrate(root, "--write");
+    expect(again.code, again.text).toBe(0);
+    expect(again.text).toContain("nothing to migrate");
+    const status = spawnSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" });
+    expect(status.stdout).toBe("");
+  });
+
+  it("leaves what they changed, and what is not safe to take, each with the reason", async () => {
+    const root = project(() => undefined);
+    scaffolded(root);
+    const file = (rel: string): string => path.join(root, rel);
+    const add = (rel: string, text: string): void =>
+      writeFileSync(file(rel), `${readFileSync(file(rel), "utf8")}${text}`);
+    add("AGENTS.md", "Ask Sara first.\n");
+    add("Dockerfile", "RUN true\n");
+    writeFileSync(
+      file(".gitattributes"),
+      readFileSync(file(".gitattributes"), "utf8").replaceAll("\n", "\r\n"),
+    );
+    // A vercel.json nobody changed runs the project's own build script.
+    const build = "ksor build && node my-step.mjs && pnpm -C system/site build";
+    const own = JSON.parse(readFileSync(file("package.json"), "utf8")) as {
+      scripts: Record<string, string>;
+    };
+    own.scripts["build"] = build;
+    writeFileSync(file("package.json"), JSON.stringify(own, null, 2));
+    // One link out of the project's own files.
+    put(root, "docs/readme.md", readFileSync(file("README.md"), "utf8"));
+    rmSync(file("README.md"));
+    symlinkSync("docs/readme.md", file("README.md"));
+    commitAll(root);
+    const kept = ["AGENTS.md", "Dockerfile", ".dockerignore", ".gitattributes", "vercel.json"];
+    const before = new Map([...kept, "docs/readme.md"].map((f) => [f, readFileSync(file(f))]));
+
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(0);
+    const left = leftIn(r.text);
+    expect(left, r.text).toContain("    AGENTS.md (you changed it)\n");
+    expect(left).toContain("    Dockerfile (you changed it)\n");
+    expect(left).toContain("    .dockerignore (yours is unchanged, but it goes with Dockerfile");
+    expect(left).toMatch(/\.gitattributes \(yours is unchanged, but [^\n]*Windows/);
+    expect(left).toMatch(/vercel\.json \(yours is unchanged, but [^\n]*own `build` script/);
+    expect(left).toContain("    README.md (yours is a link to another file)\n");
+    for (const [rel, text] of before) expect(readFileSync(file(rel)), rel).toEqual(text);
+    // Vercel would stop at the old command, so the new one is given.
+    const command = `"pnpm exec ksor build --allow-unverifiable-ledger && pnpm -C system/site build"`;
+    expect(r.text).toMatch(/vercel\.json: "pnpm build" stops on Vercel/);
+    expect(r.text).toContain(command);
+    // Said again on a project with nothing left to update, until it is done.
+    commitAll(root);
+    expect((await migrate(root)).text).toContain(command);
+  });
+
+  it("takes a file an earlier upgrade left at the version the project began with", async () => {
+    const at = (version: string): string => {
+      const root = project((site) => {
+        const file = path.join(site, "lib/rules-version.ts");
+        writeFileSync(file, readFileSync(file, "utf8").replaceAll(OLD, LATER));
+      });
+      scaffolded(root);
+      const instance = path.join(root, "instance.md");
+      writeFileSync(instance, readFileSync(instance, "utf8").replaceAll(OLD, version));
+      commitAll(root);
+      return root;
+    };
+    const root = at(OLD);
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(0);
+    expect(readFileSync(path.join(root, "AGENTS.md"), "utf8")).not.toMatch(/^# how /);
+
+    // Without that version nobody can tell, so it is left, and that is said.
+    const unknown = at("0.0.1-dev");
+    const told = await migrate(unknown, "--write");
+    expect(told.code, told.text).toBe(0);
+    expect(told.text).toContain("ksor 0.0.1-dev, which this project began with, could not be");
+    expect(leftIn(told.text)).toContain("    AGENTS.md (you changed it)\n");
+    expect(readFileSync(path.join(unknown, "AGENTS.md"), "utf8")).toMatch(/^# how /);
   });
 
   it("does not bring back a file the owner deleted", async () => {
@@ -413,6 +592,15 @@ describe("updating a site its owner has changed", () => {
     expect(readFileSync(path.join(root, "system/site/lib/order-rule.ts"), "utf8")).toBe(
       "// the old rule\n",
     );
+
+    const outside = project(() => undefined);
+    put(outside, "README.md", "# committed\n");
+    commitAll(outside);
+    scaffolded(outside);
+    const refused = await migrate(outside, "--write");
+    expect(refused.code, refused.text).toBe(1);
+    expect(refused.text).toContain("error: ksor-site-uncommitted");
+    expect(refused.text).toContain("README.md");
   });
 
   it("keeps a CRLF checkout CRLF", async () => {

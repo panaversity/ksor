@@ -144,6 +144,7 @@ export {
 } from "./calibrate/math.js";
 export { howToSet, projectScript } from "./lib/next-command.js";
 export { carriesStarterText } from "./lib/starter-text.js";
+export { closest } from "./takedown-verb.js";
 export { GeminiTextGenerator } from "./lib/providers/gemini.js";
 
 export { instancePathOf, runContentCli } from "./commands.js";

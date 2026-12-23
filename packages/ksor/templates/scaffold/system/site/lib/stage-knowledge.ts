@@ -415,11 +415,11 @@ function ledgerBaselines(fromLock: readonly LedgerBaselineEntry[]): LedgerBaseli
   if (!history.repository) return [lockBaseline];
   if (history.unreadable !== null) {
     console.error(
-      "ksor-ledger-unverifiable: .ksor/takedowns.yaml — " +
+      "note: not every past withdrawal was checked, and the build goes on. " +
         (history.unreadable === "shallow"
-          ? "this is a shallow clone, so this build checked the ledger against the commits it holds and the committed lock, and not against the rest of its history.\n"
-          : "git could not read the file's log, so this build checked the ledger against the committed lock alone — an artefact that travels in the same change.\n") +
-        "  fix: `git fetch --unshallow` (or check out with fetch-depth: 0) and build again; `ksor build` refuses this unless told --allow-unverifiable-ledger",
+          ? "This copy of the repository holds only its newest commits, so .ksor/takedowns.yaml was compared with those and with build.lock.json, and not with older history.\n"
+          : "Git could not read the history of .ksor/takedowns.yaml, so it was compared with build.lock.json alone.\n") +
+        "  To check all of it, build where the whole history is (`git fetch --unshallow`, or fetch-depth: 0).",
     );
   }
   return history.entries === null

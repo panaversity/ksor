@@ -1194,6 +1194,37 @@ describe("the lock's freshness claim covers the control files", () => {
     expect(existsSync(f.stage)).toBe(false);
   });
 
+  /** `ksor build` was told to go on, so a line that looks like its refusal is a false alarm. */
+  it("on a short clone it publishes, and says what it compared with, in no refusal's words", () => {
+    const f = writeRecord(path.join(work, "short"));
+    const git = (...args: string[]): void => {
+      const me = [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.com",
+        "-c",
+        "commit.gpgsign=false",
+      ];
+      const r = spawnSync("git", [...me, ...args], { cwd: f.root, encoding: "utf8" });
+      if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+    };
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-qm", "one");
+    git("commit", "-q", "--allow-empty", "-m", "two");
+    const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: f.root, encoding: "utf8" });
+    writeFileSync(path.join(f.root, ".git/shallow"), head.stdout);
+    writeLock(f.root);
+
+    const r = stage(f);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).toMatch(/note: .*not every past withdrawal was checked/);
+    expect(r.stderr).toContain("build.lock.json");
+    expect(r.stderr).toContain("git fetch --unshallow");
+    expect(r.stderr).not.toMatch(/ksor-ledger-unverifiable|error|fix:/);
+  });
+
   it("an as_of that is not an instant refuses instead of admitting everything", () => {
     // NaN made every date comparison false, which is fail-OPEN on both sides:
     // a policy effective in 2030 was published as current and carried no badge.

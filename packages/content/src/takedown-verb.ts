@@ -323,7 +323,7 @@ function apart(id: string, other: string): number {
 }
 
 /** The ids closest to one that names nothing. */
-function closest(id: string, ids: Iterable<string>): string[] {
+export function closest(id: string, ids: Iterable<string>): string[] {
   return [...ids]
     .map((other) => ({ other, far: apart(id, other) }))
     .filter(({ far }) => far <= Math.max(2, Math.floor(id.length / 4)))

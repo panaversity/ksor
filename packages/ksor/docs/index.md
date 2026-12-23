@@ -79,8 +79,8 @@ instead of their training memory. The corpus grows with each implemented verb.
   - **[upgrading.md](./upgrading.md)** — moving an existing record onto a newer
     ksor. `ksor migrate` offers a diff and changes nothing without `--write`;
     `--write-site` is the one flag to remember, because it is the only path by
-    which a dependency bump reaches a project already scaffolded. Includes the
-    files migrate leaves to you, which it names.
+    which a dependency bump reaches a project already scaffolded. It updates the
+    files you never changed, and names those it leaves to you.
   - **[authorization.md](./authorization.md)** — putting the record behind an
     authorization server, with worked recipes for four of them — two self-hosted,
     one hosted, one an organisation's own — executed rather than written. `ksor serve` refuses to boot unauthenticated on a public bind,
