@@ -149,8 +149,10 @@ pnpm exec ksor rollback --instance instance.md --apply --actor human:<you>  # do
 ```
 
 The next request is answered from the older generation. Then **put the record
-right in git** (`git revert`, or edit the document and approve it again), merge,
-and refresh. Two things a rollback does not do:
+right in git**: `git revert` or edit the document, run `ksor approve` on it, merge,
+and refresh. A revert needs the new approval too: it brings the old date back with
+the old text, and the build refuses that (`ksor-generated-stale`). Two things a
+rollback does not do:
 
 - **It does not change the website**, which is built from git. That changes when
   you revert and rebuild.
