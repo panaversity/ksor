@@ -7,7 +7,7 @@
 **What you need to do:**
 
 - Nothing, if you do not use the new line.
-- To use it, **upgrade the project first** (`ksor migrate --write-site`, as `docs/upgrading.md` describes), and ksor everywhere the record is built or served. An older checker, site or server refuses a record that has the line.
+- To use it, **upgrade the project first** (`ksor migrate --write-site --write`, as `docs/upgrading.md` describes), and ksor everywhere the record is built or served. An older checker, site or server refuses a record that has the line.
 - Remember that old addresses are published with the document, so an old folder name becomes as public as the document is.
 
 **`ksor build` names published addresses that are gone** since the last committed `build.lock.json`, and says where the text is now when it did not change.

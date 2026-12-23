@@ -743,7 +743,7 @@ async function collectDenials(
     });
     return [];
   }
-  let rows: readonly DbDenial[];
+  let rows: readonly DbDenial[] | null;
   try {
     rows = await readDbDenials({ tenantId: identity.name, corpusId: identity.name }, dsn);
   } catch (error) {
@@ -766,6 +766,21 @@ async function collectDenials(
       // refusal reads as a second, malformed refusal.
       why: `the takedown denials could not be read from ${dsnEnv}: ${firstLine(error)}`,
       fix: `make the database reachable and run it again — the ledger is the record's copy of those rows and cannot be derived without them`,
+    });
+    return [];
+  }
+  if (rows === null) {
+    // The same line as for an unset variable: only a record from before the
+    // ledger can have withdrawals this file does not hold.
+    if (hasLedger || fm["format"] === 2) {
+      io.err(`the database in ${dsnEnv} has no ksor tables, so it holds no withdrawal to record\n`);
+      return [];
+    }
+    refusals.push({
+      slug: "ksor-migrate-underivable",
+      path: "instance.md",
+      why: `the database in ${dsnEnv} has no ksor tables, so it is not the one this record was published to, and withdrawals from before the ledger live only there`,
+      fix: `point ${dsnEnv} at the database that was published to, or remove \`database:\` from instance.md if this record never had one`,
     });
     return [];
   }

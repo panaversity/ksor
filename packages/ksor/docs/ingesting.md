@@ -316,7 +316,7 @@ tables.
   to `main` is not covered.
 - **It publishes `main` as it is when it runs**, never another branch, and never
   an older commit when an old run is repeated.
-- **So the branch must be called `main`.** A project made before 0.0.75 may be on
+- **So the branch must be called `main`.** A project made before 0.0.76 may be on
   `master`, and then the job never runs and nothing says so. Rename it before you push:
   `git branch -m main`.
 - **The daily run costs nothing when nothing changed.** It retries a publish that
@@ -349,8 +349,8 @@ activity, and says so by email.
 
 An older project copies the file from a fresh `ksor init`, made with the package
 manager the project uses, because the file is written for it:
-`pnpm dlx @panaversity/ksor@latest init fresh`, or the same with `npx` or `bunx`.
-[upgrading.md](./upgrading.md) lists what `migrate` leaves to you.
+[upgrading.md](./upgrading.md#what-migrate-does-not-carry) has the command, and lists
+what else `migrate` leaves to you.
 
 ### Publishing without GitHub
 

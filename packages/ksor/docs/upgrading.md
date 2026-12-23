@@ -38,7 +38,13 @@ pnpm build && pnpm check                                  # 5. build and check
 git add -A && git commit -m "Upgrade ksor"                # 6. keep it
 ```
 
+- **Step 3 may end with `ksor-site-conflicts`**: you and ksor changed the same lines.
+  Settle the files it lists before step 4
+  ([how](#your-changes-to-the-site-are-kept)).
 - **Do not skip step 4.** Without it the site build stops at a package it cannot find.
+- **Step 5 can stop at a file that an older ksor accepted**, and it names each one:
+  [a link to a heading that is gone](#links-to-a-heading-that-is-gone), or
+  [an SVG that can run code](./writing.md#pictures).
 - **Why npm and bun delete first**: they can keep an old copy of a package for the
   packages that depend on it. The site then has two versions of Next.js and fails its
   type check.
@@ -53,7 +59,12 @@ git add -A && git commit -m "Upgrade ksor"                # 6. keep it
 
 ## Then make it live
 
-**Only a website?** Push, and your host rebuilds it. If you also run an agent server:
+**Only a website?** Push, and your host rebuilds it. **On Vercel, look at
+`buildCommand` in `vercel.json` first**: `"pnpm build"` stops there with
+`ksor-ledger-unverifiable`.
+[The command to put in its place](./deploying.md#the-website-on-any-static-host).
+
+If you also run an agent server:
 
 1. **`npm run schema`** (`pnpm schema`) brings the database up to date. Do it before you
    push: the publishing job never changes the database's structure.
@@ -124,7 +135,12 @@ came from, the site it ships now, and your files.
 When lines are marked, the command lists the files and exits 1
 (`ksor-site-conflicts`). Everything else is already done: open each file, settle
 every `<<<<<<< yours` block, then go on to step 4. Your coding agent can do this
-with you.
+with you. Two need care when you come from before 0.0.76:
+
+- **`components/search-dialog.tsx`**: keep ksor's lines and put your change back into
+  them. The older search box cannot read the new search files, and finds nothing.
+- **A tab colour of your own in `app/global.css`**: add `--ksor-tool-ink` beside it, the
+  colour of the label on it.
 
 `system/site/package.json` is merged entry by entry. What you added stays, a pin
 ksor moved moves, and a version you had chosen yourself is named when ksor's
@@ -137,7 +153,7 @@ uncommitted changes in `system/site`.
 
 ### Claude Code asks before it approves
 
-`--write-site` also adds `.claude/settings.json` when your project has none.
+Step 3 also adds `.claude/settings.json` when your project has none.
 Claude Code then asks you before it runs `ksor approve`, `ksor takedown` or
 `ksor rollback --apply`, and cannot open `.env` or `.env.local`.
 
@@ -160,8 +176,8 @@ project to see what changed since you made yours:
 - `AGENTS.md`, `README.md`, `CLAUDE.md`
 - the skills in `.agents/skills/` and `.claude/skills/`, other than the format checker
 - `.github/workflows/validate.yml` and `publish.yml`, and `.github/dependabot.yml`
-- `Dockerfile`, `.dockerignore`, `vercel.json`
-- `.env.example`, `.mcp.json`, `.ksor/people.yaml`, `.gitattributes`
+- `Dockerfile` and `.dockerignore`, which go together, and `vercel.json`
+- `.env.example`, `.mcp.json`, `.ksor/people.yaml`, `.gitattributes`, `.gitignore`
 - in the root `package.json`: scripts that are new, such as `preview`, and `overrides`
 - `pnpm-workspace.yaml` or `.npmrc`, and the lockfile
 
@@ -176,6 +192,18 @@ diff -u /tmp/fresh/AGENTS.md ./AGENTS.md
 **And name the version, as here.** pnpm does not pick a version that was published in
 the last day, so `pnpm dlx @panaversity/ksor@latest` can give you an older project to
 compare with.
+
+**When you come from before 0.0.76**, four things are worth doing once:
+
+- **Is your branch `master`?** `git branch -m main`, and make it the default branch on
+  GitHub. `publish.yml` runs on `main` only.
+- **Take the new `.gitignore`**, then `git rm --cached system/site/next-env.d.ts`: every
+  build writes that file again.
+- **Have you withdrawn anything?** Read what `pnpm exec ksor takedown --ledger` prints. An
+  older ksor recorded a mistyped name as a withdrawal, and the page stayed. Withdraw the
+  right one now.
+- **Did an assistant turn files into documents for you?** Take the new `add-sources` and
+  run its `verify.mjs` on them again: the older one missed some wrong numbers and dates.
 
 ### Pull requests are built: copy `.github`
 
@@ -269,5 +297,5 @@ site to make them another way, links to those addresses are refused.
 your key, for example to `doc_language`. A list called `languages` is still
 yours; a single value there is refused, because it looks like a misspelling.
 
-A document page you changed yourself gets the new attributes from
-`ksor migrate --write-site`, like any other change to the site.
+A document page you changed yourself gets the new attributes in step 3, like any
+other change to the site.

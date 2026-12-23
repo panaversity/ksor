@@ -1477,3 +1477,16 @@ it("ingesting.md answers a stale `generated.at` with the command that fixes it",
   )?.[1];
   expect(section).toContain("ksor approve");
 });
+
+/** Two builders each wrote `## Pictures`, and a link to it could open only one (2026-12-23). */
+it.each(readdirSync(path.join(repoRoot, "packages/ksor/docs")).filter((f) => f.endsWith(".md")))(
+  "%s has one section for each name",
+  (file) => {
+    const names = [
+      ...read(`packages/ksor/docs/${file}`)
+        .replace(/^```[\s\S]*?^```/gm, "")
+        .matchAll(/^#{2,} (.+)$/gm),
+    ].map((m) => m[1]);
+    expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
+  },
+);

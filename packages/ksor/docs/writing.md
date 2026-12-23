@@ -263,6 +263,13 @@ The first build after you add many pictures takes longer. If the build says
 build made no new light copies. A picture you add while the preview is running
 is shown at full size until you restart it.
 
+**An SVG must be only a picture:** one holding a script, an `on…` handler, a
+`javascript:` link or a `foreignObject` is refused as `ksor-asset-active`, because
+a browser would run that code when the file is opened. draw.io and Mermaid write text labels as
+`foreignObject`, so turn HTML labels off before exporting, or export a PNG.
+Illustrator adds one when a file is saved to be edited again: export it without
+"Preserve Illustrator Editing Capabilities".
+
 ## Tables
 
 **A table of three or more columns** becomes one card per row on a phone, each
@@ -403,19 +410,11 @@ add the next old address to the list and keep the first.
 `build.lock.json`, and says where the text is now when it is unchanged. It
 refuses an old address that another document has (`ksor-moved-from-live`,
 `ksor-moved-from-duplicate`) or that was withdrawn (`ksor-moved-from-denied`).
+A checker, site or server older than 0.0.76 refuses a record that has the line, so
+[upgrade](./upgrading.md) all of them first.
 
 It covers documents only. For a heading inside a page, a page that is not a
 document, or an address that is a folder now, use your host's redirects.
-
-## Pictures
-
-An image sits beside the document that uses it. **An SVG must be only a
-picture:** one holding a script, an `on…` handler, a `javascript:` link or a
-`foreignObject` is refused as `ksor-asset-active`, because a browser would run
-that code when the file is opened. draw.io and Mermaid write text labels as
-`foreignObject`, so turn HTML labels off before exporting, or export a PNG.
-Illustrator adds one when a file is saved to be edited again: export it without
-"Preserve Illustrator Editing Capabilities".
 
 ## What each key does on the page
 
