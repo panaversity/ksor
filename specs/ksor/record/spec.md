@@ -568,10 +568,13 @@ document had before ([moved pages](../moved-pages/spec.md) §5) — or, for a st
 applies unapplied entries in ledger order, stores the ledger's id set on the
 run, never deletes a row, refuses a file whose id set is not a superset of
 the last run's (`ksor-ledger-shrank`), and reports — at every ingest and
-every boot, naming the id and the two fixes (merge the entry, or revoke it)
-— a row whose ledger id the ingested ledger does not contain
-(`ksor-takedown-unmerged`: the verb wrote the row, the pull request was
-never merged). The boot gate refuses a row with no ledger id
+every boot, naming the id and the way out (merge the entry; or, when it is
+lost, withdraw the document again and revoke that) — a row whose ledger id the
+ingested ledger does not contain (`ksor-takedown-unmerged`: the verb wrote the
+row, the pull request was never merged). **A lift is for its own entry.** A row
+in force under an entry this ledger does not revoke stays: the ledger of a
+checkout without the newer entry may end in an older lift, and applying that
+must not serve the document again. The boot gate refuses a row with no ledger id
 (`ksor-takedown-unledgered`). The site reads the ledger and applies the same
 order. Direction is file → database; the door refuses at once, the site at
 its next build from the merged ledger. Change-control verification of ledger
@@ -616,7 +619,9 @@ scope-blind throughout (`governance-gate.ts` excludes `expected = 'removed'`
 from its orphan check), so the two surfaces disagreed about which records are
 publishable — decision 19's forbidden state, inverted. The dangling refusal
 names `--removed` as the exit at both scopes; only the `readded` one names
-`--revoke`, because only there was the hold actually lifted.
+`--revoke`, because only there was the hold actually lifted. It names a new
+denial of the path before that, for a text that must stay withdrawn where it is:
+the revocation alone would serve it.
 
 It also refuses a `subtree` entry naming the record ROOT, `knowledge/#section`:
 only the site can carry that out — `denies()` reads the empty prefix as

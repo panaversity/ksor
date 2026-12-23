@@ -58,7 +58,7 @@ import { buildManifestFromRecord } from "./adapters/plain-tree.js";
 import { applyLedger, unledgeredRefusal, unmergedLines } from "./ledger-apply.js";
 import { checkLock, formatRefusals, LOCK_PATH, type IngestRefusal } from "./lock-gate.js";
 import { checkChangeControl } from "../record/change-control.js";
-import { checkRecord } from "../record/check.js";
+import { checkRecord, treeShapeOf } from "../record/check.js";
 import { splitFrontmatter } from "../record/frontmatter.js";
 import {
   checkLedgerAppendOnly,
@@ -953,7 +953,7 @@ export async function buildGeneration(
       ]);
       if (shrank.length > 0) throw new RecordRefused(shrank);
     }
-    return applyLedger(c, instance, ledger, movesIn(record.files));
+    return applyLedger(c, instance, ledger, movesIn(record.files), treeShapeOf(record).documentIds);
   });
   if (applied.changed > 0)
     log(`ledger: ${applied.changed} denial row(s) applied from .ksor/takedowns.yaml`);

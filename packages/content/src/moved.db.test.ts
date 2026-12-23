@@ -9,8 +9,9 @@
  * Every test has a record of its own (its own tenant), so none depends on what
  * another one published.
  */
+import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -21,7 +22,12 @@ import { runContentCli } from "./commands.js";
 import { contentPool } from "./db.js";
 import { assertGovernanceServable } from "./governance-gate.js";
 import { grantIngest } from "./grant.js";
-import { instanceOf, profileDoc, writeRecord } from "./ingest/fixtures/record-fixture.js";
+import {
+  instanceOf,
+  profileDoc,
+  writeIndexesAndLock,
+  writeRecord,
+} from "./ingest/fixtures/record-fixture.js";
 import { keyRingFromEnv, mint } from "./lib/snapshot.js";
 import { applySchema } from "./schema.js";
 import { outlineDocuments, readDocument, type ServiceContext } from "./service.js";
@@ -102,6 +108,10 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       });
     }
 
+    ledger(): string {
+      return readFileSync(join(this.root, ".ksor", "takedowns.yaml"), "utf8");
+    }
+
     async run(...args: string[]): Promise<{ code: number; text: string }> {
       const out: string[] = [];
       const so = process.stdout.write.bind(process.stdout);
@@ -127,6 +137,11 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       }
     }
 
+    /** `ksor build`: a ledger that grew needs a new lock before it is published. */
+    build(): void {
+      writeIndexesAndLock(this.root, `sha256:${randomBytes(4).toString("hex")}`);
+    }
+
     async publish(docs?: Record<string, string>, ledger?: string): Promise<void> {
       if (docs !== undefined) this.write(docs, ledger);
       const r = await this.run("ingest", "--flip");
@@ -135,6 +150,34 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
 
     async takedown(...args: string[]): Promise<{ code: number; text: string }> {
       return this.run("takedown", "--actor", "human:ciso", "--reason", "withdrawn", ...args);
+    }
+
+    lift(entry: string): Promise<{ code: number; text: string }> {
+      return this.run("takedown", "--actor", "human:ciso", "--revoke", entry);
+    }
+
+    /** Types the commands a message printed, with the placeholders filled in. */
+    async type(text: string): Promise<string> {
+      const printed = [...text.matchAll(/ksor takedown (--actor <who> [^\n`(]+)/g)];
+      expect(printed.length, text).toBeGreaterThan(0);
+      let said = "";
+      for (const [, args] of printed) {
+        const filled = args!.trim().replace("<who>", "human:ciso").replace("<why>", "legal");
+        const r = await this.run("takedown", ...filled.split(/ +/));
+        expect(r.code, `ksor takedown ${filled}\n${r.text}`).toBe(0);
+        said += r.text;
+      }
+      return said;
+    }
+
+    commit(): void {
+      const git = (...args: string[]): unknown =>
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+          cwd: this.root,
+        });
+      git("init", "-q");
+      git("add", "-A");
+      git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "as it is");
     }
 
     async active(): Promise<number> {
@@ -208,6 +251,10 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
   const denial = (stableId: string, scope = "node"): string =>
     `- id: "2026-08-22T09:00:00Z-aaaaaa"\n  stable_id: "${stableId}"\n  scope: ${scope}\n` +
     `  expected: present\n  by: "human:ciso"\n  at: "2026-08-22T09:00:00Z"\n  reason: "withdrawn"\n`;
+
+  const entryOf = (text: string): string => /recorded as `([^`]+)`/.exec(text)?.[1] ?? "";
+  const rewritten =
+    "# Refunds\n\nEvery refund is now decided by a person, case by case, on the day.\n";
 
   describe("a page that may not be shown", () => {
     it.each([
@@ -390,7 +437,7 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       await w.publish({ "policies/refunds.md": page() });
       w.write({ "money/refunds.md": moved() });
       expect((await w.takedown(NEW)).code).toBe(0);
-      const ledger = readFileSync(join(w.root, ".ksor", "takedowns.yaml"), "utf8");
+      const ledger = w.ledger();
       w.write({ "money/refunds.md": page() }, ledger);
       expect((await w.run("takedown", "--apply")).code).toBe(0);
       await w.tellsNothing();
@@ -417,6 +464,49 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
         { stable_id: "knowledge/money#section", scope: "subtree", expected: "present", one: true },
         { stable_id: OLD, scope: "node", expected: "removed", one: true },
       ]);
+    });
+  });
+
+  // A lift is history the moment another entry withdraws the document, and a
+  // ledger that ends in the lift may be all this checkout has.
+  describe("a lift from before never puts back a document withdrawn since", () => {
+    it("in a checkout without the new entry, whatever is run there", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      expect((await w.lift(entryOf((await w.takedown(OLD)).text))).code).toBe(0);
+      expect(await w.at(OLD)).toBe(OLD);
+      const main = w.ledger();
+      const branch = entryOf((await w.takedown(OLD)).text);
+      await w.tellsNothing();
+
+      w.write({ "policies/refunds.md": page() }, main);
+      const other = await w.takedown("knowledge/shipping");
+      expect(other.text).toContain(`denied by ledger entry \`${branch}\``);
+      await w.tellsNothing();
+      w.build();
+      await w.publish();
+      expect(await w.active()).toBe(2);
+      await w.tellsNothing();
+
+      // The branch is lost: what the report prints has to work from here.
+      const again = await w.takedown(OLD);
+      expect(again.code, again.text).toBe(0);
+      expect((await w.lift(entryOf(again.text))).code).toBe(0);
+      expect(await w.at(OLD)).toBe(OLD);
+    });
+
+    it("at an old address of the document, once nothing in the record names it", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      expect((await w.lift(entryOf((await w.takedown(OLD)).text))).code).toBe(0);
+      w.write({ "money/refunds.md": moved() }, w.ledger());
+      const entry = entryOf((await w.takedown(NEW)).text);
+      await w.tellsNothing();
+      w.write({ "money/refunds.md": page() }, w.ledger());
+      expect((await w.run("takedown", "--apply")).code).toBe(0);
+      await w.tellsNothing();
+      expect((await w.lift(entry)).code).toBe(0);
+      expect(await w.at(OLD), "and its own lift still lifts it").toBe(OLD);
     });
   });
 
@@ -483,7 +573,160 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
     });
   });
 
+  // Nobody declared these moves, so what is published and what is in the checkout
+  // are two pages to every rule. The person withdrawing the text has to be told.
+  describe("ksor takedown says when agents are still served the text", () => {
+    it("from a checkout newer than what is published, with a command that ends it", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      w.commit();
+      renameSync(join(w.root, "knowledge", "policies"), join(w.root, "knowledge", "money"));
+      const r = await w.takedown(NEW);
+      expect(r.code, r.text).toBe(0);
+      expect(await w.at(OLD)).toBe(OLD);
+      expect(r.text).toContain(`agents are still served the same text, at ${OLD}`);
+      expect(r.text).not.toContain("no agent is served it");
+      const then = await w.type(r.text);
+      expect(then).toContain("no agent is served it from this request on");
+      expect(then, "it was withdrawn by the first command").not.toContain("does NOT withdraw");
+      await w.tellsNothing();
+    });
+
+    it("from a checkout older than what is published, and what the build will ask for", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      const before = w.root;
+      await w.publish({ "money/refunds.md": page() });
+      w.root = before;
+      const r = await w.takedown(OLD);
+      expect(r.code, r.text).toBe(0);
+      expect(r.text).toContain(`agents are still served the same text, at ${NEW}`);
+      expect(r.text, "the page is not in this checkout").toContain("run `git pull` first");
+      expect(r.text).toContain(`--removed ${entryOf(r.text)}`);
+      w.write({ "money/refunds.md": page() }, w.ledger());
+      await w.type(r.text);
+      expect(await w.at(NEW)).toContain("no document with slug");
+      w.build();
+      await w.publish();
+    });
+
+    it("claims nothing when the text was changed as well", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      w.write({ "money/refunds.md": page({ body: rewritten }) });
+      const r = await w.takedown(NEW);
+      expect(r.text).toContain("changes nothing agents are served today");
+      expect(r.text).toContain("provenance.stable_id");
+      expect(r.text).not.toContain("no agent is served it");
+    });
+  });
+
+  // The line names the first address and nobody added the second one.
+  describe("a page moved twice, its middle address forgotten", () => {
+    const LAST = "knowledge/finance/refunds";
+
+    it("is withdrawn at the middle address too, and a lift lifts that", async () => {
+      const w = await world();
+      await w.publish({ "money/refunds.md": moved() });
+      w.write({ "finance/refunds.md": moved({ body: rewritten }) });
+      const r = await w.takedown(LAST);
+      expect(r.text).toContain("no agent is served it from this request on");
+      expect(await w.at(NEW)).toContain("no document with slug");
+      await w.tellsNothing();
+      expect((await w.lift(entryOf(r.text))).code).toBe(0);
+      expect(await w.at(NEW)).toBe(NEW);
+    });
+
+    it("but a page that stays is not taken for it", async () => {
+      const w = await world();
+      await w.publish({ "money/refunds.md": moved() });
+      w.write({ "finance/refunds.md": moved({ body: rewritten }), "money/refunds.md": page() });
+      expect((await w.takedown(LAST)).code).toBe(0);
+      expect(await w.at(NEW)).toBe(NEW);
+    });
+
+    it.each([
+      ["given to staff only", ["staff"], false],
+      ["withdrawn", ["public"], true],
+    ])("does not come back in a rollback when it was %s", async (_, audience, withdraw) => {
+      const w = await world();
+      await w.publish({ "money/refunds.md": moved() });
+      await w.publish({ "finance/refunds.md": moved({ audience, body: rewritten }) });
+      if (withdraw) expect((await w.takedown(LAST)).code).toBe(0);
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(1);
+      expect(r.text).toContain(`${NEW} (now ${LAST})`);
+      expect(await w.active()).toBe(2);
+      if (withdraw) return;
+      await w.type(r.text);
+      const again = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(again.code, again.text).toBe(0);
+      expect(await w.at(NEW, ["public", "staff"])).toContain("no document with slug");
+    });
+  });
+
+  it("a lift says when another entry still stops the build", async () => {
+    const w = await world();
+    await w.publish({ "policies/refunds.md": page() });
+    const first = entryOf((await w.takedown(OLD)).text);
+    w.write({ "money/refunds.md": moved() }, w.ledger());
+    const second = entryOf((await w.takedown(NEW)).text);
+    const r = await w.lift(second);
+    expect(r.code, r.text).toBe(0);
+    expect(r.text).toContain("ksor-moved-from-denied");
+    expect(r.text).toContain(`ksor takedown --actor <who> --revoke ${first}`);
+    expect(await w.type(r.text)).not.toContain("ksor-moved-from-denied");
+  });
+
+  it("a lift of the entry for the old address says that the page stays withdrawn", async () => {
+    const w = await world();
+    await w.publish({ "policies/refunds.md": page() });
+    const first = entryOf((await w.takedown(OLD)).text);
+    w.write({ "money/refunds.md": moved() }, w.ledger());
+    expect((await w.takedown(NEW)).code).toBe(0);
+    const r = await w.lift(first);
+    expect(r.text).toContain("another entry still withdraws it");
+    await w.tellsNothing();
+  });
+
+  it("--removed says when the file is still there, because the build will stop on it", async () => {
+    const w = await world();
+    await w.publish({ "policies/refunds.md": page() });
+    const entry = entryOf((await w.takedown(OLD)).text);
+    const r = await w.run("takedown", "--actor", "human:ciso", "--removed", entry);
+    expect(r.code, r.text).toBe(0);
+    expect(r.text).toContain(`${OLD} is still in this checkout`);
+    expect(r.text).toContain("ksor-takedown-readded");
+  });
+
   describe("a rollback", () => {
+    it("does not bring back a withdrawn text whose replacement was the reason for the lift", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      const entry = entryOf((await w.takedown(OLD)).text);
+      await w.publish({ "policies/refunds.md": page({ body: rewritten }) }, w.ledger());
+      expect((await w.lift(entry)).code).toBe(0);
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(1);
+      expect(r.text).toContain("ksor-rollback-widens");
+      expect(r.text).toContain(`the withdrawal of ${OLD} was lifted`);
+      expect(await w.active()).toBe(2);
+      await w.type(r.text);
+      expect((await w.run("rollback", "--apply", "--actor", "human:ciso")).code).toBe(0);
+      await w.tellsNothing();
+    });
+
+    it("allows one when the lift was for the text itself", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      const entry = entryOf((await w.takedown(OLD)).text);
+      expect((await w.lift(entry)).code).toBe(0);
+      await w.publish({ "policies/refunds.md": page(), "fees.md": other }, w.ledger());
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(0);
+      expect(await w.at(OLD)).toBe(OLD);
+    });
+
     it("restores the older version's old addresses with it", async () => {
       const w = await world();
       await w.publish({ "money/refunds.md": moved() });
@@ -496,8 +739,32 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       expect(await w.at(NEW)).toBe(NEW);
     });
 
-    const rewritten =
-      "# Refunds\n\nEvery refund is now decided by a person, case by case, on the day.\n";
+    it.each([
+      ["was deleted", {}, `--already-removed ${OLD}`],
+      ["has moved", { "money/refunds.md": moved({ audience: ["staff"] }) }, NEW],
+    ])(
+      "prints a command that works when the page %s in this checkout since",
+      async (_what, files, args) => {
+        const w = await world();
+        await w.publish({ "policies/refunds.md": page() });
+        await w.publish({ "policies/refunds.md": page({ audience: ["staff"] }) });
+        w.commit();
+        const { root } = w;
+        w.write(files);
+        for (const dir of ["knowledge", ".ksor"]) {
+          rmSync(join(root, dir), { recursive: true });
+          renameSync(join(w.root, dir), join(root, dir));
+        }
+        w.root = root;
+        const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+        expect(r.code, r.text).toBe(1);
+        expect(r.text).toContain(`ksor takedown --actor <who> --reason <why> ${args}\n`);
+        await w.type(r.text);
+        const again = await w.run("rollback", "--apply", "--actor", "human:ciso");
+        expect(again.code, again.text).toBe(0);
+        await w.tellsNothing(["public", "staff"]);
+      },
+    );
 
     it("follows moved_from: refuses a page moved, rewritten and given to staff only", async () => {
       const w = await world();
@@ -538,6 +805,30 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       expect(r.text).toContain("match no document in generation 1");
       expect(await w.active()).toBe(2);
       expect(await w.at(FEES)).toContain("no document with slug");
+    });
+
+    it("says what to do about a withdrawn page the older version never had", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      const record = { "policies/refunds.md": page(), "hr/bands.md": page({ body: rewritten }) };
+      await w.publish(record);
+      const entry = entryOf((await w.takedown("knowledge/hr/bands")).text);
+      const back = ["rollback", "--apply", "--actor", "human:ciso"] as const;
+      const refused = await w.run(...back);
+      expect(refused.code, refused.text).toBe(1);
+      expect(refused.text).toContain("published after that generation");
+      expect(refused.text).not.toContain("renamed");
+
+      const { "hr/bands.md": _, ...without } = record;
+      w.write(without, w.ledger());
+      const said = await w.run("takedown", "--actor", "human:ciso", "--removed", entry);
+      expect(said.code, said.text).toBe(0);
+      const r = await w.run(...back);
+      expect(r.code, r.text).toBe(0);
+      expect(await w.active()).toBe(1);
+      expect(await w.at("knowledge/hr/bands")).toContain("no document with slug");
+      w.build();
+      await w.publish();
     });
 
     it("refuses a page given fewer readers, when another page has its old address now", async () => {

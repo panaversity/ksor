@@ -80,6 +80,8 @@ function preview(names: readonly string[]): string {
 export interface GateOptions {
   /** Governance REPORTS that are not refusals (`ksor-takedown-unmerged`) — stderr at boot and at ingest. */
   readonly report?: (line: string) => void;
+  /** The generation judged is an older one, about to be served again. */
+  readonly goingBack?: boolean;
 }
 
 /**
@@ -241,8 +243,21 @@ export async function assertGovernanceServable(
   }
 
   if (state.orphaned.length > 0) {
+    const first = `${state.orphaned.length} takedown(s) match no document in generation ${state.generation}\n`;
+    if (options.goingBack === true) {
+      throw new GovernanceGateError(
+        first +
+          "  why: what they withdrew was published after that generation, or was at another address then, " +
+          "and nothing says which. If it only moved, that generation would serve it again\n" +
+          "  fix: if it is new since then, delete it from the record, say so, and roll back again:\n" +
+          "    ksor takedown --actor <who> --removed <ledger id>\n" +
+          "  (ksor takedown --ledger shows each entry with its id)\n" +
+          "  if it was at another address, do not roll back: put the text right in git and run your `refresh` script",
+        state.orphaned,
+      );
+    }
     throw new GovernanceGateError(
-      `${state.orphaned.length} takedown(s) match no document in generation ${state.generation}\n` +
+      first +
         "  why: a denial is recorded against a stable_id, and the serving predicate matches it " +
         "against the documents in this generation. An id that no longer exists denies NOTHING — " +
         "so a withdrawn document that was renamed or moved is served again by search, read, " +
@@ -252,7 +267,7 @@ export async function assertGovernanceServable(
         "cannot tell a rename from a deletion:\n" +
         "    ksor takedown --actor <who> --removed <ledger id>\n" +
         "    ksor takedown --actor <who> --reason <why> <the new stable_id>\n" +
-        "  (ksor takedown --list shows what is recorded)",
+        "  (ksor takedown --ledger shows each entry with its id)",
       state.orphaned,
     );
   }

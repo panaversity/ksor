@@ -30,6 +30,7 @@ import { denies, inForce } from "../record/ledger.js";
 import type { Denial, Ledger } from "../record/ledger.js";
 import { conceptIdOf } from "../record/profile.js";
 import type { IngestRefusal } from "./lock-gate.js";
+import { remedyText, type Remedy } from "./still-served.js";
 
 export interface DenialState {
   readonly stableId: string;
@@ -224,7 +225,9 @@ export function unmergedLines(unmerged: readonly UnmergedRow[]): string[] {
     (u) =>
       `ksor-takedown-unmerged: ${u.stableId} is denied by ledger entry \`${u.ledgerId}\`, which .ksor/takedowns.yaml does not contain\n` +
       "  why: `ksor takedown` wrote the row and the entry together; the entry lives on a branch that was never merged, so the door refuses what the site does not\n" +
-      `  fix: merge the change that added \`${u.ledgerId}\`, or revoke it: ksor takedown --actor <actor> --revoke ${u.ledgerId}`,
+      `  fix: merge the change that added \`${u.ledgerId}\` (run \`git pull\` first: it may be merged already)\n` +
+      "       to lift it, merge it and then revoke it. If that change is lost, withdraw the document again and revoke\n" +
+      "       the new entry: ksor takedown --actor <who> --revoke <the id it prints>",
   );
 }
 
@@ -251,20 +254,50 @@ export function unmergedForGeneration(
       `ksor-takedown-unmerged: ${u.stableId} is denied by ledger entry \`${u.ledgerId}\`, which is not in the set generation ${generation} was ingested with\n` +
       `  why: the served generation was built before this entry existed, so the door is enforcing a denial the published generation has no record of. Ordinary after a takedown taken AFTER the last ingest — the denial IS in force, and the ledger file most likely does contain the entry\n` +
       "  fix: publish a generation that knows about it: ksor build && ksor ingest --instance instance.md --flip\n" +
-      `       (if the entry is NOT in .ksor/takedowns.yaml, it was written on an unmerged branch — merge that change, or revoke it: ksor takedown --actor <actor> --revoke ${u.ledgerId})`,
+      "       (if the entry is NOT in .ksor/takedowns.yaml, it was written on an unmerged branch — merge that change first)\n" +
+      `       to lift it, where the file has the entry: ksor takedown --actor <actor> --revoke ${u.ledgerId}`,
   );
 }
 
 /** What to say, as loudly as the act itself, about {@link leftElsewhere}. */
-export function elsewhereLines(elsewhere: readonly Elsewhere[]): string[] {
+export function elsewhereLines(
+  elsewhere: readonly Elsewhere[],
+  remedy: (id: string) => Remedy,
+): string[] {
   return elsewhere.map(
     ({ old, id }) =>
       `ksor-takedown-moved: the document that was at ${old} is NOT withdrawn: it is at ${id} now\n` +
       "  why: it left that address before this, and an entry withdraws only what is there\n" +
-      `  fix: withdraw it too: ksor takedown --actor <who> --reason <why> ${id}\n` +
+      `  fix: withdraw it too: ${remedyText(remedy(id))}\n` +
       `       or, if it is to stay, remove that address from its \`ksor.moved_from\`. Until you do one of the\n` +
       "       two, `ksor build` refuses the record (`ksor-moved-from-denied`), and the website does not change",
   );
+}
+
+interface DenylistRow {
+  readonly stable_id: string;
+  readonly ledger_id: string | null;
+  readonly in_force: boolean;
+}
+
+/**
+ * Is the document withdrawn by an entry this state does not speak for? Then the
+ * row stays. Two of them, and both used to put withdrawn text back in front of
+ * agents without a word: an entry on a branch that is not merged, written over
+ * by any other run whose ledger ends in an older lift; and the entry of a page
+ * that once had this address, written over by a lift from when it was here.
+ */
+function heldByAnother(
+  row: DenylistRow | undefined,
+  state: DenialState,
+  known: ReadonlySet<string>,
+  revocations: ReadonlyMap<string, RevokedBy>,
+): boolean {
+  if (row === undefined || !row.in_force || row.ledger_id === null) return false;
+  if (row.ledger_id === state.denial.id || revocations.has(row.ledger_id)) return false;
+  // An id begins with its instant, so a later denial here still takes the row
+  // over: that is how one whose branch is lost is put right.
+  return state.revokedBy !== null || (!known.has(row.ledger_id) && state.denial.id < row.ledger_id);
 }
 
 /**
@@ -278,10 +311,13 @@ export async function applyLedger(
   ledger: Ledger,
   /** From the record's files (`movesIn`); what is already published is added here. */
   recordMoves: Moves,
+  /** The documents of the record, to tell a page moved twice from two pages. */
+  documents: ReadonlySet<string> | null = null,
 ): Promise<LedgerApplyReport> {
   const ids = new Set(ledger.ids);
-  const before = await client.query<{ stable_id: string; ledger_id: string | null }>(
-    "SELECT stable_id, ledger_id FROM takedown_denylist WHERE tenant_id = $1 AND corpus_id = $2",
+  const before = await client.query<DenylistRow>(
+    "SELECT stable_id, ledger_id, revoked_at IS NULL AS in_force FROM takedown_denylist" +
+      " WHERE tenant_id = $1 AND corpus_id = $2",
     [instance.tenantId, instance.corpusId],
   );
   const unmerged = before.rows
@@ -302,9 +338,16 @@ export async function applyLedger(
   ).rows;
   const recordAnd = (rows: typeof published): Moves => {
     const moves = new Map(recordMoves);
+    const claimedBy = new Map([...recordMoves].flatMap(([id, all]) => all.map((old) => [old, id])));
+    const add = (id: string, old: string): unknown =>
+      moves.set(id, [...new Set([...(moves.get(id) ?? []), old])]);
     for (const row of rows) {
-      const id = conceptIdOf(row.id);
-      moves.set(id, [...new Set([...(moves.get(id) ?? []), conceptIdOf(row.old)])]);
+      const [id, old] = [conceptIdOf(row.id), conceptIdOf(row.old)];
+      add(id, old);
+      // Moved again, and the line still names only the first address: the page
+      // published at `id` is the one the record has somewhere else now.
+      const now = claimedBy.get(old);
+      if (now !== undefined && now !== id && documents?.has(id) === false) add(now, id);
     }
     return moves;
   };
@@ -324,9 +367,11 @@ export async function applyLedger(
     states.set(stable_id, atOldAddress(stable_id, entry, lifted));
   }
 
+  const rows = new Map(before.rows.map((r) => [r.stable_id, r]));
   let changed = 0;
   for (const state of states.values()) {
     const d = state.denial;
+    if (heldByAnother(rows.get(d.stableId), state, ids, revocations)) continue;
     const r = await client.query(
       `INSERT INTO takedown_denylist
          (tenant_id, corpus_id, stable_id, scope, reason, ledger_id, actor, applied_at, revoked_ledger_id, revoked_at, expected)

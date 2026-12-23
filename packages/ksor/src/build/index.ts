@@ -43,6 +43,8 @@ import {
   parseInstanceDocument,
   provenanceGap,
   provenanceNotice,
+  withdrawnElsewhere,
+  withdrawnLines,
 } from "@panaversity/ksor-content";
 
 import { exitCodes } from "../index.js";
@@ -535,15 +537,19 @@ export function runBuild(
   // against the file the notice would be gone the second time somebody builds.
   const before = parseLock(git(root, ["show", `HEAD:./${LOCK_NAME}`]) ?? lockOnDisk ?? "");
   const digests = new Map(lock.documents.map((d) => [d.path, d.sha256]));
-  const vanished = vanishedNotice(
-    before.ok ? before.lock.documents : [],
-    result.concepts.map((c) => ({
-      id: c.id,
-      sha256: digests.get(`${c.id}.md`) ?? "",
-      movedFrom: c.movedFrom,
-    })),
-    denials,
-  );
+  const back = withdrawnElsewhere(root, record.files, denials);
+  const said = new Set(back.map((b) => `${b.was}.md`));
+  const vanished =
+    withdrawnLines(back) +
+    vanishedNotice(
+      before.ok ? before.lock.documents.filter((d) => !said.has(`knowledge/${d.path}`)) : [],
+      result.concepts.map((c) => ({
+        id: c.id,
+        sha256: digests.get(`${c.id}.md`) ?? "",
+        movedFrom: c.movedFrom,
+      })),
+      denials,
+    );
   const provenance = provenanceLine({ ...facts, dirty: lock.dirty }, root);
   const bundleText = parsed.bundles
     ? bundlesReport(bundles, viewers)

@@ -158,6 +158,50 @@ describe("ksor build — an address that is gone", () => {
   });
 });
 
+/** The page is withdrawn where it moved to, and the commit that moved it is taken back. */
+describe("ksor build — withdrawn text at another address", () => {
+  it("is named on every build, with the command that withdraws it there", () => {
+    const root = repo();
+    const from = path.join(root, "knowledge/policies/board-pay.md");
+    const to = path.join(root, "knowledge/money/pay.md");
+    const original = readFileSync(from, "utf8");
+    const commit = (): void => {
+      git(root, "add", "-A");
+      git(root, "commit", "-q", "-m", "next");
+    };
+    const takedown = (...args: string[]): string => {
+      const all = ["takedown", "--file-only", "--actor", "human:ciso", ...args];
+      const r = spawnSync(process.execPath, [distCli, ...all], { cwd: root, encoding: "utf8" });
+      expect(r.status, r.stderr).toBe(0);
+      return r.stdout + r.stderr;
+    };
+    mkdirSync(path.dirname(to));
+    renameSync(from, to);
+    writeFileSync(to, original.replace("ksor:\n", "ksor:\n  moved_from: [policies/board-pay]\n"));
+    const said = takedown("--reason", "legal", "knowledge/money/pay");
+    expect(build(root).status).toBe(0);
+    commit();
+    rmSync(path.dirname(to), { recursive: true });
+    writeFileSync(from, original);
+    commit();
+
+    const again = "ksor takedown --actor <who> --reason <why> knowledge/policies/board-pay";
+    const entry = /recorded as `([^`]+)`/.exec(said)?.[1] ?? "";
+    expect(takedown("--removed", entry), "the act that lets the build through").toContain(again);
+    for (const run of ["the first", "a later one"]) {
+      const r = build(root);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout, run).toContain(
+        "knowledge/money/pay was withdrawn, and the same text is published at knowledge/policies/board-pay",
+      );
+      expect(r.stdout, run).toContain(again);
+      commit();
+    }
+    takedown("--reason", "legal", "knowledge/policies/board-pay");
+    expect(build(root).stdout).not.toContain("the same text is published");
+  });
+});
+
 describe("ksor build — acceptance 1: the emitted starter", () => {
   /**
    * The record every adopter actually gets. Its indexes are COMMITTED by hand

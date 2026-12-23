@@ -19,10 +19,12 @@ import { runIngest, runRead } from "../db.js";
 import { assertGovernanceServable } from "../governance-gate.js";
 import type { ContentInstance } from "../instance.js";
 import { DENIED_CTE } from "../lib/takedown.js";
+import { denies } from "../record/ledger.js";
 import { bodyWithoutNotes, yamlWithoutNotes } from "../record/notes.js";
 import { publishedBlock, withheldKeys } from "../record/private-keys.js";
+import { conceptIdOf } from "../record/profile.js";
 import { rollback } from "./generation.js";
-import { contentHash } from "./markdown.js";
+import { contentHash, NO_WORDS } from "./markdown.js";
 
 /** Refused by a rule of this act; `slug` is the first line the CLI prints. */
 export class RollbackRefused extends Error {
@@ -61,6 +63,11 @@ export interface RollbackPlan {
     readonly now: string;
     readonly withdraw: string | null;
   }[];
+  /**
+   * Withdrawn since, and the denial lifted since: for the text that took its
+   * place. The text of the older generation is served nowhere now. Refuses.
+   */
+  readonly lifted: readonly { readonly id: string; readonly here: boolean }[];
   /** Hold the value of a key the current generation withholds. Always refuses. */
   readonly exposed: readonly string[];
   /** Hold notes their editors hid, from a ksor that published them. Reported, never refused. */
@@ -104,8 +111,6 @@ function widens(old: Doc, current: Doc): boolean {
     !current.audience.includes("public") && old.audience.some((a) => !current.audience.includes(a))
   );
 }
-
-const NO_WORDS: ReadonlySet<string> = new Set(["", "\n", "\n\n"].map(contentHash));
 
 export async function planRollback(
   pool: pg.Pool,
@@ -196,15 +201,29 @@ export async function planRollback(
       ...new Set([...named, ...[...now.values()].flatMap((d) => withheldKeys(d.frontmatter))]),
     ];
     const returning = [...then.keys()].filter((id) => served(then, id) && !served(now, id));
-    const declared = new Map(
-      (
-        await client.query<{ old: string; id: string }>(
-          "SELECT alias_slug AS old, canonical_slug AS id FROM slug_aliases" +
-            " WHERE tenant_id = $1 AND generation = $2",
-          [instance.tenantId, from],
-        )
-      ).rows.map((r) => [r.old, r.id] as const),
+    const aliases = (
+      await client.query<{ old: string; id: string; current: boolean }>(
+        "SELECT alias_slug AS old, canonical_slug AS id, generation = $2 AS current" +
+          " FROM slug_aliases WHERE tenant_id = $1 AND generation IN ($2, $3)",
+        [instance.tenantId, from, to],
+      )
+    ).rows;
+    const declared = new Map(aliases.filter((r) => r.current).map((r) => [r.old, r.id] as const));
+    // Moved twice, and the line names only the first address: both generations
+    // say who was at that one, so they are the same page.
+    const forgotten = new Map(
+      aliases.flatMap(({ old, id, current }) => {
+        const target = current || now.has(id) || declared.has(id) ? undefined : declared.get(old);
+        return target === undefined ? [] : [[id, target] as const];
+      }),
     );
+    const lifts = (
+      await client.query<{ stable_id: string; scope: "node" | "subtree" }>(
+        "SELECT stable_id, scope FROM takedown_denylist" +
+          " WHERE tenant_id = $1 AND corpus_id = $2 AND revoked_at > $3::timestamptz",
+        [...key, run.rows[0]?.started_at ?? null],
+      )
+    ).rows.map((r) => ({ stableId: r.stable_id, scope: r.scope }));
     const widened = both.filter((d) => widens(d.old, d.current)).map((d) => d.id);
     const byText = Map.groupBy(now, ([, d]) => d.text);
     // A page is where its `moved_from` says; and where nothing says, the same
@@ -221,6 +240,11 @@ export async function planRollback(
       if (target !== undefined && current !== undefined && widens(old, current)) {
         return [{ id, now: target, withdraw: target }];
       }
+      const last = forgotten.get(id);
+      const there = last === undefined ? undefined : now.get(last);
+      if (last !== undefined && there !== undefined && widens(old, there)) {
+        return [{ id, now: last, withdraw: there.withdrawn ? null : id }];
+      }
       // While its own address is in use, only a page that did not have these
       // words before can be where they went.
       const narrowed = same.find(
@@ -231,6 +255,16 @@ export async function planRollback(
       const nowhere = narrowed[1].withdrawn || now.has(id) || target !== undefined;
       return [{ id, now: narrowed[0], withdraw: nowhere ? null : id }];
     });
+    const refused = new Set([...widened, ...moved.map((m) => m.id)]);
+    const lifted = [...then].flatMap(([id, old]) =>
+      served(then, id) &&
+      !refused.has(id) &&
+      old.text !== null &&
+      denies(lifts, conceptIdOf(id)) &&
+      !(byText.get(old.text) ?? []).some(([other, d]) => served(now, other) && !widens(old, d))
+        ? [{ id, here: now.has(id) }]
+        : [],
+    );
     const started: unknown = run.rows[0]?.started_at;
     return {
       from,
@@ -244,6 +278,7 @@ export async function planRollback(
         .map((d) => d.id),
       widened,
       moved,
+      lifted,
       exposed: [...then]
         .filter(([, d]) => publishedBlock(d.frontmatter, secret) !== d.frontmatter)
         .map(([id]) => id),
@@ -257,23 +292,37 @@ export async function assertRollbackAllowed(
   pool: pg.Pool,
   instance: ContentInstance,
   plan: RollbackPlan,
+  /** The command that withdraws a published page from the caller's checkout, which may have lost it since. */
+  withdrawing: (id: string) => string,
 ): Promise<void> {
-  const widened = [...plan.widened, ...plan.moved.map((d) => `${d.id} (now ${d.now})`)];
+  const widened = [
+    ...plan.widened,
+    ...plan.moved.map((d) => `${d.id} (now ${d.now})`),
+    ...plan.lifted.map((d) => d.id),
+  ];
   if (widened.length > 0) {
     // An old address with no page at it now is refused by name unless the
     // operator says the page is gone from there.
+    const gone = (id: string): string =>
+      `ksor takedown --actor <who> --reason <why> --already-removed ${id}`;
     const withdraw = [
-      ...plan.widened,
-      ...plan.moved.map((d) => (d.withdraw === d.id ? `--already-removed ${d.id}` : d.withdraw)),
+      ...plan.widened.map(withdrawing),
+      ...plan.moved.map((d) =>
+        d.withdraw === null ? null : d.withdraw === d.id ? gone(d.id) : withdrawing(d.withdraw),
+      ),
+      ...plan.lifted.map((d) => (d.here ? withdrawing(d.id) : gone(d.id))),
     ];
     throw new RollbackRefused(
       "ksor-rollback-widens",
       `generation ${plan.to} would show ${widened.length} document(s) to readers the current one keeps them from: ${widened.join(", ")}\n` +
         "  why: they were withdrawn or given a narrower `ksor.audience` since, and the older generation holds them as they were\n" +
+        (plan.lifted.length === 0
+          ? ""
+          : `       the withdrawal of ${plan.lifted.map((d) => d.id).join(", ")} was lifted, and the text it withdrew is no longer in the record: only the older generation has it\n`) +
         "  fix: put the text right in git and run your `refresh` script" +
         (withdraw.includes(null)
           ? ""
-          : `; or withdraw them first:\n${withdraw.map((id) => `       ksor takedown --actor <who> --reason <why> ${id}`).join("\n")}`),
+          : `; or withdraw them first:\n${withdraw.map((command) => `       ${command}`).join("\n")}`),
     );
   }
   if (plan.exposed.length > 0) {
@@ -284,7 +333,10 @@ export async function assertRollbackAllowed(
         "  fix: put the text right in git and run your `refresh` script, which leaves the key out",
     );
   }
-  await assertGovernanceServable(pool, instance, plan.to, { report: () => undefined });
+  await assertGovernanceServable(pool, instance, plan.to, {
+    report: () => undefined,
+    goingBack: true,
+  });
 }
 
 export async function applyRollback(
