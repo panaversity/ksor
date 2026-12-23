@@ -30,10 +30,11 @@ even if `system/` is deleted. Dependency flows one way — the system reads the
 record; the record never references the system.
 
 `instance.md` (`format: 2`) carries a closed key set: `name` (the machine
-identity), `title` (the display title), `description`, `toolchain`, `site`,
-`mcp_url`, `version`, and, once you serve agents, `database` / `embedding` /
-`retrieval` / `budgets`. `pnpm check` refuses any other key. It is read when the
-server or build STARTS, so restart `pnpm dev` after changing it.
+identity), `title` (the display title), `description`, `language` (the default
+for its documents), `toolchain`, `site`, `mcp_url`, `version`, and, once you
+serve agents, `database` / `embedding` / `retrieval` / `budgets`. `pnpm check`
+refuses any other key. It is read when the server or build STARTS, so restart
+`pnpm dev` after changing it.
 
 Authority lives in `.ksor/governance.yaml`: the audiences a document may name
 (`public` is implicit), who may approve one, and who may take one down.

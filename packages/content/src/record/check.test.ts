@@ -596,10 +596,12 @@ describe("checkRecord: a link to a heading (record spec §2.3)", () => {
     expect(found("<!--\n[x](guides/b.md#none)\n-->\n")).toEqual([]);
   });
 
-  it("does not count a line of code as a heading", () => {
+  it("does not count what only looks like a heading: code, raw HTML, a guess at one", () => {
     expect(found("[x](guides/b.md#not-a-heading)\n")).toEqual([
       "ksor-link-heading-missing knowledge/a.md",
     ]);
+    expect(found("<div>\n## Dropped\n</div>\n\n[x](#dropped)\n")).toHaveLength(1);
+    expect(found("## Terms &amp; costs\n\n[x](#terms-amp-costs)\n")).toHaveLength(1);
   });
 
   it("finds what a quick look misses: code in a heading, a quote, an underlined heading", () => {
@@ -632,16 +634,34 @@ describe("checkRecord: a link to a heading (record spec §2.3)", () => {
         "knowledge/guides/b.summary.md": "---\ntype: Summary\n---\n\n[x](#none)\n",
       }),
     ).toEqual(["ksor-link-heading-missing knowledge/guides/b.summary.md"]);
+    // One whose frontmatter is wrong is one problem, not one more per link to it.
+    const broken = { "knowledge/guides/b.summary.md": "---\ntype: [\n---\n\n## In short\n" };
+    expect(found("[x](guides/b.md#in-short)\n", broken)).toEqual([
+      "ksor-frontmatter-invalid knowledge/guides/b.summary.md",
+    ]);
   });
 
-  it("leaves folders, files and the site's own footnote addresses alone", () => {
-    expect(found("[x](guides/#none) [y](#user-content-fn-fin)\n")).toEqual([]);
+  /** A dead link beside the one under test, so the body is read all the way. */
+  const BESIDE = "[dead](#gone)\n";
+  const beside = (body: string, more: Record<string, string> = {}): string[] =>
+    refusals(`${body} ${BESIDE}`, more).map((r) => `${r.slug} ${/`([^`]*)`/.exec(r.why)?.[1]}`);
+
+  it("leaves folders, other sites and the site's own footnote addresses alone", () => {
+    const body = "[x](guides/#none) [y](//guides/b.md#none) [z](#user-content-fn-fin)";
+    expect(beside(body)).toEqual(["ksor-link-heading-missing #gone"]);
   });
 
   it("a page the reader may not open is still `ksor-link-widens`, and a missing one is dead", () => {
     const internal = { "knowledge/guides/b.md": doc("B", INTERNAL, TARGET) };
-    expect(found("[x](guides/b.md#none)\n", internal)).toEqual(["ksor-link-widens knowledge/a.md"]);
-    expect(found("[x](guides/c.md#none)\n")).toEqual(["ksor-link-dead knowledge/a.md"]);
+    // And its headings are named to nobody.
+    expect(beside("[x](guides/b.md#none)", internal)).toEqual([
+      "ksor-link-heading-missing #gone",
+      "ksor-link-widens guides/b",
+    ]);
+    expect(beside("[x](guides/c.md#none)")).toEqual([
+      "ksor-link-dead guides/c.md#none",
+      "ksor-link-heading-missing #gone",
+    ]);
   });
 });
 

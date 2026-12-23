@@ -180,13 +180,17 @@ that supplies it. Two you will meet often:
 
 A link whose `#…` names no heading of the page it opens is refused
 (`ksor-link-heading-missing`). An older record can hold many, because a heading
-was reworded and nothing said so. `pnpm check` lists them all, each with the
-closest headings. Fixing one edits the document, so a `stable` one is then
+was reworded and nothing said so. `pnpm exec ksor build` lists them all, each
+with the closest headings. `pnpm check` does too, once step 3 has updated your
+project's own checker. Fixing one edits the document, so a `stable` one is then
 approved again:
 
 ```sh
 pnpm exec ksor approve knowledge/returns.md --by human:<your-id>
 ```
+
+The rule knows the addresses ksor's own site gives headings. If you changed your
+site to make them another way, links to those addresses are refused.
 
 ### A `language:` key of your own
 

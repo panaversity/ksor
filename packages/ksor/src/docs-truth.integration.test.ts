@@ -246,6 +246,18 @@ describe("the scaffold's AGENTS.md is short, and routes to pages that ship", () 
     const unlisted = ["building.md", "index.md"];
     expect([...named].sort()).toEqual(shipped.filter((f) => !unlisted.includes(f)).sort());
   });
+
+  it("names every key `instance.md` may hold, because it says any other is refused", () => {
+    const list = /const INSTANCE_KEYS = \[([^\]]*)\]/.exec(
+      read("packages/content/src/record/instance.ts"),
+    );
+    if (list === null) throw new Error("instance.ts: no INSTANCE_KEYS list");
+    const keys = [...(list[1] as string).matchAll(/"(\w+)"/g)].map((m) => m[1] as string);
+    const told =
+      /carries a closed key set:.*?refuses any other key/.exec(flat(agents()))?.[0] ?? "";
+    const missing = keys.filter((key) => key !== "format" && !told.includes(`\`${key}\``));
+    expect(missing, `${SCAFFOLD}/AGENTS.md tells an agent these keys are refused`).toEqual([]);
+  });
 });
 
 /**

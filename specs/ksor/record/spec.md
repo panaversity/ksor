@@ -219,7 +219,9 @@ they are published (§4: without editors' notes). `#`, `#top`, `#summary` where
 the page has one, a footnote's own address, and a link to a folder, a picture or
 an embedded page are left alone. A link that works is never refused: the page's
 own parser has the last word, and a heading with a letter the site's version of
-the rule may not know makes its page accept every link.
+the rule may not know makes its page accept every link. The addresses are the
+emitted site's: a project that changed how its site makes them is still judged by
+these.
 
 **2.5 Lifecycle, by surface.** Human surfaces are the page, the sidebar and
 on-site search; machine surfaces are `llms.txt`, `llms-full.txt`, `/md/`,
@@ -305,10 +307,12 @@ short code: `ur`, `zh-Hant`, `pa-Arab-PK` — a language, then optionally a scri
 and a region. `language` in `instance.md` is the default for every document, and
 a document's own key wins. With neither, a page is exactly what it was before
 the key existed. Anything else — `Urdu`, `en_US`, `urd` where `ur` exists — is
-`ksor-language-unknown`, naming the right form. The codes and the
-right-to-left languages and scripts are fixed tables in
+`ksor-language-unknown`, naming the right form where it can tell. The two-letter
+codes and the right-to-left languages and scripts are fixed tables in
 `record/language.ts`, not the runtime's own language data, so one record is
-judged the same on every machine.
+judged the same on every machine. A three-letter code with no two-letter form,
+and a script, are not looked up: one the tables do not know is accepted, and
+reads from left to right.
 
 It is a LABEL. The page puts `lang` and `dir` on the author's text: the title,
 the description, the document, its summary and its footnotes, and the text inside

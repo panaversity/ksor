@@ -4,7 +4,7 @@
 
 **A link to a heading that is not there now stops the build.** `[late fees](returns.md#late-fees)` used to pass whether or not `returns.md` had that heading, and the reader landed at the top of the page. `pnpm check`, `ksor build` and `ksor ingest` now refuse it (`ksor-link-heading-missing`) and name the closest headings. A link that works is never refused, in any language.
 
-**What you need to do:** run `pnpm check` after updating. If your record has dead heading links, it stops publishing until they are fixed. Fixing one edits the document, so a `stable` one must be approved again (`ksor approve <document> --by <actor>`).
+**What you need to do:** run `pnpm exec ksor build` after updating. It lists every dead heading link, and your record stops publishing until they are fixed. (`pnpm check` knows the rule once `ksor migrate --write` has updated your project's own checker.) Fixing one edits the document, so a `stable` one must be approved again (`ksor approve <document> --by <actor>`).
 
 **A document can say what language it is in.** `language: ur` in a document, or in `instance.md` for the whole record, tells the browser and a screen reader, and Urdu, Arabic, Persian or Hebrew text reads from right to left: the page, its summary, quiz, flashcards and slides. Code, formulas, diagrams and the site's own buttons stay as they were. It is a label: nothing is translated. Without the key, nothing changes.
 
