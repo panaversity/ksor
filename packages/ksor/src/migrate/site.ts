@@ -50,7 +50,7 @@ const SITE = "system/site";
 /**
  * Not part of the site, and offered with it: `--write-site` is the one flag an
  * owner is told to pass on every upgrade, and an older project has no other way
- * to learn that Claude Code can ask before it approves (decision 48).
+ * to learn that Claude Code can ask before it approves (decision 47).
  */
 const GUARD = ".claude/settings.json";
 

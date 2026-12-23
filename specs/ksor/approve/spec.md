@@ -35,7 +35,7 @@ version whose stamp is not older, or when `--generated-by` names who wrote it.
 - Where git history cannot be read it says so and leaves `generated.at` alone.
 - **A refusal about an approval names this command**, never the keys to change:
   an assistant told which keys to change types the approval in itself, and Claude
-  Code's question before `ksor approve` (decision 48) is never asked.
+  Code's question before `ksor approve` (decision 47) is never asked.
 
 It is authorisation, not verification: `--by` is what the caller typed. The
 envelope still says `checked: policy`.
