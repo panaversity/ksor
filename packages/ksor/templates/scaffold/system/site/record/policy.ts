@@ -324,7 +324,7 @@ export function parsePolicy(text: string | null, path: string): PolicyResult {
         slug: SLUG,
         path,
         why: `\`${issue.path.map(String).join(".") || "(root)"}\`: ${issue.message}`,
-        fix: "the policy's shape is record spec §4: `version`, optional `audiences`, `ownership` and `private_keys`, required `approval_authorities` and `takedown_authorities`",
+        fix: "the policy holds `version`, optional `audiences`, `ownership` and `private_keys`, required `approval_authorities` and `takedown_authorities`",
       })),
     };
   }

@@ -1,6 +1,6 @@
 # Natural names for the actors this record cites. The site looks an actor up
 # here at render time and prints the name in its place — so a page reads
-# "Owner · Bashir Aziz" instead of "Owner · human:bashiraziz".
+# "Owner · Human: Bashir Aziz" instead of "Owner · human:bashiraziz".
 #
 # A MAP, keyed by the actor exactly as the record stores it. Not a derivation:
 # there is no rule that turns "Bashir Aziz" into `mjs`, `ciso` or `audit-lead`,

@@ -10,6 +10,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type pg from "pg";
 import {
+  connectionProblem,
+  dsnProblem,
   pooledEndpointFor,
   prewarmPool,
   tlsPosture,
@@ -31,19 +33,23 @@ import {
   servingPolicy,
   validateViewer,
   embedQueryVlit,
+  embeddingState,
   keyRingFromEnv,
   MissingProviderKeyError,
   parseInstanceText,
   publishedGeneration,
   readPublished,
   type ContentInstance,
+  type EmbeddingState,
   type PublishedGeneration,
   type ServiceContext,
   instancePathOf,
   providerKeyEnv,
+  howToSet,
+  projectScript,
 } from "@panaversity/ksor-content";
 
-import { bootHeader, bootLine, generationPosture, refreshCommand } from "./boot-report.js";
+import { bootHeader, bootLine, generationPosture, weakSnapshotKeys } from "./boot-report.js";
 import { classSuffix, isRefusal } from "./refusal-body.js";
 
 import { loadGateway } from "./gateway-load.js";
@@ -110,6 +116,8 @@ export interface Composition {
    * inside a health handler.
    */
   readonly bootVerified: () => boolean;
+  /** How the embedding provider answered the last search that asked it. */
+  readonly embeddingState: () => EmbeddingState;
 }
 
 /**
@@ -159,6 +167,12 @@ export interface CompositionInput {
    * `instance.md` names in `database.dsn_env`.
    */
   readonly dsn?: string;
+  /**
+   * Where the start-up report goes. A failure is never sent here: it goes to
+   * `console.error` on every host. Default: `console.error`, which on a Node
+   * host is stderr and leaves stdout to the caller.
+   */
+  readonly report?: (line: string) => void;
 }
 
 /**
@@ -178,9 +192,14 @@ export async function composeFrom(input: CompositionInput): Promise<Composition>
     // (exit 3), not a refusal (exit 1) — the CLI exit-code contract (review
     // finding, 2026-08-19: a plain Error here exited 1).
     throw new RequiredEnvError(
-      `${instance.dsnEnv} is not set — instance.md names it as the database DSN variable ` +
-        `(database.dsn_env); export it with the Postgres connection string before serving`,
+      `${instance.dsnEnv} is not set — instance.md names it as the variable that holds the ` +
+        `database's connection string\n  fix: ${howToSet(instance.dsnEnv, "postgresql://...")}`,
+      "ksor-dsn-missing",
     );
+  }
+  const unusable = dsnProblem(dsn);
+  if (unusable !== null) {
+    throw new RequiredEnvError(`${instance.dsnEnv}: ${unusable}`, "ksor-dsn-invalid");
   }
 
   let provider;
@@ -208,11 +227,12 @@ export async function composeFrom(input: CompositionInput): Promise<Composition>
   // Classification only — logged with the REASON, never the DSN. The TLS half
   // states what ksor DID (see pinnedTlsDsn); it is not a warning forwarded at
   // an adopter who wrote a perfectly ordinary connection string.
-  console.error(bootHeader(instance.corpusId));
+  const report = input.report ?? console.error;
+  report(bootHeader(instance.corpusId));
   {
     const endpoint = pooledEndpointFor(dsn) ? "transaction-pooled endpoint" : "direct endpoint";
     const tls = tlsPosture(dsn);
-    console.error(bootLine("db", tls === null ? `${endpoint} · local` : `${endpoint} · ${tls}`));
+    report(bootLine("db", tls === null ? `${endpoint} · local` : `${endpoint} · ${tls}`));
   }
   const pool = contentPool(dsn);
 
@@ -236,7 +256,19 @@ export async function composeFrom(input: CompositionInput): Promise<Composition>
   // What this door serves. Written by the boot checks and by every readiness
   // probe after them; read by the boot report and /health.
   let published: PublishedGeneration | null = null;
-  const refreshHint = refreshCommand(process.env["npm_config_user_agent"]);
+  const refreshHint = projectScript("refresh", "ksor ingest --flip");
+
+  // Said at the FIRST failure. The checks beside it go on retrying for half a
+  // minute, and somebody watching an empty screen cannot tell a database that
+  // is waking from an address that is wrong.
+  let unreachedSaid = false;
+  const sayUnreached = (error: unknown): void => {
+    const problem = connectionProblem(error);
+    if (unreachedSaid || problem === null) return;
+    unreachedSaid = true;
+    console.error(bootLine("db", `NOT REACHED — ${problem.said}`));
+    if (problem.fix !== null) console.error(bootLine("", `fix: ${problem.fix}`));
+  };
 
   // EVERY fail-closed boot check, in one place, so that deferring them defers
   // ALL of them and retrying retries ALL of them.
@@ -274,7 +306,11 @@ export async function composeFrom(input: CompositionInput): Promise<Composition>
     // an operator reads, exactly as when the list ran top to bottom. Each
     // check takes its own pooled connection for the moment the set runs.
     const [, , , validViewer, publishedNow, space] = await settledInOrder([
-      () => assertSchemaCompatible(pool),
+      () =>
+        assertSchemaCompatible(pool).catch((error: unknown) => {
+          sayUnreached(error);
+          throw error;
+        }),
       // The stemming the stored column was BUILT with must match what queries
       // will use, or the keyword arm silently stops matching (audit finding 20).
       async () => {
@@ -338,9 +374,9 @@ export async function composeFrom(input: CompositionInput): Promise<Composition>
       },
     ] as const);
     viewer = validViewer;
-    console.error(bootLine("audience", viewer.join(",")));
+    report(bootLine("audience", viewer.join(",")));
     published = publishedNow;
-    console.error(bootLine("generation", generationPosture(published, refreshHint)));
+    report(bootLine("generation", generationPosture(published, refreshHint)));
     spaceSkipReason = space.reason;
     if (spaceSkipReason !== null) {
       console.error(`embedding-space check skipped: ${spaceSkipReason}`);
@@ -383,9 +419,11 @@ export async function composeFrom(input: CompositionInput): Promise<Composition>
     // for the same reason: stderr is the operator's, and a driver error naming
     // the database host is exactly what they need and exactly what a caller
     // must not receive.
-    console.error(
-      `  cause: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
-    );
+    if (!unreachedSaid) {
+      console.error(
+        `  cause: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+      );
+    }
     // Say what that means for the audience, rather than printing no line at
     // all: the ask is known, and what is served until the checks pass is
     // nothing.
@@ -421,7 +459,7 @@ export async function composeFrom(input: CompositionInput): Promise<Composition>
         () => {
           verified = true;
           inFlight = null;
-          console.error("boot checks passed on retry — instance is now ready");
+          report("boot checks passed on retry — instance is now ready");
         },
         (error: unknown) => {
           inFlight = null;
@@ -440,7 +478,7 @@ export async function composeFrom(input: CompositionInput): Promise<Composition>
   // restrict and look healthy doing it. It stays out of the deferred set
   // because it reads ENV, not a row — there is nothing here to be unreachable.
   const minTrustTier = parseTrustFloor(process.env["KSOR_MIN_TRUST_TIER"]);
-  console.error(bootLine("trust", minTrustTier));
+  report(bootLine("trust", minTrustTier));
 
   // Prewarm is OPT-IN (KSOR_CONTENT_POOL_MIN, default 0). `min` alone cannot
   // do this — pg-pool never opens connections eagerly — so the dial is honoured
@@ -449,13 +487,17 @@ export async function composeFrom(input: CompositionInput): Promise<Composition>
   const floor = contentPoolMin();
   if (floor > 0) {
     const opened = await prewarmPool(pool, floor);
-    console.error(bootLine("db pool", `prewarmed ${opened} connection(s)`));
+    report(bootLine("db pool", `prewarmed ${opened} connection(s)`));
   }
+
+  const ring = keyRingFromEnv(process.env["KSOR_SNAPSHOT_KEYS"]);
+  const weak = weakSnapshotKeys(ring.keys);
+  if (weak !== null) console.error(bootLine("snapshot", weak));
 
   const ctx: ServiceContext = {
     pool,
     instance,
-    ring: keyRingFromEnv(process.env["KSOR_SNAPSHOT_KEYS"]),
+    ring,
     instanceDigest,
     embedQuery: (query: string) => embedQueryVlit(query, { provider }),
     // The §7 rows must name the verified caller (a row that says
@@ -507,6 +549,7 @@ export async function composeFrom(input: CompositionInput): Promise<Composition>
       return published;
     },
     refreshHint,
+    embeddingState: () => embeddingState(provider),
     probePublished: async (client: pg.PoolClient): Promise<void> => {
       published = await readPublished(client, instance);
     },

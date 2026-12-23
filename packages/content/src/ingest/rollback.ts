@@ -44,6 +44,8 @@ export interface RollbackPlan {
   readonly returning: readonly string[];
   /** The reverse: readers lose these. */
   readonly leaving: readonly string[];
+  /** Served by both, with other words: these go back to the older text. */
+  readonly reverting: readonly string[];
   /** Would reach readers the current generation keeps them from. Always refuses. */
   readonly widened: readonly string[];
   /**
@@ -226,7 +228,8 @@ export async function planRollback(
           other !== id && widens(old, d) && !(now.has(id) && before.get(other)?.text === old.text),
       );
       if (narrowed === undefined) return [];
-      return [{ id, now: narrowed[0], withdraw: narrowed[1].withdrawn || now.has(id) ? null : id }];
+      const nowhere = narrowed[1].withdrawn || now.has(id) || target !== undefined;
+      return [{ id, now: narrowed[0], withdraw: nowhere ? null : id }];
     });
     const started: unknown = run.rows[0]?.started_at;
     return {
@@ -236,6 +239,9 @@ export async function planRollback(
       sourceCommit: String(run.rows[0]?.source_commit ?? "unspecified"),
       returning,
       leaving: [...now.keys()].filter((id) => served(now, id) && !served(then, id)),
+      reverting: both
+        .filter((d) => served(then, d.id) && served(now, d.id) && d.old.text !== d.current.text)
+        .map((d) => d.id),
       widened,
       moved,
       exposed: [...then]
@@ -254,7 +260,12 @@ export async function assertRollbackAllowed(
 ): Promise<void> {
   const widened = [...plan.widened, ...plan.moved.map((d) => `${d.id} (now ${d.now})`)];
   if (widened.length > 0) {
-    const withdraw = [...plan.widened, ...plan.moved.map((d) => d.withdraw)];
+    // An old address with no page at it now is refused by name unless the
+    // operator says the page is gone from there.
+    const withdraw = [
+      ...plan.widened,
+      ...plan.moved.map((d) => (d.withdraw === d.id ? `--already-removed ${d.id}` : d.withdraw)),
+    ];
     throw new RollbackRefused(
       "ksor-rollback-widens",
       `generation ${plan.to} would show ${widened.length} document(s) to readers the current one keeps them from: ${widened.join(", ")}\n` +

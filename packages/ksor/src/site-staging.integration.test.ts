@@ -39,6 +39,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ledgerDigests, parseLedger } from "@panaversity/ksor-content/record";
 
 const SITE = fileURLToPath(new URL("../templates/scaffold/system/site/", import.meta.url));
+const DIST_CLI = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const KSOR_NODE_MODULES = fileURLToPath(new URL("../node_modules/", import.meta.url));
 
 /** What the record module imports; the site declares the same (record-module-drift). */
@@ -556,6 +557,44 @@ describe("old addresses (specs/ksor/moved-pages)", () => {
   });
 });
 
+describe("a takedown, from the command to the site", () => {
+  let work: string;
+  let fixture: Fixture;
+
+  beforeAll(() => {
+    work = realpathSync(mkdtempSync(path.join(tmpdir(), "ksor-takedown-to-site-")));
+    fixture = writeRecord(path.join(work, "record"));
+  });
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+  const takedown = (id: string) => {
+    const flags = ["--instance", fixture.root, "--actor", "human:ciso", "--reason", "legal"];
+    return spawnSync(process.execPath, [DIST_CLI, "takedown", ...flags, id], { encoding: "utf8" });
+  };
+
+  it("a slip writes nothing and is named; the file's own name withdraws the page", () => {
+    const ledger = path.join(fixture.root, ".ksor", "takedowns.yaml");
+    const before = readFileSync(ledger, "utf8");
+    const slip = takedown("knowledge/public-polcy");
+    expect(slip.status, slip.stdout + slip.stderr).toBe(1);
+    expect(slip.stderr.split("\n")[0]).toBe("error: ksor-takedown-unmatched");
+    expect(slip.stderr).toContain("knowledge/public-policy");
+    expect(readFileSync(ledger, "utf8")).toBe(before);
+
+    writeLock(fixture.root);
+    expect(stage(fixture).status).toBe(0);
+    expect(walkFiles(fixture.stage)).toContain("public-policy.md");
+
+    const done = takedown("knowledge/public-policy.md");
+    expect(done.status, done.stdout + done.stderr).toBe(0);
+    writeLock(fixture.root);
+    const r = stage(fixture);
+    expect(r.status, r.stderr).toBe(0);
+    expect(walkFiles(fixture.stage)).not.toContain("public-policy.md");
+    expect(bytesOf(fixture.stage).toString("utf8")).not.toContain("PUBTITLE1");
+  });
+});
+
 describe("staging on the profile (build spec §3)", () => {
   let work: string;
   let fixture: Fixture;
@@ -922,6 +961,21 @@ okf_version: "0.2"
       bytesOf(fixture.stage).toString("latin1"),
       "a denied document's deck reached the stage through a link in a published one",
     ).not.toContain("DENIEDCARD");
+  });
+
+  // Reported by a new owner (2026-12-23): a staff-only page they had approved
+  // answered 500 and then 404 in the preview, with nothing saying why.
+  it("a development evaluation names the documents its viewer may not read, and how to see them", () => {
+    const r = stage(fixture, { NODE_ENV: "development" });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).toContain("may read:\n  knowledge/internal-note.md (for internal)\n");
+    expect(r.stderr).toContain("knowledge/secret/plan.md (for internal)");
+    expect(r.stderr).toContain("KSOR_AUDIENCE=public,internal");
+    // Withdrawn, so no wider viewer would see it.
+    expect(r.stderr).not.toContain("denied.md");
+
+    const wider = stage(fixture, { NODE_ENV: "development", KSOR_AUDIENCE: "public,internal" });
+    expect(wider.stderr).not.toContain("not in this preview");
   });
 
   it("development needs no lock: drafts admitted and marked, stamps null and unstamped", () => {
@@ -1501,6 +1555,32 @@ while (!existsSync(arrival) && Date.now() < deadline) await sleep(50);
 console.log(JSON.stringify({ before, after: walk(stage), arrived: existsSync(arrival) }));
 `;
 
+/** A document that breaks a rule arrives while the preview runs, and is then put right. */
+const REFUSED_HARNESS = `
+import { existsSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const said = [];
+console.error = (text) => said.push(String(text));
+const { knowledgeSourceDir } = await import("./lib/stage-knowledge.ts");
+const stage = path.resolve(knowledgeSourceDir());
+await sleep(500);
+said.length = 0;
+const until = async (done) => {
+  const deadline = Date.now() + 15_000;
+  while (!done() && Date.now() < deadline) await sleep(50);
+};
+const file = path.resolve("../../knowledge/returns.md");
+const good = ${JSON.stringify(STABLE("Returns", "How a return works", "public"))};
+writeFileSync(file, good.replace(/ {2}audience: .*\\n/, ""));
+await until(() => said.length > 0);
+const refused = [...said];
+writeFileSync(file, good);
+await until(() => existsSync(path.join(stage, "returns.md")));
+console.log(JSON.stringify({ refused, shown: existsSync(path.join(stage, "returns.md")) }));
+`;
+
 /**
  * `pnpm dev` carries the record into the stage as the owner writes it, and a
  * removal is part of that. It was not: the refresh wrote every new and edited
@@ -1575,6 +1655,38 @@ describe("the dev refresh carries removals into the stage", () => {
       existsSync(path.join(fixture.stage, "leaving")),
       "the folder the move emptied is still in the stage",
     ).toBe(false);
+  });
+});
+
+/**
+ * Reported by a new owner (2026-12-23): their first document had no audience,
+ * and the preview answered 500 at its address, then 404. The log held a page
+ * of the framework's own words and nothing that named the document.
+ */
+describe("the dev refresh says why a document is not shown", () => {
+  it("prints the rule and its fix once, and shows the document when it is put right", () => {
+    const work = realpathSync(mkdtempSync(path.join(tmpdir(), "ksor-stage-refused-")));
+    try {
+      const fixture = writeRecord(path.join(work, "record"));
+      writeFileSync(path.join(fixture.site, "refused.mjs"), REFUSED_HARNESS);
+      const r = spawnSync(process.execPath, ["refused.mjs"], {
+        cwd: fixture.site,
+        encoding: "utf8",
+        env: { ...process.env, KSOR_AUDIENCE: "public,internal", NODE_ENV: "development" },
+        timeout: EVALUATION_TIMEOUT_MS,
+      });
+      expect(r.status, `${r.stderr}${String(r.error ?? "")}`).toBe(0);
+      const { refused, shown } = JSON.parse(r.stdout.trim().split("\n").pop() ?? "") as {
+        refused: string[];
+        shown: boolean;
+      };
+      expect(refused).toHaveLength(1);
+      expect(refused[0]).toContain("ksor-audience-missing: knowledge/returns.md");
+      expect(refused[0]).toContain("fix: ");
+      expect(shown, "the corrected document never arrived").toBe(true);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
   });
 });
 

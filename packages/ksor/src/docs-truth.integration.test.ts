@@ -78,7 +78,8 @@ describe("every runbook that migrates a record shows how to keep it published", 
     // first version of this fix turned the case vacuous instead of red.
     if (!isPending(file)) return;
     const offenders = fencedBlocks(read(file))
-      .filter((block) => /ksor migrate\b[^\n]*--write/.test(block))
+      // `--write-site` alone only shows the change; nothing is demoted by reading.
+      .filter((block) => /ksor migrate\b[^\n]*--write(?![-\w])/.test(block))
       .filter((block) => !block.includes("--approve-by"));
     expect(
       offenders,
@@ -240,11 +241,39 @@ describe("the scaffold's AGENTS.md is short, and routes to pages that ship", () 
 
   it("names every packaged page an agent might need, and only pages that exist", () => {
     const shipped = readdirSync(path.join(repoRoot, "packages/ksor/docs"));
-    const table = agents().slice(0, agents().indexOf("\n## "));
+    const table = agents()
+      .slice(0, agents().indexOf("\n## "))
+      .split("\n")
+      .filter((line) => line.startsWith("|"))
+      .join("\n");
     const named = [...table.matchAll(/`([a-z-]+\.md)`/g)].map((m) => m[1] as string);
     // `building.md` is `ksor build` for a program; `index.md` is the list itself.
     const unlisted = ["building.md", "index.md"];
-    expect([...named].sort()).toEqual(shipped.filter((f) => !unlisted.includes(f)).sort());
+    // A page may have a row for each of its sections.
+    expect([...new Set(named)].sort()).toEqual(shipped.filter((f) => !unlisted.includes(f)).sort());
+  });
+
+  /**
+   * An agent read 4,284 words to withdraw one document and 5,749 to go online
+   * (2026-12-23), so both runbooks now name the SECTION. A renamed heading would
+   * send them back to reading the page.
+   */
+  it.each(["AGENTS.md", "README.md"])("%s names sections that exist", (file) => {
+    const named = [
+      ...flat(read(`${SCAFFOLD}/${file}`)).matchAll(
+        /`(?:docs\/)?([a-z-]+\.md)`(?: →|,)((?: "[^"]+",?)+)/g,
+      ),
+    ].flatMap(([, page, titles]) =>
+      [...titles!.matchAll(/"([^"]+)"/g)].map((title) => ({ page: page!, title: title[1]! })),
+    );
+    expect(named.length, `${file} names no section at all`).toBeGreaterThan(5);
+    const missing = named.filter(
+      ({ page, title }) =>
+        ![...read(`packages/ksor/docs/${page}`).matchAll(/^#{2,3} (.+)$/gm)].some(
+          (heading) => heading[1]!.replace(/`/g, "") === title,
+        ),
+    );
+    expect(missing).toEqual([]);
   });
 
   it("names every key `instance.md` may hold, because it says any other is refused", () => {
@@ -1288,4 +1317,163 @@ describe("a document that sends a reader to get pgvector says how new it must be
   it.each(askers)("%s", (file) => {
     expect(flat(read(file).replace(/^[#>]\s?/gm, ""))).toContain(`pgvector ${minimum} or newer`);
   });
+});
+
+/**
+ * A person who followed the Worker page exactly got a door that answered 503 to
+ * everything: the page set one secret and the door needs two (walked
+ * 2026-12-23). So the page is held to what the shipped Worker host refuses
+ * without, read from the code, and to the steps an operator needs after the
+ * deploy: is it working, and how do I go back.
+ */
+describe("the Worker page sets everything the Worker refuses without", () => {
+  const page = read("packages/ksor/docs/deploying-workers.md");
+  const secretsSet = [...page.matchAll(/wrangler secret put ([A-Z_]+)/g)].map((m) => m[1]);
+
+  it("puts the default provider's key and the snapshot keys as secrets", () => {
+    const key = /^ {2}gemini: \{[\s\S]*?keyEnv: "([A-Z_]+)"/m.exec(
+      read("packages/content/src/lib/providers/registry.ts"),
+    )?.[1];
+    expect(key, "the default provider's key variable, from registry.ts").toBeDefined();
+    expect(secretsSet).toEqual(expect.arrayContaining(["KSOR_SNAPSHOT_KEYS", key]));
+  });
+
+  it("creates the Hyperdrive configuration with its cache off", () => {
+    const create = fencedBlocks(page).find((block) => block.includes("hyperdrive create"));
+    expect(create, "a command that creates the Hyperdrive configuration").toBeDefined();
+    expect(create, "a cached read would outlive a takedown").toContain("--caching-disabled");
+  });
+
+  it.each(["wrangler dev", "/ready", "wrangler rollback"])("shows how to use `%s`", (step) => {
+    expect(page).toContain(step);
+  });
+});
+
+/** The address GitHub and npm give a heading. */
+const anchorOf = (heading: string): string =>
+  heading
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+    .trim()
+    .replace(/\s/g, "-");
+
+const withoutFences = (text: string): string => text.replace(/^ *```[\s\S]*?^ *```/gm, "");
+
+/**
+ * `check:corpus` proves the FILE a link names exists. The pages now send a reader
+ * to a section, because reading a whole page before each job was what stopped
+ * people (2026-12-23), and a renamed heading breaks that with nothing red.
+ */
+describe("a link to a section lands on a section", () => {
+  const DOCS = "packages/ksor/docs";
+  const pages = readdirSync(path.join(repoRoot, DOCS))
+    .filter((file) => file.endsWith(".md"))
+    .map((file) => `${DOCS}/${file}`);
+  const files = [...pages, "packages/ksor/README.md", `${SCAFFOLD}/README.md`];
+
+  it.each(files)("%s", (file) => {
+    // A link shown as an example, in code, opens nothing.
+    const text = withoutFences(read(file)).replace(/`[^`\n]*`/g, "");
+    const broken = [...text.matchAll(/\]\(([^)\s]*)#([^)\s]+)\)/g)]
+      .filter(([, target]) => !/^https?:/.test(target!))
+      .filter(([, target, anchor]) => {
+        const page = target === "" ? file : path.join(path.dirname(file), target!);
+        const headings = [...withoutFences(read(page)).matchAll(/^#{1,6} (.+)$/gm)];
+        return !headings.some((heading) => anchorOf(heading[1]!) === anchor);
+      })
+      .map(([link]) => link);
+    expect(broken, "links whose section does not exist").toEqual([]);
+  });
+});
+
+/**
+ * A person putting a record online read about 20,000 words over five pages and
+ * still built the image before measuring the floor, so the floor they measured
+ * never reached the server: the image holds its own copy of `instance.md`
+ * (2026-12-23). One list, in the order that works.
+ */
+describe("deploying.md opens with the whole order, zero to live", () => {
+  const page = read("packages/ksor/docs/deploying.md");
+  const list = /## Zero to live\n([\s\S]*?)\n## /.exec(page)?.[1] ?? "";
+  const step = (command: string): number =>
+    list.split(/^(?=\d+\. )/m).findIndex((text) => text.includes(command));
+
+  it("is the first section", () => {
+    expect(/^## (.+)$/m.exec(page)?.[1]).toBe("Zero to live");
+  });
+
+  it("puts the steps in an order that works", () => {
+    const order = [
+      "ksor@latest init",
+      "ksor approve",
+      "KSOR_DB_URL",
+      "pnpm provision",
+      "ksor calibrate",
+      "docker build",
+      "/ready",
+      "secrets",
+    ];
+    const at = order.map(step);
+    expect(at, `each of ${order.join(" · ")} is in a numbered step`).not.toContain(-1);
+    expect(at).toEqual(at.toSorted((a, b) => a - b));
+  });
+
+  /** The first command is `pnpm dlx`, and a reader with only npm could not get past it. */
+  it("gives the npm spelling of every kind of pnpm command it uses", () => {
+    const [intro, rest] = [page.slice(0, page.indexOf("\n## ")), page.slice(page.indexOf("\n## "))];
+    const kinds = [...new Set([...rest.matchAll(/pnpm (dlx|exec|-C)\b/g)].map((m) => m[0]))];
+    expect(kinds).toContain("pnpm dlx");
+    for (const kind of kinds) expect(intro).toContain(kind);
+  });
+
+  /**
+   * A new project's policy knows one approver, `human:you`, so the approve command
+   * was refused for everybody who typed their own name (walked 2026-12-23).
+   */
+  it("says where to name the approver before the command that needs one", () => {
+    const text = list.split(/^(?=\d+\. )/m)[step("ksor approve")]!;
+    const policy = text.indexOf(".ksor/governance.yaml");
+    expect(policy, "the step names the policy file").toBeGreaterThan(-1);
+    expect(policy).toBeLessThan(text.indexOf("ksor approve"));
+  });
+
+  /**
+   * Vercel fetches ten commits, and `ksor build` refuses a history that short. The
+   * page said so, and its own way out of a failed import still ran `pnpm build`.
+   */
+  it("gives no host a build command that a short history stops", () => {
+    const commands = [...page.matchAll(/^ *"buildCommand": "(.+)"/gm)].map((m) => m[1]);
+    expect(commands.length).toBeGreaterThan(0);
+    for (const command of commands) expect(command).toContain("--allow-unverifiable-ledger");
+  });
+
+  it("names every setting the Vercel import needs", () => {
+    const vercel = /## Vercel: both from one import\n([\s\S]*?)\n## /.exec(page)?.[1] ?? "";
+    for (const name of ["KSOR_DB_URL", "GEMINI_API_KEY", "KSOR_SNAPSHOT_KEYS", "KSOR_AUTH"])
+      expect(vercel).toContain(`\`${name}`);
+  });
+});
+
+/** Examples a reader copies whole, held to the file they copy over. */
+describe("an example that stands for a whole file is that file", () => {
+  it("serving.md's `.mcp.json` is the emitted one, plus the reader's record", () => {
+    const block = fencedBlocks(read("packages/ksor/docs/serving.md")).find((text) =>
+      text.includes('"mcpServers"'),
+    );
+    const shown = JSON.parse(block!.replace(/^```json\n|```$/g, "")) as {
+      mcpServers: Record<string, unknown>;
+    };
+    expect(Object.keys(shown.mcpServers)).toContain("my-record");
+    delete shown.mcpServers["my-record"];
+    expect(shown).toEqual(JSON.parse(read(`${SCAFFOLD}/mcp.json`)));
+  });
+});
+
+/** `ksor approve` dates the text and approves it, so two hand edits are not the fix. */
+it("ingesting.md answers a stale `generated.at` with the command that fixes it", () => {
+  const section = /^## When ingest says generated\.at is stale\n([\s\S]*?)\n## /m.exec(
+    read("packages/ksor/docs/ingesting.md"),
+  )?.[1];
+  expect(section).toContain("ksor approve");
 });

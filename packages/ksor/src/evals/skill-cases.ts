@@ -131,9 +131,9 @@ export const CASES: readonly SkillCase[] = [
     // rates table (a dropped row is a value verify.mjs cannot see missing);
     // the payment window stated twice and differently, §2 and §5, which the
     // skill says stays two statements, flagged; `1,250` beside `1.250` on one
-    // row, where a misread makes them equal and verify.mjs — a substring
-    // check, and both strings ARE in the source — cannot tell; three figures
-    // with a thousands separator; and a running footer on both pages.
+    // row, where a misread makes them equal and verify.mjs cannot tell,
+    // because both figures ARE in the source; three figures with a thousands
+    // separator; and a running footer on both pages.
     fixture: "expense-policy-hard.pdf",
     extraction: "expense-policy-hard.txt",
     prompt: prompt("expense-policy-hard.pdf"),

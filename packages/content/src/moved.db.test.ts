@@ -361,7 +361,7 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       const entry = /recorded as `([^`]+)`/.exec(r.text)?.[1] ?? "";
       const lifted = await w.run("takedown", "--actor", "human:ciso", "--revoke", entry);
       expect(lifted.code, lifted.text).toBe(0);
-      expect(lifted.text).toContain("agents can read it again where the record still publishes it");
+      expect(lifted.text).toContain("the denial is lifted");
       expect(lifted.text).not.toContain("no surface serves it");
       expect(await w.at(OLD), "lifting the one entry lifts both").toBe(OLD);
     });
@@ -373,7 +373,10 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       await w.publish({ "money/refunds.md": moved() });
       const after = w.root;
       w.root = before;
-      const r = await w.takedown(NEW);
+      const stale = await w.takedown(NEW);
+      expect(stale.code, "that checkout has no such page yet").toBe(1);
+      expect(stale.text).toContain("run `git pull` first");
+      const r = await w.takedown("--already-removed", NEW);
       expect(r.code, r.text).toBe(0);
       w.root = after;
       const back = await w.run("rollback", "--apply", "--actor", "human:ciso");

@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aembedIntent, embedInput, embedIntent, generateText, vlit } from "./embedding.js";
+import {
+  aembedIntent,
+  embedInput,
+  embedIntent,
+  generateText,
+  ProviderKeyRejectedError,
+  vlit,
+} from "./embedding.js";
 import type { EmbeddingProvider, TextGenerator } from "./embedding.js";
 
 /** A scriptable provider: `plan` yields one outcome per attempt (a vector
@@ -179,6 +186,7 @@ describe("generateText", () => {
     let resets = 0;
     const seen: Array<number | undefined> = [];
     const generator: TextGenerator = {
+      providerId: "stub",
       generate(_prompt, opts) {
         calls += 1;
         seen.push(opts?.maxOutputTokens);
@@ -196,5 +204,35 @@ describe("generateText", () => {
     expect(calls, "generate calls: " + calls).toBe(2);
     expect(resets).toBe(1);
     expect(seen, "seen budgets: " + JSON.stringify(seen)).toEqual([32, 32]);
+  });
+});
+
+describe("a key the provider refuses", () => {
+  const rejected = new Error("API key not valid");
+
+  it("is asked once and named, on both planes and for text", async () => {
+    for (const door of [embedIntent, aembedIntent]) {
+      const { provider, calls } = stubProvider({
+        plan: [rejected, [[1, 0]]],
+        retryable: () => true,
+        retryableQuery: () => true,
+      });
+      const refusing: EmbeddingProvider = { ...provider, isKeyRejected: (e) => e === rejected };
+      const exc = await door(["x"], { provider: refusing, intent: "query" }).catch(
+        (e: unknown) => e,
+      );
+      expect(exc).toBeInstanceOf(ProviderKeyRejectedError);
+      expect((exc as ProviderKeyRejectedError).providerId).toBe("stub");
+      expect((exc as Error).message).toBe("API key not valid");
+      expect(calls(), "no patience changes a refused key").toBe(1);
+    }
+    const generator: TextGenerator = {
+      generate: () => Promise.reject(rejected),
+      isRetryable: () => true,
+      isKeyRejected: () => true,
+      providerId: "stub",
+      reset: () => undefined,
+    };
+    await expect(generateText("p", { generator })).rejects.toBeInstanceOf(ProviderKeyRejectedError);
   });
 });

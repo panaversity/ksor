@@ -3,17 +3,23 @@
 The working contract for this Knowledge System of Record. CLAUDE.md points
 here; every coding agent reads this file first, so it holds only what applies to
 every task. The long how-to pages ship inside the installed tool and match its
-version. **Read the page for the job before you start it:**
+version. **Read the section for the job before you start it, not the whole page:**
 
-| before you…                                                                              | read (in `node_modules/@panaversity/ksor/docs/`) |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| add a summary, flashcards, a quiz, slides, tabs, a callout, a diagram, maths or an embed | `writing.md`                                     |
-| set up the MCP server for the first time, or turn the abstention gate on                 | `serving.md`                                     |
-| publish to a running server, or withdraw a document                                      | `ingesting.md`                                   |
-| choose a host, or deploy either surface                                                  | `deploying.md`, `deploying-workers.md`           |
-| require sign-in                                                                          | `authorization.md`                               |
-| change what agents see in `system/gateways/content.ts`                                   | `tool-surface.md`                                |
-| move to a newer ksor                                                                     | `upgrading.md`                                   |
+| before you…                                                                              | in `node_modules/@panaversity/ksor/docs/`                         |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| add a summary, flashcards, a quiz, slides, tabs, a callout, a diagram, maths or an embed | `writing.md`                                                      |
+| set up the agent server, or try it without a key                                         | `serving.md` → "The steps", "Try it without a key"                |
+| connect it to an assistant                                                               | `serving.md` → "Connecting an assistant"                          |
+| explain why it said it does not know                                                     | `ingesting.md` → "It says it does not know"                       |
+| withdraw a document, or undo a publish                                                   | `ingesting.md` → "Withdrawing a document", "Undoing a publish"    |
+| put it online, or publish a public and a staff site                                      | `deploying.md` → "Zero to live", "Keeping people out of the site" |
+| run the agent server on Cloudflare                                                       | `deploying-workers.md`                                            |
+| require sign-in                                                                          | `authorization.md`                                                |
+| change what agents see in `system/gateways/content.ts`                                   | `tool-surface.md`                                                 |
+| move to a newer ksor                                                                     | `upgrading.md`                                                    |
+
+**`instance.md` still describes KSoR itself?** Run the intake interview before you
+publish: its text is what every assistant is told this record is about.
 
 No `node_modules/` yet? Run `pnpm install`.
 
@@ -149,13 +155,11 @@ say how to fix it.
   an agent. Without one, or when that title is only "Overview", it is named
   after its directory ("Ai worker").
 - Sidebar position is the governed `order:` key: documents that declare it come
-  first, ascending; the rest follow in name order. Folders sit in that SAME
-  list, not after it — so a folder can sit between two documents, and where it
-  sits is decided by the `order:` of the documents inside it.
-- One order drives every surface — the sidebar, `llms.txt`, the home page's
-  first-document link, and the MCP `outline` tool an agent reads to decide what
-  to read first. Set it once and they agree. The door picks up a reorder at the
-  next `pnpm refresh`, which costs no embedding: only the ordering changed.
+  first, ascending; the rest follow in name order. Folders sit in that same list,
+  placed by the `order:` of the documents inside them.
+- One order drives every surface: the sidebar, `llms.txt`, the home page's first
+  link and the MCP `outline` tool. The server picks up a change at the next
+  `pnpm refresh`.
 - Never `meta.json` or `sidebar_position`: the checker refuses framework files
   in the record, which has to read the same without the site.
 
@@ -167,19 +171,21 @@ say how to fix it.
 drafts; that is the preview. `KSOR_DRAFTS=show pnpm build` makes a `noindex`
 review copy for people, never a way to ship.
 
-**Approving is the owner's act.** Never approve on their behalf to make a build
-look fuller. Ask, and when they say yes, write down what they said:
+**Approving is a person's act**: anyone `approval_authorities` names. Never approve
+on their behalf to make a build look fuller. Ask, and when they say yes, write down
+who said it, and what wrote the text if that was you:
 
 ```sh
-pnpm exec ksor approve knowledge/policies/refunds.md --by human:<owner>
+pnpm exec ksor approve knowledge/policies/refunds.md --by human:<who> --generated-by <your-tool>/<version>
 ```
-
-If you wrote or edited the text, add `--generated-by <you>/<version>`, so the
-record does not say the owner wrote it.
 
 Always through the command: never type `ksor.approval` into a document. Started
 in this folder, Claude Code asks the owner before it runs this, `ksor takedown`
 or `ksor rollback --apply` (`.claude/settings.json`). If they refuse, stop there.
+
+Then `pnpm exec ksor build`, then commit. **Ask the owner before you** add an approver
+to the policy, push or merge, publish to a server people use (`pnpm refresh`), or open
+one to everyone.
 
 On GitHub a pull request is also built (`Full build`), so an edit to an approved
 document needs its new approval in that same pull request.
@@ -196,7 +202,7 @@ record and writes `build.lock.json`. Commit both. The site is static files in
 sub-path. Plain `pnpm build` is the `public` viewer.
 `KSOR_AUDIENCE=public,<audience> pnpm build` includes restricted documents, so
 **that build goes behind that audience's own access control, never on a public
-host**.
+host**. To see a restricted page: `KSOR_AUDIENCE=public,<audience> pnpm dev`.
 
 **What a build admits is decided when it runs.** A document whose `stale_after`
 passes later stays on the site and in `llms.txt` until the next rebuild, while
@@ -208,32 +214,32 @@ the MCP server already refuses it. If this record uses `stale_after` or
 
 The MCP server answers with citations and declines what the record does not
 cover. It needs Postgres with pgvector 0.8.0 or newer and an embedding key; the
-website needs neither. First time: read `serving.md`. After that:
+website needs neither. Once it is set up:
 
 ```sh
 pnpm refresh     # publish: build, ingest what changed, collect old generations
 pnpm serve       # the MCP server; it never publishes
 ```
 
-- **After editing `knowledge/`, run `pnpm refresh`.** An unchanged record costs
-  nothing, and only edited text is embedded again. Once
-  `KSOR_DB_URL` and the provider key are repository secrets, `publish.yml` does
-  this after every merge to `main` and once a day.
+- **An edit reaches the server at the next `pnpm refresh`**, which embeds only what
+  changed. Once `KSOR_DB_URL` and the provider key are repository secrets,
+  `publish.yml` does this after every merge to `main` and once a day.
+- **`instance.md` or the floor changed?** A deployed server carries its own copy:
+  build and deploy it again.
 - **A bad publish?** `pnpm exec ksor rollback --instance instance.md` shows what
   serving the previous version would change; `--apply --actor human:<owner>` does
   it, once the owner says so. Then correct the record in git.
-- **`GEMINI_API_KEY` is the one step no agent can do.** Ask the owner to create
-  it at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) (the
-  free tier is enough) and put it in `.env`. Never print a key or commit one.
+- **Only the owner can create `GEMINI_API_KEY`**, at
+  [aistudio.google.com/apikey](https://aistudio.google.com/apikey) (the free tier is
+  enough). It goes in `.env`. Never print a key or commit one.
 - **`.env` holds the owner's keys: never open it.** To save a value, copy
   `.env.example` to `.env` if there is none, then add a line at the end from the
   shell: `printf '\n%s\n' 'KSOR_DB_URL=…' >> .env`. The last line for a name is
   the one that counts.
 - **`.mcp.json` declares two servers for you**, and the owner may delete either.
-  `Neon` provisions the database: it acts on the whole Neon ACCOUNT, where it
-  can create and delete projects, so show your plan before running anything.
-  `agentfactory-system-of-record` is a read-only example record Panaversity
-  operates; it is not this project's record.
+  `Neon` creates the database, and can create and delete projects in the whole
+  Neon ACCOUNT, so show your plan first. `agentfactory-system-of-record` is
+  Panaversity's example record, not this project's.
 - **Never open the server by accident.** `KSOR_AUTH=disabled-local` is for this
   machine only. `KSOR_AUTH=disabled-public` serves the whole record to anyone who
   can reach the port: it is the owner's decision, never a way to make a
@@ -247,16 +253,17 @@ pnpm serve       # the MCP server; it never publishes
 
 ## Withdrawing a document
 
+Wrong, or nobody may read it: a takedown. Replaced by a newer one: `deprecated`.
+
 ```sh
-pnpm exec ksor takedown --instance instance.md --actor human:you <stable-id> --reason "legal request 2026-08"
+pnpm exec ksor takedown --instance instance.md --actor human:<who> <stable-id> --reason "legal request 2026-08"
 ```
 
 The stable id is `knowledge/<path-without-.md>`. The MCP server stops serving it
 at once; **the site stops at its next build**, so merge the ledger entry, rebuild
 and redeploy. `--actor` is the person who decided, named in
-`takedown_authorities`; never guess one. `--scope subtree` withdraws a folder and
-everything ever added beneath it. Lifting a takedown, and records with no
-database: `ingesting.md` → "Withdrawing a document".
+`takedown_authorities`; never guess one. No database yet: add `--file-only`.
+`--scope subtree` withdraws a folder and everything ever added beneath it.
 
 ## Skills
 
@@ -281,11 +288,9 @@ You own `system/site/` outright — these are the seams, cheapest first:
 - **Logo and favicon** — replace `system/site/app/icon.png`; the tab icon
   and the home-page mark are the same file.
 - **Components** — the site is a shadcn/ui project (`system/site/components.json`),
-  so `pnpm dlx shadcn@latest add <name>` writes a component into
-  `system/site/components/ui/` that you then own like everything else here.
-  Fumadocs reads the same tokens (its `shadcn` preset maps every `--color-fd-*`
-  onto the shadcn variable of the same role), so a registry component and the
-  documentation shell around it stay one palette.
+  so `pnpm dlx shadcn@latest add <name> -c system/site` writes a component into
+  `system/site/components/ui/`, yours like everything else here. It takes the
+  site's colours.
 - **Anything deeper** — edit the site like the Next.js app it is; the only
   rule that survives customization is critical rule 1. The whole shell is
   replaceable behind a five-clause contract: render the record, `llms.txt`,
@@ -293,6 +298,5 @@ You own `system/site/` outright — these are the seams, cheapest first:
 
 ## What this project owns
 
-Everything. The scaffold was emitted by `ksor init` (version recorded in
-`instance.md`) and belongs to this repository outright — change anything in
-`system/` deliberately; the knowledge in `knowledge/` was always yours.
+Everything. `ksor init` wrote it (the version is in `instance.md`); change anything in
+`system/` deliberately.

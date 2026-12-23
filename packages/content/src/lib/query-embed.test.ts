@@ -3,6 +3,7 @@ import type { EmbeddingProvider } from "./embedding.js";
 import {
   _testing,
   breakerOpenUntil,
+  embeddingState,
   embedQueryVlit,
   EmptyQueryError,
   QueryEmbedTimeoutError,
@@ -147,6 +148,55 @@ describe("single-flight", () => {
     vi.advanceTimersByTime(10_001);
     await expect(embedQueryVlit("q", { provider })).resolves.toContain("[");
     expect(calls(), "provider calls after heal: " + calls()).toBe(2);
+  });
+});
+
+describe("what the provider last answered", () => {
+  it("is said once per change, and once more when it recovers", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      let answer = (): Promise<number[][]> => Promise.reject(new Error("HTTP 401: bad key"));
+      const { provider } = countingProvider({ next: () => answer() });
+      const refusing: EmbeddingProvider = { ...provider, isKeyRejected: () => true };
+      const ask = async (query: string): Promise<void> => {
+        vi.setSystemTime(Date.now() + 11_000); // past the cooldown, so the provider is asked
+        await embedQueryVlit(query, { provider: refusing }).catch(() => undefined);
+      };
+      expect(embeddingState(refusing)).toBe("not-asked");
+      await ask("one");
+      await ask("two");
+      expect(embeddingState(refusing)).toBe("key-refused");
+      expect(said.mock.calls.map(String)).toHaveLength(1);
+      expect(String(said.mock.calls[0])).toMatch(/refused the key[^]*HTTP 401: bad key/);
+
+      answer = () => Promise.resolve([[3, 4, 0, 0]]);
+      await ask("three");
+      await ask("four");
+      expect(embeddingState(refusing)).toBe("ok");
+      expect(said.mock.calls.map(String)).toHaveLength(2);
+      expect(String(said.mock.calls[1])).toMatch(/answering again/);
+    } finally {
+      said.mockRestore();
+    }
+  });
+
+  it("tells a provider that is down from one that refuses the key", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { provider } = countingProvider({ next: () => Promise.reject(new Error("HTTP 503")) });
+    await embedQueryVlit("one", { provider }).catch(() => undefined);
+    expect(embeddingState(provider)).toBe("unavailable");
+    expect(String(said.mock.calls[0])).not.toMatch(/key/);
+    said.mockRestore();
+  });
+
+  it("a first good answer is not news", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { provider } = countingProvider();
+    await embedQueryVlit("one", { provider });
+    expect(embeddingState(provider)).toBe("ok");
+    expect(said).not.toHaveBeenCalled();
+    said.mockRestore();
   });
 });
 

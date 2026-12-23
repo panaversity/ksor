@@ -4,10 +4,10 @@ title: The governance ladder
 description: Level 0 works immediately; a project climbs only as far as its domain needs.
 status: stable
 order: 3
-generated: { by: "ksor-starter/KSOR-STAMP-VERSION", at: 2026-08-25T00:00:00Z }
+generated: { by: "ksor-starter/KSOR-STAMP-VERSION", at: 2026-12-23T00:00:00Z }
 ksor:
   audience: [public]
-  approval: { by: "ksor-starter/KSOR-STAMP-VERSION", at: 2026-08-25T00:00:00Z }
+  approval: { by: "ksor-starter/KSOR-STAMP-VERSION", at: 2026-12-23T00:00:00Z }
 ---
 
 Governance here is a ladder, not a gate. Demanding the top rung of a project on
@@ -15,8 +15,10 @@ the bottom one is a bug, not rigour.
 
 ## Where every record starts
 
-A document needs a title and a status. That is the whole requirement, and a
-record of such documents is already publishable, searchable and citable.
+A document states its type, its title, what it holds in one sentence, its status
+and who may read it. The project names who may approve one and who may withdraw
+one. That is the whole requirement, and a record of such documents, once they are
+approved, is already publishable, searchable and citable.
 
 ## The rungs above it
 

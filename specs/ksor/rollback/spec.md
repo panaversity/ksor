@@ -11,7 +11,8 @@ ksor rollback --instance <path> [--apply --actor <actor>]
 ```
 
 Without `--apply` it prints the two generations, when the older one was built
-and from which commit, and the documents readers would get back and lose. It
+and from which commit, the documents readers would get back and lose, and those
+whose text would go back to an older version. It
 changes nothing and exits 0. "Readers get" means what the door serves: `stable`
 and not withdrawn. When the older generation was published by a ksor that still
 served editors' notes, it says how many documents hold them. That is a notice

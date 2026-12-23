@@ -125,7 +125,7 @@ describe("ksor approve", () => {
     }
     const refused = JSON.parse(ksor(root, "build", "--json").stdout);
     expect(refused.refusals.map((r: { slug: string }) => r.slug)).toEqual([slug]);
-    expect(refused.refusals[0].fix).toContain(`\`ksor approve ${DOC} --by <actor>\``);
+    expect(refused.refusals[0].fix).toContain(`\`ksor approve ${DOC} --by human:<you>\``);
 
     const r = ksor(root, "approve", DOC, "--by", "human:kim");
     expect(r.status, r.stderr).toBe(0);
@@ -201,6 +201,16 @@ describe("ksor approve", () => {
     const r = ksor(root, "approve", DOC, "--by", "human:kim", "--generated-by", "scribe/1.2.0");
     expect(r.status, r.stderr).toBe(0);
     expect(read(root)).toMatch(/generated: \{ by: "scribe\/1\.2\.0", at: 20/);
+  });
+
+  // The example used to name a person only, which nudged an agent to say that
+  // somebody had written what it wrote itself.
+  it("asks for it when the document does not say, and shows how a tool names itself", () => {
+    const root = repo({ "refunds.md": DRAFT.replace(/^generated: .*\n/m, "") });
+    const r = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(r.status).toBe(1);
+    expect(r.stderr.split("\n")[0]).toBe("error: ksor-stable-ungenerated");
+    expect(r.stderr).toMatch(/a tool and its version \(`my-agent\/1\.0`\), or the person/);
   });
 
   it.each([

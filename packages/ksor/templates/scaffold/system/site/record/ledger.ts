@@ -361,10 +361,10 @@ export function targetPresent(
 }
 
 /**
- * The `expected` a denial written against THIS tree carries — what the verb
- * records at the moment of the act, and what anything transcribing a denial
- * into a ledger must write instead of assuming (`ksor migrate` assumed
+ * The `expected` a denial written against THIS tree carries — what `ksor
+ * migrate` writes when it transcribes an old denial into a ledger (it assumed
  * `present` for every subtree denial, so its very first build could refuse).
+ * `ksor takedown` never reads absence as `removed`: the operator says it.
  */
 export function expectedIn(denial: Pick<Denial, "stableId" | "scope">, tree: TreeShape): Expected {
   return targetPresent(denial, tree) ? "present" : "removed";
@@ -377,13 +377,12 @@ export function expectedIn(denial: Pick<Denial, "stableId" | "scope">, tree: Tre
  * what the tree actually holds, and the scope decides only how the refusal
  * READS. It used to decide the verdict as well — the subtree branch refused on
  * absence alone and never consulted `expected` — and that made an ordinary act
- * unrecordable. `ksor takedown --actor <who> --scope subtree knowledge/embargo` on a
- * directory that does not exist yet is sanctioned (a denial may precede what it
- * names, decision 14); the verb wrote `expected: removed` and exited 0, and the
- * next `ksor build` exited 1 with `ksor-takedown-dangling` — with no honest
- * exit, because the ledger is append-only, `--revoke` records a lift that never
- * happened, and git cannot commit an empty directory back into the tree. The
- * same act at node scope was green. Meanwhile the SERVING half had read
+ * unrecordable. A subtree denial of a directory that is not there wrote
+ * `expected: removed` and exited 0, and the next `ksor build` exited 1 with
+ * `ksor-takedown-dangling` — with no honest exit, because the ledger is
+ * append-only, `--revoke` records a lift that never happened, and git cannot
+ * commit an empty directory back into the tree. The same act at node scope was
+ * green. Meanwhile the SERVING half had read
  * `expected` scope-blind all along (`governance-gate.ts`: `d.expected <>
  * 'removed'`), so the two surfaces disagreed about which records are
  * publishable — decision 19's forbidden state, inverted (2026-08-25).

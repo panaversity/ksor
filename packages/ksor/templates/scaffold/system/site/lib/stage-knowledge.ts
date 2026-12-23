@@ -64,6 +64,8 @@ interface StageEntry {
 interface StagePlan {
   readonly entries: readonly StageEntry[];
   readonly manifest: StageManifest;
+  /** Documents this viewer may not read, and who may. */
+  readonly restricted: readonly { readonly path: string; readonly audience: readonly string[] }[];
 }
 
 /** The checker's refusals, printed the way every refusal here is: slug first, then the remedy. */
@@ -256,6 +258,7 @@ function planStage(recordDir: string, development: boolean): StagePlan {
   const assets = new Set<string>();
   const pages: Record<string, StagePage> = {};
   const admitted: { id: string; title: string; description: string; order: number | null }[] = [];
+  const restricted: { path: string; audience: readonly string[] }[] = [];
   const copy = (rel: string, from: string): void => {
     entries.set(rel, { rel, bytes: () => readFileSync(from) });
   };
@@ -264,7 +267,10 @@ function planStage(recordDir: string, development: boolean): StagePlan {
     // A takedown beats every other consideration, on every surface and for
     // every viewer; then the overlap rule; then the §2.5 table.
     if (denies(denials, concept.id)) continue;
-    if (!overlaps(audiences, concept.audience)) continue;
+    if (!overlaps(audiences, concept.audience)) {
+      restricted.push({ path: concept.path, audience: concept.audience });
+      continue;
+    }
     const doc = {
       status: concept.status,
       effectiveFrom: concept.effectiveFrom,
@@ -350,6 +356,7 @@ function planStage(recordDir: string, development: boolean): StagePlan {
   for (const [rel, text] of indexes) entries.set(rel, { rel, bytes: () => Buffer.from(text) });
 
   return {
+    restricted,
     entries: [...entries.values()],
     manifest: {
       format: 1,
@@ -394,7 +401,7 @@ function ledgerBaselines(fromLock: readonly LedgerBaselineEntry[]): LedgerBaseli
       "ksor-ledger-unverifiable: .ksor/takedowns.yaml — the ledger's history could not be read " +
         `(${history.unreadable === "shallow" ? "this is a shallow clone" : "git could not read the file's log"}), ` +
         "so this build checked the ledger against the committed lock alone — an artefact that travels in the same change.\n" +
-        "  fix: `git fetch --unshallow` (or check out with fetch-depth: 0) and build again; `ksor build` refuses this state outright",
+        "  fix: `git fetch --unshallow` (or check out with fetch-depth: 0) and build again; `ksor build` refuses this unless told --allow-unverifiable-ledger",
     );
     return [lockBaseline];
   }
@@ -656,6 +663,44 @@ function writeManifest(stageDir: string, manifest: StageManifest): void {
   );
 }
 
+/**
+ * Development only: say why a page the owner just wrote is not there. Its
+ * address answers with an error of the framework's that names no document
+ * (reported 2026-12-23, by someone who guessed at KSOR_AUDIENCE). Once per
+ * change, kept where every copy of this module sees it: a dev server loads
+ * this file more than once.
+ */
+function say(about: "refused" | "restricted", text: string): void {
+  const said = ((globalThis as { ksorSaid?: Record<string, string> }).ksorSaid ??= {});
+  if (text !== "" && said[about] !== text) console.error(text);
+  said[about] = text;
+}
+
+const NAMED_AT_MOST = 20;
+
+function sayRestricted(plan: StagePlan): void {
+  const { restricted } = plan;
+  const wider = new Set([
+    "public",
+    ...plan.manifest.viewer,
+    ...restricted.flatMap((d) => d.audience),
+  ]);
+  const more = restricted.length - NAMED_AT_MOST;
+  say(
+    "restricted",
+    restricted.length === 0
+      ? ""
+      : [
+          `ksor: not in this preview, which shows what [${plan.manifest.viewer.join(", ")}] may read:`,
+          ...restricted
+            .slice(0, NAMED_AT_MOST)
+            .map((d) => `  ${d.path} (for ${d.audience.join(", ")})`),
+          ...(more > 0 ? [`  and ${more} more`] : []),
+          `  to see ${restricted.length === 1 ? "it" : "them"}, start the preview with KSOR_AUDIENCE=${[...wider].join(",")}`,
+        ].join("\n"),
+  );
+}
+
 /** Fill a clean stage with exactly the set this build may publish. */
 function fillStage(recordDir: string, stageDir: string, development: boolean): void {
   withStageLock(stageDir, () => {
@@ -680,6 +725,7 @@ function fillStage(recordDir: string, stageDir: string, development: boolean): v
     // The manifest carries `as_of`, which moves in development, so it is
     // written on every evaluation — cheap, and never the reason a stage is.
     writeManifest(stageDir, plan.manifest);
+    if (development) sayRestricted(plan);
     // A sim is SERVED, not bundled: `public/` is where a framed page needs a
     // url. Published on both paths — a held stage still has to have them.
     publishSims(stageDir);
@@ -750,6 +796,8 @@ function refreshStage(recordDir: string, stageDir: string): void {
     // deleted, moved, or withdrawn from this viewer, and is not the record.
     pruneExcept(stageDir, new Set(plan.entries.map((e) => path.resolve(stageDir, e.rel))));
     writeManifest(stageDir, plan.manifest);
+    say("refused", "");
+    sayRestricted(plan);
   });
 }
 
@@ -785,10 +833,18 @@ function watchRecord(recordDir: string, stageDir: string): void {
     pending = setTimeout(() => {
       try {
         refreshStage(recordDir, stageDir);
-      } catch {
+      } catch (error) {
         // An editor saving atomically, or a file being moved, is a record
         // that is briefly incomplete — the next event re-runs this, and a
-        // dev-only refresh must never take the dev server down with it.
+        // dev-only refresh must never take the dev server down with it. A
+        // refusal is the record's own, and nothing else would say it.
+        const why = error instanceof Error ? error.message : "";
+        if (why.startsWith("ksor-")) {
+          say(
+            "refused",
+            `ksor: the preview still shows the record as it was. It now breaks a rule:\n${why}`,
+          );
+        }
       }
     }, 50);
     pending.unref();

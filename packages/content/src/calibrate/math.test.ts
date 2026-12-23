@@ -123,6 +123,11 @@ describe("report assembly and the printed recommendation block", () => {
       expect(c.rendered, c.name).not.toMatch(/^ {2}vector_floor: -?\d/m);
       expect(c.rendered, c.name).toContain("vector_floor: uncalibrated");
       expect(c.rendered, c.name).toMatch(/NOT pasting a floor/);
+      // One more question of either kind can only narrow the gap, so "add
+      // questions and re-run" sent people round in a circle.
+      expect(c.rendered, c.name).not.toMatch(/add in-corpus questions|Widen the probe set/);
+      expect(c.rendered, c.name).toContain("leave `retrieval:` out");
+      expect(c.rendered, c.name).toContain("refuses every question");
     }
   });
 

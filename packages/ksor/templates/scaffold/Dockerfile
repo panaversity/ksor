@@ -6,13 +6,16 @@
 # this file rather than replacing it, so the artifact stays portable and the host
 # stays a choice.
 #
-# Build and run it anywhere:
+# Build it from the project's root, and run it anywhere:
 #   docker build -t my-record .
 #   docker run --rm -p 8080:80 --env-file .env -e KSOR_AUTH=disabled-public my-record
 #
 # The -e is not optional. ENV PORT below makes this a PUBLIC bind (0.0.0.0), and
 # the KSOR_AUTH=disabled-local a local .env carries refuses there on purpose —
 # see the CMD comment. Keep the deliberate value on the command, not in .env.
+# Two more things a local .env can carry that are wrong in here: `localhost` in
+# KSOR_DB_URL is this container and not your machine, and KSOR_MCP_PORT wins over
+# PORT, so add `-e KSOR_MCP_PORT=80` if you set it.
 #
 # This image serves; it does not publish. `ksor ingest` is a write plane that
 # runs from CI or your machine against the same database — see the deployment
@@ -22,9 +25,23 @@ FROM node:24-alpine
 
 WORKDIR /app
 
-# Only the manifest first, so this layer caches until the ksor pin changes.
-COPY package.json ./
-RUN npm install --omit=dev --no-audit --no-fund
+# Only what the install reads, so this layer caches until one of them changes.
+# A `*` marks a file your project may not have: npm, pnpm and bun keep their own.
+COPY package.json .npmrc* package-lock.json* pnpm-lock.yaml* pnpm-workspace.yaml* bun.lock* ./
+
+# With a lock file, exactly the versions in it, or the build stops. Commit the
+# one your first install writes: without it, each build takes the newest versions
+# package.json allows.
+RUN if [ -f package-lock.json ]; then \
+      npm ci --omit=dev --no-audit --no-fund; \
+    elif grep -qs "@panaversity/ksor" pnpm-lock.yaml; then \
+      npm install --global "$(node -p 'require("./package.json").packageManager')" && \
+      pnpm install --prod --frozen-lockfile; \
+    elif [ -f bun.lock ]; then \
+      npx --yes bun install --production --frozen-lockfile; \
+    else \
+      npm install --omit=dev --no-audit --no-fund; \
+    fi && rm -rf /root/.npm /root/.cache /root/.local
 
 # The record's identity and configuration, and this door's own MCP registration.
 #
@@ -40,6 +57,10 @@ COPY system/gateways/ ./system/gateways/
 # Most container hosts inject PORT; 80 is a sane default when nothing does.
 ENV PORT=80
 EXPOSE 80
+
+# An ordinary user, not root: the server only reads. Docker lets one listen on
+# port 80. If your host does not, set PORT=8080 there.
+USER node
 
 # `ksor serve` refuses to boot unauthenticated on a public bind. That posture
 # belongs to the record, not to the host, so it travels inside the image.

@@ -595,7 +595,10 @@ want open while deploying.
 - Auth configured as above, **or** `KSOR_AUTH=disabled-public` set
   deliberately — the door will not come up on a public address without one of
   them, and the second is a decision, not a default.
-- `KSOR_ALLOWED_HOSTS` set to the host you serve on.
+- `KSOR_ALLOWED_HOSTS` set to the host you serve on. `/live` and `/ready` answer
+  under any name, so a health check still works.
+- The health check on `/ready`: with sign-in on, `/health` asks for a token. There,
+  `"auth": "public"` means sign-in is ON.
 - `KSOR_READER_LIMIT_PER_MINUTE` set, so that one reader cannot run up the
   embedding bill ([deploying.md](./deploying.md#set-these-once-auth-is-on)).
 - `KSOR_SNAPSHOT_KEYS` shared across every replica. Unset means a key per

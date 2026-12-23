@@ -5,56 +5,72 @@ status: draft
 
 # Upgrading a record to a newer ksor
 
-Your repository is yours. `ksor init` copied files into it and stopped owning
-them the moment it did (decision 4), so upgrading is never something a release
-does to you — it is `ksor migrate` **offering** a diff you read and apply.
+Your repository is yours. `ksor init` copied files into it once, and no release
+changes them. To upgrade, `ksor migrate` **offers** you the changes: you read them,
+and nothing is written until you add `--write`.
 
-Nothing here changes a byte until you pass `--write`.
+What changed in each version is in `node_modules/@panaversity/ksor/CHANGELOG.md`.
 
-## The five steps
+## The steps
 
-```sh
-# 1. take the new tool
-pnpm add -w @panaversity/ksor@latest       # npm i / bun add — whichever scaffolded this
-
-# 2. read what it would change
-pnpm exec ksor migrate --instance instance.md --write-site
-
-# 3. apply it
-pnpm exec ksor migrate --instance instance.md --write-site --write --actor human:<your-id>
-
-# 4. install what the site now pins
-pnpm install        # npm and bun: see below
-
-# 5. rebuild, and check
-pnpm build && pnpm check
-```
-
-**On npm or bun, make step 4 a clean install.** They can keep a package's old
-copy for the packages that depend on it, and the site then has two versions of
-Next.js and fails its type check:
+Start with nothing uncommitted, so that the change you read is only this one.
 
 ```sh
-rm -rf node_modules system/site/node_modules package-lock.json bun.lock
-npm install         # or: bun install
+# npm (for bun: `bun add`, `bunx`, `bun run`, and bun.lock)
+npm install @panaversity/ksor@latest                      # 1. take the new tool
+git commit -am "Take the new ksor"
+npx ksor migrate --instance instance.md --write-site      # 2. read what it would change
+npx ksor migrate --instance instance.md --write-site --write --actor human:<you>   # 3. do it
+rm -rf node_modules system/site/node_modules package-lock.json
+npm install                                               # 4. install what the site now needs
+npm run build && npm run check                            # 5. build and check
+git add -A && git commit -m "Upgrade ksor"                # 6. keep it
 ```
-
-**On pnpm**, the lockfile keeps older copies of packages nothing pins. If
-`pnpm audit` names one, update it by name:
 
 ```sh
-pnpm update -r --depth Infinity source-map-js
+# pnpm
+pnpm add -w @panaversity/ksor@latest                      # 1. take the new tool
+git commit -am "Take the new ksor"
+pnpm exec ksor migrate --instance instance.md --write-site      # 2. read what it would change
+pnpm exec ksor migrate --instance instance.md --write-site --write --actor human:<you>   # 3. do it
+pnpm install                                              # 4. install what the site now needs
+pnpm build && pnpm check                                  # 5. build and check
+git add -A && git commit -m "Upgrade ksor"                # 6. keep it
 ```
 
-For `parse5`, name the package that holds it: `hast-util-raw`.
+- **Do not skip step 4.** Without it the site build stops at a package it cannot find.
+- **Why npm and bun delete first**: they can keep an old copy of a package for the
+  packages that depend on it. The site then has two versions of Next.js and fails its
+  type check.
+- **pnpm keeps old copies too**, of packages nothing pins. If `pnpm audit` names one,
+  update it by name: `pnpm update -r --depth Infinity source-map-js`. For `parse5`,
+  name the package that holds it: `hast-util-raw`.
+- **`--actor` is you**, by the name `.ksor/governance.yaml` knows you by. The tool
+  never guesses it.
+- **Do your documents say `status: approved`?** Then they are from before 0.0.41. Add
+  `--approve-by human:<you>` to step 3, or every one of them becomes a draft and is
+  published nowhere.
 
-`--actor` is required for step 3 whenever the migration touches governance, and
-the tool will not guess one: a ledger entry that names a person who was never
-there is worse than no entry (decision 21). Use the identifier your
-`.ksor/governance.yaml` already knows you by.
+## Then make it live
 
-Run step 2 on a clean working tree. The diff is the review, and it is much
-easier to read when nothing else is uncommitted.
+**Only a website?** Push, and your host rebuilds it. If you also run an agent server:
+
+1. **`npm run schema`** (`pnpm schema`) brings the database up to date. Do it before you
+   push: the publishing job never changes the database's structure.
+2. **Push, or merge.** The website is rebuilt, and `publish.yml` publishes the record.
+   Without that job, run `npm run refresh` (`pnpm refresh`) yourself.
+3. **Build and deploy the agent server again**, so that it runs the new version. A host
+   that builds from git does this when you push.
+4. **Check it**: [Verifying a deployment](./deploying.md#verifying-a-deployment).
+
+**The running server goes on answering while you do this.** We tried it on 2026-12-23:
+a 0.0.41 server kept answering after the database was changed and a new version was
+published, and a 0.0.74 server ran on the database as 0.0.41 left it.
+
+**Your floor stays**, unless the agent server says it is uncalibrated when it starts.
+Then it refuses every search until you
+[measure it again](./ingesting.md#turning-the-abstention-gate-on). A floor measured on
+0.0.41 still worked on 0.0.74.
 
 ## What `migrate` carries
 
@@ -138,24 +154,28 @@ Claude Code then asks you before it runs `ksor approve`, `ksor takedown` or
 
 ## What `migrate` does not carry
 
-These are yours, and no release touches them. Diff them against a fresh
-`ksor init` in a scratch directory when a release note says they changed:
+These files are yours, and `migrate` leaves them as they are. Compare them with a new
+project to see what changed since you made yours:
 
-- `Dockerfile` and `.dockerignore`
-- `vercel.json` (or whatever your host reads)
+- `AGENTS.md`, `README.md`, `CLAUDE.md`
+- the skills in `.agents/skills/` and `.claude/skills/`, other than the format checker
 - `.github/workflows/validate.yml` and `publish.yml`, and `.github/dependabot.yml`
-- `.env.example`
-- `README.md`, `AGENTS.md`, `CLAUDE.md` at the repository root
-- the skills in `.agents/skills/` and `.claude/skills/`, except `format-checker`
-- `pnpm-workspace.yaml` / `.npmrc` and any lockfile
-- `.gitattributes`
+- `Dockerfile`, `.dockerignore`, `vercel.json`
+- `.env.example`, `.mcp.json`, `.ksor/people.yaml`, `.gitattributes`
+- in the root `package.json`: scripts that are new, such as `preview`, and `overrides`
+- `pnpm-workspace.yaml` or `.npmrc`, and the lockfile
 
 ```sh
-# init takes a NAME, not a path. Use your project's own manager (pnpm dlx, npx or
-# bunx): some files, those under .github among them, are written for it.
-(cd /tmp && npx @panaversity/ksor@latest init fresh)
-diff -ru /tmp/fresh/vercel.json ./vercel.json
+V=$(npx ksor --version)                   # pnpm: pnpm exec ksor --version
+(cd /tmp && npx "@panaversity/ksor@$V" init fresh)   # pnpm: pnpm dlx. bun: bunx
+diff -ru --exclude=node_modules /tmp/fresh/.agents ./.agents
+diff -u /tmp/fresh/AGENTS.md ./AGENTS.md
 ```
+
+**Use your project's own manager** for the second line: some files are written for it.
+**And name the version, as here.** pnpm does not pick a version that was published in
+the last day, so `pnpm dlx @panaversity/ksor@latest` can give you an older project to
+compare with.
 
 ### Pull requests are built: copy `.github`
 
@@ -251,13 +271,3 @@ yours; a single value there is refused, because it looks like a misspelling.
 
 A document page you changed yourself gets the new attributes from
 `ksor migrate --write-site`, like any other change to the site.
-
-## After it applies
-
-`pnpm build` regenerates every index and writes a fresh `build.lock.json`; `pnpm check`
-runs the record checker that shipped with the new tool. If you serve the record,
-`ksor schema --apply` and then a full `pnpm refresh` publish a generation the new
-door can read — and a calibrated `vector_floor` measured under an older serving
-predicate must be re-measured with `ksor calibrate`, because a floor measured
-against a different predicate is a declared-but-uncalibrated floor and the door
-will refuse every search until it is replaced.

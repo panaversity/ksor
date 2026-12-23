@@ -193,6 +193,7 @@ describe("ksor build — acceptance 1: the emitted starter", () => {
       "source: unspecified — knowledge/ is in a git repository with no commits yet",
     );
     expect(r.stdout).toContain("cannot be traced back to a reviewed commit");
+    expect(r.stdout).toContain("instance.md still carries the starter text");
     expect(r.stdout, "the remedy, not just the fault").toContain(
       "fix: commit the record (git add knowledge && git commit) and re-run",
     );
@@ -255,6 +256,26 @@ describe("ksor build — acceptance 1: the emitted starter", () => {
     const pinned = readFileSync(path.join(root, "build.lock.json"), "utf8");
     build(root, "--as-of", AS_OF);
     expect(readFileSync(path.join(root, "build.lock.json"), "utf8")).toBe(pinned);
+  });
+});
+
+describe("ksor build — what the public version leaves out", () => {
+  // The lifecycle dates have their own notice; "6 documents, 5 admitted" was all
+  // that was said about the rest, and a person looked for the sixth by hand.
+  it("names each document it held back, with the reason", () => {
+    const root = repo();
+    const r = build(root, "--as-of", AS_OF);
+    expect(r.status, r.stderr).toBe(0);
+    const said = [
+      "  3 document(s) held back from the public version, or from part of it:",
+      "    policies/board-pay.md — for internal only",
+      "    policies/old-threshold.md — deprecated",
+      "    welcome.md — draft",
+    ];
+    for (const line of said) expect(r.stdout).toContain(line);
+    expect(r.stdout, "an owner's own instance.md is not the starter's").not.toContain("starter");
+    const { notices } = JSON.parse(build(root, "--json").stdout) as { notices: string[] };
+    expect(notices.join("\n")).toContain("welcome.md — draft");
   });
 });
 
@@ -795,7 +816,9 @@ describe("ksor build — change control (KSP R23): a stable body may not change 
     expect(r.stderr).toContain(STAMP);
     expect(r.stderr).toContain("fix: ");
     expect(r.stderr).toContain("`generated.at`");
-    expect(r.stderr).toContain("`ksor.approval.at`");
+    expect(r.stderr, "one command dates the text and approves it again").toContain(
+      "`ksor approve ",
+    );
     expect(existsSync(path.join(root, "build.lock.json"))).toBe(false);
   });
 

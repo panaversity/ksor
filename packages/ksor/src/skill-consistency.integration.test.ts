@@ -25,7 +25,16 @@
  * Deterministic, no model, gating: these are the defects that actually ship.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -214,6 +223,62 @@ describe("every skill a document names is one that ships", () => {
         /skill[^.]{0,80}`verified:`|`verified:`[^.]{0,40}skill/.test(text(file)),
         `${path.relative(SCAFFOLD, file)} says a skill writes verified: entries`,
       ).toBe(false);
+    }
+  });
+});
+
+/**
+ * Both reported by an agent that followed the skills in an npm project
+ * (2026-12-23): `ksor build` is not a command there, and the approval the skill
+ * told it to write by hand was refused.
+ */
+describe("what a skill tells an agent to run, runs", () => {
+  it.each(shipped)("%s: never tells anyone to run a bare `ksor`", (name) => {
+    // `pnpm exec ksor` is what `ksor init` translates for npm and bun.
+    const { body } = split(skillMd(name));
+    expect(body.match(/^\s*ksor \w+.*$/gm) ?? []).toEqual([]);
+    expect(body.match(/\brun\s+`ksor [^`]*`/gi) ?? []).toEqual([]);
+  });
+
+  it("add-sources: the correction example and the finishing steps publish a document", () => {
+    const { body } = split(skillMd("add-sources"));
+    const example = /```md\n([\s\S]*?)```/.exec(body)?.[1]?.replace(/^ {3}/gm, "");
+    const [sources, text] = (example ?? "").split(/^---$/m);
+    if (sources === undefined || text === undefined) throw new Error("no example in the skill");
+
+    const work = realpathSync(mkdtempSync(path.join(tmpdir(), "ksor-skill-")));
+    try {
+      const cli = path.resolve(here, "..", "dist", "cli.mjs");
+      const run = (cwd: string, ...args: string[]) =>
+        spawnSync(process.execPath, args, { cwd, encoding: "utf8" });
+      expect(run(work, cli, "init", "rec").status).toBe(0);
+      const root = path.join(work, "rec");
+      const doc = "knowledge/parental-leave.md";
+      writeFileSync(
+        path.join(root, doc),
+        `---\ntype: Document\ntitle: Parental leave\ndescription: How long parental leave is.\n` +
+          `status: draft\nksor:\n  audience: [public]\n${sources}---\n${text}`,
+      );
+      const check = ".agents/skills/format-checker/check.mjs";
+      // The order the skill gives, and why: the check wants the index first.
+      expect(run(root, check).stderr).toContain("ksor-index-stale");
+      const finish = body.slice(body.indexOf("## Finish"));
+      expect(finish.indexOf("ksor build")).toBeLessThan(finish.indexOf("pnpm check"));
+
+      for (const args of [
+        [cli, "build"],
+        [check],
+        [cli, "approve", doc, "--by", "human:you", "--generated-by", "some-tool/1.0"],
+        [cli, "build"],
+        [check],
+      ]) {
+        const r = run(root, ...args);
+        expect(r.status, `${args.slice(1).join(" ")}: ${r.stderr}`).toBe(0);
+      }
+      expect(readFileSync(path.join(root, doc), "utf8")).toContain("status: stable");
+      expect(finish).toMatch(/ksor approve knowledge\/<path>\.md --by human:<.*> --generated-by </);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
     }
   });
 });

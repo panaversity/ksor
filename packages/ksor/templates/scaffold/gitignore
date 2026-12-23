@@ -26,9 +26,15 @@ system/site/.staged-knowledge.lock
 # owns the sim, this is only the page that gets a url
 system/site/public/sims/
 *.tsbuildinfo
+# Next.js writes this one again on every build
+system/site/next-env.d.ts
 
 # secrets never enter the record — system/ is their future home (serve)
 .env*
 !.env.example
+# the same for a server on Cloudflare Workers: its local secrets and its cache
+.dev.vars*
+!.dev.vars.example
+.wrangler/
 
 .DS_Store

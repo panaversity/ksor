@@ -15,6 +15,32 @@ database, or a provider key.
 
 ## Observable contract
 
+**A start that cannot serve says why at once** (2026-12-23). The first failed
+connection is printed as it happens, with the driver's words and, for the three
+faults a first deployment meets, the fix: a database without TLS
+(`?sslmode=disable`, on a private network only), nothing listening on this
+machine (what `localhost` means inside a container), and a database that does
+not exist, which is a refusal of its own and not "schema never applied". The
+checks still run to the end before the port opens. `ksor-dsn-missing` and
+`ksor-dsn-invalid` (quotation marks round the value, or no scheme) exit 3
+without trying to connect, and never repeat the value. The verbs that write
+name the same faults `ksor-database-unreachable` (exit 3) and
+`ksor-database-missing` (exit 1).
+
+**The sign-in refusal fits the address.** With no `KSOR_AUTH` and no sign-in
+settings it names all three variables sign-in needs, and offers
+`disabled-local` only where only this machine can reach the server.
+
+**A refused embedding key is visible to the operator** (2026-12-23). `/health`
+carries `embedding_provider`: `not asked yet`, `ok`, `KEY REFUSED` or `NOT
+ANSWERING`, from the provider's last answer to a real search, and the log has
+one line per change with the provider's own words. Search results are
+unchanged: `degraded_reason` as before.
+
+**Start-up warnings, never a refusal.** `identity`: instance.md is a
+template or still carries the starter text. `snapshot`: a secret in
+`KSOR_SNAPSHOT_KEYS` under 32 characters, named by its id.
+
 **Tools — evidence, never prose.** `search` (governed passages, each with
 citation + generation + score), `outline` (the record's structure in reading
 order), `read` (one document, byte-faithful; the predecessor's
@@ -93,6 +119,11 @@ and local coding agents alike against a URL (no stdio door; one obvious
 way). The bind is the posture: unset PORT → loopback (the dev door,
 rebind-protected, where `disabled-local` is the intended shape); a public
 bind is deliberate.
+
+**The probes answer to any Host.** `/live` and `/ready` skip the Host half of
+the rebind gate and keep the Origin half: a platform asks an instance by its
+address, and each answers one fixed word with no fact about the record.
+`/health` and every other route keep both. Held by `door.db.test.ts`.
 
 **CORS is opt-in, and bounded by the Origin allow-list.** The door sends CORS
 headers only to an origin named in `KSOR_ALLOWED_ORIGINS`, echoed exactly and

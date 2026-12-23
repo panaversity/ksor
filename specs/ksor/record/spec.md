@@ -116,8 +116,9 @@ edit (a `verified` entry, a re-approval) is not a change to the text the stamp
 dates. Every committed version is read, not HEAD's alone: an edit committed
 without a bump matches HEAD and it is the version behind it that tells — and
 a body committed under a stamp and then reverted still refuses, because that
-stamp now names two texts; the printed remedy (`ksor approve`, which moves
-the stamp) clears it, and rewriting history is never asked for. A path
+stamp now names two texts; the printed remedy (`ksor approve`, which dates
+the text now and approves it again) clears it, and rewriting history is never
+asked for. A path
 with no committed stable version passes — stable for the first time, or
 renamed, since path is identity. The check is run beside the checker by the
 two publishing verbs — `ksor build` and `ksor ingest` — and never by the
@@ -429,9 +430,9 @@ snapshot token bind to a row, and the served container never needs the file.
 (`<at>-<6 random>`, unique or `ksor-ledger-invalid`). Entry kinds:
 
 - a **denial** `{ id, stable_id, scope: node | subtree, expected: present |
-removed, by, at, reason }` — `expected` is `present` when the verb saw what
-  the entry names and `removed` when it did not (a denial may precede the
-  document it names, decision 14). What it names depends on the scope: a
+removed, by, at, reason }` — `expected` is `present` when what the entry
+  names is in the tree, and `removed` only when the operator said it is not
+  (`--already-removed`). What it names depends on the scope: a
   `node` entry names a document, a `subtree` entry names the directory behind
   its `#section` anchor, and `expected` is judged against that target at both
   scopes;
@@ -463,7 +464,7 @@ TEXT, so an entry retargeted under an accepted id is judged again.
 
 ```
 ksor takedown --actor <actor> [--instance <path>] [--scope node|subtree]
-              --reason <text> [--file-only] <stable_id>
+              --reason <text> [--file-only] [--already-removed] <stable_id>
 ksor takedown --actor <actor> --revoke <id> | --removed <id> [--reason <text>]
 ksor takedown [--instance <path>] (--apply | --list | --ledger)
 ```
@@ -493,7 +494,21 @@ directory — is normalized away on both sides of the anchor before any of this
 is read, rather than recorded: `knowledge/policies/x/` matched no concept while
 recording `expected: removed`, which AGREES with "no such concept" and so left
 the checker green over a hold that denied nothing, and
-`knowledge/policies/#section` recorded the directory `policies//`.
+`knowledge/policies/#section` recorded the directory `policies//`. One trailing
+`.md` comes off the same way, because a person names the file they see.
+
+**A denial that names nothing is refused and nothing is written**
+(`ksor-takedown-unmatched`, exit `1`), at both scopes: the refusal names the
+closest ids, or says that the id is a folder, or a document. It is judged
+against the same tree the §6 checker reads (`treeShapeOf`), so a file attached
+to a document, or a generated index, is no document here either. `removed` used
+to be INFERRED from the absence, which let one typing slip report a withdrawal
+that no surface carried out and that every later check agreed with. The honest
+case, a file deleted earlier that must stay withdrawn (or a path that must not
+appear), is said with `--already-removed`; said of something that is still
+there it is refused too (`ksor-takedown-not-removed`), because the next build
+would refuse the entry.
+
 `--instance` is resolved by the ONE rule every verb shares
 (an `instance.md`, or a directory at or below the record root); taking the
 argument verbatim made `--instance .` read the record's PARENT as the root and
@@ -535,8 +550,8 @@ checker set the way the ingest slugs are: `ksor-takedown-unattributed` (no
 `ksor-takedown-unspecified` (no act named), `ksor-takedown-ambiguous` (two),
 `ksor-takedown-scope`, `ksor-takedown-unreasoned`, `ksor-takedown-stable-id`,
 `ksor-takedown-record-root`, `ksor-takedown-moved` (a page has left the
-address, [moved pages](../moved-pages/spec.md) §5),
-`ksor-takedown-unknown-entry` (`--revoke`/`--removed` naming no denial),
+address, [moved pages](../moved-pages/spec.md) §5), `ksor-takedown-unmatched`,
+`ksor-takedown-not-removed`, `ksor-takedown-unknown-entry` (`--revoke`/`--removed` naming no denial),
 `ksor-takedown-dsn-missing`, `ksor-ledger-locked` (exit `3`: another
 `ksor takedown` holds the file).
 
@@ -588,10 +603,9 @@ in the tree is `ksor-takedown-dangling`, so a rename goes red instead of
 republishing; a `removed` entry whose target **reappears** is
 `ksor-takedown-readded`, so a hold cannot quietly stop covering a path that
 came back. One rule, both scopes: the subtree branch used to refuse on absence
-alone and never read `expected`, which made `ksor takedown --scope subtree` on
-a directory that does not exist yet — sanctioned by decision 14, a denial may
-precede what it names — record `expected: removed` and exit 0, and the NEXT
-`ksor build` exit 1 on it, with no honest exit at all (the ledger is
+alone and never read `expected`, which made a `ksor takedown --scope subtree`
+of a directory that was not there record `expected: removed` and exit 0, and
+the NEXT `ksor build` exit 1 on it, with no honest exit at all (the ledger is
 append-only, `--revoke` records a lift that never happened, and git cannot
 commit an empty directory back). The serving half had read `expected`
 scope-blind throughout (`governance-gate.ts` excludes `expected = 'removed'`

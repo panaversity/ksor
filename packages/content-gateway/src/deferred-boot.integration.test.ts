@@ -33,7 +33,9 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { compose } from "./compose.js";
+import { RequiredEnvError } from "@panaversity/ksor-gateway-kit";
+
+import { compose, composeFrom } from "./compose.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const HTTP = readFileSync(path.join(here, "http.ts"), "utf8");
@@ -239,6 +241,23 @@ Answer only from this fixture.
 /** Port 1 on loopback: nothing listens, so every connect is an instant ECONNREFUSED. */
 const UNREACHABLE = "postgres://ksor:ksor@127.0.0.1:1/ksor";
 
+describe("a connection string that cannot work is refused before anything is tried", () => {
+  it("quotation marks: exit-3 class, the variable named, the value never repeated", async () => {
+    const error = await composeFrom({
+      instanceText: INSTANCE,
+      registration: () => {
+        throw new Error("never reached: the value is refused first");
+      },
+      version: "0.0.0-test",
+      dsn: '"postgres://ksor:hunter2@db/ksor"',
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RequiredEnvError);
+    expect((error as RequiredEnvError).slug).toBe("ksor-dsn-invalid");
+    expect(String(error)).toMatch(/KSOR_DEFERRED_TEST_DSN[^]*quotation marks/);
+    expect(String(error)).not.toContain("hunter2");
+  });
+});
+
 describe("a cold start against an unreachable store comes up NOT READY — it does not exit", () => {
   it("resolves with the checks deferred, and serves at most `public` until they pass", async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "ksor-deferred-boot-"));
@@ -272,6 +291,14 @@ describe("a cold start against an unreachable store comes up NOT READY — it do
           "an unverified instance must gate its requests",
         ).not.toBeNull();
         expect(said.join("\n")).toContain("boot checks DEFERRED");
+        // Said at the FIRST failure and before any check has finished retrying:
+        // with the shipped retries an operator watched an empty screen for half
+        // a minute and could not tell a waking database from a wrong address.
+        const firstWord = said.findIndex((l) => l.includes("NOT REACHED"));
+        expect(said[firstWord], said.join("\n")).toContain("connect ECONNREFUSED 127.0.0.1:1");
+        expect(said[firstWord + 1]).toContain("host.docker.internal");
+        expect(firstWord).toBeLessThan(said.findIndex((l) => l.includes("database read failed")));
+        expect(said.filter((l) => l.includes("NOT REACHED"))).toHaveLength(1);
         // Fail closed on the way there: nothing has validated `internal` against
         // the ingested policy's registry, so the door holds the one list that is
         // legal for every record.

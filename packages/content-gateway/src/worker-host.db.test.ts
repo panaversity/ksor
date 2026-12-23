@@ -147,6 +147,23 @@ describe.runIf(adminDsn !== "")("the Worker host", () => {
     await host.close();
   });
 
+  it("logs a healthy start as information, not as errors", async () => {
+    const errors: string[] = [];
+    const info: string[] = [];
+    const saved = { error: console.error, log: console.log };
+    console.error = (...args: unknown[]): void => void errors.push(args.join(" "));
+    console.log = (...args: unknown[]): void => void info.push(args.join(" "));
+    try {
+      const host = worker();
+      expect((await host.fetch(get("/health"), env())).status).toBe(200);
+      await host.close();
+    } finally {
+      Object.assign(console, saved);
+    }
+    expect(info.join("\n")).toMatch(/ksor serve ·[^]*generation/);
+    expect(errors, "an alert on error lines would page somebody at every start").toEqual([]);
+  });
+
   it("copies string bindings into the environment the door reads, and nothing else", async () => {
     const host = worker();
     const response = await host.fetch(get("/health"), env({ KSOR_ALLOWED_HOSTS: "other.example" }));

@@ -5,6 +5,93 @@ status: draft
 
 # Deploying a Knowledge System of Record
 
+A record has two surfaces, and they deploy differently. **The website** is a
+folder of files. **The agent server** (the logs call it the door) is a running
+program that reads Postgres and answers at `/mcp`.
+
+Commands here are spelled for pnpm. `ksor init` writes a project for the package
+manager that ran it. With npm, read:
+
+- `npx @panaversity/ksor@latest` for `pnpm dlx @panaversity/ksor@latest`
+- `npx ksor` for `pnpm exec ksor`, and `npm run build` for `pnpm build`
+- `npm --prefix system/site run build` for `pnpm -C system/site build`
+
+## Zero to live
+
+Do these in order. **A website alone needs only steps 1, 2 and 6.**
+
+1. **Make the project.** It starts on the branch `main`, the one the publishing job
+   in step 9 watches.
+
+   ```sh
+   pnpm dlx @panaversity/ksor@latest init my-record
+   cd my-record && pnpm install
+   ```
+
+2. **Write documents in `knowledge/`, approve them, commit.** First say who you are:
+   put `human:<you>` in place of `human:you` in `.ksor/governance.yaml`, or your
+   approval is refused. Say in `instance.md` what the record is for. Build before you
+   commit: the build writes index files that belong in the same commit.
+   More: [writing.md](./writing.md).
+
+   ```sh
+   pnpm exec ksor approve knowledge/leave.md --by human:<you> --generated-by human:<you>
+   pnpm exec ksor build
+   git add -A && git commit -m "Leave policy"
+   ```
+
+3. **Get a database and a key.** Any Postgres with pgvector 0.8.0 or newer, and a
+   Gemini key from [aistudio.google.com](https://aistudio.google.com/apikey). Copy
+   `.env.example` to `.env` and set `KSOR_DB_URL`, `GEMINI_API_KEY` and
+   `KSOR_AUTH=disabled-local`.
+
+4. **Prepare the database once, then publish.** More: [ingesting.md](./ingesting.md).
+
+   ```sh
+   pnpm provision
+   pnpm refresh
+   ```
+
+5. **Measure when it should say "I don't know".** Paste the block this prints into
+   `instance.md` and commit. **Do it before step 7**: the agent server carries its
+   own copy of `instance.md`. More:
+   [the abstention gate](./ingesting.md#turning-the-abstention-gate-on).
+
+   ```sh
+   pnpm exec ksor calibrate --instance instance.md
+   ```
+
+6. **Put the website up.** Build it and upload `system/site/out/`. More:
+   [The website](#the-website-on-any-static-host).
+
+   ```sh
+   pnpm build
+   ```
+
+7. **Put the agent server up**, with the [settings below](#settings-for-the-agent-server).
+   **Vercel does steps 6 and 7 from one import**: [Vercel](#vercel-both-from-one-import).
+   On Cloudflare, a [Worker](./deploying-workers.md) takes the container's place.
+
+   ```sh
+   docker build -t my-record .
+   ```
+
+8. **Check it**: `/ready` says `true`, one real search returns your document, the
+   site opens. The commands: [Verifying a deployment](#verifying-a-deployment).
+
+9. **Let every merge publish.** On GitHub, add the repository secrets `KSOR_DB_URL`
+   and `GEMINI_API_KEY`. More:
+   [Publishing automatically](./ingesting.md#publishing-automatically).
+
+After that, what a change needs depends on what changed:
+
+| you changed                                      | do this                                                                      |
+| ------------------------------------------------ | ---------------------------------------------------------------------------- |
+| a document                                       | `pnpm refresh` for agents (step 9 does it for you), and rebuild the website  |
+| `instance.md`, the floor in it, the gateway file | build and deploy the agent server again. A restart is not enough             |
+| a setting on the host                            | restart the agent server                                                     |
+| nothing: you want the last version back          | [Undoing a publish](./ingesting.md#undoing-a-publish), and the previous site |
+
 ## Which host
 
 Start from what you need. Moving later is a redeploy: the record, the database
@@ -17,463 +104,206 @@ and the agent server's image name no host.
 | both, and your stack is already on Cloudflare | any static host     | [a Worker](./deploying-workers.md)           | the same, through Hyperdrive |
 | everything on infrastructure you control      | your own web server | the container, on any runtime that takes one | your own, with pgvector      |
 
-- **Start with the website alone** if you are not sure. It needs no database,
-  key or sign-in, and the agent server can be added to the same record later.
-- **The container is the default agent server** and the one tested on every
-  change. The Worker serves the same answers with nothing to keep running, but
+- **Start with the website alone** if you are not sure. The agent server can be
+  added to the same record later.
+- **The container is the default agent server**, and it is tested on every change
+  to ksor. A Worker gives the same answers with nothing to keep running, but
   it is newer and is not yet tested on every change.
 - **Put the agent server near its database.** A question makes several trips to
   it, so distance costs more than the choice of host.
-- **Decide who may ask before you choose.** Everything the website publishes is
-  readable by whoever can reach the host, so a private record needs a host that
-  controls access ([Keeping people out of the site](#keeping-people-out-of-the-site)).
-  The agent server needs a sign-in service, or a stated decision to be open
-  ([authorization.md](./authorization.md)).
+- **Decide who may read before you choose.** Whoever can reach the website can
+  read all of it, so a private record needs a host that controls access
+  ([Keeping people out of the site](#keeping-people-out-of-the-site)). The agent
+  server needs a sign-in service, or the owner's decision to be open to everyone.
+- **Not tried by us:** Cloudflare Containers, and the website on GitHub Pages.
 
-Then make publishing automatic: the scaffold's
-[publishing job](./ingesting.md#publishing-automatically) updates the agent
-server after each merge.
+## The agent server, as a container
 
-## Before you start
-
-Commands on this page use the pnpm spelling (`pnpm build`, `pnpm serve`).
-Since 0.0.36, `ksor init` emits the scaffold for the manager that ran it —
-npm and bun included — and your scaffold's own README speaks that manager;
-translate accordingly (`npm run build`, `bun run build`).
-
-Four things must exist, and the order matters. Nothing below works without them,
-and three of the four are outside this page.
-
-|     | what                                                                | where                                                                                    |
-| --- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 1   | **A Postgres with pgvector 0.8.0 or newer** — a managed one is fine | your provider; `CREATE EXTENSION vector;`                                                |
-| 2   | **A provider key** for embeddings — `GEMINI_API_KEY`                | [aistudio.google.com](https://aistudio.google.com/apikey) — free tier is enough to start |
-| 3   | **The schema applied, and ingest authorized**                       | `pnpm provision` (runs `ksor schema` + `ksor grant`)                                     |
-| 4   | **A published generation**                                          | `pnpm refresh` (runs `ksor ingest --flip`)                                               |
-
-Steps 3 and 4 are [ingesting.md](./ingesting.md), and **they come before your
-first deploy, not after**. A door with no published generation boots healthy and
-serves an empty record — the single most common "it deployed but does not work".
-
-The whole sequence, end to end:
-
-```
-provision the database  →  ksor schema  →  ksor grant  →  ksor ingest --flip
-       →  set environment variables  →  deploy  →  verify  →  calibrate
-```
-
-Calibration is last on purpose: it measures the corpus, so the corpus has to be
-in there first. Until you run it, `/health` will report `abstain OFF` and the
-record will answer out-of-corpus questions instead of declining — honest, and
-not what most people want to ship.
-
----
-
-A KSoR publishes two surfaces from one record, and they deploy differently
-because they are different things:
-
-| surface      | what it is                                       | how it deploys                         |
-| ------------ | ------------------------------------------------ | -------------------------------------- |
-| **the site** | a fully static export — HTML, `llms.txt`, search | upload a folder to any static host     |
-| **the door** | the MCP server, a live process reading Postgres  | run a container that listens on a port |
-
-`ksor init` emits everything both need: `Dockerfile` and `.dockerignore` for the
-door, and a `vercel.json` that puts the two behind one domain. This page is the
-walkthrough, executed rather than described.
-
-**Publishing is a third thing, and it is not on this page's critical path.**
-Neither surface ingests. The door serves whatever generation is already active
-in the database, and the site renders `knowledge/` from the repository. Getting
-content INTO the database is [ingesting.md](./ingesting.md), and it is a deploy
-step you run, never something a booting container does.
-
-## The shape
-
-```
-                     ┌───────────────────────────────┐
-   a reader  ────────▶  /            the site        │  static files
-                     │  /docs/…                      │
-                     ├───────────────────────────────┤
-   an agent  ────────▶  /mcp         the door        │  container ──▶ Postgres
-                     │  /health /ready               │
-                     │  /.well-known/oauth-…         │
-                     └───────────────────────────────┘
-```
-
-One domain, two services. An agent that finds `https://your-host/mcp` and a
-person who opens `https://your-host/` are reading the same record.
-
-## The container is the portable artifact
-
-The emitted `Dockerfile` names no host. It installs the pinned
-`@panaversity/ksor` from your `package.json`, honours `$PORT`, and runs
-`ksor serve`:
+The `Dockerfile` in your project names no host. It installs `@panaversity/ksor` and
+runs `ksor serve`, so a host that runs containers can take it. **Commit your lock
+file**: the image gets exactly the versions in it, and the build stops when it does
+not match `package.json`. Every change to ksor builds this image and asks it a
+question on plain Docker. We have run it on Vercel too, but not since it stopped
+running as root (2026-12-23). If your host does not let an ordinary user listen on
+port 80, set `PORT=8080` there. To try it on your own machine:
 
 ```sh
 docker build -t my-record .
 docker run --rm -p 8080:80 --env-file .env \
-  -e KSOR_AUTH=disabled-public my-record
+  -e KSOR_AUTH=disabled-public -e KSOR_MCP_PORT=80 my-record
 ```
 
-Two things about that command, both of which bite:
+Both `-e` settings win over your `.env`, which is written for your own machine. A
+container listens on every address, and `disabled-local` refuses to do that. If the
+container does not answer, read what it printed: it names the fault and the fix.
+Usually it is one of these:
 
-- **The image listens on 80**, which is why the mapping is `8080:80`. If your
-  `.env` sets `PORT`, change the right-hand side to match.
-- **`KSOR_AUTH=disabled-public` is required, even locally.** A container gets
-  `$PORT` and therefore binds `0.0.0.0` — a public bind — and the
-  `disabled-local` a scaffolded `.env` carries refuses there by design. Your
-  laptop is not the exception. Pass it with `-e` rather than editing `.env`, so
-  a plain `ksor serve` outside the container keeps its loopback posture; `-e`
-  overrides `--env-file`. A real deployment sets it — or the SSO variables — in
-  the host's environment, since `.dockerignore` keeps `.env` out of the image.
+| what you see                                  | why, and what to do                                                                                                                                                                             |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| nothing on port 8080                          | your `.env` sets `KSOR_MCP_HOST`, so the server listens only inside the container. Take it out                                                                                                  |
+| `ECONNREFUSED 127.0.0.1:5432`                 | inside a container, `localhost` is the container. Write `host.docker.internal` in `KSOR_DB_URL`, and on Linux add `--add-host=host.docker.internal:host-gateway`. The next row then applies too |
+| `The server does not support SSL connections` | ksor asks for encryption on every database address except `localhost`. For a database on your own machine or **private network** that has none, add `?sslmode=disable` to `KSOR_DB_URL`         |
+| `ksor-dsn-invalid`                            | Docker keeps quotation marks. Write `KSOR_DB_URL=postgres://…` in `.env` without them                                                                                                           |
 
-That runs on Cloud Run, Fly, Render, ECS, Kubernetes, or a VPS with no changes.
-`vercel.json` **points at this same file** rather than replacing it, which is
-what keeps the host a choice — the artifact is yours, and moving it is a
-redeploy, not a rewrite.
+The image holds neither `.env` nor `knowledge/`. Settings come from the host, and
+the documents come from Postgres.
 
-What the image deliberately does NOT contain (see `.dockerignore`):
+**Point the host's health check at `/ready`**, not `/health`. `/live` and `/ready`
+answer under any host name, because a host asks a server by its address:
 
-- **`.env`** — configuration arrives from the environment at run time. A DSN
-  baked into a layer is published to anyone who can pull the image.
-- **`knowledge/`** — the door reads Postgres. Copying the corpus in would
-  suggest the container reads it, and it never does.
-- **`system/`** — that is the other surface, built and hosted separately.
+| address   | what it says                                                                                                                | use it for                    |
+| --------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `/live`   | the process is running                                                                                                      | deciding to restart it        |
+| `/ready`  | the database answers and every start check passed; `503` with the reason when not                                           | sending it traffic; a monitor |
+| `/health` | what is being served, the floor, the sign-in mode, whether the provider key works. With sign-in on it needs a token (`401`) | a person finding a fault      |
 
-## Deploying both surfaces to Vercel
+## Vercel: both from one import
 
-> **Importing from the Vercel dashboard: clear the Root Directory first.**
-> Vercel auto-detects a root directory by looking for a framework, finds the
-> Next app, and fills the field with **`system/site`**. The build then reads
-> `system/site/vercel.json`, which does not exist, and fails with:
->
-> ```
-> Error: Project framework is set to "services", but no services are declared.
-> ```
->
-> The services ARE declared — in `vercel.json` at the repository root, which is
-> the only place they can be, because one of them builds the site and the other
-> builds a container from the root `Dockerfile`. The import screen even lists
-> both, because that step reads the root file; the BUILD step uses the Root
-> Directory override instead.
->
-> **Set Root Directory to the repository root (`./`) and redeploy.** Nothing in
-> the record changes. Found by an adopter on 2026-08-26, and it will happen on
-> every dashboard import until Vercel's detection changes — the layout that
-> triggers it, code under `system/`, is decision 8 and is not moving.
->
-> ---
->
-> **The emitted `vercel.json` is verified working on the Git path.** Measured on
-> two live Git-linked projects, 2026-08-27: both built the `services` block's
-> `site` and `door`, and both serve — `/` 200, `/llms.txt` 200, and `/mcp` 405,
-> which is the door answering "Method Not Allowed" to a GET rather than a static
-> 404, and is how you tell the door is routed at all.
->
-> **Set the Framework Preset to `Services` on the import screen.** Vercel's own
-> guide states it as one of two necessary conditions:
->
-> > "A project builds as services only when two conditions are both true: the
-> > project's framework is set to Services, and `vercel.json` contains a
-> > `services` key. If either is missing, Vercel falls back to its default
-> > framework detection and ignores your services configuration."
-> > — [vercel.com/kb/guide/vercel-services](https://vercel.com/kb/guide/vercel-services)
->
-> That is the silent-404 shape exactly: preset `Other` → fallback detection →
-> nothing detected → an empty output that deploys, reports Ready and takes the
-> alias. And no file in your repository can set it for you: `framework` is not
-> a valid top-level key while `services` is present, so this is a project
-> setting or nothing.
->
-> **One measurement here disagrees with that guide, and is recorded rather than
-> reconciled.** On 2026-08-27 two projects were read back from the Vercel API,
-> one reading preset `Services` and one reading `Other`, and BOTH built the
-> `services` block and served:
->
-> | project's preset | `services` block built | serves                                 |
-> | ---------------- | ---------------------- | -------------------------------------- |
-> | `Services`       | `site` + `door`        | `/` 200 · `/llms.txt` 200 · `/mcp` 405 |
-> | `Other`          | `site` + `door`        | `/` 200 · `/llms.txt` 200 · `/mcp` 405 |
->
-> Both facts are real and they cannot both be the whole rule. Possible readings
-> — the API's `framework` field being derived rather than the project setting,
-> or Beta behaviour changing between the guide's 2026-08-12 revision and that
-> measurement — are unverified, and guessing between them is what produced the
-> earlier version of this page, which told you the preset was RULED OUT and so
-> steered you away from the one step the vendor calls required. Set the preset.
->
-> **One failure has been seen that none of this explains.** On a 205-document
-> record (2026-08-26, issue #197) the install ran, `ksor build` ran, every route
-> prerendered — and Vercel collected nothing. The deployment reported **Ready**,
-> took the production alias, and served `404: NOT_FOUND` at every path,
-> `llms.txt` included. The only signal anywhere was one build-log line:
->
-> ```
-> WARNING! Build output contains no "functions" or "static" directory;
-> the build may not have produced any deployable output.
-> ```
->
-> **Its cause is not established**, and that is written here rather than guessed
-> at, because a wrong cause costs the reader the evening the right one would
-> have saved. What is ruled out: the preset (above), and the project's own
-> `outputDirectory` / `buildCommand` / `installCommand` — patching all three,
-> confirming they read back, and taking a fresh Git-sourced production
-> deployment (not a redeploy, which reuses the original settings snapshot)
-> produced the same warning and the same 404.
->
-> If you hit it, the one thing worth checking is the **Root Directory** above,
-> because it is the one mechanism known to make a build read a `vercel.json`
-> that is not there — though it normally fails LOUDLY, so it would be a
-> different shape of the same cause rather than a match. Then please add what
-> you saw to issue #197, with the deployment's `services` array from the API if
-> you can: empty means the block genuinely was not read, populated moves the
-> search elsewhere.
->
-> **The fallback, if you need to ship before that is answered:** replace the
-> `services` block with the classic top-level keys.
->
-> ```json
-> {
->   "$schema": "https://openapi.vercel.sh/vercel.json",
->   "installCommand": "pnpm install --no-frozen-lockfile",
->   "buildCommand": "pnpm build",
->   "outputDirectory": "system/site/out"
-> }
-> ```
->
-> Verified live on the same repository and machine: root `200`, `llms.txt` with
-> every entry, deep pages `200`, `source_commit` stamped.
->
-> **It moves the door off your domain, and two values have to move with it.**
-> The classic keys cannot express two services — which is the whole reason the
-> emitted file uses `services` — so dropping the block also drops the rewrites
-> for `/mcp`, `/health`, `/ready` and `/.well-known/oauth-protected-resource`.
-> The door is then deployed separately from the same `Dockerfile`, on its own
-> hostname, and `KSOR_MCP_RESOURCE_URL` plus the API Identifier registered with
-> your SSO provider must both name that new origin, character for character —
-> see [Authorization](./authorization.md), where a mismatch there is the failure
-> that costs an afternoon.
->
-> This is `buildCommand: "pnpm build"`, so it is still the DEFAULT posture of
-> decision 29 — the host regenerates the lock on every deploy. The stricter one,
-> where the shipped `build_id` is a reviewed one, is a different command and is
-> [below](#the-site-build-runs-ksor-build-first).
->
-> **Prefer the Git connection over `vercel deploy` while you work this out.** A
-> CLI upload excludes `.git`, so `ksor build` cannot resolve a commit and every
-> deploy publishes a record whose `build.lock.json` carries
-> `"source_commit": null` — on a product whose claim is governed provenance.
-> `build.lock.json` never spells it `unspecified`: that word is what the build
-> prints, on **stdout** with the rest of its summary, so a step that inspects
-> only stderr sees nothing at all. (`ksor ingest` is the other way round — a
-> generation stores the literal string `unspecified` in `ingestion_runs`.) The
-> Git path is the one that keeps the commit.
+`vercel.json` in your project describes two services, the website and the
+container, and which addresses go to which.
 
-The emitted `vercel.json` declares both services and routes between them:
+1. Push the repository to GitHub and import it in Vercel.
+2. **Set Root Directory to `./`.** Vercel fills in `system/site`, and the build
+   then fails with `no services are declared`.
+3. **Set Framework Preset to `Services`** if the screen offers it.
+4. Add the environment variables: `KSOR_DB_URL`, `GEMINI_API_KEY`,
+   `KSOR_SNAPSHOT_KEYS`, and either the three sign-in variables or
+   `KSOR_AUTH=disabled-public` ([what each one does](#settings-for-the-agent-server)).
+5. Deploy, then [verify](#verifying-a-deployment). `/mcp` opened in a browser
+   answers `405`. That is right: it means the agent server is there.
 
-```json
-{
-  "services": {
-    "site": { "root": ".", "buildCommand": "pnpm build", "outputDirectory": "system/site/out" },
-    "door": { "root": ".", "runtime": "container", "entrypoint": "Dockerfile" }
-  },
-  "rewrites": [
-    { "source": "/mcp", "destination": { "service": "door" } },
-    { "source": "/mcp/(.*)", "destination": { "service": "door" } },
-    { "source": "/.well-known/oauth-protected-resource(.*)", "destination": { "service": "door" } },
-    { "source": "/health", "destination": { "service": "door" } },
-    { "source": "/ready", "destination": { "service": "door" } },
-    { "source": "/(.*)", "destination": { "service": "site" } }
-  ]
+Deploy by merging, not with `vercel deploy`. The command leaves `.git` behind, so
+the site it publishes cannot say which commit it came from.
+
+**If every page is `404` although Vercel says Ready**, look for
+`Build output contains no "functions" or "static" directory` in the build log.
+Check steps 2 and 3 first. We have seen it once with both right and did not find
+the cause; [what to do then](#when-vercel-ignores-the-services) is at the end of
+this page.
+
+Before you edit `vercel.json`: keep the rule for `/(.*)` last, or it takes `/mcp`
+away from the agent server. And do not add `trailingSlash`: it redirects
+`POST /mcp`, which breaks every assistant.
+
+## The website, on any static host
+
+`pnpm build` writes the whole site to `system/site/out/`. It needs no database and
+no key. Upload the folder, hidden files included: `.well-known/` is in it.
+
+- **Tell the record its own address first**, in the frontmatter of `instance.md`.
+  Without `site.url`, `sitemap.xml` is published empty. `mcp_url` is what lets an
+  agent find the server from the site:
+
+  ```yaml
+  site:
+    url: https://records.example.com
+  mcp_url: https://records.example.com/mcp
+  ```
+
+- **Under a path**, such as `https://example.com/handbook/`: build with
+  `KSOR_BASE_PATH=/handbook pnpm build`.
+- **To go back**, upload the previous folder.
+
+With nginx, this serves the site with its own "not found" page and readable
+Markdown copies, and puts the agent server on the same domain (tried on
+2026-12-23):
+
+```nginx
+server {
+  listen 80;
+  server_name records.example.com;
+  root /var/www/my-record;           # the contents of system/site/out/
+  charset utf-8;
+  error_page 404 /404.html;
+
+  location / { try_files $uri $uri/ =404; }
+  location ~ \.md$ { types { } default_type text/markdown; charset_types text/markdown; }
+
+  location ~ ^/(mcp|ready|health|\.well-known/oauth-protected-resource)(/|$) {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+  }
 }
 ```
 
-Deploy from the repository **root**, never from `system/site/`:
+**GitHub Pages: not tried by us.** Two things its documentation says to watch.
+A project's pages live under the repository's name, so build with
+`KSOR_BASE_PATH=/<repository>`. If you publish from a workflow,
+`actions/upload-pages-artifact` leaves hidden files out unless you set
+`include-hidden-files: true`. If you publish from a branch, GitHub needs a file named
+`.nojekyll`, and the build writes it for you.
+
+**A host that fetches only your newest commits** stops the build with
+`ksor-ledger-unverifiable`: without the history, the build cannot see whether somebody
+deleted a withdrawal. Set the host to fetch everything. Vercel's documentation says it
+fetches ten commits, so the `vercel.json` in your project builds with
+`--allow-unverifiable-ledger`. The build then compares with the committed
+`build.lock.json` instead, and still refuses when a withdrawal is gone. **An older
+project has `"buildCommand": "pnpm build"` there.** Change it to
+`"pnpm exec ksor build --allow-unverifiable-ledger && pnpm -C system/site build"`.
+
+**What the build checks.** `pnpm build` is `ksor build`, then the site. `ksor build`
+refuses a record that breaks a rule, before anything is written. Your host runs it
+too, so the `build.lock.json` in git is not always the one that was published;
+the `build_id` in the published `llms.txt` is. If you want a deploy to fail
+until a person has committed that exact lock, make your host's build command
+`pnpm -C system/site build`.
+
+## Settings for the agent server
+
+**It does not start without these:**
+
+| variable         | what                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| `KSOR_DB_URL`    | the database you published to                                                                     |
+| `GEMINI_API_KEY` | the key you published with. `OPENAI_API_KEY` when `instance.md` says `embedding.provider: openai` |
+| who may ask      | the three sign-in variables, or `KSOR_AUTH=disabled-public`                                       |
+
+- **Sign-in** is `KSOR_SSO_URL`, `KSOR_MCP_RESOURCE_URL` and
+  `KSOR_JWT_ALLOWED_AUDIENCES`, with `KSOR_AUTH` left out:
+  [authorization.md](./authorization.md).
+- **`KSOR_AUTH=disabled-public` opens the record to everyone.** Anyone with the
+  address can read what this server serves and ask questions on your provider
+  key. That is right for a public record, or behind your own gateway. It is the
+  owner's decision, never a way to make a deployment start.
+- **`KSOR_AUTH=disabled-local`** is for your own machine. A host refuses it.
+
+**Set this on every host:**
 
 ```sh
-vercel deploy --prod
+KSOR_SNAPSHOT_KEYS=k1=<what `openssl rand -hex 32` prints>
 ```
 
-Two things about this file are worth knowing before you edit it.
-
-**The catch-all must stay last.** Rewrites match in order, so a `/(.*)` rule
-moved above the door's routes silently sends `POST /mcp` to the static site,
-where it becomes a 404 and reads like the door is down.
-
-**Do not add a project-level `trailingSlash`.** The site's own Next config
-already sets it and exports `index.html` directories, so it buys nothing — and
-at the project level it applies to the door too, where it redirects `POST /mcp`
-to `/mcp/` with a 308. Found exactly that way: every door route 308ed until the
-setting came out.
-
-## Configuration
-
-Three tiers, because listing them as one table reads as "set all of these or you
-are doing it wrong" — and only the first tier is true.
-
-### Required — the door will not boot without these
-
-| variable                                  | why                                                  |
-| ----------------------------------------- | ---------------------------------------------------- |
-| `KSOR_DB_URL`                             | the record's Postgres store                          |
-| the provider key                          | embeds the incoming query, so retrieval works at all |
-| `KSOR_AUTH`, **or** a configured SSO door | see below                                            |
-
-The provider key is whichever variable `embedding.provider` in `instance.md`
-names — `GEMINI_API_KEY` for `gemini` (the default), `OPENAI_API_KEY` for
-`openai`. A record reads exactly one, and the boot refusal names the one it
-wanted: `embedding provider "openai" needs an API key and none was supplied —
-set OPENAI_API_KEY`.
-
-`KSOR_AUTH` takes one of two values, and the value IS the decision:
-
-```sh
-KSOR_AUTH=disabled-local    # no auth, loopback only — a public bind REFUSES
-KSOR_AUTH=disabled-public   # no auth, and served to anyone who can reach the port
-```
-
-`KSOR_AUTH` has no "on" value. Auth is on when the SSO door is configured and
-`KSOR_AUTH` is **absent**; setting it to either value turns auth off. If you
-move from a disabled posture to a real provider, deleting the variable is part
-of the change.
-
-**A container sets `$PORT`, so the door binds `0.0.0.0` — a public bind.**
-`disabled-local` refuses there, deliberately: copying a dev `.env` into a hosting
-dashboard must not quietly open your record to the internet. `disabled-public` is
-correct for a genuinely public record or one behind your own gateway; it is not a
-way to make a deploy go green.
-
-The alternative is a real authorization server — `KSOR_SSO_URL`,
-`KSOR_MCP_RESOURCE_URL`, `KSOR_JWT_ALLOWED_AUDIENCES`, with worked recipes for
-four of them in [authorization.md](./authorization.md).
-
-### Set this on any container host
-
-| variable             | why                                      |
-| -------------------- | ---------------------------------------- |
-| `KSOR_SNAPSHOT_KEYS` | `kid=secret`, identical on every replica |
-
-Unset mints an **ephemeral per-process key**. A `search` hands back a snapshot
-token pinning the generation it answered from; `read` honours that pin so a
-conversation stays on one version of the record. With a per-process key, a token
-minted by one instance is unverifiable by the next — so `read` silently drops to
-the ACTIVE generation and reports `refreshed (invalid)`.
-
-It fails **soft**, so nothing errors and nothing logs. The only symptom is an
-agent reading a generation it did not search, seen as roughly one read in three
-coming back unpinned. Generate one with `openssl rand -hex 32`:
-
-```sh
-KSOR_SNAPSHOT_KEYS="k1=$(openssl rand -hex 32)"
-```
-
-`k1` is a label, not a secret — it appears in the token as `key_id` so you can
-rotate later. Rotation is comma-separated, newest first, keeping the old key
-until outstanding tokens age out (30 minutes):
-
-```sh
-KSOR_SNAPSHOT_KEYS="k2=<new secret>,k1=<old secret>"
-```
-
-The secret is used as literal text, never hex-decoded, and must be
-byte-identical across every instance of one deployment. Set it once and leave it
-alone: rotating invalidates every outstanding pin, and a compromised snapshot key
-cannot read a withdrawn document, cross an audience boundary, or authenticate
-anything.
-
-The boot report now says so out loud when it matters:
-
-```
-snapshot EPHEMERAL key — generation pins will NOT survive a restart or a
-         second instance; set KSOR_SNAPSHOT_KEYS to a value shared by every replica
-```
+It is what lets an assistant read the same version of the record it has just
+searched. Without it nothing fails visibly: after a restart, or on a second copy
+of the server, `read` moves to the newest version and says `refreshed (invalid)`.
+Use the same value on every copy. `k1` is only a label. To change the key, put the
+new one first and keep the old one for 30 minutes: `k2=<new>,k1=<old>`.
 
 ### Set these once auth is ON
 
-| variable                       | why                                              |
-| ------------------------------ | ------------------------------------------------ |
-| `KSOR_ALLOWED_HOSTS`           | Host allow-list — DNS-rebind defence             |
-| `KSOR_ALLOWED_ORIGINS`         | browser Origin allow-list, and CORS for it       |
-| `KSOR_SSO_ISSUER`              | one more check per token, for one variable       |
-| `KSOR_READER_LIMIT_PER_MINUTE` | how many requests each signed-in reader may send |
+| variable                       | what                                                                  |
+| ------------------------------ | --------------------------------------------------------------------- |
+| `KSOR_ALLOWED_HOSTS`           | the host names clients use; a request for any other is refused        |
+| `KSOR_READER_LIMIT_PER_MINUTE` | how many requests each signed-in reader may send                      |
+| `KSOR_ALLOWED_ORIGINS`         | web pages that may call the server, such as `https://app.example.com` |
+| `KSOR_SSO_ISSUER`              | one more check on each token                                          |
 
-Unset, Host validation is simply off on a public bind — permissive, not refusing,
-so it is never the reason a deploy fails. It earns its place when auth is on:
-rebinding is worth an attacker's effort only when it reaches something they could
-not reach directly. With `KSOR_AUTH=disabled-public` the record is already served
-to anyone who types the URL, so there is nothing for rebinding to steal.
+**Set `KSOR_READER_LIMIT_PER_MINUTE` before you open a record to the public.** Each
+search costs an embedding call on your key. `60` lets a person send 60 at once and
+then one a second; past that the server answers `429` before it does any work.
 
-**Set `KSOR_READER_LIMIT_PER_MINUTE` before you open a record to the public.**
-Each search costs an embedding call on your key, and without a limit one reader
-can make as many as they like. `KSOR_READER_LIMIT_PER_MINUTE=60` lets each person
-send 60 at once and then one a second; past that the door answers `429` with a
-`retry-after` header, before it does any work. It counts the verified person,
-not their address, because assistants call from shared addresses.
+- **Each copy of the server counts for itself**, so three copies allow three times
+  the number. Set a spending limit with your provider too.
+- **A service that signs in once for many people is one reader.** Leave the limit
+  unset, or high enough for that service.
+- With `disabled-public` nobody is identified, so it has no effect. Limit by
+  address at your host instead.
 
-- **Each running instance counts for itself**, so three replicas allow up to
-  three times the number. Set a spending limit with your embedding provider too:
-  that is the one that cannot be exceeded.
-- **A program with one identity is one reader.** If a service signs in once and
-  asks for many people, the limit covers all of them together. Leave it unset, or
-  set it high enough for that service.
-- It has no effect with `KSOR_AUTH=disabled-public`: nobody is identified. Limit
-  by address at your host or proxy there.
-
-**`KSOR_ALLOWED_ORIGINS` is also what lets a browser-based MCP client in.** A
-coding agent or a hosted assistant calls the door from a server and sends no
-`Origin`, so none of this touches it. A client running in a web page is
-different: the browser refuses to show it any reply unless the door grants that
-page's origin. The door grants exactly the origins you list here, comma-separated
-— `https://app.example.com`, scheme and port included — and only on `/mcp` and
-the sign-in metadata document. It answers the browser's preflight, and it exposes
-the `WWW-Authenticate` header, without which a page cannot read where to sign in.
-
-Unset, the door sends no CORS headers at all, as before: a page gets nothing.
-There is no wildcard, deliberately. A grant to every origin would let any page a
-signed-in reader happens to open ask this record questions through their
-browser, so the list is always one you wrote.
-
-### The site build runs `ksor build` first
-
-`pnpm build` is `ksor build` followed by the site build. `ksor build` needs no
-database: it regenerates every `index.md`, runs the record checker, and writes
-`build.lock.json` — commit it — which every machine artefact stamps. A refusal
-stops the build before a byte is written; `--strict` also refuses an
-uncommitted input. One refusal reads git: a `stable` document whose body
-changed while its `generated.at` did not ADVANCE — left alone, or moved
-backward — is `ksor-generated-stale`, compared against every committed version
-of the file, so when you edit a published document, approve it again:
-`ksor approve` moves the stamp. A checkout without history cannot
-read those versions; the build then prints `change-control: not checked` (or,
-on a shallow clone, how many versions it did read) beside the `source:` line
-instead of passing quietly. Takedowns reach the site through the committed ledger
-(`.ksor/takedowns.yaml`), which is a file in the repository — so the site build
-needs no `KSOR_DB_URL` at all.
-
-That is the design working. A takedown reaches the door instantly (it is a row)
-and reaches the site at its next build (it reads the ledger), so the act that
-withdraws a document is the same merged commit on both surfaces. Merge the
-ledger entry, rebuild, redeploy.
-
-**Your deploy runs it too, and that is deliberate.** `vercel.json` builds with
-`pnpm build`, so the host regenerates the indexes and the lock before building
-the site. The consequence is worth knowing in both directions: you can deploy
-without ever having run `ksor build` yourself — the record checker still runs
-there, so a record that breaks the profile still fails the deploy — but the
-`build.lock.json` in your repository is not necessarily the one that shipped.
-The `build_id` that DID ship is stamped into the deployed `llms.txt`.
-
-If you want the stricter property — the deployed build_id is one a human
-reviewed in a pull request — build the site alone instead:
-
-```json
-"buildCommand": "pnpm -C system/site build"
-```
-
-The site refuses `ksor-lock-missing` or `ksor-lock-stale` when the committed
-lock does not describe the tree, so a deploy then fails until someone runs
-`ksor build` and commits the result. That is your file to change; ksor does not
-choose it for you.
+`KSOR_ALLOWED_ORIGINS` matters only to a client that runs inside a web page.
+Coding agents and hosted assistants do not need it. List each origin in full,
+separated by commas. There is no "every origin": it would let any page a signed-in
+reader opens ask this record questions in their name.
 
 ### What a large record needs from a host
 
@@ -493,17 +323,13 @@ the rest of the site.
 
 ## Keeping people out of the site
 
-The door has auth ([authorization.md](./authorization.md)). The **site** is
-static files, so it has none — and the way to protect it is not to add code, it
-is to put something in front of it.
-
-Three requirements, three different answers. Pick the row you actually have.
+The agent server has sign-in. The **site** is static files, so it has none, and
+the way to protect it is to put something in front of it. Pick the row you have.
 
 ### "Everyone must sign in before reading anything"
 
-**Put a gate in front of the origin.** Nothing in ksor changes, and it protects
-every byte — HTML, `llms.txt`, images, the search index — because the request
-never reaches the files.
+**Put a gate in front of the whole site.** Nothing in ksor changes, and it protects
+every file, because the request never reaches them.
 
 | host          | what to turn on                                                                                      |
 | ------------- | ---------------------------------------------------------------------------------------------------- |
@@ -511,104 +337,63 @@ never reaches the files.
 | Cloudflare    | Cloudflare Access in front of the deployment                                                         |
 | anything else | an authenticating reverse proxy — nginx with `auth_request`, oauth2-proxy, Caddy with `forward_auth` |
 
-This is the strongest gate available to a static site, and the only one that
-holds against `curl`. It is coarse — whole deployment, all or nothing — which is
-exactly right when the answer is "this record is internal".
-
-**A sign-in button on the site is not an alternative to this.** The gate has
-already authenticated the reader before a page renders; a second login inside it
-would ask the same person to sign in twice, and on its own would protect
-nothing.
-
 ### "Some documents are restricted, most are not"
 
-**Build per audience.** `KSOR_AUDIENCE=public,internal pnpm build` stages only
-what that viewer may see, so the concepts it may not are **never written into
-the artifact** — enforcement by absence, which is the only kind a static host
-can honour. Publish the public artifact openly and the wider one behind the
-gate above.
+**Publish two builds from one repository.** A build holds only what its readers may
+see. The rest is not hidden in it, it is not there.
 
-The value is a comma list of registered audiences and it must include `public`
-— a bare `KSOR_AUDIENCE=internal` is refused (`ksor-viewer-omits-public`),
-because every reader of a restricted build is also a reader of the open one and
-a build for the restricted audience alone would silently drop every public
-concept. A concept is staged when its `ksor.audience` list overlaps the
-viewer's; there is no ordering between audiences to be narrower or wider than.
+| build        | command                                    | where it goes                                   |
+| ------------ | ------------------------------------------ | ----------------------------------------------- |
+| for everyone | `pnpm build`                               | your public address                             |
+| for staff    | `KSOR_AUDIENCE=public,internal pnpm build` | a second address, behind one of the gates above |
 
-Plain `pnpm build` is `[public]`, so the safe thing is the default.
+- **Name the group first**, under `audiences:` in `.ksor/governance.yaml`. A group it
+  does not name is refused.
+- **Both write to `system/site/out/`.** Upload the first before you start the
+  second, or give each its own job.
+- **Put `KSOR_AUDIENCE` on the command, not in `.env`.** The site build does not
+  read it from there, and builds the public site.
+- **`public` must be in the list.** Staff read the public pages too, so
+  `KSOR_AUDIENCE=internal` alone is refused (`ksor-viewer-omits-public`).
+- **The staff pages say so.** Each carries the label "not for publication".
+- **To look at a restricted page while you write it**:
+  `KSOR_AUDIENCE=public,internal pnpm dev`. A plain `pnpm dev` shows the public
+  site, so the page is a `404` there.
+- **On Vercel**, make a second project from the same repository, add
+  `KSOR_AUDIENCE=public,internal` to its environment variables, and turn on
+  Deployment Protection. Not tried by us.
+
+For agents it is the same: a second copy of the agent server with
+`KSOR_AUDIENCE=public,internal`, its own address, and sign-in on.
 
 ### "Different readers see different documents, decided per request"
 
-Two supported answers, and a third that is yours.
+**Run one agent server per audience.** A server serves ONE list, read from
+`KSOR_AUDIENCE` when it starts; every caller with a valid token for it sees the
+same documents. What it adds to the site is the record of who read what, for as
+long as [you keep it](./ingesting.md#how-long-reader-history-is-kept).
 
-**Run a door per audience.** The door does NOT decide per request: it serves
-ONE viewer list, read from `KSOR_AUDIENCE` once at boot
-(`content-gateway/src/compose.ts`) and validated against the policy before it
-widens past `public`. Every caller holding a valid token for that door gets the
-same view of the record — `docs/authorization.md` says so plainly, and
-per-request visibility filtering is named out of scope in
-`specs/ksor/serve/spec.md`. So the answer is one process per viewer list, each
-with its own `KSOR_AUDIENCE`, behind whatever routing already decides who
-reaches which URL.
+**Or split the record.** Content that only some people inside one group may see
+usually belongs in its own record, with its own gate.
 
-What the door gives that a static site cannot is the **audit**, not the
-authorization: every read writes a `retrieval_log` row naming the verified
-caller, so "who read what" is answerable afterwards, for as long as
-[you keep it](./ingesting.md#how-long-reader-history-is-kept). That is worth having, and
-it is a different thing from "were they allowed to", which is still decided by
-which door they can reach.
-
-**Or split the record.** Content needing per-person confidentiality inside one
-tier is usually content that belongs in its own record, with its own gate. That
-is what the audience model and the second-record design anticipate.
-
-**Or fork the site — you already own it.** `system/site` is yours outright
-(decision 4). Nothing stops you removing `output: "export"` and filtering per
-request in your own repository. ksor's contract is unaffected; this is a
-directory you own, changed the way you want it.
-
-What you take on if you do:
-
-> ksor's guarantee is **enforcement by absence** — a restricted document is
-> never written into the artifact, and a conformance suite asserts that against
-> a positive control that proves the check is not blind. A request-time filter
-> is a **different** guarantee, and it becomes yours to test, because those
-> suites will no longer be testing it for you. A filter that is bypassed serves
-> the document; an absent file cannot be.
-
-That is the whole trade. It is a reasonable thing to do with your eyes open, and
-a bad thing to drift into because a login button suggested it.
+**Or change the site.** `system/site` is yours: you can remove `output: "export"`
+and filter per request. That filter is then yours to test. ksor's guarantee is
+that a restricted document is **absent** from what is published, and a filter that
+is bypassed serves it.
 
 ### What does NOT work
 
-**Hiding rendered content behind a signed-in check in the browser.** If the page
-was built with the content in it, the content is in the response before any
-JavaScript runs — `curl` and every crawler see it. A component that blurs or
-collapses it is presenting, not protecting. If you build one, say so in its own
-comment, or the next reader will take it for a gate.
+**Hiding content behind a signed-in check in the browser.** If the page was built
+with the content in it, `curl` and every crawler see it.
 
 ## Naming the reader — the sign-in control
 
-The site ships an optional sign-in control. Read the section above before you
-turn it on, because the one thing it does not do is the thing its name suggests.
+The site has an optional sign-in control. It puts the reader's name in the
+navigation bar. **It restricts nothing**: use it on a site that is already behind
+a gate, to show who is signed in and offer a way out.
 
-**What it does:** signs the reader in against your authorization server and puts
-their name in the navbar. That is the whole feature.
-
-**What it does not do:** restrict anything. The site is a static export — every
-published document is a file the host hands to whoever asks, and no amount of
-browser JavaScript changes that. If the requirement is "keep people out", the
-answer is the origin gate above, and the sign-in control is not a step toward it.
-
-So the honest use is a record already behind a gate, where the reader is
-authenticated but anonymous to the page, and you want the navbar to say who they
-are and offer a way out. That is worth having. It is not access control.
-
-### Turning it on
-
-Register a **public** client — PKCE, no secret — at the same authorization
-server the door names in `KSOR_SSO_URL`, then set three variables in the
-repository-root `.env`:
+Register a **public** client (PKCE, no secret) at the authorization server in
+`KSOR_SSO_URL`, then set three variables in `.env` before `pnpm build`:
 
 ```sh
 NEXT_PUBLIC_KSOR_SSO_URL=https://your-sso.example.com
@@ -616,56 +401,45 @@ NEXT_PUBLIC_KSOR_OAUTH_CLIENT_ID=your-client-id
 NEXT_PUBLIC_KSOR_OAUTH_REDIRECT_URI=https://your-site.example.com/auth/callback
 ```
 
-All three or none: with any of them missing the control does not render, which
-is the default and is not an error.
+- With any of them missing the control does not appear. None of them is a secret.
+- **The redirect address must match exactly** what you register, down to the
+  trailing slash. Locally it is `http://localhost:3000/auth/callback`.
+- **Add the site to the provider's allowed web origins**, or the sign-in fails as a
+  CORS error.
+- The provider's own addresses are discovered. Tried with Auth0 and Better Auth.
+- The session lasts until the tab closes, and no refresh token is asked for.
 
-They are `NEXT_PUBLIC_`, so they are **inlined at build time**. Set them before
-`pnpm build`; setting them on a running site changes nothing. This also means
-they are public — which is correct, because a public client has nothing secret
-to leak, and it is the reason none of these is a secret.
+## Verifying a deployment
 
-Two things to get exactly right at the provider:
+```sh
+B=https://your-host
 
-- **The redirect URI must match byte for byte**, including the scheme and any
-  trailing slash. This is the failure everyone hits first, and providers report
-  it as a generic callback mismatch.
-- **Add the site's origin to the allowed web origins** (Auth0 calls it that;
-  others call it CORS). The token exchange is a browser `fetch`, so a missing
-  origin fails as CORS, not as auth.
+curl -s $B/ready                               # {"ready":true}: the database answers
+curl -s -o /dev/null -w '%{http_code}\n' $B/   # 200: the site is served
 
-For local work, both values are `http://localhost:3000` — and the callback is
-`http://localhost:3000/auth/callback`.
+curl -s $B/mcp \
+  -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search",
+       "arguments":{"query":"a question your documents answer"}}}'
+```
 
-Endpoints are **discovered**, not configured: the control reads
-`/.well-known/oauth-authorization-server`, then OIDC discovery. Any provider
-publishing either one works, which is why there is no vendor setting here.
-Verified against Auth0 and against a Better Auth deployment.
+With sign-in on, add `-H "authorization: Bearer <token>"` to the last one.
 
-### What it stores, and for how long
+**Do not skip the search.** It is the only one of the three that uses the
+provider key: with a wrong key `/ready` is still `true`. What the reply holds
+tells you what to do:
 
-The session lives in `sessionStorage` — this tab, until it closes. No refresh
-token is requested and none is stored.
+| in the reply                                                       | it means                                                                                   |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `"ok":true`, your document under `stable_id`, no `degraded_reason` | it works                                                                                   |
+| `degraded_reason`, with or without an answer                       | the server's provider key is wrong or out of quota. An answer beside it matched words only |
+| `"reason":"unpublished"`                                           | nothing was ever published: `pnpm refresh` ([ingesting.md](./ingesting.md))                |
+| `"reason":"abstained"`                                             | it looked, and nothing it may show you answers the question                                |
+| `ksor-uncalibrated`                                                | the floor in `instance.md` is not valid, so it declines everything: calibrate              |
+| a web page                                                         | the rule that sends everything to the site comes before the one that serves `/mcp`         |
 
-That is deliberate, and it is a smaller footprint than the obvious alternative.
-A token that unlocks nothing on this site should not outlive the visit; the
-blast radius should match the benefit. If you need a longer session, you need
-the gate, not a longer-lived token in a browser.
-
-## Authorization, or the deliberate absence of it
-
-`ksor serve` **refuses to boot unauthenticated on a public bind.** There is no
-auth-off default, and that refusal is the last real step of a deployment. Two
-ways past it:
-
-- **Configure the SSO door** — `KSOR_SSO_URL`, `KSOR_MCP_RESOURCE_URL`,
-  `KSOR_JWT_ALLOWED_AUDIENCES`. Worked recipes for four different authorization
-  servers: [authorization.md](./authorization.md).
-- **Set `KSOR_AUTH=disabled-public`** — a deliberate decision that
-  serves your whole record to anyone who can reach the port. Correct for a
-  genuinely public record, or behind your own gateway. Never as a way to get a
-  deploy green.
-
-Check which one you got. `/health` says so plainly:
+`/health` tells a person what is being served:
 
 ```json
 {
@@ -674,92 +448,68 @@ Check which one you got. `/health` says so plainly:
   "published_at": "2026-12-23T07:32:15.412Z",
   "abstain_gate": "OFF — no floor calibrated; out-of-corpus questions will be answered, not refused",
   "embedding_space": "gemini-embedding-001/d1536 ok",
+  "embedding_provider": "ok",
   "auth": "disabled"
 }
 ```
 
-`"auth":"disabled"` on a public host means the second option is in effect.
-`"generation"` is what the door is serving — `NONE — nothing published; run
-pnpm refresh` on a record that was provisioned and never ingested, which is
-where skipping the publish step leaves it — and it is re-read on every
-readiness probe, so a `refresh` after boot shows here without a restart.
+- **`"auth":"public"` means sign-in is ON**: it is the mode for a public address.
+  `"auth":"disabled"` means anyone can ask.
+- **`generation`** is the version being served and the commit it came from. It is
+  read again on every check, so a publish shows here without a restart. `-dirty`
+  after the commit means something was not committed when it was published: run
+  `ksor build`, commit, and publish again.
+- **`embedding_provider`** is how your provider answered the last question.
+  `KEY REFUSED` means the key is wrong or was withdrawn. `not asked yet` means nobody
+  has searched since the server started, which is one more reason to send a search.
+- **`published_at`** is when that version went live. An old time is not a fault: a
+  record nobody changes is not published again.
 
-**To notice a publish that has stopped working,** have your monitor find the oldest
-merge that is not being served yet. `<source>` is the first 40 characters of the
-commit `/health` prints:
+**To notice that publishing has stopped working**, have your monitor look for the
+oldest merge that is not being served yet. `<source>` is the first 40 characters of
+the commit `/health` prints:
 
 ```sh
 git log --first-parent --reverse --format=%ci <source>..origin/main | head -1
 ```
 
-It prints nothing when the newest commit is live. When it prints a date more than
-a day old, the daily job has had its chance and publishing is failing. It says so
-during a rollback too, because the newest version is being held back.
-
-`-dirty` after the commit means it was published, but its committed `index.md`
-files were out of date: run `ksor build` and commit the result.
-
-`published_at` is when the version being served went live, by a publish or a
-rollback, and `null` when nothing is published. An old time is not a fault on its
-own, because a record nobody commits to is not published again. With sign-in on,
-`/health` needs a bearer token, like `/mcp`.
+It prints nothing when the newest commit is live. A date more than a day old means
+the daily job has had its chance and is failing, or that a rollback is holding the
+newest version back.
 
 ## What a cold start costs
 
-The door is built for a runtime that suspends it. It holds **no idle database
-connections** — the pool minimum is 0 and an unused connection closes after 10s
-— so a quiet instance keeps nothing open against a serverless Postgres, and the
-first request after a suspend both wakes the database and retries the connect
-rather than failing.
+The agent server keeps no database connection open while it is idle, so it suits a
+host that suspends it. The first request after a pause wakes the database and
+tries again rather than failing.
 
-Measured 2026-08-23 against a live deployment on Vercel, Neon behind it, an
-81-document record of 6,963 chunks, and not re-measured since:
+Measured on 2026-08-23 on Vercel with Neon, for an 81-document record: a warm
+request took about 1.7 seconds, and the first after a pause about 9.1. Most of
+that is the two wake-ups. Your host's minimum number of instances and your
+database's suspend delay are what change it.
 
-|                                        |           |
-| -------------------------------------- | --------- |
-| warm request                           | **~1.7s** |
-| cold start (container + database wake) | **~9.1s** |
+It stops cleanly within 8 seconds (`KSOR_DRAIN_TIMEOUT_MS`).
 
-Most of the cold number is the two wakes, not ksor. If that matters for your
-readers, the levers are your host's minimum instance count and your database's
-suspend delay — both outside this tool.
+## When Vercel ignores the services
 
-`SIGTERM` drains and exits within 8s (`KSOR_DRAIN_TIMEOUT_MS`), inside the ~10s
-a scale-to-zero runtime usually allows before `SIGKILL`.
+On 2026-08-26 a 205-document record built without an error on Vercel, was marked
+Ready, and answered `404` everywhere ([issue 197](https://github.com/panaversity/ksor/issues/197)).
+The preset and the project's own build settings were ruled out, and the cause was
+not found. The way out was to replace the `services` block in `vercel.json`:
 
-## Verifying a deployment
-
-In order, because each answers a different question:
-
-```sh
-B=https://your-host
-
-curl -s $B/health          # the door booted, and on which posture
-curl -s $B/ready           # the database answers
-curl -s -o /dev/null -w '%{http_code}\n' $B/   # the site is served
-
-curl -s -X POST $B/mcp \
-  -H 'content-type: application/json' \
-  -H 'accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{
-       "protocolVersion":"2025-11-25","capabilities":{},
-       "clientInfo":{"name":"probe","version":"1"}}}'
+```json
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "pnpm install --no-frozen-lockfile",
+  "buildCommand": "pnpm exec ksor build --allow-unverifiable-ledger && pnpm -C system/site build",
+  "outputDirectory": "system/site/out"
+}
 ```
 
-If `/health` answers but a search returns nothing, the door is fine and the
-**record was never published** — go to [ingesting.md](./ingesting.md). A first
-deploy with no ingest serves an empty record, which is the single most common
-"it deployed but does not work".
+That deploys the website only. Run the agent server elsewhere from the same
+`Dockerfile`, and set `KSOR_MCP_RESOURCE_URL`, and the API identifier at your
+sign-in service, to its new address, letter for letter.
 
-If `/mcp` returns HTML, the catch-all rewrite is matching before the door's
-route.
-
-## Deploying anywhere else
-
-Nothing above is Vercel-specific except `vercel.json`. On any other host:
-
-1. Build the site — `pnpm build` — and upload `system/site/out/` as static files.
-2. Build and run the container, giving it the environment above.
-3. Put the door at `/mcp` on the same domain, or a different one; if it is a
-   different domain, set `KSOR_MCP_RESOURCE_URL` to the door's real URL, since
-   that value is the record's identity in a token's audience, not a guess.
+About the preset: on 2026-08-27 two projects built both services, one with the
+preset `Services` and one with `Other`. Vercel's documentation asks only for the
+`services` block in `vercel.json` (read 2026-12-23), so the preset is a precaution.

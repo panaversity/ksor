@@ -237,7 +237,7 @@ export function parseInstanceDocument(text: string, path: string = PATH): Instan
         slug: "ksor-instance-format",
         path,
         why: `\`${issue.path.map(String).join(".") || "(root)"}\`: ${issue.message}`,
-        fix: "the instance's shape is record spec §3: `format: 2`, `name`, `title`, `description`, optional `toolchain` and the deployment keys",
+        fix: "the file holds `format: 2`, `name`, `title`, `description`, optional `toolchain` and the deployment keys",
       })),
     };
   }
