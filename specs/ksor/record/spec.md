@@ -683,7 +683,8 @@ actor-typed slots; NOT `ksor.owner`, which is unparsed free text),
 `ksor-instant-form` (a
 timestamp that is not an instant with an explicit offset, §2.3),
 `ksor-footnote-unkeyed`,
-`ksor-reserved-name`, `ksor-index-stale` (check only),
+`ksor-reserved-name`, `ksor-index-stale` (check only: the checker fails on it, and
+lists it after the problems as a page to rebuild, not as a fault of a document),
 `ksor-attachment-frontmatter` (any key but `type: Summary`),
 `ksor-attachment-orphan`, `ksor-attachment-of-index` (a companion named after
 a directory's generated `index.md`, which is not a document and can carry

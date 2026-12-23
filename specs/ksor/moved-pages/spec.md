@@ -32,8 +32,9 @@ another.
 Letter case is ignored in the last three. A document that is itself withdrawn is
 excused from the last one. Without that, withdrawing a folder would refuse the
 very build that takes it off the website.
-`ksor-link-dead` names the new address when a link still uses an old one. An
-older ksor refuses the key, because the `ksor:` block is closed.
+When a link still uses an old address, `ksor-link-dead` gives the link to write
+in that document, with the heading the old one named. An older ksor
+refuses the `moved_from` key, because the `ksor:` block is closed.
 
 ## 2. Agents
 
