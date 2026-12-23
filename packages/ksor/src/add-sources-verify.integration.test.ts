@@ -195,7 +195,7 @@ describe("a changed or invented value fails, and is named", () => {
 
 // It printed bare values and nothing at all when it was content, so what the
 // list meant stood only in the skill, and a run that passed looked like one
-// that had not run (found by a newcomer on 0.0.76, 2026-12-23).
+// that had not run (found by an AI agent in a trial of 0.0.76, 2026-12-23).
 describe("what it says can be read without the skill", () => {
   it("says what the list is, and on which lines of the document each value stands", () => {
     const document =

@@ -277,7 +277,7 @@ describe("the scaffold's AGENTS.md is short, and routes to pages that ship", () 
     expect(missing).toEqual([]);
   });
 
-  // A new owner looked for a `docs/` folder and found none (2026-12-23).
+  // An AI agent in a new owner's part looked for a `docs/` folder and found none (2026-12-23).
   it("links every `docs/` page the starter README names to the page of its own version", () => {
     const readme = read(`${SCAFFOLD}/README.md`);
     const pages = [...readme.matchAll(/`docs\/([a-z-]+)\.md`(\]\[[a-z-]+\])?/g)];

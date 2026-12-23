@@ -461,10 +461,11 @@ narrowed or withdrawn, also when another page has its old address now. It knows
 the page by its text, so one that was also edited is not caught. It says how
 many documents in the older version hold notes.
 
-### What three newcomers stumbled over (after 0.0.77)
+### What three trial runs stumbled over (after 0.0.77)
 
-Three people who had not seen ksor used the published 0.0.76, and what stopped or
-misled them is changed:
+Three AI agents, each given the part of somebody new to ksor and only the published
+0.0.76, tried to set it up. No outside person has tested it. What stopped or misled
+them is changed:
 
 - **`dev` listens on this machine only**; `KSOR_DEV_HOST` opens it
   (`next-no-telemetry.mjs`). A build for more readers than `public` says `noindex`,
@@ -484,7 +485,7 @@ misled them is changed:
 - **A server of your own is documented from start to finish**
   (`packages/ksor/docs/deploying.md`, "Your own server"): the website and the agent
   server on one Linux machine behind Caddy, with updates, the way back, and a staff
-  site behind one password. Followed literally on 2026-12-23, with Caddy's local
+  site behind one password. Followed literally by an AI agent on 2026-12-23, with Caddy's local
   certificates; a certificate from a public issuer was not tried, and no automated
   test runs the recipe.
 
