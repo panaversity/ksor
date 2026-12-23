@@ -95,7 +95,7 @@ export function DeckViewer({
             // them share ONE cell, which the tallest sizes: on a phone a slide
             // needs more than 16:9 gives it, and it ran into the footer.
             aria-hidden={i !== index}
-            className={`col-start-1 row-start-1 flex min-w-0 flex-col justify-center gap-6 px-[8%] pt-[8%] pb-[13%] ${i === index ? "" : "invisible"}`}
+            className={`col-start-1 row-start-1 flex min-w-0 flex-col justify-center gap-6 px-[8%] pt-[8%] pb-[max(13%,3.25rem)] ${i === index ? "" : "invisible"}`}
             {...language}
           >
             <h3 className="font-(family-name:--font-display) text-[clamp(1.35rem,3.1vw,2.1rem)] leading-[1.15] font-semibold tracking-tight text-balance">
