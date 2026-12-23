@@ -1405,6 +1405,14 @@ describe("deploying.md opens with the whole order, zero to live", () => {
     expect(at).toEqual(at.toSorted((a, b) => a - b));
   });
 
+  /** The first command is `pnpm dlx`, and a reader with only npm could not get past it. */
+  it("gives the npm spelling of every kind of pnpm command it uses", () => {
+    const [intro, rest] = [page.slice(0, page.indexOf("\n## ")), page.slice(page.indexOf("\n## "))];
+    const kinds = [...new Set([...rest.matchAll(/pnpm (dlx|exec|-C)\b/g)].map((m) => m[0]))];
+    expect(kinds).toContain("pnpm dlx");
+    for (const kind of kinds) expect(intro).toContain(kind);
+  });
+
   /**
    * A new project's policy knows one approver, `human:you`, so the approve command
    * was refused for everybody who typed their own name (walked 2026-12-23).

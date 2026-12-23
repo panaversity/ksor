@@ -10,9 +10,11 @@ folder of files. **The agent server** (the logs call it the door) is a running
 program that reads Postgres and answers at `/mcp`.
 
 Commands here are spelled for pnpm. `ksor init` writes a project for the package
-manager that ran it, so with npm read `npm run build` for `pnpm build`,
-`npx ksor` for `pnpm exec ksor`, and `npm --prefix system/site run build` for
-`pnpm -C system/site build`.
+manager that ran it. With npm, read:
+
+- `npx @panaversity/ksor@latest` for `pnpm dlx @panaversity/ksor@latest`
+- `npx ksor` for `pnpm exec ksor`, and `npm run build` for `pnpm build`
+- `npm --prefix system/site run build` for `pnpm -C system/site build`
 
 ## Zero to live
 
