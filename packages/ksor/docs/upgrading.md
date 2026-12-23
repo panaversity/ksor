@@ -152,7 +152,8 @@ them. `migrate` then leaves ksor's sign-in out and names each file it left:
 - **Added all the same**: `lib/site-env.*` and `lib/base-path.*`. `next.config.mjs` reads
   them in every site.
 - **`next.config.mjs` probably needs you.** ksor's makes a site of files unless ksor's own
-  sign-in is set up. Keep the lines of yours that make the site run on a server.
+  sign-in is set up. To keep your server, change one line of it to
+  `const staticSite = { ...shared };`, and put settings of your own into `shared`.
 
 If your routes are somewhere else, `migrate` cannot know. Delete the files of the first list
 that it added, and run the type check.

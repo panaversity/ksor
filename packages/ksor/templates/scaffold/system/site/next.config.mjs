@@ -108,7 +108,8 @@ const shared = {
 /**
  * Sign-in off: a static export. `build` writes the whole site into out/,
  * servable from any static host. No redirects or headers — they don't work
- * under export.
+ * under export. A site that signs readers in with routes of its owner's takes
+ * `output` out here, and is a server.
  *
  * @type {import('next').NextConfig}
  */
@@ -213,17 +214,21 @@ export default async function config(phase) {
   const refusal = signInRefusal(process.env, built);
   if (refusal !== null) refuse(refusal);
   const signIn = readSignIn(process.env, built);
-  if (signIn === null) return createMDX()(staticSite);
+  if (signIn === null && staticSite.output === "export") return createMDX()(staticSite);
 
   // Next.js evaluates this file once per worker; they inherit the mark.
   if (process.env.KSOR_SIGN_IN_SAID === undefined) {
     process.env.KSOR_SIGN_IN_SAID = "1";
-    console.warn(signInNotice(process.env, built));
+    if (signIn !== null) console.warn(signInNotice(process.env, built));
     // Left by an earlier static build, and still there to be uploaded with
     // whatever has been withdrawn since.
     if (phase === PHASE_PRODUCTION_BUILD) rmSync(out, { recursive: true, force: true });
   }
-  const site = await createMDX()(serverSite(built.siteUrl));
+  const site = await createMDX()(
+    signIn === null
+      ? { headers: serverSite("").headers, ...staticSite }
+      : serverSite(built.siteUrl),
+  );
   // Waiting for that has put this build's sims in place.
   return { ...site, env: { ...site.env, SITE_SIMS_AT_BUILD: simsOnDisk() } };
 }

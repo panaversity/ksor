@@ -169,6 +169,9 @@ Decision 28: the browser sign-in is removed in the release that ships this.
 - A project without sign-in has nothing to do.
 - A site that already signs readers in with routes of its own under `app/auth/`
   keeps them: `migrate` leaves out the files of this sign-in and names each one.
+  Its owner takes `output` out of `staticSite` in `next.config.mjs`, and `start`
+  then holds that server to the same two rules: nothing keeps a page after it is
+  withdrawn, and a sim the build did not publish stops it.
 
 ## Hosts
 

@@ -18,7 +18,8 @@ Upgrading an older project leaves you much less to do by hand.
 - **Your newer versions stay.** A package you had moved past ksor's version is no longer
   put back to the older one.
 - **A site with its own sign-in, or its own 404 page, keeps it.** ksor's files for the same
-  thing are left out, and named.
+  thing are left out, and named. Such a site runs on a server after one changed line in
+  `next.config.mjs`, and the guide gives it.
 - **It names pages of your record that exchange messages with your site**, because those
   stopped working in 0.0.75 with nothing to say so. The upgrade guide says what to change.
 - **Your changes to the `format-checker` skill text stay.** Only the program beside it is
