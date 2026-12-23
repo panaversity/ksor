@@ -563,6 +563,42 @@ old path through history in the change check, so `ksor-generated-stale` does
 not see an edit made in the same change as a move. A rollback cannot recognise
 a page that was moved without `moved_from`, given fewer readers and edited.
 
+### What a command says when something is wrong (after 0.0.75)
+
+From a test with two new owners and an AI agent, 2026-12-23.
+
+- `ksor takedown` refuses an id that is not in the record and names the closest
+  ones. It accepts a leading `./` or `/` and a trailing `.md`.
+  `--already-removed` withdraws a page that was deleted earlier, and lists the
+  pages with a similar name that it does not withdraw. A connection string that
+  cannot work is refused before anything is written. The report says that
+  agents lose the page at once and the website at its next build; lifting a
+  takedown is reported as a lift.
+- `ksor init` starts a new repository on `main`.
+- `ksor ingest` and `ksor calibrate` stop at the first refusal of an embedding
+  key (`ksor-provider-key-rejected`, exit 3). Any other embedding failure that
+  stops an ingest is `ksor-embedding-failed` (exit 1), with the provider's own
+  words. A run that stored no vector leaves nothing behind.
+- `ksor serve` and the commands that use the database name the fault and a fix:
+  `ksor-dsn-missing`, `ksor-dsn-invalid`, `ksor-database-unreachable` (all exit
+  3; the last includes a refused password) and `ksor-database-missing` (exit
+  1).
+- `/health` has an `embedding_provider` line. `/live` and `/ready` answer to
+  any Host; the Origin check stays.
+- The start report warns of a secret under 32 characters in
+  `KSOR_SNAPSHOT_KEYS` and of starter text in `instance.md`. The server still
+  starts.
+- `ksor rollback` lists the documents that go back to older text.
+- `ksor build` lists what the public version leaves out, and why.
+- `ksor migrate` keeps the project's own package manager in the skill files it
+  offers. A bun project is recognised once its lock file exists.
+- `ksor calibrate` leads with its result in one sentence. It does not check
+  that the configured embedding model is the one the published generation was
+  built with; `ksor serve` does.
+- A frontmatter key in the wrong shape is refused with the right shape to copy.
+  A refusal that names a `ksor` command ends with how to type it in the
+  project; the format checker says `npx ksor`.
+
 ### A record of 800 documents (after 0.0.73)
 
 Tried on a copy of a real book: 723 documents, 7,820 passages, the test embedder,

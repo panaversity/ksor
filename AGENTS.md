@@ -512,6 +512,11 @@ gateway` package, serve-by-spawn) is superseded._
     declares them too. The licence of every package inlined into the CLI ships
     in `dist/THIRD-PARTY-LICENSES.txt`, written from what was bundled._
 
+    _Revision 2026-12-23: an ingest that stored no vector is removed as it
+    stops. One database holds one embedding model, and the rows of a refused
+    run named theirs, so one attempt with a wrong key shut out every other
+    provider._
+
 13. **The content gateway's HTTP door composes the SDK's Web-standard
     transport, not a hand-rolled one** (owner-directed, 2026-08-19). The MCP
     surface IS the product; shipping a door hand-built on `node:http` — which
@@ -1403,6 +1408,15 @@ gateway` package, serve-by-spawn) is superseded._
     **owner-only** — the audience leak guarantee, and retiring `sor_id`
     against decision 14 — are not reversible without an owner decision.
 
+    _Revision 2026-12-23: a denial that names nothing in the record is refused
+    (`ksor-takedown-unmatched`) and nothing is written. An unknown id used to
+    be recorded with `expected: removed` and reported as denied, while the page
+    the person meant stayed published. `removed` is recorded now only when the
+    operator says so with `--already-removed`: absence alone is not evidence of
+    a removal. The report then lists the pages with a similar name that the
+    record still holds. Cost: withdrawing a page that was deleted earlier takes
+    one more flag._
+
 28. **A retired surface is REMOVED, never deprecated** (owner, 2026-08-26).
     Pre-1.0, and the whole population of built records is ours — `migrate` has
     never shipped at all (`docs/status.md`) — **false; see the 2026-08-27
@@ -1752,6 +1766,10 @@ gateway` package, serve-by-spawn) is superseded._
     caught, and the docs say so. Editors' notes in the older generation are
     counted and never refused: a wrong page out now is worse than an old
     comment (decision 40)._
+
+    _Revision 2026-12-23: the preview also lists the documents whose text goes
+    back to an older version. The usual reason to roll back is one page with
+    the wrong text, and that page was not in it._
 
 38. **Reader history may expire; the record's own acts may not** (owner,
     2026-12-23). `retrieval_log` names people, and nothing could delete a row of
