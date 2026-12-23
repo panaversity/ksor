@@ -125,7 +125,7 @@ describe("ksor approve", () => {
     }
     const refused = JSON.parse(ksor(root, "build", "--json").stdout);
     expect(refused.refusals.map((r: { slug: string }) => r.slug)).toEqual([slug]);
-    expect(refused.refusals[0].fix).toContain(`\`ksor approve ${DOC} --by <actor>\``);
+    expect(refused.refusals[0].fix).toContain(`\`ksor approve ${DOC} --by human:<you>\``);
 
     const r = ksor(root, "approve", DOC, "--by", "human:kim");
     expect(r.status, r.stderr).toBe(0);

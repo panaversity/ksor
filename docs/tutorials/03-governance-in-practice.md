@@ -195,7 +195,7 @@ ksor build: 1 problem(s) — nothing written:
   knowledge/finance/late-claims.md
     problem: ksor-stable-unapproved
     why: a `stable` concept must carry `ksor.approval: { by, at }` — the authority decision to publish
-    fix: have someone the policy names approve it, then run `ksor approve knowledge/finance/late-claims.md --by <actor>`, or keep `status: draft`
+    fix: have someone the policy names approve it, then run `ksor approve knowledge/finance/late-claims.md --by human:<you>`, or keep `status: draft`
 ```
 
 ## 3. Lifecycle: a policy that takes effect on a date
@@ -484,7 +484,7 @@ ksor build: 1 problem(s) — nothing written:
   knowledge/finance/late-claims.md
     problem: ksor-generated-after-approval
     why: `generated.at` is after `ksor.approval.at` — the approved text is not the text that was generated (R23)
-    fix: have the new text approved, then run `ksor approve knowledge/finance/late-claims.md --by <actor>`, or fall back to `status: draft`
+    fix: have the new text approved, then run `ksor approve knowledge/finance/late-claims.md --by human:<you>`, or fall back to `status: draft`
 ```
 
 An approval is of a text; change the text and the record refuses until someone
