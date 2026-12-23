@@ -545,7 +545,8 @@ export async function runMigrate(
   // writes (and the shipped validate.yml runs that exact file), and the root
   // `build` script calls a `ksor takedown` flag this release removed. An
   // upgrade that leaves the adopter's own gate red is not an upgrade.
-  changes.push(...checkerChanges(root, options.templatesDir));
+  const checkers = checkerChanges(root, options.templatesDir);
+  changes.push(...checkers);
   const staleLock = staleLockChange(root);
   if (staleLock !== null) changes.push(staleLock);
 
@@ -581,6 +582,7 @@ export async function runMigrate(
       site = siteUpdate(root, options.templatesDir, { name, version: options.version }, base, {
         began,
         starter: starterOf(policyBefore) ?? `ksor-starter/${scaffolded ?? options.version}`,
+        checkers: checkers.map((c) => c.path),
       });
     } catch (error) {
       if (!(error instanceof SiteBaseError)) throw error;

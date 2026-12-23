@@ -335,7 +335,11 @@ where both sides changed the same lines, and a file that a clean merge gave the
 same name twice, both end in `ksor-site-conflicts`. A version the owner raised
 past ksor's stays. Where the site has sign-in routes of its own, ksor's sign-in
 files are left out and named. Carried pages that exchange messages with the site
-are named, because no build notices when that stops (decision 41).
+are named, because no build notices when that stops (decision 41). So are the
+owner's scripts and workflows that look for `ksor-generated-stale` and not for
+`ksor-approval-outdated`, both copies of the checker program, and, with the command
+that shows ksor's change to each, the files the owner deleted or moved. The dry run
+prints the lines that changed, and three around them, whatever the length of a file.
 
 Asset staging resolves relative and bundle-absolute links through the record
 checker's resolver, including percent-encoded paths and fragments. Encoded
