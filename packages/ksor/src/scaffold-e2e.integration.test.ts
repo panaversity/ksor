@@ -1243,12 +1243,16 @@ ${body}
     ].join("\n");
     const files: Record<string, string> = {
       "urdu.md": concept({
-        title: "واپسی کی پالیسی",
+        // A Latin word between two Urdu ones: set from the left, they change places.
+        title: "نئے PTCL کی پالیسی",
         description: "ہم کتنے دن میں واپسی قبول کرتے ہیں۔",
+        order: 1,
         extra: 'language: ur\nsources:\n  - { id: one, resource: "file:policy.pdf" }\n',
+        ksor: "  moved_from: [urdu-was]\n",
         body: [
           "ہم `npm test` تیس دن میں واپسی قبول کرتے ہیں۔[^one]",
           "## کتنے دن؟",
+          "- [x] رسید\n- [ ] تصویر",
           "> [!NOTE]\n> رسید ساتھ لائیں۔",
           "| دن | رقم |\n| -- | -- |\n| تیس | پوری |",
           `${fence}\nرسید دکھائیں۔\n${fence}`,
@@ -1321,6 +1325,16 @@ ${body}
                   (lang === "en" || around.closest("pre, code, .ksor-diagram, .katex") !== null);
               if (!fine) found.push(`${direction} ${lang} ${text.trim()}`);
             }
+            // A name only a screen reader says, on a control among the author's
+            // words. The shell writes the one beside a heading.
+            for (const el of document.querySelectorAll(
+              "#nd-page [lang=ur] [aria-label]:not(:is(h1, h2, h3, h4, h5, h6) > button, .ksor-diagram)",
+            )) {
+              const label = el.getAttribute("aria-label")!;
+              if (/\p{Script=Arabic}/u.test(label)) continue;
+              const lang = el.closest("[lang]")?.getAttribute("lang");
+              if (lang !== "en") found.push(`${lang} aria-label ${label}`);
+            }
             return found;
           });
         /** Where each piece of the formula and the diagram sits inside its own box. */
@@ -1351,6 +1365,40 @@ ${body}
         await tab.getByRole("button", { name: "کتنے دن؟" }).click();
         expect(await quiz.getByRole("status").textContent()).toContain("پالیسی تیس دن کہتی ہے۔");
         expect(await wrong(), "with a question answered and a card turned").toEqual([]);
+
+        // The site's own lists carry no language, so a title there reads from
+        // its own first letter: on the home page, in a folder's list, in the
+        // sidebar, on the next page's card and at the document's old address.
+        const { title: urdu } = /title: (?<title>.*)/.exec(files["urdu.md"]!)!.groups!;
+        await tab.route("**/docs/urdu/", (route) => route.fulfill({ status: 204 }));
+        for (const [route, shown] of [
+          ["/", 1],
+          ["/docs/", 2],
+          ["/docs/unlabelled/", 1],
+          ["/docs/urdu-was/", 2],
+        ] as const) {
+          await tab.goto(`http://ksor.test${route}`, { waitUntil: "networkidle" });
+          const places = await tab.evaluate((words) => {
+            const texts = document.createTreeWalker(document.body, 4);
+            const found: string[] = [];
+            while (texts.nextNode()) {
+              const text = texts.currentNode as Text;
+              if (text.data !== words || text.parentElement!.closest("script") !== null) continue;
+              const at = (index: number): number => {
+                const range = document.createRange();
+                range.setStart(text, index);
+                range.setEnd(text, index + 1);
+                return range.getBoundingClientRect().x;
+              };
+              if (text.parentElement!.getClientRects().length === 0) continue;
+              found.push(at(0) > at(words.length - 1) ? "from the right" : "from the left");
+            }
+            return found;
+          }, urdu!);
+          expect(places.length, `${route} shows the title`).toBeGreaterThanOrEqual(shown);
+          expect(new Set(places), route).toEqual(new Set(["from the right"]));
+        }
+        expect(unexpected(await audit(tab, "the old address")).join("\n\n")).toBe("");
       } finally {
         await browser.close();
       }

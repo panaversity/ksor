@@ -4,6 +4,8 @@ import { CodeBlock, Pre } from "fumadocs-ui/components/codeblock";
 import { WrapText } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 
+import { SITE_LANGUAGE } from "@/lib/site-language";
+
 /**
  * A code block that can be asked to show the whole line.
  *
@@ -55,8 +57,12 @@ export function WrappableCodeBlock(props: React.ComponentProps<"pre">): ReactEle
         // in, and a slot that ignores them REPLACES the copy button instead of
         // joining it (found live: the block lost copy entirely). The wrapper
         // mirrors the default's own `empty:hidden`, so a block with neither
-        // button still renders nothing.
-        <div className={`flex items-center empty:hidden ${className ?? ""}`}>
+        // button still renders nothing. The names are the site's, and the block
+        // may stand in a text of another language.
+        <div
+          lang={SITE_LANGUAGE.lang}
+          className={`flex items-center empty:hidden ${className ?? ""}`}
+        >
           {children}
           {overflows ? (
             <button

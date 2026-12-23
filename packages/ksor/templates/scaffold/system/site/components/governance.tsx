@@ -21,6 +21,7 @@ import {
 } from "@/lib/governance";
 import type { LifecycleBadge } from "@/lib/lifecycle-rule";
 import type { SourceNote } from "@/lib/footnote-rule";
+import { SITE_LANGUAGE } from "@/lib/site-language";
 import type { Language } from "@/record/language";
 
 /**
@@ -435,6 +436,7 @@ export function Provenance({
                 <a
                   key={back.href}
                   href={back.href}
+                  lang={SITE_LANGUAGE.lang}
                   aria-label={back.label}
                   // 24px to press, taken out of the margins so no line moves.
                   className="-my-1 inline-flex min-h-6 min-w-6 items-center justify-center transition-colors hover:text-fd-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"

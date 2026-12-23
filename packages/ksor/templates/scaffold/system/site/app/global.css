@@ -1180,12 +1180,20 @@ html > body[data-scroll-locked] {
 }
 
 /* Titles in the site's own furniture carry no language, so each one reads from
-   its own first letter. The rows keep one left edge, beside their marker. */
+   its own first letter. The rows keep one left edge, beside their marker.
+   `ksor-words` is a title or a description on a card or the front page, and the
+   links are the cards to the page before and after. */
 :is(#nd-sidebar, #nd-sidebar-mobile, #nd-toc, [data-toc-popover]) :is(a, button, span),
 .ksor-breadcrumb :is(a, span),
-.ksor-result p {
+.ksor-result p,
+.ksor-words,
+#nd-page > .grid > a p {
   unicode-bidi: plaintext;
   text-align: left;
+}
+
+#nd-page > .grid > a.text-end p {
+  text-align: right;
 }
 
 /* ── Touch ───────────────────────────────────────────────────────────────────

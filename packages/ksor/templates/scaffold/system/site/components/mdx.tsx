@@ -5,13 +5,16 @@ import { CodeBlockTab, CodeBlockTabs, CodeBlockTabsTrigger } from "@/components/
 import { Diagram } from "@/components/diagram";
 import { Embed } from "@/components/embed";
 import { Picture } from "@/components/picture";
+import { SITE_LANGUAGE } from "@/lib/site-language";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import type { MDXComponents } from "mdx/types";
 import type * as React from "react";
 
-/** A task-list box. Markdown gives it no name, so it says what it shows. */
+/** A task-list box. Markdown gives it no name, so it says what it shows, in the site's language. */
 function TaskBox(props: React.ComponentProps<"input">): React.ReactElement {
-  return <input aria-label={props.checked ? "done" : "not done"} {...props} />;
+  return (
+    <input lang={SITE_LANGUAGE.lang} aria-label={props.checked ? "done" : "not done"} {...props} />
+  );
 }
 
 export function getMDXComponents(components?: MDXComponents) {
