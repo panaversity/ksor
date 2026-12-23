@@ -27,9 +27,10 @@ import {
   type Refusal,
 } from "@panaversity/ksor-content/record";
 
-import { attachmentKindOf } from "@panaversity/ksor-content";
+import { attachmentKindOf, howToSet } from "@panaversity/ksor-content";
 
 import { exitCodes } from "../index.js";
+import { applyProse } from "../init/manager.js";
 import { ACTOR_FORM, isWritableActor } from "./actor.js";
 import { DenialReadError, readDbDenials, type DbDenial } from "./denials.js";
 import {
@@ -44,6 +45,7 @@ import {
   baseTemplates,
   indentOf,
   isVersion,
+  managerOf,
   SiteBaseError,
   siteUpdate,
   siteVersion,
@@ -729,7 +731,7 @@ async function collectDenials(
       io.err(
         `not reading ${dsnEnv}: it is unset, so any denylist row this record's ledger does not\n` +
           `account for stays unaccounted for (\`ksor ingest\` refuses it as ksor-takedown-unledgered).\n` +
-          `Export ${dsnEnv} and run this again to record them.\n`,
+          `To record them, ${howToSet(dsnEnv, "postgresql://...")}.\n`,
       );
       return [];
     }
@@ -737,7 +739,7 @@ async function collectDenials(
       slug: "ksor-migrate-underivable",
       path: "instance.md",
       why: `this record declares \`database.dsn_env: ${dsnEnv}\`, and its takedown denials live only in that database — migrating without reading them would republish every withdrawn document`,
-      fix: `export ${dsnEnv} and run it again, or remove \`database:\` from instance.md if this record no longer has one`,
+      fix: `${howToSet(dsnEnv, "postgresql://...")}, or remove \`database:\` from instance.md if this record no longer has one`,
     });
     return [];
   }
@@ -944,7 +946,7 @@ function checkerChanges(root: string, templatesDir: string): FileChange[] {
       const abs = path.join(root, rel);
       if (!existsSync(src) || !existsSync(abs)) continue;
       const before = readFileSync(abs, "utf8");
-      const after = readFileSync(src, "utf8");
+      const after = applyProse(readFileSync(src, "utf8"), managerOf(root));
       if (before !== after) out.push({ path: rel, before, after, generated });
     }
   }

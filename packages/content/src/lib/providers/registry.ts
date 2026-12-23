@@ -18,6 +18,7 @@
 import { EMBED_DIM, EMBED_MODEL, EMBED_TASK_DOCUMENT, EMBED_TASK_QUERY } from "../../config.js";
 import { EMBED_TIMEOUT_S, QUERY_EMBED_TIMEOUT_S } from "../embedding.js";
 import type { EmbeddingProvider } from "../embedding.js";
+import { howToSet } from "../next-command.js";
 import { FakeEmbeddingProvider } from "./fake.js";
 import { GeminiEmbeddingProvider } from "./gemini.js";
 import { OpenAiEmbeddingProvider } from "./openai.js";
@@ -96,7 +97,9 @@ export class MissingProviderKeyError extends Error {
   constructor(providerName: string, keyEnv: string | null = null) {
     super(
       `embedding provider ${JSON.stringify(providerName)} needs an API key and none was supplied` +
-        (keyEnv === null ? "" : ` — set ${keyEnv}`),
+        (keyEnv === null ? "" : `\n  fix: ${howToSet(keyEnv, "...")}`) +
+        "\n  to try ksor without a key: write `embedding: { provider: fake }` in instance.md. It\n" +
+        "       matches words and not meaning, so do not publish a real record with it",
     );
     this.name = "MissingProviderKeyError";
     this.providerName = providerName;

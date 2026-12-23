@@ -39,6 +39,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ledgerDigests, parseLedger } from "@panaversity/ksor-content/record";
 
 const SITE = fileURLToPath(new URL("../templates/scaffold/system/site/", import.meta.url));
+const DIST_CLI = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const KSOR_NODE_MODULES = fileURLToPath(new URL("../node_modules/", import.meta.url));
 
 /** What the record module imports; the site declares the same (record-module-drift). */
@@ -507,6 +508,44 @@ describe("notes (record spec §4)", () => {
     expect(staged).toContain("\n## Rates\n\nOne <!-- --> two.\n\n[//]: # ()\n\n<!-- -->\n");
     expect(existsSync(path.join(fixture.stage, "guides/unused.png"))).toBe(false);
     expect(existsSync(path.join(fixture.stage, "sumchart.png"))).toBe(false);
+  });
+});
+
+describe("a takedown, from the command to the site", () => {
+  let work: string;
+  let fixture: Fixture;
+
+  beforeAll(() => {
+    work = realpathSync(mkdtempSync(path.join(tmpdir(), "ksor-takedown-to-site-")));
+    fixture = writeRecord(path.join(work, "record"));
+  });
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+  const takedown = (id: string) => {
+    const flags = ["--instance", fixture.root, "--actor", "human:ciso", "--reason", "legal"];
+    return spawnSync(process.execPath, [DIST_CLI, "takedown", ...flags, id], { encoding: "utf8" });
+  };
+
+  it("a slip writes nothing and is named; the file's own name withdraws the page", () => {
+    const ledger = path.join(fixture.root, ".ksor", "takedowns.yaml");
+    const before = readFileSync(ledger, "utf8");
+    const slip = takedown("knowledge/public-polcy");
+    expect(slip.status, slip.stdout + slip.stderr).toBe(1);
+    expect(slip.stderr.split("\n")[0]).toBe("error: ksor-takedown-unmatched");
+    expect(slip.stderr).toContain("knowledge/public-policy");
+    expect(readFileSync(ledger, "utf8")).toBe(before);
+
+    writeLock(fixture.root);
+    expect(stage(fixture).status).toBe(0);
+    expect(walkFiles(fixture.stage)).toContain("public-policy.md");
+
+    const done = takedown("knowledge/public-policy.md");
+    expect(done.status, done.stdout + done.stderr).toBe(0);
+    writeLock(fixture.root);
+    const r = stage(fixture);
+    expect(r.status, r.stderr).toBe(0);
+    expect(walkFiles(fixture.stage)).not.toContain("public-policy.md");
+    expect(bytesOf(fixture.stage).toString("utf8")).not.toContain("PUBTITLE1");
   });
 });
 

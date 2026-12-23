@@ -29,7 +29,12 @@ import { MIN_CONTENT_CHARS } from "../config.js";
 
 import { runIngest } from "../db.js";
 import type { ContentInstance } from "../instance.js";
-import { embedIntent, vlit, type EmbeddingProvider } from "../lib/embedding.js";
+import {
+  embedIntent,
+  ProviderKeyRejectedError,
+  vlit,
+  type EmbeddingProvider,
+} from "../lib/embedding.js";
 import { chunkText, cleanBody, CHUNK_POLICY, headingPathText } from "./chunking.js";
 import {
   addedSlugs,
@@ -41,6 +46,7 @@ import {
   generationHealth,
   generationReady,
   materializeCentroids,
+  reap,
   removedSlugs,
   shrinkFraction,
   shrinkUnsafe,
@@ -1084,7 +1090,16 @@ export async function buildGeneration(
   const pending = rowsToInputs(pendingRows);
   log(`embedding ${pending.length} pending chunks (batch ${BATCH}) ...`);
 
-  const { embedded, failed } = await drain(pending, {
+  // One database holds one embedding model, and a run's rows name theirs. A run
+  // that stored no vector has nothing to keep, so it must not be what decides
+  // the model of a database nobody has published to.
+  let stored = stats.carried;
+  const clearIfEmpty = async (): Promise<void> => {
+    if (stored > 0) return;
+    await runIngest(pool, tenant, (c) => reap(c, { tenantId: tenant, generation }));
+  };
+
+  const { embedded, failed, firstError } = await drain(pending, {
     embedBatch: async (texts) =>
       // Document INTENT, said as an intent; same patient retry as the oracle door.
       (await embedIntent(texts, { provider, intent: "document" })).map(vlit),
@@ -1095,6 +1110,7 @@ export async function buildGeneration(
           rows.map(([, chunkId]) => chunkId),
           rows.map(([literal]) => literal),
         ]);
+        stored += rows.length;
         // Stamp the build heartbeat each batch so an ABANDONED build (crash
         // mid-embed) is GC-eligible on staleness (oracle review:
         // poison-chunk-wedge).
@@ -1105,11 +1121,19 @@ export async function buildGeneration(
         await c.query(FAIL_SQL, [reason, chunkId]);
       }),
     isRetryable: (exc) => provider.isRetryable(exc), // the ingest plane's PATIENT taxonomy (429 = retry)
-    // …and the third answer, when the provider has one: abort rather than
-    // quarantine a chunk for a failure that belongs to the account.
-    isFatal: (exc) => provider.isFatal?.(exc) === true,
+    // …and the third answer: abort rather than quarantine a chunk for a failure
+    // that belongs to the account.
+    isFatal: (exc) => exc instanceof ProviderKeyRejectedError || provider.isFatal?.(exc) === true,
+  }).catch(async (error: unknown) => {
+    // What stopped the run is what the operator needs to read, and `gc` collects
+    // a generation this could not.
+    await clearIfEmpty().catch(() => undefined);
+    throw error;
   });
-  log(`embedded ${embedded}, failed ${failed}`);
+  log(
+    `embedded ${embedded}, failed ${failed}` +
+      (firstError === null ? "" : ` — the first error: ${firstError}`),
+  );
   await refreshStatistics(pool, options.onReport ?? log);
 
   // ---- finalize (+ optional flip), ONE transaction
@@ -1122,11 +1146,7 @@ export async function buildGeneration(
         centroids,
         health,
         flipped: false,
-        refusal:
-          "NOT READY — no flip. A rerun starts a FRESH generation and carries " +
-          "forward every vector from the last complete generation, re-embedding " +
-          "only what changed or failed (review finding, 2026-08-19: there is no " +
-          "in-place queue resume — allocateRun always allocates).",
+        refusal: notReady(health, firstError),
       };
     }
     if (!options.flip) return { ready, centroids, health, flipped: false, refusal: null };
@@ -1142,6 +1162,7 @@ export async function buildGeneration(
     log(`FLIPPED active generation -> ${generation}`);
     return { ready, centroids, health, flipped: true, refusal: null };
   });
+  if (!fin.ready) await clearIfEmpty();
 
   return {
     runId,
@@ -1161,6 +1182,23 @@ export async function buildGeneration(
     health: fin.health,
     unchanged: false,
   };
+}
+
+/** Why a finished build cannot be served, led by what the provider said. */
+function notReady(health: GenerationHealth, firstError: string | null): string {
+  if (health.failed === 0) {
+    return (
+      "NOT READY — no document in this record holds any text, so there is nothing to publish\n" +
+      "  fix: write something in knowledge/, run `ksor build`, then publish again"
+    );
+  }
+  return (
+    `NOT READY — ${health.failed} of ${health.failed + health.embedded} passages could not be ` +
+    "embedded, so nothing was published and readers keep what they had\n" +
+    (firstError === null ? "" : `  the first error: ${firstError}\n`) +
+    "  fix: put right what the provider says, then run this again. Passages that are already\n" +
+    "       published and have not changed are not sent to the provider again."
+  );
 }
 
 /** Python f"{x:.0%}" analogue. */

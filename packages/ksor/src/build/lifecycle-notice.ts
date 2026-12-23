@@ -18,11 +18,12 @@
  * governance to clear the error, which is the failure this repo has now seen
  * twice in one day.
  *
- * Only the clock-decided states are reported. A draft is a draft at every
- * instant and its author knows; printing it on every build is noise, and a
- * notice nobody reads reports nothing.
+ * Only the clock-decided states are reported here, because only they change
+ * with nobody touching the record. The others are `held-back.ts`'s.
  */
 import type { LifecycleStatus } from "@panaversity/ksor-content/record";
+
+import { capped } from "./held-back.js";
 
 export interface NoticeDoc {
   /** Record-relative, as the lock and the site name it. */
@@ -67,7 +68,7 @@ export function lifecycleNotice(docs: readonly NoticeDoc[], at: number): string 
   if (held.length > 0) {
     lines.push(
       `  ${held.length} document(s) held off the machine surfaces (${SURFACES}) — each still publishes as a page, with a badge:`,
-      ...held,
+      ...capped(held),
     );
   }
   if (next !== null) {

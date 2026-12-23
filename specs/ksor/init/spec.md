@@ -63,8 +63,10 @@ is walked in CI: install, bin resolution, checker, full static build
 (`scripts/manager-acceptance.mjs`)._ Atomic: staged in a sibling `.ksor-init-<random>/` then renamed
 (`init .`: ordered writes with rollback); a failed init leaves the
 filesystem as found; stale stage dirs are reported, never deleted. Runs
-`git init` unless already inside a repository; never stages or commits. No
-symlinks anywhere in the output.
+`git init` unless already inside a repository, and names the branch `main`
+whatever git's own default is, because the publishing job and every printed
+command say `main`; a repository that already exists is never touched. Never
+stages or commits. No symlinks anywhere in the output.
 
 **The emitted tree** (the closed root set — frozen at birth; two named later
 arrivals, both committed and both written only by a verb: `build.lock.json` by

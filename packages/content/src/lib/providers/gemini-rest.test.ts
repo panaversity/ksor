@@ -17,6 +17,7 @@
 import { describe, expect, it } from "vitest";
 
 import { geminiRestEmbedClient, geminiRestTextClient } from "./gemini-rest.js";
+import { isKeyRejected } from "./gemini.js";
 
 const ok = (body: unknown): Response =>
   new Response(JSON.stringify(body), {
@@ -124,5 +125,54 @@ describe("the text transport", () => {
       config: { temperature: 0, maxOutputTokens: 8, thinkingConfig: { thinkingBudget: 0 } },
     });
     expect(out.text ?? "").toBe("");
+  });
+});
+
+describe("a key the vendor refuses", () => {
+  const refused = (status: number, body: unknown): Response =>
+    new Response(JSON.stringify(body), { status });
+  const ask = (apiKey: string, answer: () => Response): Promise<unknown> =>
+    geminiRestEmbedClient(apiKey, { fetchImpl: async () => answer() }).models.embedContent({
+      model: "gemini-embedding-001",
+      contents: ["alpha"],
+      config: {
+        outputDimensionality: 4,
+        taskType: "RETRIEVAL_DOCUMENT",
+        httpOptions: { timeout: 9 },
+      },
+    });
+
+  it("is told apart from a passage the vendor refuses — both arrive as 400", async () => {
+    // Verified against the live API, 2026-12-23: a key that does not exist is
+    // `400 INVALID_ARGUMENT`, the status of a malformed passage, and only
+    // `details[].reason` says which.
+    const key = await ask("not-a-key", () =>
+      refused(400, {
+        error: {
+          code: 400,
+          message: "API key not valid. Please pass a valid API key.",
+          status: "INVALID_ARGUMENT",
+          details: [
+            { "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "API_KEY_INVALID" },
+          ],
+        },
+      }),
+    ).catch((e: unknown) => e);
+    expect(isKeyRejected(key), String(key)).toBe(true);
+    expect(String(key)).toContain("API key not valid");
+
+    const passage = await ask("a-key", () =>
+      refused(400, {
+        error: { code: 400, message: "content is empty", status: "INVALID_ARGUMENT" },
+      }),
+    ).catch((e: unknown) => e);
+    expect(isKeyRejected(passage), String(passage)).toBe(false);
+  });
+
+  it("never prints a key that cannot be put in a request", async () => {
+    const secret = "first-line\nsecond-line";
+    const exc = await ask(secret, () => ok({})).catch((e: unknown) => e);
+    expect(isKeyRejected(exc), String(exc)).toBe(true);
+    expect(String(exc)).not.toContain("second-line");
   });
 });

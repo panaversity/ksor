@@ -103,6 +103,8 @@ export {
 export type { EmbeddingProvider, Intent, TextGenerator } from "./lib/embedding.js";
 export {
   embedQueryVlit,
+  embeddingState,
+  type EmbeddingState,
   EmptyQueryError as QueryEmbedEmptyError,
   QueryEmbedTimeoutError,
   QueryEmbedUnavailable,
@@ -139,6 +141,8 @@ export {
   type CalibrationReport,
   type ScoredQuery,
 } from "./calibrate/math.js";
+export { howToSet, projectScript } from "./lib/next-command.js";
+export { carriesStarterText } from "./lib/starter-text.js";
 export { GeminiTextGenerator } from "./lib/providers/gemini.js";
 
 export { instancePathOf, runContentCli } from "./commands.js";

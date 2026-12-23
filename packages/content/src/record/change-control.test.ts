@@ -80,8 +80,8 @@ describe("ksor-generated-stale (KSP R23)", () => {
     expect(r!.why).toContain(COMMITTED_A);
     expect(r!.why).toContain(T1);
     expect(r!.why).toContain("R23");
-    expect(r!.fix).toContain("`generated.at`");
-    expect(r!.fix).toContain("`ksor.approval.at`");
+    // One command dates the text and approves it; two hand edits were asked for.
+    expect(r!.fix).toContain(`\`ksor approve ${PATH} --by human:<you>\``);
   });
 
   it("passes the same edit once generated.at advanced past every committed stable version", () => {

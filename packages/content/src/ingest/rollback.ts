@@ -44,6 +44,8 @@ export interface RollbackPlan {
   readonly returning: readonly string[];
   /** The reverse: readers lose these. */
   readonly leaving: readonly string[];
+  /** Served by both, with other words: these go back to the older text. */
+  readonly reverting: readonly string[];
   /** Would reach readers the current generation keeps them from. Always refuses. */
   readonly widened: readonly string[];
   /** The same, for a page that was moved as well: its old id, and where its text is now. */
@@ -202,6 +204,9 @@ export async function planRollback(
       sourceCommit: String(run.rows[0]?.source_commit ?? "unspecified"),
       returning: [...then.keys()].filter((id) => served(then, id) && !served(now, id)),
       leaving: [...now.keys()].filter((id) => served(now, id) && !served(then, id)),
+      reverting: both
+        .filter((d) => served(then, d.id) && served(now, d.id) && d.old.text !== d.current.text)
+        .map((d) => d.id),
       widened: both.filter((d) => widens(d.old, d.current)).map((d) => d.id),
       moved,
       exposed: [...then]
@@ -224,7 +229,7 @@ export async function assertRollbackAllowed(
       "ksor-rollback-widens",
       `generation ${plan.to} would show ${widened.length} document(s) to readers the current one keeps them from: ${widened.join(", ")}\n` +
         "  why: their `ksor.audience` was narrowed since, or they were withdrawn at a new address, and the older generation has neither\n" +
-        "  fix: put the text right in git and run your `refresh` script, or withdraw them first (`ksor takedown`, by the old address if a page moved, which withdraws any page there now as well)",
+        "  fix: put the text right in git and run your `refresh` script, or withdraw them first (`ksor takedown`, by the old address if a page moved, which withdraws any page there now as well; `--already-removed` when no page is there now)",
     );
   }
   if (plan.exposed.length > 0) {

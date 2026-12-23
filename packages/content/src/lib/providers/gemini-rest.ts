@@ -31,6 +31,7 @@
  */
 
 import type { GeminiEmbedClient, GeminiTextClient } from "./gemini.js";
+import { canSend, UNSENDABLE_KEY } from "./request-key.js";
 
 const DEFAULT_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
@@ -43,11 +44,14 @@ const DEFAULT_BASE = "https://generativelanguage.googleapis.com/v1beta";
  */
 export class GeminiHttpError extends Error {
   readonly status: number;
+  /** The vendor's `error.details[].reason`, when it sends one. */
+  readonly reason: string | null;
 
-  constructor(status: number, detail: string) {
+  constructor(status: number, detail: string, reason: string | null = null) {
     super(`Gemini API error ${status}: ${detail}`);
     this.name = "GeminiHttpError";
     this.status = status;
+    this.reason = reason;
   }
 }
 
@@ -67,9 +71,11 @@ async function post(
   timeoutMs: number,
 ): Promise<unknown> {
   const doFetch = opts.fetchImpl ?? fetch;
+  const headers = { "x-goog-api-key": apiKey, "content-type": "application/json" };
+  if (!canSend(headers)) throw new GeminiHttpError(401, UNSENDABLE_KEY);
   const res = await doFetch(`${opts.baseUrl ?? DEFAULT_BASE}${path}`, {
     method: "POST",
-    headers: { "x-goog-api-key": apiKey, "content-type": "application/json" },
+    headers,
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
   });
@@ -77,14 +83,21 @@ async function post(
   if (!res.ok) {
     // The vendor's own message when it sends one; the raw body when it does not.
     let detail = text.slice(0, 300);
+    let reason: string | null = null;
     try {
-      const parsed: unknown = JSON.parse(text);
-      const message = (parsed as { error?: { message?: unknown } }).error?.message;
-      if (typeof message === "string") detail = message;
+      const error = (JSON.parse(text) as { error?: { message?: unknown; details?: unknown } })
+        .error;
+      if (typeof error?.message === "string") detail = error.message;
+      if (Array.isArray(error?.details)) {
+        const named = (error.details as { reason?: unknown }[]).find(
+          (d) => typeof d?.reason === "string",
+        );
+        reason = (named?.reason as string | undefined) ?? null;
+      }
     } catch {
       /* not JSON — the truncated body is the best detail available */
     }
-    throw new GeminiHttpError(res.status, detail);
+    throw new GeminiHttpError(res.status, detail, reason);
   }
   return JSON.parse(text) as unknown;
 }

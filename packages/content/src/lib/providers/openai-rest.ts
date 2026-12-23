@@ -22,6 +22,8 @@
  *   which is the failure the framework's own width check would catch anyway.
  */
 
+import { canSend, UNSENDABLE_KEY } from "./request-key.js";
+
 /**
  * An HTTP-shaped failure carrying the status the retry classifier reads — and
  * the vendor's own error `type`, which the status alone does not distinguish.
@@ -49,6 +51,9 @@ export class OpenAiHttpError extends Error {
 /** A 429 that no amount of waiting resolves: the balance, not the rate. */
 export const PERMANENT_QUOTA = "insufficient_quota";
 
+/** The vendor repeats the first and last characters of the key it refuses. */
+const REPEATED_KEY = /( provided): \S*[^\s.]/;
+
 export interface OpenAiRestOptions {
   /** Injected in tests; defaults to global `fetch`. */
   readonly fetchImpl?: typeof fetch;
@@ -75,10 +80,12 @@ export function openAiRestEmbedClient(
   return {
     async embed(params) {
       const doFetch = opts.fetchImpl ?? fetch;
+      // The key in a HEADER, never a query string, which is logged.
+      const headers = { authorization: `Bearer ${apiKey}`, "content-type": "application/json" };
+      if (!canSend(headers)) throw new OpenAiHttpError(401, UNSENDABLE_KEY);
       const res = await doFetch(`${opts.baseUrl ?? DEFAULT_BASE}/embeddings`, {
         method: "POST",
-        // The key in a HEADER, never a query string, which is logged.
-        headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+        headers,
         body: JSON.stringify({
           model: params.model,
           input: [...params.input],
@@ -93,7 +100,7 @@ export function openAiRestEmbedClient(
         let kind: string | null = null;
         try {
           const err = (JSON.parse(text) as { error?: { message?: unknown; type?: unknown } }).error;
-          if (typeof err?.message === "string") detail = err.message;
+          if (typeof err?.message === "string") detail = err.message.replace(REPEATED_KEY, "$1");
           if (typeof err?.type === "string") kind = err.type;
         } catch {
           /* not JSON — the truncated body is the best detail available */

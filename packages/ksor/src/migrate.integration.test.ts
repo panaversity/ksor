@@ -1213,6 +1213,28 @@ describe("ksor migrate — the adopter's own gate", () => {
     expect(check.status, check.stderr).toBe(0);
   });
 
+  // An npm project made a minute earlier was offered `pnpm check` in place of
+  // the `npm run check` its own scaffold had written.
+  it.each(["pnpm/11.0.0", "npm/11.0.0"])("has nothing to offer a new project (%s)", (agent) => {
+    const parent = mkdtempSync(path.join(tmpdir(), "ksor-migrate-new-"));
+    roots.push(parent);
+    const made = spawnSync(process.execPath, [distCli, "init", "acme"], {
+      cwd: parent,
+      encoding: "utf8",
+      env: { ...process.env, npm_config_user_agent: agent },
+    });
+    expect(made.status, made.stderr).toBe(0);
+    const r = spawnSync(process.execPath, [distCli, "migrate", "--actor", ACTOR], {
+      cwd: path.join(parent, "acme"),
+      encoding: "utf8",
+      // The scaffold names this variable, and the database behind it is not this project's.
+      env: { ...process.env, KSOR_DB_URL: undefined },
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).not.toMatch(/^(---|\+\+\+) /m);
+    expect(r.stdout).toContain("nothing to migrate");
+  });
+
   it("drops the export-denylist script and the build step that called it", () => {
     const root = repo(files);
     const r = run(root, "migrate", "--write", "--actor", ACTOR);

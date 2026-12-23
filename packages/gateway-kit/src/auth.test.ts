@@ -119,6 +119,27 @@ describe("buildAuth postures (the smoke-test list)", () => {
     expect(() => buildAuth({})).toThrowError(AuthConfigError);
   });
 
+  it("names every variable sign-in needs, and the open setting that fits the address", () => {
+    const said = (loopback: boolean): string => {
+      try {
+        buildAuth({}, { loopback });
+      } catch (error) {
+        return (error as Error).message;
+      }
+      return "it booted";
+    };
+    for (const text of [said(true), said(false)]) {
+      for (const name of ["KSOR_SSO_URL", "KSOR_MCP_RESOURCE_URL", "KSOR_JWT_ALLOWED_AUDIENCES"]) {
+        expect(text).toContain(name);
+      }
+    }
+    expect(said(true)).toContain("KSOR_AUTH=disabled-local");
+    // Offered on a public address it leads to a second refusal, and on a
+    // Worker it can never be used at all.
+    expect(said(false)).not.toContain("disabled-local");
+    expect(said(false)).toContain("KSOR_AUTH=disabled-public");
+  });
+
   it("an empty audience allowlist refuses to boot (confused deputy)", () => {
     const env = { ...SSO_ENV, KSOR_JWT_ALLOWED_AUDIENCES: " , ," };
     expect(() => buildAuth(env)).toThrowError(AuthConfigError);

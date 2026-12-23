@@ -396,11 +396,30 @@ describe("ksor init — acceptance (spec clauses 1-3)", () => {
     expect(staged).toEqual([]);
   });
 
-  it("skips git init when already inside a repository", () => {
+  /**
+   * The emitted publishing job and every printed command say `main`, and a
+   * stock git still starts on `master`: the first push then publishes nothing.
+   */
+  it("starts on `main`, whatever this machine's git calls a first branch", () => {
+    const dir = workDir();
+    const config = path.join(dir, "trunk.gitconfig");
+    writeFileSync(config, "[init]\n\tdefaultBranch = trunk\n");
+    const result = spawnSync(process.execPath, [distCli, "init", "my-sor"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, GIT_CONFIG_GLOBAL: config },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(branchOf(path.join(dir, "my-sor"))).toBe("refs/heads/main");
+  });
+
+  it("leaves a repository that already exists alone: no second one, and its branch keeps its name", () => {
     const dir = workDir();
     spawnSync("git", ["init", "--quiet"], { cwd: dir });
+    spawnSync("git", ["symbolic-ref", "HEAD", "refs/heads/trunk"], { cwd: dir });
     runInit(["my-sor"], dir);
     expect(existsSync(path.join(dir, "my-sor", ".git"))).toBe(false);
+    expect(branchOf(dir)).toBe("refs/heads/trunk");
   });
 
   it("runs on this Node, and says so by not refusing it", () => {
@@ -427,6 +446,10 @@ describe("ksor init — acceptance (spec clauses 1-3)", () => {
     expect(result.stderr).not.toContain("git was not found");
   });
 });
+
+function branchOf(dir: string): string {
+  return spawnSync("git", ["symbolic-ref", "HEAD"], { cwd: dir, encoding: "utf8" }).stdout.trim();
+}
 
 describe("ksor init — refusals (spec clause 2)", () => {
   function expectRefusal(result: ReturnType<typeof runInit>, slug: string) {

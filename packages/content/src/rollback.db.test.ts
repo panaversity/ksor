@@ -123,7 +123,10 @@ describe.runIf(adminDsn !== "")("rolling back, and forgetting readers (db)", () 
     expect(r.text).toContain("generation 2 -> 1");
     expect(r.text).toMatch(/get back: +knowledge\/shipping/);
     expect(r.text).toMatch(/lose: +knowledge\/returns/);
-    expect(r.text).toContain("nothing changed");
+    // The usual reason to roll back is one page with the wrong text, and the
+    // preview used to say nothing about it.
+    expect(r.text).toMatch(/older text: +knowledge\/refunds\n/);
+    expect(r.text).toContain("nothing has been applied yet");
     expect(await active()).toBe(2);
   });
 
@@ -235,6 +238,7 @@ describe.runIf(adminDsn !== "")("rolling back, and forgetting readers (db)", () 
     expect(refused.code, refused.text).toBe(1);
     expect(refused.text).toContain("ksor-rollback-widens");
     expect(refused.text).toContain("knowledge/shipping (now knowledge/staff-shipping)");
+    expect(refused.text, "the remedy, as the verb accepts it").toContain("`--already-removed`");
 
     const denied = await run(
       "takedown",
@@ -244,6 +248,7 @@ describe.runIf(adminDsn !== "")("rolling back, and forgetting readers (db)", () 
       "human:ciso",
       "--reason",
       "now for staff",
+      "--already-removed",
       "knowledge/shipping",
     );
     expect(denied.code, denied.text).toBe(0);
