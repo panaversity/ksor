@@ -1794,33 +1794,39 @@ gateway` package, serve-by-spawn) is superseded._
     be a key of their own and not a comment.
 
 41. **A page the record carries runs apart from the site that serves it**
-    (2026-12-23). An `x.sim.html` runs scripts and was published as an ordinary
-    page of the site, so whoever wrote it was trusted with everything a
-    signed-in reader can do. The build now publishes a small page of ksor's
-    that holds the author's as text and shows it in a frame that belongs to no
-    site.
+    (2026-12-23). An `x.sim.html` runs its author's scripts, and a record can
+    carry one from somebody the site would not trust with a reader's sign-in.
+    The build now publishes a small page of ksor's that holds the author's as
+    text and shows it in a frame that belongs to no site.
 
     **Isolated in the published page, not in the component around it.** The
     page has an address of its own, so a reader can open it with no document
     around it, and `components/embed.tsx` is the adopter's to change (decision
     4). One place holds whoever opens the page and however.
 
-    **It keeps every other permission a page has.** Its saved data is its own,
-    per page, held by the outer page and bounded. The two speak over a channel
-    opened once for each frame; the outer page checks the sender, the exact
-    shape and the size of every message, and evaluates none.
+    **The frame gives a page what an ordinary page has, except the site's
+    origin and moving the reader's tab without a click.** Inside a document the
+    component's own frame is narrower, as it was: no forms, dialogs or
+    downloads. Saved data is kept by the outer page, separately for each
+    carried page and bounded, and only when this site holds the page or it is
+    opened on its own. The two speak over a channel opened once for each frame;
+    the outer page checks who opens it, and the shape and size of every
+    message, and evaluates none.
 
     **An SVG in the record must be only a picture** (`ksor-asset-active`),
     because the site serves it at an address too. Entity declarations are
-    admitted: old Illustrator files carry them.
+    admitted: old Illustrator files carry them. `foreignObject` is not, so an
+    Illustrator file saved with its editing data has to be exported again.
 
-    Costs: IndexedDB, cookies and requests to the site itself are refused; what
+    Costs: IndexedDB, cookies and requests to the site itself are refused;
+    another site framed inside a carried page has no storage there; what
     readers saved before is not carried over; a component that exchanges
-    messages with its page has to change; a carried page needs JavaScript. Held
-    in a real browser by `sim-isolation.integration.test.ts`, Chromium only.
-    Contract: `specs/ksor/init/spec.md` (record purity) and
-    `specs/ksor/record/spec.md` §6. Reversed if browsers offer a way to serve
-    one page of a site as another origin without a frame.
+    messages with its page has to change; a carried page needs JavaScript and
+    must be UTF-8. Held in a real browser by
+    `sim-isolation.integration.test.ts`, Chromium only. Contract:
+    `specs/ksor/init/spec.md` (record purity) and `specs/ksor/record/spec.md`
+    §6. Reversed if browsers offer a way to serve one page of a site as another
+    origin without a frame.
 
 **Open questions — decide independently when the work arrives:** ~~how
 retrieval and abstention are implemented for `serve`~~ — decided 2026-08-19,

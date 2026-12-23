@@ -382,19 +382,21 @@ ksor's that shows it in a frame belonging to no site (decision 41). Played in
 its document or opened on its own, it cannot read the site's cookies, storage
 or pages, or act as a signed-in reader. It keeps its own saved data (about
 500,000 characters in each store), fits the document to its height, and scrolls
-only its own boxes. Carried pages also open under `KSOR_BASE_PATH`.
+only its own boxes. Forms, dialogs and downloads work only when it is opened on
+its own. Carried pages also open under `KSOR_BASE_PATH`.
 
 An SVG that could run code is refused as `ksor-asset-active` by `pnpm check`,
 `ksor build` and `ksor ingest`.
 
 An existing project gets the page change with `ksor migrate --write-site`. A
-site that changed `components/embed.tsx` is protected too, but one that
-exchanges messages with its page must change that component; the release note
-says how.
+site that changed `components/embed.tsx` is protected too once it has done
+that, but a component that exchanges messages with its page must change; the
+release note says how.
 
 Held by `sim-isolation.integration.test.ts` in Chromium. Firefox and WebKit
-have not been tried. Walked on a scaffold built from the packed tarball with
-three real exam pages, with and without a sub-path.
+have not been tried. Walked on a new scaffold with three real exam pages, with
+and without a sub-path, and on a 0.0.74 project with a changed component,
+upgraded and rebuilt.
 
 ### The agent server's checks and names (after 0.0.74)
 
