@@ -67,7 +67,7 @@ export function RecordIndex({
 
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <span className="font-display text-lg leading-snug font-semibold tracking-[-0.008em] transition-colors group-hover:text-fd-primary">
+                    <span className="ksor-words font-display text-lg leading-snug font-semibold tracking-[-0.008em] transition-colors group-hover:text-fd-primary">
                       {entry.title}
                     </span>
                     {entry.badge === null ? null : (
@@ -80,7 +80,7 @@ export function RecordIndex({
                   </span>
 
                   {entry.description === null ? null : (
-                    <span className="mt-1 block text-sm text-pretty text-fd-muted-foreground">
+                    <span className="ksor-words mt-1 block text-sm text-pretty text-fd-muted-foreground">
                       {entry.description}
                     </span>
                   )}

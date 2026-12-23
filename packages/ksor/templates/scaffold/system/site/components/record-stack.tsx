@@ -57,12 +57,12 @@ export function RecordStack({
           {lead.badge === null ? null : <StatusChip badge={lead.badge} />}
         </div>
 
-        <h2 className="mt-4 font-display text-2xl leading-snug font-semibold tracking-[-0.008em] transition-colors group-hover:text-fd-primary">
+        <h2 className="ksor-words mt-4 font-display text-2xl leading-snug font-semibold tracking-[-0.008em] transition-colors group-hover:text-fd-primary">
           {lead.title}
         </h2>
 
         {lead.description === null ? null : (
-          <p className="mt-3 text-sm/relaxed text-pretty text-[var(--ksor-cover-muted)]">
+          <p className="ksor-words mt-3 text-sm/relaxed text-pretty text-[var(--ksor-cover-muted)]">
             {lead.description}
           </p>
         )}
@@ -93,7 +93,7 @@ export function RecordStack({
           }}
         >
           <span className="flex items-baseline justify-between gap-4">
-            <span className="truncate font-display text-base font-medium transition-colors group-hover:text-fd-primary">
+            <span className="ksor-words truncate font-display text-base font-medium transition-colors group-hover:text-fd-primary">
               {entry.title}
             </span>
             {/* The card's own ink, not the muted one: these cards are faded,
