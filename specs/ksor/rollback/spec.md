@@ -31,12 +31,13 @@ transaction and writes a `generation_activated` row carrying the actor and
 | `ksor-rollback-exposes` | the older one holds a frontmatter key since made private        |
 | `ksor-rolled-back`      | `ksor ingest` of the build or the commit that was rolled back   |
 
-`ksor-rollback-widens` also covers a page that was MOVED and narrowed. Its id is
-new, so the text is compared: a document readers would get back is refused when a
-current one has the same words and a narrower audience, unless the words are
-still served to everyone the older one admitted. It names the old address and the
-new one. What it cannot catch is a page that was moved, narrowed AND edited,
-because then nothing says the two are one page.
+`ksor-rollback-widens` also covers a page that was MOVED, then narrowed or
+withdrawn. Its id is new, so the text is compared: a document the older
+generation serves is refused when a current one has the same words and a narrower
+audience, or was withdrawn, unless the words are still served to everyone the
+older one admitted. That holds too when another page has the old address now. It
+names the old address and the new one. What it cannot catch is a page that was
+moved AND edited, because then nothing says the two are one page.
 
 The door's own governance checks also run on the older generation first, so a
 rollback cannot select one `ksor serve` would refuse to start on. A publish that

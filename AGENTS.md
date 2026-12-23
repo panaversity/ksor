@@ -509,7 +509,7 @@ gateway` package, serve-by-spawn) is superseded._
     `ksor-content`, exact-pinned and MIT: the parser the page is built on, so
     that what counts as a note is what the page does not show. They are bundled
     into the CLI and absent from the Worker and the gateway. The emitted site
-    declares them too. The licence of every package inlined into `dist/` ships
+    declares them too. The licence of every package inlined into the CLI ships
     in `dist/THIRD-PARTY-LICENSES.txt`, written from what was bundled._
 
 13. **The content gateway's HTTP door composes the SDK's Web-standard
@@ -1740,10 +1740,12 @@ gateway` package, serve-by-spawn) is superseded._
     hold keeps a correct record from publishing.
 
     _Revision 2026-12-23: `ksor-rollback-widens` also covers a page that was
-    moved and narrowed. A moved page has a new id, so the text is compared as
-    well. A page moved, narrowed AND edited is not caught, and the docs say so.
-    Editors' notes in the older generation are counted and never refused: a
-    wrong page out now is worse than an old comment (decision 40)._
+    moved and then narrowed or withdrawn, whatever has its old address now. A
+    moved page has a new id, so every page the older generation serves is
+    compared by its text as well. A page that was moved AND edited is not
+    caught, and the docs say so. Editors' notes in the older generation are
+    counted and never refused: a wrong page out now is worse than an old
+    comment (decision 40)._
 
 38. **Reader history may expire; the record's own acts may not** (owner,
     2026-12-23). `retrieval_log` names people, and nothing could delete a row of
@@ -1768,59 +1770,68 @@ gateway` package, serve-by-spawn) is superseded._
     be throttled by a default; an unreadable value refuses to start. Reversed to
     a shared counter if an exact ceiling is ever what somebody needs.
 
-40. **An editor's note is never published** (owner, 2026-12-23, from the
+40. **An editor's note is not published** (owner, 2026-12-23, from the
     AgentFactory v2 team's review). A page never showed `<!-- … -->`, an unused
     `[//]: # (…)` or a `#` comment in the frontmatter, but the Markdown copies,
-    `llms-full.txt`, the search index, the bundles and the agent server all
-    carried them, so an agent could pass on an editor's open question as the
-    record's word.
+    `llms-full.txt`, the search index, the bundles and the agent server carried
+    them, so an agent could pass on an editor's open question as the record's
+    word.
 
     **Emptied, not cut.** The mark stays (`<!-- -->`), because it can hold two
-    lists apart; in a heading it goes whole, where any comment stops the site
-    build. Withheld where a publication is made, at decision 33's three places.
-    Notes are found by the parsers that read the page and the frontmatter,
-    never by a pattern, so a comment in a code sample stays.
+    lists apart; in a heading the comment goes whole, because any comment there
+    stops the site build. Withheld where a publication is made, at decision
+    33's three places. Notes are found by the parsers that read the page and
+    the frontmatter, never by a pattern over the whole text, so a comment in a
+    code sample stays.
 
     **What `read` promises changed with it:** the author's bytes less the notes
     and the private keys, where it said byte-exact.
 
-    Measured on a copy of a 723-file book: 120 files hold notes, and every one
-    compiles to the same page as before. Costs: an agent no longer sees
+    Measured on a copy of a book of 803 Markdown files: 120 hold notes, and
+    every one parses to the same page as before. Costs: an agent no longer sees
     anything written in a comment; the CLI grows by about 340 KB; a server goes
-    on serving the old text until the record is published again;
-    `instance.md`'s body is sent as written. It is publication, not secrecy: a
-    clone still holds every note. Contract: `specs/ksor/record/spec.md` §4.
-    Reversed if records turn out to need comments that agents read, which would
-    be a key of their own and not a comment.
+    on serving the old text until the record is published again, and for up to
+    30 minutes more to a conversation already under way. **One exception:** the
+    body of `instance.md` is the agent server's instructions and is sent as
+    written. It is publication, not secrecy: a clone still holds every note.
+    Contract: `specs/ksor/record/spec.md` §4. Reversed if records turn out to
+    need comments that agents read, which would be a key of their own and not a
+    comment.
 
 41. **A page the record carries runs apart from the site that serves it**
-    (2026-12-23). An `x.sim.html` runs scripts and was published as an ordinary
-    page of the site, so whoever wrote it was trusted with everything a
-    signed-in reader can do. The build now publishes a small page of ksor's
-    that holds the author's as text and shows it in a frame that belongs to no
-    site.
+    (2026-12-23). An `x.sim.html` runs its author's scripts, and a record can
+    carry one from somebody the site would not trust with a reader's sign-in.
+    The build now publishes a small page of ksor's that holds the author's as
+    text and shows it in a frame that belongs to no site.
 
     **Isolated in the published page, not in the component around it.** The
     page has an address of its own, so a reader can open it with no document
     around it, and `components/embed.tsx` is the adopter's to change (decision
     4). One place holds whoever opens the page and however.
 
-    **It keeps every other permission a page has.** Its saved data is its own,
-    per page, held by the outer page and bounded. The two speak over a channel
-    opened once for each frame; the outer page checks the sender, the exact
-    shape and the size of every message, and evaluates none.
+    **The frame gives a page what an ordinary page has, except the site's
+    origin and moving the reader's tab without a click.** Inside a document the
+    component's own frame is narrower, as it was: no forms, dialogs or
+    downloads. Saved data is kept by the outer page, separately for each
+    carried page and bounded, and only when this site holds the page or it is
+    opened on its own. The two speak over a channel opened once for each frame;
+    the outer page checks who opens it, and the shape and size of every
+    message, and evaluates none.
 
     **An SVG in the record must be only a picture** (`ksor-asset-active`),
     because the site serves it at an address too. Entity declarations are
-    admitted: old Illustrator files carry them.
+    admitted: old Illustrator files carry them. `foreignObject` is not, so an
+    Illustrator file saved with its editing data has to be exported again.
 
-    Costs: IndexedDB, cookies and requests to the site itself are refused; what
+    Costs: IndexedDB, cookies and requests to the site itself are refused;
+    another site framed inside a carried page has no storage there; what
     readers saved before is not carried over; a component that exchanges
-    messages with its page has to change; a carried page needs JavaScript. Held
-    in a real browser by `sim-isolation.integration.test.ts`, Chromium only.
-    Contract: `specs/ksor/init/spec.md` (record purity) and
-    `specs/ksor/record/spec.md` §6. Reversed if browsers offer a way to serve
-    one page of a site as another origin without a frame.
+    messages with its page has to change; a carried page needs JavaScript and
+    must be UTF-8. Held in a real browser by
+    `sim-isolation.integration.test.ts`, Chromium only. Contract:
+    `specs/ksor/init/spec.md` (record purity) and `specs/ksor/record/spec.md`
+    §6. Reversed if browsers offer a way to serve one page of a site as another
+    origin without a frame.
 
 42. **The site's search is our own index, split by word** (2026-12-23).
     Fumadocs' engine has one shape: the browser downloads the whole index, then

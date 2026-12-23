@@ -48,9 +48,9 @@ const MAYBE = /<!--|\[\s*\/\/\s*\]:|\]:[\s>]*(?:#|<#?>)/;
 /** To its `-->`, or to the last word of the HTML it is in when nothing closes it. */
 const COMMENT = /<!--[\s\S]*?(?:-->|(?=\s*$))/g;
 
-/** HTML that runs to a closing mark of its own, wherever that is. */
+/** HTML that runs to a mark of its own, over blank lines, and the marks that end such HTML. */
 const RUNS_TO_ITS_MARK = /^\s*<(?:script|pre|style|textarea|\?|!(?!--))/i;
-const A_CLOSING_MARK = /<\/|\?>|\]\]>/;
+const MARKS = /<\/(?:script|pre|style|textarea)>|\?>|\]\]>/gi;
 
 function splice(text: string, edits: readonly Edit[]): string {
   let out = "";
@@ -62,17 +62,17 @@ function splice(text: string, edits: readonly Edit[]): string {
   return out + text.slice(at);
 }
 
-/** The comments in one piece of HTML, emptied. */
+/**
+ * The comments in one piece of HTML, emptied. One that holds the mark its block
+ * ends at gives it back, or the page after it would be read as part of the block.
+ */
 function emptied(html: string, start: number): Edit[] {
   const marked = RUNS_TO_ITS_MARK.test(html);
-  return [...html.matchAll(COMMENT)].flatMap((m) => {
-    const note = m[0];
-    // Emptying this one would take the mark that ends its block, and the page
-    // after it would be read as part of the block.
-    if (marked && (!note.endsWith("-->") || A_CLOSING_MARK.test(note))) return [];
-    const at = start + m.index;
-    return [{ start: at, end: at + note.length, text: EMPTY_COMMENT }];
-  });
+  return [...html.matchAll(COMMENT)].map((m) => ({
+    start: start + m.index,
+    end: start + m.index + m[0].length,
+    text: EMPTY_COMMENT + (marked ? (m[0].match(MARKS) ?? []).join("") : ""),
+  }));
 }
 
 /**

@@ -382,19 +382,21 @@ ksor's that shows it in a frame belonging to no site (decision 41). Played in
 its document or opened on its own, it cannot read the site's cookies, storage
 or pages, or act as a signed-in reader. It keeps its own saved data (about
 500,000 characters in each store), fits the document to its height, and scrolls
-only its own boxes. Carried pages also open under `KSOR_BASE_PATH`.
+only its own boxes. Forms, dialogs and downloads work only when it is opened on
+its own. Carried pages also open under `KSOR_BASE_PATH`.
 
 An SVG that could run code is refused as `ksor-asset-active` by `pnpm check`,
 `ksor build` and `ksor ingest`.
 
 An existing project gets the page change with `ksor migrate --write-site`. A
-site that changed `components/embed.tsx` is protected too, but one that
-exchanges messages with its page must change that component; the release note
-says how.
+site that changed `components/embed.tsx` is protected too once it has done
+that, but a component that exchanges messages with its page must change; the
+release note says how.
 
 Held by `sim-isolation.integration.test.ts` in Chromium. Firefox and WebKit
-have not been tried. Walked on a scaffold built from the packed tarball with
-three real exam pages, with and without a sub-path.
+have not been tried. Walked on a new scaffold with three real exam pages, with
+and without a sub-path, and on a 0.0.74 project with a changed component,
+upgraded and rebuilt.
 
 ### The agent server's checks and names (after 0.0.74)
 
@@ -443,19 +445,21 @@ from this file.
 ### Editors' notes are not published (after 0.0.74)
 
 Decision 40. `<!-- … -->`, unused `[//]: # (…)` lines and `#` comments in
-frontmatter or a companion file are withheld at site staging, `ksor build
---bundles` and `ksor ingest`. A server published by an older ksor goes on
-serving them until the record is published again; an existing site needs `ksor
-migrate --write-site` and an install. A comment in a heading no longer breaks
+frontmatter or a YAML companion file reach no page, Markdown copy, search
+index, bundle or database row. A server published by an older ksor goes on
+serving them until the record is published again. An existing site must be
+updated with `ksor migrate --write-site --write` and an install; until then its
+build refuses (`ksor-site-outdated`). A comment in a heading no longer breaks
 the site build. Not covered: the body of `instance.md`, which is sent to agents
 as written.
 
 **`ksor ingest`** publishes a frontmatter-only change under the same commit. It
 used to report `unchanged`.
 
-**`ksor rollback`** refuses a page that was moved and narrowed since, by
-comparing its text, and says how many documents in the older version hold
-notes. A page also edited is not caught.
+**`ksor rollback`** refuses to bring back a page that was moved and then
+narrowed or withdrawn, also when another page has its old address now. It knows
+the page by its text, so one that was also edited is not caught. It says how
+many documents in the older version hold notes.
 
 ### Claude Code asks before it approves (after 0.0.74)
 

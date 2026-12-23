@@ -252,6 +252,46 @@ describe.runIf(adminDsn !== "")("rolling back, and forgetting readers (db)", () 
     await pool.query("DELETE FROM takedown_denylist WHERE tenant_id = $1", [T]);
   });
 
+  it("refuses it when another page has taken the moved one's address", async () => {
+    const staff = ["staff"];
+    expect((await run("ingest", "--instance", record(good, "", staff), "--flip")).code).toBe(0);
+    const split = record(
+      {
+        "shipping.md": doc("Shipping", "Ask us about shipping."),
+        "staff-shipping.md": doc("Shipping", "Shipping takes a week.", staff),
+      },
+      "",
+      staff,
+    );
+    const published = await run("ingest", "--instance", split, "--flip");
+    expect(published.code, published.text).toBe(0);
+    const r = await run("rollback", "--instance", split, "--apply", "--actor", "human:ops");
+    expect(r.code, r.text).toBe(1);
+    expect(r.text).toContain("ksor-rollback-widens");
+    expect(r.text).toContain("knowledge/shipping (now knowledge/staff-shipping)");
+  });
+
+  // Another page had the new address in the older version, so the check that every
+  // takedown matches a document there has nothing to say. The same is true of a
+  // page moved into a folder that is withdrawn as a whole.
+  it("refuses it for a page that was moved, then withdrawn at its new address", async () => {
+    const before = record({
+      "shipping.md": good["shipping.md"],
+      "delivery.md": doc("Delivery", "We deliver."),
+    });
+    expect((await run("ingest", "--instance", before, "--flip")).code).toBe(0);
+    const moved = record({ "refunds.md": good["refunds.md"], "delivery.md": good["shipping.md"] });
+    expect((await run("ingest", "--instance", moved, "--flip")).code).toBe(0);
+    const by = ["--actor", "human:ciso", "--reason", "withdrawn"];
+    const denied = await run("takedown", "--instance", moved, ...by, "knowledge/delivery");
+    expect(denied.code, denied.text).toBe(0);
+    const r = await run("rollback", "--instance", moved, "--apply", "--actor", "human:ops");
+    await pool.query("DELETE FROM takedown_denylist WHERE tenant_id = $1", [T]);
+    expect(r.code, r.text).toBe(1);
+    expect(r.text).toContain("ksor-rollback-widens");
+    expect(r.text).toContain("knowledge/shipping (now knowledge/delivery)");
+  });
+
   it("allows it for a page that moved and is still for everybody", async () => {
     expect((await run("ingest", "--instance", record(good), "--flip")).code).toBe(0);
     const moved = record({
@@ -260,6 +300,22 @@ describe.runIf(adminDsn !== "")("rolling back, and forgetting readers (db)", () 
     });
     expect((await run("ingest", "--instance", moved, "--flip")).code).toBe(0);
     const r = await run("rollback", "--instance", moved, "--apply", "--actor", "human:ops");
+    expect(r.code, r.text).toBe(0);
+  });
+
+  it("does not take two pages with no words for one page that moved", async () => {
+    const staff = ["staff"];
+    const empty = (audience: readonly string[]): string =>
+      profileDoc({ title: "Later", audience, body: "" });
+    const before = record(
+      { "refunds.md": good["refunds.md"], "later.md": empty(["public"]) },
+      "",
+      staff,
+    );
+    expect((await run("ingest", "--instance", before, "--flip")).code).toBe(0);
+    const after = record({ "refunds.md": good["refunds.md"], "plans.md": empty(staff) }, "", staff);
+    expect((await run("ingest", "--instance", after, "--flip")).code).toBe(0);
+    const r = await run("rollback", "--instance", after, "--apply", "--actor", "human:ops");
     expect(r.code, r.text).toBe(0);
   });
 

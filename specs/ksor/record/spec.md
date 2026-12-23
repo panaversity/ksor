@@ -369,6 +369,9 @@ withheld at the same three places. Rules:
 - It is publication, not secrecy, as above. The body `build.lock.json` hashes
   and change control compares is the file as written, so editing a note in a
   `stable` document is an edit like any other.
+- The site build reads the published text, so the line number in a message about
+  maths or a diagram counts from that. It is smaller than the author's when a
+  longer note or a private key was withheld above it.
 - `instance.md` is not a document. Its body is the agent server's instructions
   and is sent whole, notes included.
 
