@@ -132,6 +132,15 @@ describe("ksor build — acceptance 1: the conformant record", () => {
 
 /** specs/ksor/moved-pages/spec.md §4, against the lock a build before the move committed. */
 describe("ksor build — an address that is gone", () => {
+  it("is not named while no build was ever committed: nothing had been published", () => {
+    const root = repo();
+    build(root);
+    rmSync(path.join(root, "knowledge/policies/board-pay.md"));
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).not.toContain("are gone");
+  });
+
   it("is named on every build until it is dealt with, and so is where its text went", () => {
     const root = repo();
     build(root);
@@ -155,6 +164,32 @@ describe("ksor build — an address that is gone", () => {
     const r = build(root);
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).not.toContain("are gone");
+  });
+});
+
+describe("ksor build — a page that was public and is not now", () => {
+  it("is named, with how long it can still be read; an uncommitted build published nothing", () => {
+    const root = repo();
+    const doc = path.join(root, "knowledge/policies/board-pay.md");
+    const restricted = readFileSync(doc, "utf8");
+    const open = restricted.replace("audience: [internal]", "audience: [public]");
+    expect(open).not.toBe(restricted);
+    const said = "policies/board-pay.md — now for internal only";
+    writeFileSync(doc, open);
+    build(root);
+    writeFileSync(doc, restricted);
+    expect(build(root).stdout).not.toContain(said);
+
+    writeFileSync(doc, open);
+    build(root);
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "published");
+    writeFileSync(doc, restricted);
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain(said);
+    expect(r.stdout).toContain("stays online until you publish the website again");
+    expect(JSON.parse(build(root, "--json").stdout).notices.join("\n")).toContain(said);
   });
 });
 
@@ -239,7 +274,10 @@ describe("ksor build — acceptance 1: the emitted starter", () => {
     expect(r.stdout).toContain("cannot be traced back to a reviewed commit");
     expect(r.stdout).toContain("instance.md still carries the starter text");
     expect(r.stdout, "the remedy, not just the fault").toContain(
-      "fix: commit the record (git add knowledge && git commit) and re-run",
+      "next: commit the record (git add -A && git commit)",
+    );
+    expect(r.stdout, "building before the first commit is the documented order").not.toMatch(
+      /fix:|are gone/,
     );
     // And --strict still says so, by name.
     const strict = build(root, "--as-of", AS_OF, "--strict");
@@ -541,12 +579,13 @@ describe("ksor build — acceptance 3: refusals write nothing", () => {
     const loose = build(root);
     expect(loose.status, loose.stderr).toBe(0);
     expect(lockOf(root).dirty).toBe(true);
-    // What the lock's `dirty: true` MEANS, said once, where the reader is.
-    // The stamp used to be the word `(dirty)` appended to the summary line,
-    // defined in no human-facing document (first-hour walkthrough, 2026-08-26).
-    expect(loose.stdout, loose.stdout).toContain(`source: ${lockOf(root).source_commit} (dirty)`);
-    expect(loose.stdout).toContain("does not contain the bytes this build published");
-    expect(loose.stdout).toContain("fix: commit the inputs");
+    // What the lock's `dirty: true` MEANS, where the reader is, and never as a
+    // fault: build, then commit, is the order the documents give.
+    expect(loose.stdout, loose.stdout).toContain(
+      `source: ${lockOf(root).source_commit}, plus changes that are not committed yet`,
+    );
+    expect(loose.stdout).toContain("next: commit them with build.lock.json");
+    expect(loose.stdout).not.toContain("fix:");
   });
 
   /**
@@ -1605,7 +1644,7 @@ describe("ksor build says what its own snapshot will stop being true", () => {
     expect(r.status).toBe(0);
     // The EARLIEST future instant in the fixture: effective_from before stale_after.
     expect(r.stdout, r.stdout).toContain("at 2026-09-01T00:00:00.000Z");
-    expect(r.stdout, r.stdout).toMatch(/cannot re-decide itself/);
+    expect(r.stdout, r.stdout).toContain("published files do not change by themselves");
   });
 
   it("reports a document already past its stale_after, and still exits 0", () => {

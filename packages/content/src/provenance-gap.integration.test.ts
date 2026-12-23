@@ -20,7 +20,7 @@ import path from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { dirtyNotice, PROVENANCE_GAPS, provenanceGap, provenanceNotice } from "./commands.js";
+import { PROVENANCE_GAPS, provenanceGap, provenanceNotice } from "./commands.js";
 
 const made: string[] = [];
 const dir = (prefix: string): string => {
@@ -107,14 +107,6 @@ describe("provenanceNotice", () => {
       ).not.toContain("--source-commit");
     }
     expect(PROVENANCE_GAPS.length, "every gap was actually visited").toBeGreaterThan(0);
-  });
-
-  it("…and `dirtyNotice` does not offer an ingest reader a build-only flag either", () => {
-    expect(dirtyNotice("abc123", "build")).toContain("--strict");
-    expect(
-      dirtyNotice("abc123", "generation"),
-      "`--strict` is a `ksor build` flag; `ksor ingest --strict` is `error: bad-args`",
-    ).not.toContain("--strict");
   });
 
   it("…and still offers it to `ingest`, which does accept it", () => {

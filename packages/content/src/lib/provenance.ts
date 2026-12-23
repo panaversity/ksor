@@ -104,7 +104,7 @@ export function provenanceNotice(
     case "no-commit":
       return (
         `source: unspecified — knowledge/ is in a git repository with no commits yet, ${why}.\n` +
-        "  fix: commit the record (git add knowledge && git commit) and re-run"
+        `  next: commit the record (git add -A && git commit). The ${offersSourceCommit ? "publish" : "build"} after that records the commit.`
       );
     case "no-repo":
       // TWO causes, and only one of them is "you never made a repository".
@@ -169,27 +169,16 @@ export function detectSourceCommit(knowledgeDir: string | undefined): string {
 }
 
 /**
- * What a `dirty` stamp MEANS, for the reader who has one.
+ * What `dirty: true` in `build.lock.json` MEANS, said by `ksor build`.
  *
- * `build.lock.json` records `dirty: true` and the summary line used to append
- * the bare word `(dirty)` — which no document this project ships defines. The
- * commit IS named here, and that is exactly why the sentence is owed: a lock
- * naming a commit whose bytes are not what was published is the one shape of
- * this record that looks like provenance and is not.
+ * The commit is named, and that is why the rest is owed: a lock naming a commit
+ * that does not hold what was published looks like provenance and is not. It is
+ * no fault either, because build and then commit is the documented order, so it
+ * says what comes next and not what to fix.
  */
-export function dirtyNotice(commit: string, subject: "generation" | "build" = "build"): string {
-  // `--strict` is a `ksor build` flag, and this function takes the same
-  // `subject` its sibling does — so a `generation` caller would have printed an
-  // ingest reader a build command, or invited them to try `ksor ingest
-  // --strict` and get `error: bad-args`. Latent today (only `build` calls it),
-  // and named here rather than left for whoever adds the second caller: the
-  // same defect in `provenanceNotice` was NOT latent and reached a shipped
-  // message.
-  const strict =
-    subject === "build" ? "; `ksor build --strict` refuses this state instead of stamping it" : "";
+export function dirtyNotice(commit: string): string {
   return (
-    `source: ${commit} (dirty) — an input differs from that commit, so it does not contain ` +
-    `the bytes this ${subject} published.\n` +
-    `  fix: commit the inputs (git add -A && git commit) and re-run${strict}`
+    `source: ${commit}, plus changes that are not committed yet, so that commit does not hold everything this build published.\n` +
+    "  next: commit them with build.lock.json (git add -A && git commit). The build after that records the new commit."
   );
 }

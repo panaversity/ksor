@@ -50,8 +50,9 @@ import {
 import { exitCodes } from "../index.js";
 import { bundleDigest, planBundles, type Bundle } from "./bundles.js";
 import { gitFacts, ignoredGovernance, type GitFacts } from "./git.js";
-import { heldBackNotice } from "./held-back.js";
+import { countLine, heldBackNotice } from "./held-back.js";
 import { lifecycleNotice } from "./lifecycle-notice.js";
+import { narrowedNotice } from "./narrowed-notice.js";
 import { vanishedNotice } from "./vanished-notice.js";
 
 export interface BuildIo {
@@ -116,7 +117,7 @@ toolchain. A refusal (exit 1, slug first on stderr) writes nothing.
   --bundles           also write one OKF bundle per viewer under
                       .ksor/out/bundles/<viewer>/ — public, and [public, X]
                       for each registered audience X — holding only what that
-                      viewer's machine surfaces publish, with its indexes
+                      viewer's assistants are given, with its indexes
                       regenerated for that tree; any OKF consumer reads it
                       with no ksor in the loop. The lock beside them names
                       the build. The directory is replaced on every run.
@@ -191,8 +192,8 @@ function parseArgs(args: readonly string[]): Parsed | string {
 }
 
 /**
- * What this build can say about the commit it published from — the SAME
- * sentences `ksor ingest` prints, because it is the same missing fact.
+ * What this build can say about the commit it published from — and where
+ * it is missing, the SAME sentences `ksor ingest` prints: it is the same fact.
  *
  * Build used to say `(dirty)` and nothing else, and write `"source_commit":
  * null` into the lock without a word about why (first-hour walkthrough,
@@ -533,16 +534,18 @@ export function runBuild(
   );
   const starter = carriesStarterText(record.files.get("instance.md") ?? "") ? STARTER_NOTICE : "";
   const reviews = reviewNotice(result.concepts) + ownApprovalNotice(result.concepts);
-  // The COMMITTED lock where there is one: every build rewrites the file, so
-  // against the file the notice would be gone the second time somebody builds.
-  const before = parseLock(git(root, ["show", `HEAD:./${LOCK_NAME}`]) ?? lockOnDisk ?? "");
+  // The COMMITTED lock, and no other: every build rewrites the file, so against
+  // the file a notice would be gone the second time somebody builds, and what
+  // was never committed was never published.
+  const committed = parseLock(git(root, ["show", `HEAD:./${LOCK_NAME}`]) ?? "");
+  const before = committed.ok ? committed.lock.documents : [];
   const digests = new Map(lock.documents.map((d) => [d.path, d.sha256]));
   const back = withdrawnElsewhere(root, record.files, denials);
   const said = new Set(back.map((b) => `${b.was}.md`));
   const vanished =
     withdrawnLines(back) +
     vanishedNotice(
-      before.ok ? before.lock.documents.filter((d) => !said.has(`knowledge/${d.path}`)) : [],
+      before.filter((d) => !said.has(`knowledge/${d.path}`)),
       result.concepts.map((c) => ({
         id: c.id,
         sha256: digests.get(`${c.id}.md`) ?? "",
@@ -550,6 +553,15 @@ export function runBuild(
       })),
       denials,
     );
+  const narrowed = narrowedNotice(
+    before,
+    result.concepts.map((c) => ({
+      id: c.id,
+      audience: c.audience,
+      movedFrom: c.movedFrom,
+      withdrawn: denies(denials, c.id),
+    })),
+  );
   const provenance = provenanceLine({ ...facts, dirty: lock.dirty }, root);
   const bundleText = parsed.bundles
     ? bundlesReport(bundles, viewers)
@@ -575,6 +587,7 @@ export function runBuild(
       heldBack,
       notice,
       vanished,
+      narrowed,
       starter,
       reviews,
       bundleText,
@@ -583,7 +596,10 @@ export function runBuild(
       .filter((line) => line !== ""),
   });
   io.out(
-    `ksor build: ${lock.documents.length} document(s), ${admitted} admitted to a machine surface at ${lock.as_of}\n` +
+    `ksor build: ${countLine(
+      lock.documents.map((d) => d.admitted),
+      Object.keys(viewers),
+    )}${parsed.asOf === null ? "" : ` at ${lock.as_of}`}\n` +
       // The LOCK's dirty flag, not the one git reported a moment earlier: this
       // run's regenerated indexes are uncommitted output too, and the line has
       // to describe what was PUBLISHED.
@@ -592,6 +608,7 @@ export function runBuild(
       heldBack +
       notice +
       vanished +
+      narrowed +
       starter +
       reviews +
       `${pendingIndexes.map((w) => `  wrote ${w}\n`).join("")}${staleIndexes.map((r) => `  removed ${r} (its directory earns no index)\n`).join("")}` +

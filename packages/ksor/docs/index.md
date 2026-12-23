@@ -62,7 +62,7 @@ instead of their training memory. The corpus grows with each implemented verb.
     caller's context an answer costs. Includes the measurements.
   - **[building.md](./building.md)** — `ksor build`, and `--bundles`: one OKF
     bundle per viewer under `.ksor/out/bundles/`, holding only what that
-    viewer's machine surfaces publish, for handing the record to another
+    viewer's assistants are given, for handing the record to another
     system with no ksor in the loop. Includes how the lock records each one.
   - **[deploying.md](./deploying.md)** — getting both surfaces onto a host, as one
     numbered list, then each part in detail: which host, the container, Vercel,

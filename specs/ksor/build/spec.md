@@ -73,11 +73,15 @@ version(s) this shallow clone holds`) beside the provenance line, and the
    build never counts a check that did not run as passed.
 3. **Write.** Index files whose bytes changed — and delete a committed index
    whose directory earns none, since it would be stale forever — then
-   `build.lock.json` (§2). Stdout names every file written and the
+   `build.lock.json` (§2). Stdout first counts the documents approved and current
+   for everyone, then for each audience, because one total counted a restricted
+   page as if it were public. It names every file written and the
    `build_id`; every document the public version does not hold, with the reason
    (draft, deprecated, withdrawn, its audience, or a date), twenty of a kind at
    most and the rest counted; each published address that is gone since the last
-   committed lock ([moved pages](../moved-pages/spec.md) §4); and, while
+   committed lock ([moved pages](../moved-pages/spec.md) §4); each page that lock
+   had for `public` and this build does not, which stays online until the site is
+   published again and with assistants until the next refresh; and, while
    `instance.md` still carries the starter's own sentences, one notice that every
    surface repeats them. A withdrawn document is given that reason alone.
 4. **Bundles** (`--bundles`, plan §4.2): for `public` and each registered
@@ -312,7 +316,7 @@ links do not bypass document, companion, audience, or path-containment rules.
    `okf_version`; a second run changes no index and the lock differs only in
    `as_of`; with `--as-of` repeated, byte-identical. All five documents are
    `stable` and `admitted: ["public"]` — the emitted starter PUBLISHES, so the
-   run reports `5 admitted to a machine surface` (init spec, `knowledge/` row,
+   run reports `5 approved and current for everyone` (init spec, `knowledge/` row,
    2026-08-25 owner decision). The all-draft record is still a state this spec
    requires to build, and acceptance 4's last clause is where it is asserted.
 2. Editing one document's `description` and rebuilding changes exactly that

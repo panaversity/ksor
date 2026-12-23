@@ -156,6 +156,13 @@ is not the site or the door — a bundle carries no `llms.txt`, no search index,
 no citations. It is the record, filtered to one viewer, in the format the record
 is already written in.
 
+## When a page is no longer for everyone
+
+If the last committed build had a page for everyone and this one does not, the
+build names it. Changing `ksor.audience` changes files, not what is already out:
+the page stays online until you publish the website again, a server for assistants
+gives it out until the next `refresh`, and earlier copies stay in git.
+
 ## When a review is older than the text
 
 A document keeps the trust tier its last review gave it, even if the text is

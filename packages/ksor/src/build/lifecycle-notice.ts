@@ -34,8 +34,8 @@ export interface NoticeDoc {
   readonly staleAfter: number | null;
 }
 
-/** The machine surfaces a static build writes, named so the reader knows what is affected. */
-const SURFACES = "llms.txt, llms-full.txt, the markdown twins and the bundles";
+/** The files a build writes for assistants, named so the reader knows what is affected. */
+const FILES = "llms.txt, llms-full.txt, the markdown copies and the bundles";
 
 /**
  * The notice for this build, or `""` when no document's admission turns on an
@@ -67,17 +67,17 @@ export function lifecycleNotice(docs: readonly NoticeDoc[], at: number): string 
   const lines: string[] = [];
   if (held.length > 0) {
     lines.push(
-      `  ${held.length} document(s) held off the machine surfaces (${SURFACES}) — each still publishes as a page, with a badge:`,
+      `  ${held.length} document(s) kept from assistants by a date (${FILES}) — each is still a page, with a badge:`,
       ...capped(held),
     );
   }
   if (next !== null) {
     const { at: when, path, key } = next;
     lines.push(
-      `  this build decided that at ${iso(at)} and static output cannot re-decide itself:`,
-      `    at ${iso(when)} ${path} reaches its ${key}, and until a build runs after that`,
-      `    instant these files disagree with \`ksor serve\`, which evaluates at request time.`,
-      `    Rebuild and redeploy on a schedule if this record uses stale_after.`,
+      `  the dates were read at ${iso(at)}, and published files do not change by themselves:`,
+      `    at ${iso(when)} ${path} reaches its ${key}. Until you build and publish the`,
+      `    website after that, it says one thing and \`ksor serve\`, which reads the dates at`,
+      `    every request, says another. A build every day keeps them together.`,
     );
   }
   return `${lines.join("\n")}\n`;
