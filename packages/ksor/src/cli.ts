@@ -298,6 +298,15 @@ async function main(args: readonly string[]): Promise<number> {
   return exitCodes.notImplemented;
 }
 
+// `ksor … | head -1` closes the pipe after one line. That ends the talking and
+// never the act: a takedown says what it wrote to the file before it writes the
+// database row, so stopping there would leave the page served.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") throw error;
+  });
+}
+
 // Every fix names the command as `ksor`. Said once, at the end, rather than
 // spelled per manager in each message; on `exit`, because `serve` leaves by
 // `process.exit`.
