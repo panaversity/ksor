@@ -1004,6 +1004,7 @@ ${body}
             "[//]: # (zznotezz)",
             "| a |\n| - |\n| 1 <!-- zznotezz --> |",
             "Write `<!-- zzcodezz -->` to hide a word.",
+            "## <!-- zznotezz -->",
           ].join("\n\n"),
         }),
       );

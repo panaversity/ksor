@@ -169,10 +169,12 @@ It refuses, changing nothing, when:
 
 - there is no earlier generation, or it already went back. One step is kept.
 - the older generation would show a document to readers it has been taken away
-  from since (`ksor-rollback-widens`). Withdraw that document first. This
-  includes a page that was moved as its audience was narrowed: withdraw its old
-  address. It is known by its text, so a page that was moved, narrowed **and
-  edited** is not caught. Check for one yourself before you add `--apply`.
+  from since (`ksor-rollback-widens`). Correct the record in git instead, or
+  withdraw that document first. This includes a page that was moved and then
+  narrowed or withdrawn: withdraw its old address too, and any page that has
+  that address now goes with it. It is known by its text, so a page that was
+  moved **and edited** is not caught. Check for one yourself before you add
+  `--apply`.
 - the older generation holds a frontmatter key you have since listed in
   `private_keys` (`ksor-rollback-exposes`). Correct the record in git instead.
 
