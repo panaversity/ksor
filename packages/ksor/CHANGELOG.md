@@ -1,5 +1,64 @@
 # @panaversity/ksor
 
+## 0.0.75
+
+### Patch Changes
+
+- cc10aab: **Notes that editors hide in a document no longer reach agents.** A page never showed `<!-- a comment -->`, `[//]: # (a comment)` or a `#` comment in the frontmatter, but the Markdown copies under `/md/`, `llms-full.txt`, the search index, `ksor build --bundles` and the agent server all carried them. Now a note in the text leaves an empty `<!-- -->` behind, a note in the frontmatter leaves nothing, and the pages look as they did. Comments inside code samples stay. A file that only a note names is no longer published either. Anyone who can clone the repository still reads every note.
+
+  **What you need to do:**
+
+  - **Publish the record again** (your `refresh` script, or the publishing job). The agent server goes on serving the old text, notes included, until you do. An agent in the middle of a conversation can read the old text for up to 30 minutes after that.
+  - **Update the site** with `ksor migrate --write-site --write`, then install and commit the lockfile. The site now declares the Markdown parser it was already built on.
+  - If your agents relied on something written in a comment, move it into the text.
+  - Take any note out of the body of `instance.md`. It is the agent server's instructions, and it is still sent whole.
+  - If your record has a calibrated floor and many notes, run `ksor calibrate --check` after publishing. The searched text changed where the notes were.
+
+  **A comment in a heading no longer breaks the site build**, and the heading's address is the one it would have without the comment.
+
+  **`ksor ingest` publishes a change to a frontmatter key of your own.** It used to say `unchanged` when that was the only edit since the same commit.
+
+  **`ksor rollback` covers a page that moved.** It now refuses to bring back the old copy of a page that was moved and then given a narrower audience or withdrawn, also when another page has taken the old address. It knows the page by its text, so it cannot catch one that was edited as well. It also says how many documents in the older version still hold editors' notes.
+
+  **The `read` tool** now says that `frontmatter` comes without its comments.
+
+- cc10aab: **Pull requests in a new project are built before you merge them.** The checks in `.github/workflows/validate.yml` gain a second job, `Full build`, which runs your project's own build on every pull request. It finds what the quick checker does not read, and what used to stop your website only after the merge: an approved page edited without a new approval, and a quiz, slide deck or formula the site refuses. It needs no secrets. The quick `Format checker` job is unchanged.
+
+  **New projects ask Dependabot to keep pinned versions current.** `.github/dependabot.yml` proposes new versions of the GitHub actions your workflows use, once a month. Under pnpm and npm it also gathers security fixes for packages into one pull request, once you turn on "Dependabot security updates" in the repository's settings. Dependabot has no security updates for bun, and the file says so.
+
+  **What to do in an existing project:** `ksor migrate` does not touch `.github`, so copy both files from a fresh `ksor init`, as `docs/upgrading.md` shows. If you approve pages after merging, change that first: with the new job, a pull request that edits an approved page fails until `ksor approve` has run on its branch.
+
+- cc10aab: **A page your record carries (`x.sim.html`) now runs apart from your site.** Played in its document or opened on its own, it cannot read your site's cookies, storage or pages, or act as a signed-in reader. It still runs scripts, opens tabs and saves its own data, which no other carried page can see. A new project has this. An existing one gets it with `ksor migrate --write-site`; do this soon if your site has sign-in or carries pages you did not write yourself.
+
+  What changes for a carried page:
+
+  - What readers saved in it before this version is not carried over.
+  - Cookies, IndexedDB and `fetch` to your own site are refused, and so is a service that answers only your site. Put the data a page needs inside its file.
+  - Another site framed inside a carried page, such as a video player, may not work. Link to it instead.
+  - The file must be UTF-8.
+  - `localStorage` and `sessionStorage` hold about 500,000 characters each.
+
+  **If you changed `components/embed.tsx`**, the pages are protected either way, but check two things:
+
+  - Add `allow-popups-to-escape-sandbox` to the frame's `sandbox`, or sites that a page opens in a new tab will not work properly.
+  - If your component exchanges messages with a page, give that page a frame without `allow-same-origin`. Then accept a message only when `event.source` is your frame's `contentWindow` (its `event.origin` is now `"null"`), and send to it with `"*"` as the target. Never send it a token. In such a frame you set the height yourself, and what the page saves lasts only while it is open, so save it from your component if you need it.
+
+  **An SVG that could run code is refused** (`ksor-asset-active`): a script, an `on…` handler, a `javascript:` link or a `foreignObject`. draw.io and Mermaid write text labels as `foreignObject`: turn HTML labels off and export again, or use a PNG. An Illustrator file saved to be edited again holds one too: export it without "Preserve Illustrator Editing Capabilities".
+
+  **Carried pages work on a site hosted under a sub-path** (`KSOR_BASE_PATH`). They were looked for at the root of the domain.
+
+- cc10aab: **A server on pgvector older than 0.8.0 now stops at start, and says so.** ksor asks the database for a setting that older versions do not have. On a server that keeps its connections open, every search after the first on a connection failed with "content store temporarily unavailable". **A server that opens a connection per request (`KSOR_DB_CONNECT_PER_REQUEST=1`, or the Cloudflare Worker) works on an old pgvector today and will stop too**: there the setting was ignored, and results could go missing once Postgres starts using the vector index. Before you upgrade, run `SELECT extversion FROM pg_extension WHERE extname = 'vector';`. If it says less than 0.8.0, install a newer pgvector and then run `ALTER EXTENSION vector UPDATE;`. `ksor schema --apply` and `ksor calibrate` check the same thing before they change or spend anything.
+
+  **`slug` in every reply is now the document's full id.** This changes a value on `search`, `read` and `outline`, not its name: `knowledge/travel/overview` where it was `overview`. Two documents may share a file name, and then an agent could not open what a search had just returned. In a copy of a book with 723 documents that was 44 results in 100, and is now none.
+
+  - **What you must do:** change anything of yours that compares `slug` with a short name, including queries on `slug` and `slugs` in `retrieval_log`. Rows written before the upgrade keep the short name.
+  - **What still works:** asking for a document by its short name, while only one has it. When several do, the refusal lists up to twenty full ids and counts the rest.
+  - **What it costs:** on that book, about 1,000 more characters in a search with ten results (some 250 tokens), and about 10,000 in a full outline page of 200 rows (some 2,500 tokens).
+
+  **Searches just after a first publish are quick on a large record too.** Until Postgres had gathered its own statistics about the new rows, which can take a minute or more, each search could run into the 15 second limit. `ksor ingest` now asks for them before it publishes. If its database login may not, or the tables are busy, it publishes anyway and says so. After restoring a database from a backup, run `ANALYZE chunks, content_nodes, sources;` once: `docs/ingesting.md`.
+
+  **When a read fails, the server's own log says why**: the database's error code, and never a question, a value or a connection string. The caller still gets the same general message.
+
 ## 0.0.74
 
 ### Patch Changes
