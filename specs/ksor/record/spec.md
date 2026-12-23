@@ -528,12 +528,14 @@ for shrink, with no digest. Two baselines and not one, because the LOCK
 travels in the same pull request as the ledger and is hand-editable: emptying
 both together printed "ok" from a checker that read only the lock. A lock that
 does not parse is `ksor-lock-invalid` rather than an empty baseline, which was
-the other way to hold nothing. When history is unavailable (a shallow clone)
-`ksor build` refuses unless `--allow-unverifiable-ledger` is explicit; the
-emitted checker takes no arguments, so it prints `ksor-ledger-unverifiable`
-beside its verdict and falls back to the lock alone — a checker that refused
-every shallow checkout would be turned off, and silence would be worse than
-either. The scaffold's `validate.yml` fetches full depth.
+the other way to hold nothing. When history is unavailable or incomplete (a
+shallow clone) `ksor build` refuses unless `--allow-unverifiable-ledger` is
+explicit; the emitted checker takes no arguments, so it prints
+`ksor-ledger-unverifiable` beside its verdict — a checker that refused every
+shallow checkout would be turned off, and silence would be worse than either.
+The commits a shallow clone does hold are still a baseline everywhere, so an
+entry deleted among them refuses (2026-12-23). The scaffold's `validate.yml`
+fetches full depth.
 
 **Dangling.** `ksor-takedown-dangling` applies to in-force (unrevoked)
 entries, and `expected` decides both directions at **both scopes** — a `node`

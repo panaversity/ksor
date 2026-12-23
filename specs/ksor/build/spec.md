@@ -280,10 +280,10 @@ spec §5): the lock is hand-editable and travels in the same change as the
 ledger, so on its own it cannot see an entry DELETED — recomputing
 `ledger_sha256` and emptying `ledger_entries` made the two agree about a
 denial that was gone, and the denied document staged again (reproduced
-2026-08-25). Outside a repository, and on a shallow clone, the site says
-`ksor-ledger-unverifiable` beside the build and falls back to the lock alone
-rather than refusing every shallow CI checkout — `ksor build` refuses that
-state outright. The drafts switch must
+2026-08-25). On a shallow clone the site reads the commits it holds, says
+`ksor-ledger-unverifiable` beside the build, and does not refuse every shallow
+CI checkout — `ksor build` refuses that state unless
+`--allow-unverifiable-ledger` is explicit. The drafts switch must
 agree in BOTH directions: a `drafts: shown` lock refuses a build that did not
 ask for drafts, because one preview lock accidentally committed would
 otherwise publish every draft on every later production deploy. `as_of` and

@@ -386,7 +386,8 @@ function planStage(recordDir: string, development: boolean): StagePlan {
  *
  * History it cannot read is SAID, not assumed away. A build that refused every
  * shallow CI checkout would be turned off, and `ksor build` refuses that state
- * outright — so this is a note beside the verdict, not a second refusal.
+ * unless it is told to go on — so this is a note beside the verdict, not a
+ * second refusal.
  */
 function ledgerBaselines(fromLock: readonly LedgerBaselineEntry[]): LedgerBaseline[] {
   // Accepted: a passing `ksor build` wrote this lock, so its entries were
@@ -399,16 +400,18 @@ function ledgerBaselines(fromLock: readonly LedgerBaselineEntry[]): LedgerBaseli
   };
   const history = historicLedger(projectRoot);
   if (!history.repository) return [lockBaseline];
-  if (history.entries === null) {
+  if (history.unreadable !== null) {
     console.error(
-      "ksor-ledger-unverifiable: .ksor/takedowns.yaml — the ledger's history could not be read " +
-        `(${history.unreadable === "shallow" ? "this is a shallow clone" : "git could not read the file's log"}), ` +
-        "so this build checked the ledger against the committed lock alone — an artefact that travels in the same change.\n" +
+      "ksor-ledger-unverifiable: .ksor/takedowns.yaml — " +
+        (history.unreadable === "shallow"
+          ? "this is a shallow clone, so this build checked the ledger against the commits it holds and the committed lock, and not against the rest of its history.\n"
+          : "git could not read the file's log, so this build checked the ledger against the committed lock alone — an artefact that travels in the same change.\n") +
         "  fix: `git fetch --unshallow` (or check out with fetch-depth: 0) and build again; `ksor build` refuses this unless told --allow-unverifiable-ledger",
     );
-    return [lockBaseline];
   }
-  return [{ source: "git history", entries: history.entries }, lockBaseline];
+  return history.entries === null
+    ? [lockBaseline]
+    : [{ source: "git history", entries: history.entries }, lockBaseline];
 }
 
 function walkFiles(dir: string): string[] {
