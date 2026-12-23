@@ -249,10 +249,23 @@ ${body}
     if (work) rmSync(work, { recursive: true, force: true });
   });
 
+  it("says to build first when there is nothing to start", () => {
+    const started = spawnSync("pnpm", ["start"], { cwd: project, encoding: "utf8" });
+    expect(started.status, started.stdout).not.toBe(0);
+    expect(started.stderr).toContain(
+      "error: ksor-site-not-built\nThere is no built site to start. Run `pnpm build` first.\n",
+    );
+    expect(started.stderr).not.toMatch(/^\s+at /m);
+  });
+
   it("is the static site while sign-in is off, with nothing of it inside", () => {
+    // Sign-in's settings without the one that turns it on: said once, and refused never.
+    writeFileSync(path.join(project, ".env"), `KSOR_SITE_SESSION_SECRET=${SECRET}\n`);
     const build = buildScaffold(project);
     expect(build.status, `${build.stdout}\n${build.stderr}`.slice(-3000)).toBe(0);
+    rmSync(path.join(project, ".env"));
     expect(build.stdout).toContain("ksor: the website is ready in system/site/out: 7 documents, ");
+    expect(build.stderr.split("[ksor] sign-in is off").length - 1, build.stderr).toBe(1);
     const out = path.join(site, "out");
     expect(existsSync(path.join(out, "index.html"))).toBe(true);
     expect(files(out).filter((file) => /[\\/](auth|me)[\\/]/.test(file))).toEqual([]);

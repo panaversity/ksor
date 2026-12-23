@@ -214,7 +214,7 @@ describe("signInRefusal — a build that may not go ahead", () => {
   });
 });
 
-describe("signInNotice — said by the build of a site with sign-in on", () => {
+describe("signInNotice — what a build says about sign-in", () => {
   it("says that it makes no page private, and where the answer is", () => {
     const said = signInNotice(ON, BUILT);
     expect(said).toContain("does not make any page private");
@@ -228,7 +228,19 @@ describe("signInNotice — said by the build of a site with sign-in on", () => {
     expect(said).not.toContain(ON.KSOR_SITE_SESSION_SECRET);
   });
 
-  it("says nothing when sign-in is off", () => {
+  it("says nothing when sign-in is off, and the provider is for the agent server only", () => {
     expect(signInNotice({}, BUILT)).toBeNull();
+    expect(signInNotice({ KSOR_SSO_URL: ON.KSOR_SSO_URL }, BUILT)).toBeNull();
+    expect(signInNotice({ KSOR_SITE_CLIENT_SECRET: " " }, BUILT)).toBeNull();
+  });
+
+  it("says in one line that sign-in is off, when its other settings are there", () => {
+    const { KSOR_SITE_CLIENT_ID: _, ...rest } = ON;
+    const said = signInNotice({ ...rest, KSOR_SITE_CLIENT_SECRET: "s3cret" }, BUILT);
+    expect(said).toBe(
+      "[ksor] sign-in is off, because KSOR_SITE_CLIENT_ID is not set. Without it these do " +
+        "nothing: KSOR_SITE_CLIENT_SECRET, KSOR_SITE_SESSION_SECRET",
+    );
+    expect(signInRefusal(rest, BUILT), "and the build goes on").toBeNull();
   });
 });

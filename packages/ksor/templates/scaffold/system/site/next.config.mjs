@@ -175,7 +175,7 @@ function simsOnDisk() {
   return hash.digest("hex");
 }
 
-/** What the last build was made with, or null before there is one, which Next.js says itself. */
+/** What the last build was made with, or null before there is one. */
 function lastBuild() {
   const file = path.join(import.meta.dirname, ".next", "required-server-files.json");
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).config : null;
@@ -192,7 +192,11 @@ export default async function config(phase) {
       );
     }
     const last = lastBuild();
-    if (last === null) return serverSite("");
+    if (last === null) {
+      refuse(
+        "error: ksor-site-not-built\n" + "There is no built site to start. Run `pnpm build` first.",
+      );
+    }
     if (last.env.SITE_SIMS_AT_BUILD !== simsOnDisk()) {
       refuse(
         "error: ksor-site-changed\n" +
@@ -214,16 +218,18 @@ export default async function config(phase) {
   const refusal = signInRefusal(process.env, built);
   if (refusal !== null) refuse(refusal);
   const signIn = readSignIn(process.env, built);
-  if (signIn === null && staticSite.output === "export") return createMDX()(staticSite);
+  const files = signIn === null && staticSite.output === "export";
 
   // Next.js evaluates this file once per worker; they inherit the mark.
   if (process.env.KSOR_SIGN_IN_SAID === undefined) {
     process.env.KSOR_SIGN_IN_SAID = "1";
-    if (signIn !== null) console.warn(signInNotice(process.env, built));
+    const notice = signInNotice(process.env, built);
+    if (notice !== null) console.warn(notice);
     // Left by an earlier static build, and still there to be uploaded with
     // whatever has been withdrawn since.
-    if (phase === PHASE_PRODUCTION_BUILD) rmSync(out, { recursive: true, force: true });
+    if (!files && phase === PHASE_PRODUCTION_BUILD) rmSync(out, { recursive: true, force: true });
   }
+  if (files) return createMDX()(staticSite);
   const site = await createMDX()(
     signIn === null
       ? { headers: serverSite("").headers, ...staticSite }

@@ -206,9 +206,11 @@ export function listed(problems) {
 }
 
 /**
- * What a build says when sign-in is on, or null. Said here because this is
- * where it is turned ON: a warning in `.env.example` is read before, or not at
- * all.
+ * What a build says about sign-in, or null. Said here because this is where it
+ * is turned ON: a warning in `.env.example` is read before, or not at all. With
+ * its other settings there and `KSOR_SITE_CLIENT_ID` forgotten, a site came out
+ * with no sign-in and nothing said so. `KSOR_SSO_URL` alone is the agent
+ * server's, and no sign of that.
  *
  * @param {Record<string, string | undefined>} env
  * @param {{ siteUrl: string, basePath: string }} built
@@ -216,7 +218,16 @@ export function listed(problems) {
  */
 export function signInNotice(env, built) {
   const signIn = readSignIn(env, built);
-  if (signIn === null) return null;
+  if (signIn === null) {
+    const idle = [...SERVER_NAMES].filter(
+      (name) => name.startsWith("KSOR_SITE_") && said(env[name]) !== "",
+    );
+    if (idle.length === 0) return null;
+    return (
+      "[ksor] sign-in is off, because KSOR_SITE_CLIENT_ID is not set. " +
+      `Without it these do nothing: ${idle.join(", ")}`
+    );
+  }
   const { callback, home } = registered(signIn.settings);
   return (
     "[ksor] sign-in is on. It shows a reader's name and does not make any page private: every " +

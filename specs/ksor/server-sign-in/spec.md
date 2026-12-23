@@ -49,7 +49,8 @@ A server build:
 
 A takedown needs a build and a restart: a running server keeps pages in memory.
 
-`pnpm start` runs a server build and `pnpm preview` shows a static one. Each names
+`pnpm start` runs a server build and `pnpm preview` shows a static one. With nothing
+built each says to build first (`ksor-site-not-built` at `start`), and each names
 the other when it is the wrong one.
 
 ## Settings
@@ -76,6 +77,9 @@ them.
 site's address is missing, or a value cannot be used. A server that is missing
 something still serves every page; `/auth/*` and `/api/me` answer 503
 `ksor-sign-in-unavailable`, and the log names what is missing, at start and each time.
+With any other `KSOR_SITE_*` setting there and no `KSOR_SITE_CLIENT_ID`, sign-in is
+off, and the build says so in one line that names them. `KSOR_SSO_URL` alone says
+nothing: it may be there for the agent server only.
 
 ## Rules
 
