@@ -365,7 +365,7 @@ describe.runIf(adminDsn !== "")("a denial whose document was deliberately delete
   const applyText = async (text: string): Promise<void> => {
     const parsed = parseLedger(text, ".ksor/takedowns.yaml");
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.refusals));
-    await runIngest(pool, T3, (client) => applyLedger(client, instance, parsed.ledger));
+    await runIngest(pool, T3, (client) => applyLedger(client, instance, parsed.ledger, new Map()));
   };
 
   beforeAll(async () => {

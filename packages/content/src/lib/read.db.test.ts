@@ -2,7 +2,7 @@
  * The read-path arms, live (oracle test_db_v2 read coverage, widened): the
  * verbatim schema applied at a test dimension, a small governed tree seeded
  * through the ingest role (RLS + grant table enforced for real), then slug
- * resolution (stable_id exact → alias flatten → suffix), document chunks
+ * resolution (stable_id exact → old address → suffix), document chunks
  * feeding the packer byte-exact, unit tree, outline browse + drill-down
  * re-basing, denial on every resolution arm, and the ABA-proof
  * takedown deny. Gated on KSOR_DB_URL (CI: pgvector service
@@ -165,7 +165,7 @@ describe.runIf(adminDsn !== "")("read db acceptance", () => {
 
       await c.query(
         `INSERT INTO slug_aliases (tenant_id, generation, alias_slug, canonical_slug)
-         VALUES ($1, 1, 'getting-set-up', 'setup')`,
+         VALUES ($1, 1, 'guides/getting-set-up', 'handbook/onboarding/setup')`,
         [TENANT],
       );
     });
@@ -203,13 +203,14 @@ describe.runIf(adminDsn !== "")("read db acceptance", () => {
     );
   });
 
-  it("a path suffix disambiguates; an alias flattens inside a path address", async () => {
+  it("a path suffix disambiguates; an old address resolves whole, and only whole", async () => {
     const direct = await readWhole(TENANT, (c) => findDocument(c, scope, "onboarding/setup"));
     expect(direct.stableId).toBe("handbook/onboarding/setup");
-    const viaAlias = await readWhole(TENANT, (c) =>
-      findDocument(c, scope, "onboarding/getting-set-up"),
-    );
-    expect(viaAlias.nodeId, "alias must resolve to the same node").toBe(direct.nodeId);
+    const moved = await readWhole(TENANT, (c) => findDocument(c, scope, "guides/getting-set-up"));
+    expect(moved.nodeId, "the same row, by its old address").toBe(direct.nodeId);
+    await expect(
+      readWhole(TENANT, (c) => findDocument(c, scope, "getting-set-up")),
+    ).rejects.toBeInstanceOf(UnknownSlug);
   });
 
   it("an unknown slug raises the typed UnknownSlug; a draft never resolves", async () => {

@@ -61,6 +61,7 @@ import {
   type LedgerBaselineEntry,
 } from "../record/ledger.js";
 import { loadRecord } from "../record/load.js";
+import { movesIn } from "../record/moved.js";
 import type { Policy } from "../record/policy.js";
 import { publishedText } from "../record/private-keys.js";
 import type { Refusal } from "../record/refusal.js";
@@ -139,6 +140,9 @@ const NODE_INSERT_PREFIX =
   " corpus_id, audience, doc_status, owner, superseded_by," +
   " sources, verified, generated, approval, deprecated, effective_from, stale_after, trust_tier)" +
   " VALUES ";
+
+const MOVED_INSERT_PREFIX =
+  "INSERT INTO slug_aliases (tenant_id, generation, alias_slug, canonical_slug) VALUES ";
 
 const SOURCE_INSERT_PREFIX =
   "INSERT INTO sources (tenant_id, generation, source_id, node_id, title, origin_path," +
@@ -234,6 +238,13 @@ export async function buildDocuments(
     nodeIds.set(n.stable_id, nodeId);
   }
   await insertRows(client, NODE_INSERT_PREFIX, nodeRows);
+  await insertRows(
+    client,
+    MOVED_INSERT_PREFIX,
+    manifest.nodes.flatMap((n) =>
+      n.moved_from.map((old) => [tenantId, generation, old, n.stable_id]),
+    ),
+  );
 
   const titles = new Map(manifest.nodes.map((n) => [n.stable_id, n.title]));
   const treeRoot = resolve(opts.treeRoot);
@@ -891,10 +902,18 @@ export async function buildGeneration(
       ]);
       if (shrank.length > 0) throw new RecordRefused(shrank);
     }
-    return applyLedger(c, instance, ledger);
+    return applyLedger(c, instance, ledger, movesIn(record.files));
   });
   if (applied.changed > 0)
     log(`ledger: ${applied.changed} denial row(s) applied from .ksor/takedowns.yaml`);
+  const ids = new Set(check.concepts.map((c) => `knowledge/${c.id}`));
+  for (const row of applied.oldAddresses.filter((r) => ids.has(r.stableId))) {
+    (options.onReport ?? log)(
+      `ksor-takedown-old-address: agents cannot read ${row.stableId}\n` +
+        `  why: takedown \`${row.ledgerId}\` withdrew the document that had this address before, and an older publication still holds its text here\n` +
+        "  fix: give this document another address, or lift the takedown in a reviewed change",
+    );
+  }
   for (const line of unmergedLines(applied.unmerged)) (options.onReport ?? log)(line);
   // A denial the repository does not account for is a state `ksor serve` will
   // not boot on, so this generation could never be served. Refusing HERE —

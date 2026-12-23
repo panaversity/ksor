@@ -36,6 +36,8 @@ export interface ManifestNode {
    * reads one source instead of re-deriving governance from markdown.
    */
   readonly governance: NodeGovernance;
+  /** The stable_ids it had before (`ksor.moved_from`). */
+  readonly moved_from: readonly string[];
 }
 
 export interface ManifestFile {
@@ -74,6 +76,7 @@ export interface ManifestNodeInit {
   readonly keywords?: readonly string[];
   readonly permalink?: string | null;
   readonly governance?: NodeGovernance;
+  readonly moved_from?: readonly string[];
 }
 
 /**
@@ -115,6 +118,7 @@ export function manifestNode(init: ManifestNodeInit): ManifestNode {
       sources: orNullIfEmpty(governance.sources),
       verified: orNullIfEmpty(governance.verified),
     },
+    moved_from: init.moved_from ?? [],
   };
 }
 
@@ -158,9 +162,10 @@ export function parseManifest(text: string): Manifest {
       parent: optString(n["parent"]),
       position: toPosition(n["position"], i),
       summary: optString(n["summary"]),
-      keywords: toKeywords(n["keywords"], i),
+      keywords: toStrings(n["keywords"], "keywords", i),
       permalink: optString(n["permalink"]),
       governance: toGovernance(n["governance"], i),
+      moved_from: toStrings(n["moved_from"], "moved_from", i),
     }),
   );
   const files = entriesOf(obj, "files").map((f, i) =>
@@ -311,13 +316,13 @@ function toPosition(val: unknown, index: number): number {
   );
 }
 
-function toKeywords(val: unknown, index: number): readonly string[] {
+function toStrings(val: unknown, key: string, index: number): readonly string[] {
   if (val === undefined || val === null) return [];
   if (!Array.isArray(val))
-    throw new ManifestError(`entry ${index}: keywords must be an array of strings`);
+    throw new ManifestError(`entry ${index}: ${key} must be an array of strings`);
   return val.map((k: unknown, j: number) => {
     if (typeof k !== "string")
-      throw new ManifestError(`entry ${index}: keywords[${j}] must be a string`);
+      throw new ManifestError(`entry ${index}: ${key}[${j}] must be a string`);
     return k;
   });
 }
@@ -432,6 +437,7 @@ function nodeToJson(n: ManifestNode): Record<string, unknown> {
     ["summary", n.summary],
     ["keywords", n.keywords],
     ["permalink", n.permalink],
+    ["moved_from", n.moved_from],
   ];
   const out: Record<string, unknown> = {};
   for (const [key, val] of fields) {

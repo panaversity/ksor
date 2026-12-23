@@ -43,15 +43,17 @@ import {
   type LedgerRow,
   type TakedownRow,
 } from "./takedown-ops.js";
-import { applyLedger, unmergedLines } from "./ingest/ledger-apply.js";
+import { applyLedger, servedElsewhereLines, unmergedLines } from "./ingest/ledger-apply.js";
 import { mintLedgerId, parseLedger, type LedgerEntry, type LedgerResult } from "./record/ledger.js";
 import { LedgerLocked, withLedgerLock, writeLedgerEntry } from "./ledger-file.js";
-import { resolveInstanceDir } from "./record/load.js";
+import { loadRecord, resolveInstanceDir } from "./record/load.js";
+import { movesIn } from "./record/moved.js";
 import type { Refusal } from "./record/refusal.js";
 import { parsePolicy } from "./record/policy.js";
 import {
   authorizeActor,
   checkActorNamed,
+  checkMovedTarget,
   conceptPathOf,
   decideRowStep,
   expectedFor,
@@ -1128,7 +1130,9 @@ async function takedownCommand(args: string[]): Promise<number> {
     if (typeof dsn === "number") return dsn;
     if (mode.kind === "apply") {
       const applied = await withPool(dsn, (pool) =>
-        runIngest(pool, instance!.tenantId, (c) => applyLedger(c, instance!, parsedLedger.ledger)),
+        runIngest(pool, instance!.tenantId, (c) =>
+          applyLedger(c, instance!, parsedLedger.ledger, movesIn(loadRecord(root).files)),
+        ),
       );
       process.stdout.write(
         applied.changed === 0
@@ -1136,6 +1140,9 @@ async function takedownCommand(args: string[]): Promise<number> {
           : `takedown: applied ${applied.changed} denial row(s) from .ksor/takedowns.yaml\n`,
       );
       for (const line of unmergedLines(applied.unmerged)) process.stderr.write(line + "\n");
+      for (const line of servedElsewhereLines(applied.servedElsewhere)) {
+        process.stderr.write(line + "\n");
+      }
       return 0;
     }
     printDenials(await withPool(dsn, (pool) => listTakedowns(pool, instance!)));
@@ -1143,6 +1150,12 @@ async function takedownCommand(args: string[]): Promise<number> {
   }
 
   // ── the writing modes ───────────────────────────────────────────────────
+  const moves = movesIn(loadRecord(root).files);
+  if (mode.kind === "deny") {
+    const target = conceptPathOf(mode.stableId) ?? subtreeDirOf(mode.stableId)!;
+    const moved = existsSync(join(root, target)) ? null : checkMovedTarget(mode, moves);
+    if (moved !== null) return refuseVerb(moved);
+  }
   const dsnEnv = instance?.dsnEnv ?? "the DSN variable";
   const step = decideRowStep({
     declaresDatabase,
@@ -1258,13 +1271,18 @@ async function takedownCommand(args: string[]): Promise<number> {
   }
   try {
     const applied = await withPool(dsn, (pool) =>
-      runIngest(pool, instance!.tenantId, (c) => applyLedger(c, instance!, reparsed.ledger)),
+      runIngest(pool, instance!.tenantId, (c) => applyLedger(c, instance!, reparsed.ledger, moves)),
     );
     process.stdout.write(
       applied.changed === 0
         ? "  the denylist row already said exactly this — no surface changed\n"
-        : "  the row is written — no surface serves it from this request on\n",
+        : applied.servedElsewhere.length > 0
+          ? "  the row is written, and the text is still served at another address\n"
+          : "  the row is written — no surface serves it from this request on\n",
     );
+    for (const line of servedElsewhereLines(applied.servedElsewhere)) {
+      process.stderr.write(line + "\n");
+    }
     for (const line of unmergedLines(applied.unmerged)) process.stderr.write(line + "\n");
   } catch (exc) {
     // The entry is on disk and the row is not: say so, and name the one command

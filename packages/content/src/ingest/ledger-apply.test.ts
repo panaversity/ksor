@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { inForce, parseLedger } from "../record/ledger.js";
-import { foldLedger, unmergedForGeneration, unmergedLines } from "./ledger-apply.js";
+import {
+  deniedOldAddresses,
+  foldLedger,
+  unmergedForGeneration,
+  unmergedLines,
+} from "./ledger-apply.js";
 
 const ENTRY = (id: string, rest: string): string =>
   `- id: ${id}\n  by: human:ciso\n  at: 2026-08-25T10:00:00Z\n${rest}`;
@@ -141,5 +146,41 @@ describe("the unmerged report says what it actually compared", () => {
     expect(line, "the generation it is actually about").toContain("generation 7");
     expect(line, "the remedy that works").toMatch(/ksor ingest/);
     expect(line, "merging a branch is the OTHER check's remedy").not.toContain("merge the change");
+  });
+});
+
+describe("deniedOldAddresses — a withdrawn document's old addresses go with it", () => {
+  const FOLDER = ENTRY(
+    "f1",
+    "  stable_id: knowledge/money#section\n  scope: subtree\n  expected: present\n",
+  );
+  const moves = new Map([
+    ["x", ["old/x", "older/x"]],
+    ["money/fees", ["policies/fees"]],
+    ["moneys/other", ["policies/other"]],
+  ]);
+  const denied = (text: string): string[][] =>
+    deniedOldAddresses(fold(text), moves).map((s) => [
+      s.stableId,
+      s.denial.scope,
+      s.expected,
+      s.denial.id,
+    ]);
+
+  it("one row each, under the entry that withdrew the document or its folder", () => {
+    expect(denied(D1 + FOLDER)).toEqual([
+      ["knowledge/old/x", "node", "removed", "d1"],
+      ["knowledge/older/x", "node", "removed", "d1"],
+      ["knowledge/policies/fees", "node", "removed", "f1"],
+    ]);
+  });
+
+  it("none once the entry is revoked, and never over an entry naming the address itself", () => {
+    expect(denied(D1 + R1)).toEqual([]);
+    const itself = ENTRY(
+      "o1",
+      "  stable_id: knowledge/old/x\n  scope: node\n  expected: removed\n",
+    );
+    expect(denied(itself + D1)).toEqual([["knowledge/older/x", "node", "removed", "d1"]]);
   });
 });

@@ -158,6 +158,7 @@ export function buildManifestFromRecord(
             position,
             summary: c.description,
             governance: governanceOf(c),
+            moved_from: c.movedFrom.map((old) => `${BUNDLE}/${old}`),
           }),
         );
         const path = `${BUNDLE}/${c.id}.md`;
