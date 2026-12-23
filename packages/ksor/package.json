@@ -79,6 +79,7 @@
     "@panaversity/ksor-content": "workspace:*",
     "@panaversity/ksor-content-gateway": "workspace:*",
     "@types/node": "catalog:",
+    "axe-core": "4.14.1",
     "mdast-util-from-markdown": "catalog:",
     "mdast-util-gfm": "catalog:",
     "micromark-extension-gfm": "catalog:",

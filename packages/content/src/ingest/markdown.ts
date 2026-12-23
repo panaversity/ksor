@@ -14,3 +14,6 @@ import { createHash } from "node:crypto";
 export function contentHash(body: string): string {
   return createHash("sha256").update(body.replaceAll("\r\n", "\n"), "utf8").digest("hex");
 }
+
+/** The texts no page can be recognised by. */
+export const NO_WORDS: ReadonlySet<string> = new Set(["", "\n", "\n\n"].map(contentHash));

@@ -14,8 +14,10 @@
 import { howToSet } from "./lib/next-command.js";
 import { isIndividualActor } from "./record/actor.js";
 import {
+  denies,
   RECORD_ROOT_DENIAL,
   targetPresent,
+  type Denial,
   type Expected,
   type Scope,
   type TreeShape,
@@ -149,7 +151,8 @@ export function planTakedown(args: TakedownArgs): Planned {
   // first: a completion can leave one after the anchor too, and testing for the
   // anchor before trimming misses it and leaves it buried inside the path.
   // `.md` comes off once, for the same reason: a person names the file they see.
-  const cleaned = typed.replace(/\/+$/, "");
+  // So does a leading `./` or `/`: it is the same file, typed from a prompt.
+  const cleaned = typed.replace(/^\.?\/+/, "").replace(/\/+$/, "");
   const anchored = cleaned.endsWith(ANCHOR);
   const path = (anchored ? cleaned.slice(0, -ANCHOR.length) : cleaned)
     .replace(/\/+$/, "")
@@ -176,7 +179,7 @@ export function planTakedown(args: TakedownArgs): Planned {
     return refuse(
       "ksor-takedown-stable-id",
       `\`${typed}\` is not a stable_id — every concept's id begins \`${BUNDLE}\``,
-      `name it as the record does: \`${BUNDLE}${path.replace(/^\/+/, "")}\` (search and read report it as provenance.stable_id)`,
+      `name it as the record does: \`${BUNDLE}${path}\` (search and read report it as provenance.stable_id)`,
     );
   }
   if (scope === "node" && anchored) {
@@ -315,8 +318,88 @@ function closest(id: string, ids: Iterable<string>): string[] {
     .map(({ other }) => other);
 }
 
+/**
+ * A denial of an address the record says a document has left. Nothing is there,
+ * so the entry would withdraw nothing while the text is served at its new
+ * address — and the operator would have been told it was done. Asked only when
+ * nothing is at the address: a file that IS there is withdrawn, whatever else
+ * the record says about it.
+ */
+export function checkMovedTarget(
+  target: { readonly stableId: string; readonly scope: Scope },
+  moves: ReadonlyMap<string, readonly string[]>,
+): VerbRefusal | null {
+  const now = [...moves]
+    .filter(([, old]) => old.some((address) => denies([target], address)))
+    .map(([id]) => `${BUNDLE}${id}`);
+  if (now.length === 0) return null;
+  const node = target.scope === "node";
+  return {
+    slug: "ksor-takedown-moved",
+    why: `nothing is at \`${target.stableId}\` any more: ${node ? "the document" : `${now.length} document(s)`} moved to ${now.map((id) => `\`${id}\``).join(", ")}, so this would withdraw nothing`,
+    fix: `withdraw ${node || now.length === 1 ? "it" : "each"} where it is now, which covers the old address too: ${now.map((id) => `ksor takedown --actor <who> --reason <why> ${id}`).join("\n       ")}`,
+  };
+}
+
+export interface BuildAhead {
+  readonly kind: "deny" | "revoke" | "removed";
+  /** The denial written, lifted or amended. */
+  readonly target: Denial;
+  /** Every denial in force once this act is recorded. */
+  readonly standing: readonly Denial[];
+  readonly tree: TreeShape;
+  readonly moves: ReadonlyMap<string, readonly string[]>;
+  /** The published page is one this checkout has never had. */
+  readonly older: boolean;
+}
+
+/**
+ * The refusals of the next `ksor build` that THIS act causes, each with the
+ * command that settles it. The build names them too, but later, and often to
+ * somebody else.
+ */
+export function buildAhead(act: BuildAhead): string[] {
+  const { kind, target, standing, tree, moves, older } = act;
+  const at = target.stableId;
+  if (kind === "removed") {
+    if (!targetPresent(target, tree)) return [];
+    return [
+      `${at} is still in this checkout: delete it in the same change, or \`ksor build\` refuses the record (\`ksor-takedown-readded\`)`,
+    ];
+  }
+  if (kind === "revoke") {
+    const holding = [...moves].flatMap(([id, addresses]) =>
+      denies([target], id) && !denies(standing, id)
+        ? addresses.flatMap((old) => {
+            const d = standing.find((s) => denies([s], old));
+            return d === undefined ? [] : [{ id, old, entry: d.id }];
+          })
+        : [],
+    );
+    return holding.map(
+      ({ id, old, entry }) =>
+        `\`ksor build\` refuses the record (\`ksor-moved-from-denied\`) while \`${entry}\` withdraws ${BUNDLE}${old}, an address ${BUNDLE}${id} had before. Lift it too: ksor takedown --actor <who> --revoke ${entry}`,
+    );
+  }
+  if (!older) return [];
+  if (target.expected === "removed") {
+    return [
+      `if ${at} is only newer than this checkout, \`ksor build\` refuses this entry after \`git pull\` (\`ksor-takedown-readded\`), and says how to put it right`,
+    ];
+  }
+  if (target.scope === "subtree") return [];
+  return [
+    `if nothing is at ${at} after \`git pull\`, \`ksor build\` asks for that to be recorded: ksor takedown --actor <who> --removed ${target.id}`,
+  ];
+}
+
 export type ExpectedDecision =
-  | { readonly ok: true; readonly expected: Expected }
+  | {
+      readonly ok: true;
+      readonly expected: Expected;
+      /** Names like the withdrawn one that this act leaves published. */
+      readonly untouched: readonly string[];
+    }
   | { readonly ok: false; readonly refusal: VerbRefusal };
 
 /**
@@ -327,26 +410,38 @@ export type ExpectedDecision =
  * inferred from the absence, which made a typing slip look like a deliberate
  * deletion to every later check. It is recorded only when the operator says it.
  */
-export function decideExpected(mode: DenyMode, tree: TreeShape): ExpectedDecision {
+export function decideExpected(
+  mode: DenyMode,
+  tree: TreeShape,
+  moves: ReadonlyMap<string, readonly string[]> = new Map(),
+): ExpectedDecision {
   const refuse = (slug: string, why: string, fix: string): ExpectedDecision => ({
     ok: false,
     refusal: { slug, why, fix },
   });
-  const there = targetPresent(mode, tree);
-  if (mode.alreadyRemoved) {
-    if (!there) return { ok: true, expected: "removed" };
+  if (targetPresent(mode, tree)) {
+    if (!mode.alreadyRemoved) return { ok: true, expected: "present", untouched: [] };
     return refuse(
       "ksor-takedown-not-removed",
       `\`${mode.stableId}\` is still in this record, and --already-removed says it was deleted — nothing was written`,
       "leave --already-removed out to withdraw it as it stands, or delete the file first",
     );
   }
-  if (there) return { ok: true, expected: "present" };
+  // Before `--already-removed` is believed: a page that left is not a page that
+  // was deleted, and the build refuses an entry at an address one still names.
+  const moved = checkMovedTarget(mode, moves);
+  if (moved !== null) return { ok: false, refusal: moved };
 
   const subtree = mode.scope === "subtree";
   const path = subtree ? mode.stableId.slice(0, -ANCHOR.length) : mode.stableId;
   const id = path.slice(BUNDLE.length);
-  if (subtree ? tree.documentIds.has(id) : tree.dirs.has(id)) {
+  const near = closest(id, subtree ? tree.dirs : tree.documentIds).map((n) => `${BUNDLE}${n}`);
+  const otherKind = subtree ? tree.documentIds.has(id) : tree.dirs.has(id);
+  if (mode.alreadyRemoved) {
+    const untouched = otherKind ? [`${path}${subtree ? "" : "/"}`, ...near] : near;
+    return { ok: true, expected: "removed", untouched };
+  }
+  if (otherKind) {
     return refuse(
       "ksor-takedown-unmatched",
       `\`${path}\` is a ${subtree ? "document, and --scope subtree withdraws a folder" : "folder, and a denial withdraws one document unless told otherwise"} — nothing was written`,
@@ -355,13 +450,13 @@ export function decideExpected(mode: DenyMode, tree: TreeShape): ExpectedDecisio
         : "add --scope subtree to withdraw the folder and everything in it",
     );
   }
-  const near = closest(id, subtree ? tree.dirs : tree.documentIds).map((n) => `${BUNDLE}${n}`);
   return refuse(
     "ksor-takedown-unmatched",
     `\`${path}\` names no ${subtree ? "folder" : "document"} in this record, so nothing would be withdrawn — nothing was written`,
     (near.length > 0
       ? `name one that is there — the closest: ${near.join(", ")}`
       : "name one that is there (search and read report a document's id as provenance.stable_id)") +
+      `\n       if it is newer than this checkout, run \`git pull\` first` +
       `\n       if it was deleted earlier and must stay withdrawn, add --already-removed`,
   );
 }

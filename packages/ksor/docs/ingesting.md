@@ -138,8 +138,10 @@ Three consequences worth knowing:
   embedding at all; only the ordering moved.
 
 A flip that would drop more than `KSOR_MAX_SHRINK` of the record (default
-`0.15`, i.e. 15%) **refuses**. When a large deletion is intended, say so:
-`KSOR_ALLOW_SHRINK=1`.
+`0.15`, i.e. 15%) **refuses**, and the previous generation keeps serving. When a
+large deletion is intended, say so for that one run:
+`KSOR_ALLOW_SHRINK=1 pnpm refresh`. Do not keep it in `.env`, where it would switch
+the check off for every later publish.
 
 ## Undoing a publish
 
@@ -174,12 +176,17 @@ It refuses, changing nothing, when:
 
 - there is no earlier generation, or it already went back. One step is kept.
 - the older generation would show a document to readers it has been taken away
-  from since (`ksor-rollback-widens`). Correct the record in git instead, or
-  withdraw that document first. This includes a page that was moved and then
-  narrowed or withdrawn: withdraw its old address too, and any page that has
-  that address now goes with it. It is known by its text, so a page that was
-  moved **and edited** is not caught. Check for one yourself before you add
-  `--apply`.
+  from since (`ksor-rollback-widens`). Correct the record in git instead. The
+  refusal also prints the command that withdraws the document, where one would
+  help. This includes a page that was moved and then narrowed or withdrawn,
+  followed by its `ksor.moved_from`. Without that line it is known by its text
+  alone, so one that was moved, narrowed **and edited** is not caught. Check for
+  one yourself before you add `--apply`. It also includes a text that was
+  withdrawn and then replaced: lifting the withdrawal was for the new text, and
+  the older generation holds the old one.
+- a withdrawn document is not in the older generation at all. If it is new since
+  then, delete it, record that with `--removed <entry-id>`, and roll back again.
+  If it was at another address then, do not: correct the record in git.
 - the older generation holds a frontmatter key you have since listed in
   `private_keys` (`ksor-rollback-exposes`). Correct the record in git instead.
 
@@ -316,7 +323,7 @@ tables.
   to `main` is not covered.
 - **It publishes `main` as it is when it runs**, never another branch, and never
   an older commit when an old run is repeated.
-- **So the branch must be called `main`.** A project made before 0.0.75 may be on
+- **So the branch must be called `main`.** A project made before 0.0.76 may be on
   `master`, and then the job never runs and nothing says so. Rename it before you push:
   `git branch -m main`.
 - **The daily run costs nothing when nothing changed.** It retries a publish that
@@ -349,8 +356,8 @@ activity, and says so by email.
 
 An older project copies the file from a fresh `ksor init`, made with the package
 manager the project uses, because the file is written for it:
-`pnpm dlx @panaversity/ksor@latest init fresh`, or the same with `npx` or `bunx`.
-[upgrading.md](./upgrading.md) lists what `migrate` leaves to you.
+[upgrading.md](./upgrading.md#what-migrate-does-not-carry) has the command, and lists
+what else `migrate` leaves to you.
 
 ### Publishing without GitHub
 
@@ -584,7 +591,7 @@ pnpm exec ksor takedown --instance instance.md <stable-id> \
 ```
 
 The stable id is what a search result reports as `provenance.stable_id`:
-`knowledge/<path-without-.md>`.
+`knowledge/<path-without-.md>`. A `.md` you leave on the end is taken off for you.
 
 | to…                                                       | add                                                                                                                                      |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -593,6 +600,23 @@ The stable id is what a search result reports as `provenance.stable_id`:
 | write the rows for entries that reached the database late | `--apply`                                                                                                                                |
 | withdraw a document whose file was deleted earlier        | `--already-removed`; without it, a name that matches no document is refused (`ksor-takedown-unmatched`) and the closest names are listed |
 | record that a withdrawn document was then deleted         | `--removed <entry-id>`, not `--revoke`: a revocation says the hold LIFTED                                                                |
+
+**A document that has moved** is withdrawn by its current address, and that
+covers every address in its `ksor.moved_from`. By an old address the command is
+refused (`ksor-takedown-moved`) and names the current one, because nothing is at
+the old one to withdraw. Withdrawing a **folder** does not reach a document that
+had left it. The command names each one, and `ksor build` refuses the record
+until you withdraw it too or remove the old address from it.
+
+**Read what the command prints: it does not always say that the text is gone.**
+What agents are served was published from another version of the files than the
+one you are in. When a page was moved in between and nothing records the move,
+the text can still be served at its other address. The command then says
+`ksor-takedown-still-served`, with that address and the command that withdraws it
+there. In a checkout that is older than the page it asks you to run `git pull`
+first. It also says when your entry will stop the next `ksor build`, and what to
+run then. And `ksor build` says when a withdrawn text is published again at
+another address, for example after the move was taken back.
 
 `--actor` is required, and there is no default. A name taken from the
 environment reads like a person and is whatever the shell happened to be

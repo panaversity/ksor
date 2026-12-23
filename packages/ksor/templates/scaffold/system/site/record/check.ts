@@ -16,11 +16,14 @@ import {
   checkLedgerActors,
   checkLedgerAgainstTree,
   checkLedgerAppendOnly,
+  inForce,
   ledgerDigests,
   parseLedger,
+  type Denial,
   type LedgerBaseline,
   type TreeShape,
 } from "./ledger";
+import { checkMoved, movedTo } from "./moved";
 import { parsePolicy, resolveApprovers, resolveOwner, type Policy } from "./policy";
 import { conceptIdOf, parseConcept, type Concept } from "./profile";
 import { sortRefusals, type Refusal } from "./refusal";
@@ -308,11 +311,13 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
   // ── the ledger ─────────────────────────────────────────────────────────
   const ledgerResult = parseLedger(record.files.get(LEDGER_PATH) ?? null, LEDGER_PATH);
   let ledgerEntries: readonly { readonly id: string; readonly digest: string }[] = [];
+  let denials: readonly Denial[] = [];
   if (!ledgerResult.ok) {
     refusals.push(...ledgerResult.refusals);
   } else {
     const ledger = ledgerResult.ledger;
     ledgerEntries = ledgerDigests(ledger);
+    denials = inForce(ledger);
     // The baselines are the WHOLE of the departed-authority rule, and this call
     // used to omit them — two arguments, so `baselines` took its default and the
     // accepted set was always empty, while `options.ledgerBaselines` sat right
@@ -327,6 +332,13 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
     refusals.push(...checkLedgerAgainstTree(ledger, treeShapeOf(record)));
     refusals.push(...checkLedgerAppendOnly(ledger, options.ledgerBaselines));
   }
+
+  // A document that does not parse is still at its address, and so is a file
+  // that is no document: the page an old address is given would replace it.
+  const present = [...paths, ...assets.keys()]
+    .filter((p) => p.startsWith(KNOWLEDGE))
+    .map(conceptIdOf);
+  refusals.push(...checkMoved(concepts.values(), [...present, ...dirs], denials));
 
   return {
     refusals: sortRefusals(refusals),
@@ -387,11 +399,15 @@ function checkLinks(
     if (seen.has(id)) continue;
     seen.add(id);
     if (!targets.exists(id)) {
+      const moved = movedTo(targets.concepts.values(), id);
       refusals.push({
         slug: "ksor-link-dead",
         path,
         why: `dead link \`${target}\` — nothing at \`knowledge/${id}\`; a record with dead internal links serves different truths by path`,
-        fix: "fix the path (it resolves against this document's directory, or against knowledge/ when it starts with `/`) or remove the link",
+        fix:
+          moved === undefined
+            ? "fix the path (it resolves against this document's directory, or against knowledge/ when it starts with `/`) or remove the link"
+            : `that page moved: link to \`knowledge/${moved.id}.md\` instead`,
       });
       continue;
     }

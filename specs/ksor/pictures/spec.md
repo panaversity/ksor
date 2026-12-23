@@ -24,6 +24,10 @@ author's file. The browser takes the copy, or the original if it reads no WebP.
 | `/md/`, `llms-full.txt`, MCP door | the author's link, unchanged                           |
 | `pnpm dev`                        | the same copies; a picture added later waits a restart |
 
+- **Both ways of writing a picture are the same picture**: `![alt](file.png)`, and
+  `![alt][name]` with `[name]: file.png` anywhere in the document. Both are
+  checked, staged and copied, in the preview and in a build. A name that stands
+  for a picture on another website is left to the browser.
 - **Not copied:** SVG, GIF, WebP, AVIF, an animated PNG, which would keep its
   first frame only, and any picture whose copy would not be smaller.
 - **A photo stored on its side** is turned upright before it is copied.

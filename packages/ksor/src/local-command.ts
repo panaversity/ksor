@@ -1,11 +1,21 @@
 import path from "node:path";
 
 /** `npx` comes with Node, so it is right for npm and wherever nobody says which manager it is. */
-const NPX = "npx ksor";
+export const NPX = "npx ksor";
 const RUNNERS: ReadonlyMap<string, string> = new Map([
   ["pnpm", "pnpm exec ksor"],
   ["bun", "bunx ksor"],
 ]);
+
+/** Does this text name a `ksor` command? A heading (`ksor build: 2 problem(s)`, `ksor serve · acme`) is not one. */
+export function namesCommand(text: string): boolean {
+  return /\bksor [a-z]+\b(?!:| ·)/.test(text);
+}
+
+/** The line that ends such a text. */
+export function commandNote(command: string): string {
+  return `  note: where this says \`ksor\`, type \`${command}\` in this project`;
+}
 
 /**
  * What a person types to run the ksor installed in the project they are in, or

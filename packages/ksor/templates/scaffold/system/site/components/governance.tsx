@@ -21,6 +21,7 @@ import {
 } from "@/lib/governance";
 import type { LifecycleBadge } from "@/lib/lifecycle-rule";
 import type { SourceNote } from "@/lib/footnote-rule";
+import { SITE_LANGUAGE } from "@/lib/site-language";
 import type { Language } from "@/record/language";
 
 /**
@@ -240,38 +241,49 @@ export function GovernanceMeta({
    */
   return (
     <div className="mb-7 border-b border-fd-border pb-4">
-      <dl className="flex flex-wrap items-baseline gap-x-8 gap-y-2.5">
-        {state === null && alsoBadge === null ? null : (
-          <Fact label="Status">
-            <span className="flex flex-wrap items-baseline gap-1.5">
-              {state === null ? null : <Chip text={state} tone={statusTone(status)} />}
-              {alsoBadge === null ? null : (
-                <BadgeChip badge={alsoBadge} effectiveFrom={effectiveFrom} />
-              )}
-            </span>
-          </Fact>
-        )}
-        {/* The tier OKF's own vocabulary names, on every document including the
+      <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2.5">
+        <dl className="contents">
+          {state === null && alsoBadge === null ? null : (
+            <Fact label="Status">
+              <span className="flex flex-wrap items-baseline gap-1.5">
+                {state === null ? null : <Chip text={state} tone={statusTone(status)} />}
+                {alsoBadge === null ? null : (
+                  <BadgeChip badge={alsoBadge} effectiveFrom={effectiveFrom} />
+                )}
+              </span>
+            </Fact>
+          )}
+          {/* The tier OKF's own vocabulary names, on every document including the
           unverified ones — that is the honest state of a stable, approved
           concept nobody has reviewed, and hiding it would leave a reader unable
           to tell "checked" from "never mentioned" (research/okf-native.md
           §1.1). Never a colour: a tier is a fact about review, not a warning. */}
-        <Fact label="Trust">
-          <span className="flex flex-wrap items-baseline gap-1.5">
-            <Chip text={trust.tier} />
-            {trust.by === null ? null : (
-              <span className="font-normal text-fd-muted-foreground">
-                {displayActor(trust.by, peopleBook())}
-                {trust.at === null ? null : <> · {day(trust.at)}</>}
-              </span>
-            )}
-            {/* In words, beside the date it qualifies: the review is real, and
+          <Fact label="Trust">
+            <span className="flex flex-wrap items-baseline gap-1.5">
+              <Chip text={trust.tier} />
+              {/* The word alone reads as a fault beside an approval (reported by a
+                new owner, 2026-12-23), so the page says what it means. */}
+              {trust.tier === "unverified" ? (
+                <span className="font-normal text-fd-muted-foreground">
+                  not independently reviewed
+                </span>
+              ) : null}
+              {trust.by === null ? null : (
+                <span className="font-normal text-fd-muted-foreground">
+                  {displayActor(trust.by, peopleBook())}
+                  {trust.at === null ? null : <> · {day(trust.at)}</>}
+                </span>
+              )}
+              {/* In words, beside the date it qualifies: the review is real, and
               it was of an earlier text. */}
-            {trust.outdated ? <span>before the latest edit</span> : null}
-          </span>
-        </Fact>
+              {trust.outdated ? <span>before the latest edit</span> : null}
+            </span>
+          </Fact>
+        </dl>
         {/* Actions ride tier ONE: a reader who wants the bytes wants them
-          immediately, and this is the row with room. */}
+          immediately, and this is the row with room. Beside the list and not in
+          it: a `dl` holds facts, and these are not facts. The list draws no box
+          of its own, so on a phone they still share its last line. */}
         {markdownUrl === undefined && minutes === undefined ? null : (
           <div className="ms-auto flex items-center gap-x-6">
             {markdownUrl === undefined ? null : <DocumentActions href={markdownUrl} />}
@@ -283,7 +295,7 @@ export function GovernanceMeta({
             )}
           </div>
         )}
-      </dl>
+      </div>
       {/* Tier two RECEDES. It is provenance — who let this in, when it takes
           effect, what it replaced — and it is read when a reader goes looking,
           not scanned. At full `--foreground` weight it competed with the two
@@ -424,8 +436,10 @@ export function Provenance({
                 <a
                   key={back.href}
                   href={back.href}
+                  lang={SITE_LANGUAGE.lang}
                   aria-label={back.label}
-                  className="ms-1.5 transition-colors hover:text-fd-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"
+                  // 24px to press, taken out of the margins so no line moves.
+                  className="-my-1 inline-flex min-h-6 min-w-6 items-center justify-center transition-colors hover:text-fd-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"
                 >
                   ↑{note.backlinks.length === 1 ? null : <sup>{index + 1}</sup>}
                 </a>

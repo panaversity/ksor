@@ -160,6 +160,51 @@ export async function preparePictures(
   process.env.KSOR_PICTURES_READY = "1";
 }
 
+/** A node of the body, before any picture is resolved. Written structurally: see alert-rule.ts. */
+interface BodyNode {
+  readonly type: string;
+  readonly identifier?: string;
+  readonly url?: string;
+  readonly title?: string | null;
+  readonly children?: readonly BodyNode[];
+}
+
+const ON_ANOTHER_WEBSITE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+
+/**
+ * `![alt][ref]`, with its address on a `[ref]:` line elsewhere, as the picture
+ * it stands for. Fumadocs' picture step reads only the form that carries its own
+ * address, so this one reached the page as an address nothing was published at.
+ * A picture on another website needs no such step, and Fumadocs' would fetch it.
+ */
+function resolvePictures(tree: BodyNode): void {
+  const defined = new Map<string, BodyNode>();
+  const references: BodyNode[] = [];
+  const walk = (node: BodyNode): void => {
+    const label = node.identifier ?? "";
+    // The first of two with one label is the one that counts.
+    if (node.type === "definition" && !defined.has(label)) defined.set(label, node);
+    if (node.type === "imageReference") references.push(node);
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(tree);
+  for (const node of references) {
+    const definition = defined.get(node.identifier ?? "");
+    if (definition?.url === undefined || ON_ANOTHER_WEBSITE.test(definition.url)) continue;
+    const { url, title } = definition;
+    Object.assign(node, { type: "image", url, title });
+  }
+}
+
+/**
+ * Hands the parser that rule, so it has run before any plugin does, wherever
+ * this one stands among them: Fumadocs' picture step comes ahead of all of ours.
+ */
+export function remarkPictureReferences(this: { data(): object }): void {
+  const data = this.data() as { fromMarkdownExtensions?: unknown[] };
+  (data.fromMarkdownExtensions ??= []).push({ transforms: [resolvePictures] });
+}
+
 /** The slice of the page's syntax tree this touches, written structurally: see alert-rule.ts. */
 interface Statement {
   readonly type: string;

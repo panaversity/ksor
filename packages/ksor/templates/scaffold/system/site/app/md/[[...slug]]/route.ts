@@ -1,6 +1,14 @@
 import { notFound } from "next/navigation";
 
-import { getLLMText, getMachinePages, rootIndexTwin, source } from "@/lib/source";
+import {
+  getLLMText,
+  getMachinePages,
+  markdownPath,
+  movedPage,
+  movedSlugs,
+  rootIndexTwin,
+  source,
+} from "@/lib/source";
 import { machineAdmits } from "@/lib/stage-manifest";
 
 export const revalidate = false;
@@ -29,11 +37,12 @@ export const dynamicParams = false;
  * link so a consumer discovers it rather than guessing.
  */
 export function generateStaticParams(): { slug: string[] }[] {
-  const twins = getMachinePages().map((page) => {
-    const segments = page.url.replace(/^\/docs\/?/, "").split("/");
-    const last = segments.at(-1) ?? "";
-    return { slug: [...segments.slice(0, -1), `${last}.md`] };
-  });
+  const pages = getMachinePages();
+  // An address a page had before points at the twin, where there is a twin.
+  const twins = [
+    ...pages.map((page) => page.url.replace(/^\/docs\/?/, "").split("/")),
+    ...movedSlugs(pages),
+  ].map((segments) => ({ slug: [...segments.slice(0, -1), `${segments.at(-1) ?? ""}.md`] }));
   return [{ slug: ["index.md"] }, ...twins];
 }
 
@@ -47,8 +56,11 @@ export async function GET(
   const headers = { "content-type": "text/markdown; charset=utf-8" };
   if (slug.length === 1 && last === "index.md") return new Response(rootIndexTwin(), { headers });
 
-  const page = source.getPage([...slug.slice(0, -1), last.slice(0, -".md".length)]);
+  const address = [...slug.slice(0, -1), last.slice(0, -".md".length)];
+  const at = source.getPage(address);
+  const page = at ?? movedPage(address);
   if (!page || !machineAdmits(page.path)) notFound();
 
-  return new Response(getLLMText(page), { headers });
+  const text = at ? getLLMText(page) : `This page has moved to ${markdownPath(page.url)}\n`;
+  return new Response(text, { headers });
 }

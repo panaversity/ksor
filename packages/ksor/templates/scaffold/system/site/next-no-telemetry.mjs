@@ -13,13 +13,14 @@
  * is node:child_process and nothing else — no dependency, works everywhere
  * node does — and every argument passes through to next unchanged.
  *
- * After a build it also names any file so large that some hosts refuse it: the
- * alternative is finding out from a failed upload.
+ * After a build it also says what was built, and names any file so large that
+ * some hosts refuse it: the alternative is finding out from a failed upload.
  */
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 
 const next = fileURLToPath(new URL("dist/bin/next", import.meta.resolve("next/package.json")));
 
@@ -32,14 +33,62 @@ const child = spawn(process.execPath, [next, ...process.argv.slice(2)], {
 // server would go on holding its port.
 process.on("SIGTERM", () => child.kill("SIGTERM"));
 child.on("exit", (status) => {
-  if (process.argv[2] === "build" && status === 0) nameLargeFiles();
+  if (process.argv[2] === "build" && status === 0) sayWhatWasBuilt();
   process.exit(status ?? 1);
 });
 
+/**
+ * Whether this build made files, or a site that runs on a server. Asked of what
+ * Next wrote down, because an `out/` can be an earlier build's.
+ */
+function madeFiles() {
+  const built = path.join(".next", "required-server-files.json");
+  return JSON.parse(readFileSync(built, "utf8")).config.output === "export";
+}
+
+/** What this build made, from what staging wrote down (lib/stage-manifest.ts). */
+function builtSite(files) {
+  const stage = ".staged-knowledge.json";
+  if (!existsSync(stage)) return [];
+  const { viewer, pages, leftOut } = JSON.parse(readFileSync(stage, "utf8"));
+  const shown = Object.keys(pages).length;
+  const { restricted, drafts, withdrawn } = leftOut;
+  const why = [
+    restricted > 0 && `${restricted} for other readers`,
+    drafts > 0 && `${drafts} draft${drafts === 1 ? "" : "s"}`,
+    withdrawn > 0 && `${withdrawn} withdrawn`,
+  ].filter(Boolean);
+  const lines = [
+    `ksor: the website is ready ${files ? "in system/site/out" : "to run on a server"}: ` +
+      `${shown} document${shown === 1 ? "" : "s"}, the ones [${viewer.join(", ")}] may read.`,
+  ];
+  if (!files) lines.push("  `start` at the project root runs it.");
+  if (why.length > 0) {
+    lines.push(
+      `  ${restricted + drafts + withdrawn} left out: ${why.join(", ")}. \`ksor build\` says which.`,
+    );
+  }
+  // The agent server reads its audience from .env. This build never has, and somebody
+  // who set it there published the public site without knowing.
+  const env = path.join("..", "..", ".env");
+  const asked = existsSync(env) ? parseEnv(readFileSync(env, "utf8")).KSOR_AUDIENCE : undefined;
+  const others = (asked ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => id !== "" && !viewer.includes(id));
+  if (process.env.KSOR_AUDIENCE === undefined && others.length > 0) {
+    lines.push(
+      `  KSOR_AUDIENCE=${asked} in .env was not used: it is for the agent server. A website for ` +
+        "those readers needs it in the build's own environment, and something in front of it that " +
+        "lets only them in.",
+    );
+  }
+  return lines;
+}
+
 const LARGE = 20_000_000;
-/** Only a site that is files has an `out/`; a server's host is sent no single file. */
+/** Only for a site that is files: a server's host is sent no single file. */
 function nameLargeFiles() {
-  if (!existsSync("out")) return;
   const large = readdirSync("out", { recursive: true })
     .map((name) => ({ name, size: statSync(path.join("out", name)).size }))
     .filter(({ size }) => size > LARGE);
@@ -50,4 +99,10 @@ function nameLargeFiles() {
         "before you deploy.",
     );
   }
+}
+
+function sayWhatWasBuilt() {
+  const files = madeFiles();
+  if (files) nameLargeFiles();
+  for (const line of builtSite(files)) console.log(line);
 }

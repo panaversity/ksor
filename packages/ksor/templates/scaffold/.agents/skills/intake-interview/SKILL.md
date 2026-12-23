@@ -146,7 +146,7 @@ never an email address.
   MAP from each actor to its natural name — `"human:bashiraziz": Bashir Aziz`.
   Keyed by the actor exactly as the record stores it, quoted because it
   contains a colon. Nothing else — the site looks the actor up at render time,
-  so pages read "Owner · Human: Bashir Aziz" instead of "Owner · human:bashiraziz". This
+  so pages read "Owner · Bashir Aziz" instead of "Owner · human:bashiraziz". This
   is the skill that writes actors into the policy, so it is the one that asks
   the owner for a natural name for each — the owner is the only source of a
   display name, never a convention-based guess. An actor that arrives later

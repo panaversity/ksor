@@ -25,6 +25,7 @@ import {
 } from "@panaversity/ksor-content/record";
 
 import { gitFacts } from "./build/git.js";
+import { commandNote, namesCommand, NPX } from "./local-command.js";
 
 // The script lives at <root>/.agents/skills/format-checker/check.mjs.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -51,7 +52,8 @@ function lockBaseline(): LedgerBaseline[] {
   console.error(
     `ksor-lock-invalid: build.lock.json — ${parsed.why}\n` +
       "  why: the lock is one of the two baselines the takedown ledger is judged against; a lock nothing can read is a baseline that quietly holds nothing\n" +
-      "  fix: run `ksor build` and commit the lock it writes; do not edit it by hand",
+      "  fix: run `ksor build` and commit the lock it writes; do not edit it by hand\n" +
+      commandNote(NPX),
   );
   process.exit(1);
 }
@@ -65,21 +67,23 @@ function lockBaseline(): LedgerBaseline[] {
  * arguments, so it has no `--allow-unverifiable-ledger` to offer, and one that
  * refused every shallow CI checkout would simply be turned off. So this is a
  * note beside the verdict rather than a refusal — honest absence, not silent
- * weakness; `ksor build` still refuses the same state outright.
+ * weakness; `ksor build` refuses the same state unless it is told to go on.
  */
 function historyBaseline(): LedgerBaseline[] {
   const facts = gitFacts(root);
   if (!facts.repository) return [];
-  if (facts.historicLedger === null) {
+  if (facts.historyUnreadable !== null) {
     console.error(
-      "ksor-ledger-unverifiable: .ksor/takedowns.yaml — the ledger's history could not be read " +
-        `(${facts.historyUnreadable === "shallow" ? "this is a shallow clone" : "git could not read the file's log"}), ` +
-        "so this run checked the ledger against the committed lock alone — an artefact that travels in the same change.\n" +
-        "  fix: `git fetch --unshallow` (or check out with fetch-depth: 0) and run the check again; `ksor build` refuses this state outright",
+      "ksor-ledger-unverifiable: .ksor/takedowns.yaml — " +
+        (facts.historyUnreadable === "shallow"
+          ? "this is a shallow clone, so this run checked the ledger against the commits it holds and the committed lock, and not against the rest of its history.\n"
+          : "git could not read the file's log, so this run checked the ledger against the committed lock alone — an artefact that travels in the same change.\n") +
+        "  fix: `git fetch --unshallow` (or check out with fetch-depth: 0) and run the check again; `ksor build` refuses this unless told --allow-unverifiable-ledger",
     );
-    return [];
   }
-  return [{ source: "git history", entries: facts.historicLedger }];
+  return facts.historicLedger === null
+    ? []
+    : [{ source: "git history", entries: facts.historicLedger }];
 }
 
 // KSP R23 (`ksor-generated-stale`) is NOT run here. It reads every committed
@@ -97,6 +101,10 @@ const problems = sortRefusals([...record.refusals, ...structure]);
 if (problems.length > 0) {
   console.error(`format-checker: ${problems.length} problem(s):\n`);
   for (const p of problems) console.error(`  ${formatRefusal(p)}\n`);
+  if (problems.some((p) => namesCommand(p.fix))) {
+    // Under any package manager: this file is the same in every scaffold.
+    console.error(commandNote(NPX));
+  }
   // exitCode, never exit(): exit() drops queued pipe writes, truncating the
   // report mid-word for any reader slower than a file (found 2026-08-18 — 800
   // problems arrived as 309 through a pipe).

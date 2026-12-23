@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import type { QuizEntry, QuizQuestion } from "@/lib/attachments";
+import { firstSaved } from "@/lib/identity";
 import { type Answer, answersOf, hasMoreRounds, isRight, roundOf } from "@/lib/quiz-round";
 import type { Language } from "@/record/language";
 
@@ -39,9 +40,9 @@ function storageKey(quizPath: string): string {
   return `ksor:quiz:${quizPath}`;
 }
 
-function readPersisted(quizPath: string): Record<string, Answer> {
+function readPersisted(savedUnder: readonly string[]): Record<string, Answer> {
   try {
-    const raw = window.localStorage.getItem(storageKey(quizPath));
+    const raw = firstSaved(window.localStorage, savedUnder.map(storageKey));
     if (raw === null) return {};
     const record = JSON.parse(raw) as Persisted;
     // A version bump discards rather than migrates: the only thing lost is
@@ -108,10 +109,10 @@ export function Quiz({
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    setAnswers(readPersisted(quiz.path));
+    setAnswers(readPersisted(quiz.savedUnder));
     if (canRedraw) setRound(roundOf(quiz.questions, size, Math.random));
     setHydrated(true);
-  }, [quiz.path, quiz.questions, size, canRedraw]);
+  }, [quiz.savedUnder, quiz.questions, size, canRedraw]);
 
   const current = round[index];
   const chosen = current === undefined ? undefined : answers[current.hash];
@@ -214,7 +215,11 @@ export function Quiz({
             {answeredCount} answered
           </p>
         </div>
-        <Progress value={(answeredCount / round.length) * 100} className="mb-8 h-1" />
+        <Progress
+          value={(answeredCount / round.length) * 100}
+          aria-label={`${answeredCount} of ${round.length} answered`}
+          className="mb-8 h-1"
+        />
 
         <Card>
           <CardContent className="flex flex-col gap-6 py-8">

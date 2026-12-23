@@ -11,7 +11,11 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { questionHash, textHash } from "../templates/scaffold/system/site/lib/identity.js";
+import {
+  firstSaved,
+  questionHash,
+  textHash,
+} from "../templates/scaffold/system/site/lib/identity.js";
 
 /** [front, back] → what the pre-extraction `cardHash` returned. */
 const PRE_EXTRACTION = [
@@ -64,5 +68,19 @@ describe("a question's identity covers what changes its answer", () => {
     // fields are read. Asserted so a future field added to the hash is noticed.
     const withExtras = { ...base, explanation: "a much better explanation", answer: 0 };
     expect(questionHash(withExtras)).toBe(questionHash(base));
+  });
+});
+
+describe("progress saved in the browser follows a page that moved", () => {
+  const saved = (values: Record<string, string>) => ({
+    getItem: (key: string): string | null => values[key] ?? null,
+  });
+
+  it("is read from the new address, and from an old one only when nothing is there", () => {
+    expect(firstSaved(saved({ new: "n", old: "o" }), ["new", "old"])).toBe("n");
+    expect(firstSaved(saved({ old: "o" }), ["new", "older", "old"])).toBe("o");
+    // An empty value is somebody having started again, not nothing.
+    expect(firstSaved(saved({ new: "", old: "o" }), ["new", "old"])).toBe("");
+    expect(firstSaved(saved({}), ["new", "old"])).toBeNull();
   });
 });

@@ -15,7 +15,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { applyProse, type PackageManager } from "../init/manager.js";
+import { applyProse, isSkippedFor, type PackageManager } from "../init/manager.js";
+import { emittedName } from "../init/materialize.js";
 import type { FileChange } from "./diff.js";
 
 export interface Stamps {
@@ -57,6 +58,27 @@ const SITE = "system/site";
 const GUARD = ".claude/settings.json";
 
 /**
+ * Files outside the site that this may add, because each only sits there until
+ * somebody uses it. Not here: a workflow that would start to run, a list of
+ * servers an assistant would connect to, a file a host builds from.
+ */
+const SAFE_TO_ADD: ReadonlySet<string> = new Set([
+  ".gemini/settings.json",
+  ".ksor/people.yaml",
+  ".agents/skills/add-sources/verify.mjs",
+  ".claude/skills/add-sources/verify.mjs",
+]);
+
+/** The record itself, and what the rest of `migrate` already carries. */
+function isCarriedElsewhere(rel: string): boolean {
+  return (
+    rel.startsWith("knowledge/") ||
+    rel.includes("/format-checker/") ||
+    ["instance.md", "package.json", "pnpm-lock.yaml", ".ksor/governance.yaml"].includes(rel)
+  );
+}
+
+/**
  * The version the site itself says it is at. Asked before `instance.md`, whose
  * `scaffolded` is where the PROJECT began and does not move when the site does.
  */
@@ -69,22 +91,23 @@ export function siteVersion(root: string): string | null {
   return version !== undefined && isVersion(version) ? version : null;
 }
 
-/** Every text file of a template's site, and the guard, as `ksor init` would write them here. */
-function renderedSite(
+/** Every text file of a template, as `ksor init` would write it here. */
+function rendered(
   templatesDir: string,
   stamps: Stamps,
   manager: PackageManager,
 ): Map<string, string> {
   const out = new Map<string, string>();
-  const walk = (dir: string, rel: string): void => {
+  const walk = (dir: string, prefix: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
       a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
     )) {
       // next-env.d.ts is written by Next itself, and no repository keeps it.
       if (entry.name === "node_modules" || entry.name === "next-env.d.ts") continue;
+      if (prefix === "" && isSkippedFor(entry.name, manager)) continue;
       const abs = path.join(dir, entry.name);
-      const child = `${rel}/${entry.name}`;
-      if (entry.isDirectory()) walk(abs, child);
+      const child = `${prefix}${emittedName(entry.name)}`;
+      if (entry.isDirectory()) walk(abs, `${child}/`);
       else {
         const bytes = readFileSync(abs);
         // The site's icon has no diff to review. Asked of the bytes, not of a
@@ -104,10 +127,7 @@ function renderedSite(
       }
     }
   };
-  const from = path.join(templatesDir, ...SITE.split("/"));
-  if (existsSync(from)) walk(from, SITE);
-  const guard = path.join(templatesDir, ...GUARD.split("/"));
-  if (existsSync(guard)) out.set(GUARD, readFileSync(guard, "utf8"));
+  walk(templatesDir, "");
   return out;
 }
 
@@ -277,20 +297,32 @@ export function siteUpdate(
     return { changes: [], conflicts: [], summary: "", startIsNew: false };
   }
   const manager = managerOf(root);
-  const now = renderedSite(templatesDir, stamps, manager);
+  const now = rendered(templatesDir, stamps, manager);
   const then =
     base === null
       ? null
-      : renderedSite(base.templatesDir, { ...stamps, version: base.version }, manager);
+      : rendered(base.templatesDir, { ...stamps, version: base.version }, manager);
   const changes: FileChange[] = [];
   const did: Record<
-    "updated" | "merged" | "added" | "conflict" | "deleted" | "removed" | "kept",
+    "updated" | "merged" | "added" | "conflict" | "deleted" | "removed" | "kept" | "dropped",
     string[]
-  > = { updated: [], merged: [], added: [], conflict: [], deleted: [], removed: [], kept: [] };
+  > = {
+    updated: [],
+    merged: [],
+    added: [],
+    conflict: [],
+    deleted: [],
+    removed: [],
+    kept: [],
+    dropped: [],
+  };
 
   const replaced: string[] = [];
 
+  const inSite = (child: string): boolean => child.startsWith(`${SITE}/`) || child === GUARD;
+
   for (const [child, ours] of now) {
+    if (!inSite(child)) continue;
     const target = path.join(root, child);
     const before = existsSync(target) ? readFileSync(target, "utf8") : null;
     // One the owner has is theirs whatever is in it: never merged, never updated.
@@ -336,17 +368,43 @@ export function siteUpdate(
     ]);
     offer(restore(merged.text), merged.conflicted ? "conflict" : "merged");
   }
-  // A file ksor no longer ships goes, when it is exactly what ksor shipped and
-  // git has it. Left behind it is not harmless: a retired page beside the route
-  // that replaced it is a build error.
+  // A site file ksor no longer ships goes, when it is exactly what ksor shipped
+  // and git has it. Left behind it is not harmless: a retired page beside the
+  // route that replaced it is a build error. Outside the site it is only named.
   for (const [child, was] of then ?? []) {
     const target = path.join(root, child);
-    if (now.has(child) || !existsSync(target)) continue;
+    if (now.has(child) || isCarriedElsewhere(child) || !existsSync(target)) continue;
+    if (!inSite(child)) {
+      did.dropped.push(child);
+      continue;
+    }
     const before = readFileSync(target, "utf8");
     if (before.replaceAll("\r\n", "\n") === was && tracked(root, child)) {
       changes.push({ path: child, before, after: null });
       did.removed.push(child);
     } else did.kept.push(child);
+  }
+
+  // Outside the site ksor changes nothing of theirs, so what it changed is NAMED:
+  // an owner who came from 0.0.41 found eleven kinds of file by comparing with a
+  // new project, and the tool had mentioned none.
+  // Both stamped with this version, which is not a change to the file.
+  const wasStampedNow = base === null ? null : rendered(base.templatesDir, stamps, manager);
+  const yoursToTake: string[] = [];
+  for (const [child, ours] of now) {
+    if (wasStampedNow === null || inSite(child) || isCarriedElsewhere(child)) continue;
+    if (wasStampedNow.get(child) === ours) continue;
+    const target = path.join(root, child);
+    if (!existsSync(target)) {
+      if (SAFE_TO_ADD.has(child) && neverHeld(root, child)) {
+        changes.push({ path: child, before: null, after: ours });
+        did.added.push(child);
+      } else yoursToTake.push(`${child} (you have none)`);
+      continue;
+    }
+    const yours = readFileSync(target, "utf8").replaceAll("\r\n", "\n");
+    if (yours === ours) continue;
+    yoursToTake.push(yours === then?.get(child) ? `${child} (yours is unchanged)` : child);
   }
 
   const line = (label: string, files: readonly string[]): string =>
@@ -367,7 +425,13 @@ export function siteUpdate(
           "no longer part of ksor, and kept because you changed it or git has no copy " +
             "(delete it if nothing of yours uses it):",
           did.kept,
-        );
+        ) +
+        line("no longer part of ksor; delete it if nothing of yours uses it:", did.dropped) +
+        line("ksor changed these too, and migrate leaves them to you:", yoursToTake.toSorted()) +
+        (yoursToTake.length === 0
+          ? ""
+          : '    how to compare them: "What `migrate` does not carry" in\n' +
+            "    node_modules/@panaversity/ksor/docs/upgrading.md\n");
   const startIsNew = hasStart(templatesDir) && (base === null || !hasStart(base.templatesDir));
   return { changes, conflicts: did.conflict, summary, startIsNew };
 }

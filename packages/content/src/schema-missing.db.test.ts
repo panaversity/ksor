@@ -6,7 +6,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -43,8 +43,8 @@ describe.runIf(adminDsn !== "")("a database nobody provisioned (db)", () => {
     await admin?.end().catch(() => undefined);
   });
 
-  /** One `ingest`, with the exit code and what it printed. */
-  const ingest = async (dsn: string): Promise<{ code: number; stderr: string }> => {
+  /** One verb, with the exit code and what it printed. */
+  const run = async (dsn: string, ...verb: string[]): Promise<{ code: number; stderr: string }> => {
     vi.stubEnv(DSN_ENV, dsn);
     // The manager that runs THIS suite must not choose the words under test.
     vi.stubEnv("npm_config_user_agent", "npm/11.4.2 node/v24.5.0 linux x64");
@@ -53,14 +53,12 @@ describe.runIf(adminDsn !== "")("a database nobody provisioned (db)", () => {
       stderr += String(chunk);
       return true;
     });
-    const code = await runContentCli([
-      "ingest",
-      "--instance",
-      join(root, "instance.md"),
-      "--flip",
-    ]).finally(() => spy.mockRestore());
+    const code = await runContentCli([...verb, "--instance", root]).finally(() =>
+      spy.mockRestore(),
+    );
     return { code, stderr };
   };
+  const ingest = (dsn: string): Promise<{ code: number; stderr: string }> => run(dsn, "ingest");
 
   const named = (database: string): string => {
     const url = new URL(adminDsn);
@@ -88,6 +86,25 @@ describe.runIf(adminDsn !== "")("a database nobody provisioned (db)", () => {
     expect(stderr).toContain("error: ksor-database-unreachable\nconnect ECONNREFUSED 127.0.0.1:1");
     expect(stderr).toContain("host.docker.internal");
     expect(stderr).not.toContain("hunter2");
+  });
+
+  // They read as the server does, and a server's log keeps the driver's words
+  // to itself: "content store temporarily unavailable", and nothing to do.
+  it.each(["calibrate", "rollback"])("%s says the same as ingest", async (name) => {
+    vi.stubEnv("KSOR_READ_RETRY_BACKOFF_S", "0");
+    writeFileSync(join(root, "q.txt"), "When does a refund arrive?\n");
+    const verb = name === "calibrate" ? [name, "--queries-file", join(root, "q.txt")] : [name];
+    const down = await run("postgres://ksor:hunter2@127.0.0.1:1/ksor", ...verb);
+    expect(down.code, down.stderr).toBe(3);
+    expect(down.stderr).toContain(
+      "error: ksor-database-unreachable\nconnect ECONNREFUSED 127.0.0.1:1",
+    );
+    const missing = await run(named(`${DB}_nosuch`), ...verb);
+    expect(missing.code, missing.stderr).toBe(1);
+    expect(missing.stderr).toContain("error: ksor-database-missing\n");
+    const bare = await run(named(DB), ...verb);
+    expect(bare.code, bare.stderr).toBe(1);
+    expect(bare.stderr).toContain("error: ksor-schema-missing\n");
   });
 
   it("quotation marks round the value are named, and the value is not repeated", async () => {

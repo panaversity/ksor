@@ -238,7 +238,9 @@ describe.runIf(adminDsn !== "")("rolling back, and forgetting readers (db)", () 
     expect(refused.code, refused.text).toBe(1);
     expect(refused.text).toContain("ksor-rollback-widens");
     expect(refused.text).toContain("knowledge/shipping (now knowledge/staff-shipping)");
-    expect(refused.text, "the remedy, as the verb accepts it").toContain("`--already-removed`");
+    expect(refused.text, "the remedy, as the verb accepts it").toContain(
+      "--already-removed knowledge/shipping",
+    );
 
     const denied = await run(
       "takedown",

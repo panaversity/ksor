@@ -58,7 +58,7 @@ import { buildManifestFromRecord } from "./adapters/plain-tree.js";
 import { applyLedger, unledgeredRefusal, unmergedLines } from "./ledger-apply.js";
 import { checkLock, formatRefusals, LOCK_PATH, type IngestRefusal } from "./lock-gate.js";
 import { checkChangeControl } from "../record/change-control.js";
-import { checkRecord } from "../record/check.js";
+import { checkRecord, treeShapeOf } from "../record/check.js";
 import { splitFrontmatter } from "../record/frontmatter.js";
 import {
   checkLedgerAppendOnly,
@@ -68,6 +68,7 @@ import {
   type LedgerBaselineEntry,
 } from "../record/ledger.js";
 import { loadRecord } from "../record/load.js";
+import { movesIn } from "../record/moved.js";
 import type { Policy } from "../record/policy.js";
 import { publishedText } from "../record/private-keys.js";
 import type { Refusal } from "../record/refusal.js";
@@ -79,6 +80,7 @@ import {
   buildPendingSql,
   drain,
   FAIL_SQL,
+  failureReason,
   rowsToInputs,
   WRITE_BATCH_SQL,
 } from "./worker.js";
@@ -147,6 +149,9 @@ const NODE_INSERT_PREFIX =
   " corpus_id, audience, doc_status, owner, superseded_by," +
   " sources, verified, generated, approval, deprecated, effective_from, stale_after, trust_tier)" +
   " VALUES ";
+
+const MOVED_INSERT_PREFIX =
+  "INSERT INTO slug_aliases (tenant_id, generation, alias_slug, canonical_slug) VALUES ";
 
 const SOURCE_INSERT_PREFIX =
   "INSERT INTO sources (tenant_id, generation, source_id, node_id, title, origin_path," +
@@ -242,6 +247,13 @@ export async function buildDocuments(
     nodeIds.set(n.stable_id, nodeId);
   }
   await insertRows(client, NODE_INSERT_PREFIX, nodeRows);
+  await insertRows(
+    client,
+    MOVED_INSERT_PREFIX,
+    manifest.nodes.flatMap((n) =>
+      n.moved_from.map((old) => [tenantId, generation, old, n.stable_id]),
+    ),
+  );
 
   const titles = new Map(manifest.nodes.map((n) => [n.stable_id, n.title]));
   const treeRoot = resolve(opts.treeRoot);
@@ -941,10 +953,18 @@ export async function buildGeneration(
       ]);
       if (shrank.length > 0) throw new RecordRefused(shrank);
     }
-    return applyLedger(c, instance, ledger);
+    return applyLedger(c, instance, ledger, movesIn(record.files), treeShapeOf(record).documentIds);
   });
   if (applied.changed > 0)
     log(`ledger: ${applied.changed} denial row(s) applied from .ksor/takedowns.yaml`);
+  const ids = new Set(check.concepts.map((c) => `knowledge/${c.id}`));
+  for (const row of applied.oldAddresses.filter((r) => ids.has(r.stableId))) {
+    (options.onReport ?? log)(
+      `ksor-takedown-old-address: agents cannot read ${row.stableId}; the website is not affected\n` +
+        `  why: takedown \`${row.ledgerId}\` withdrew the document that had this address before, and its old text must not come back here\n` +
+        "  fix: give this document another address, or lift the takedown in a reviewed change",
+    );
+  }
   for (const line of unmergedLines(applied.unmerged)) (options.onReport ?? log)(line);
   // A denial the repository does not account for is a state `ksor serve` will
   // not boot on, so this generation could never be served. Refusing HERE —
@@ -1099,10 +1119,18 @@ export async function buildGeneration(
     await runIngest(pool, tenant, (c) => reap(c, { tenantId: tenant, generation }));
   };
 
+  let refused: unknown = null;
   const { embedded, failed, firstError } = await drain(pending, {
-    embedBatch: async (texts) =>
+    embedBatch: async (texts) => {
       // Document INTENT, said as an intent; same patient retry as the oracle door.
-      (await embedIntent(texts, { provider, intent: "document" })).map(vlit),
+      const vectors = await embedIntent(texts, { provider, intent: "document" }).catch(
+        (error: unknown) => {
+          refused = error;
+          throw error;
+        },
+      );
+      return vectors.map(vlit);
+    },
     writeBatch: (rows) =>
       runIngest(pool, tenant, async (c) => {
         await c.query(WRITE_BATCH_SQL, [
@@ -1128,7 +1156,8 @@ export async function buildGeneration(
     // What stopped the run is what the operator needs to read, and `gc` collects
     // a generation this could not.
     await clearIfEmpty().catch(() => undefined);
-    throw error;
+    if (error !== refused || error instanceof ProviderKeyRejectedError) throw error;
+    throw new EmbeddingStopped(provider.providerId, error);
   });
   log(
     `embedded ${embedded}, failed ${failed}` +
@@ -1182,6 +1211,22 @@ export async function buildGeneration(
     health: fin.health,
     unchanged: false,
   };
+}
+
+/** The provider would not go on, so the run ended with passages it never tried. */
+class EmbeddingStopped extends Error {
+  readonly slug = "ksor-embedding-failed";
+
+  constructor(providerId: string, cause: unknown) {
+    // `fetch` says only "fetch failed"; which host, and why, is one level down.
+    const why = cause instanceof Error && cause.cause instanceof Error ? cause.cause.message : "";
+    super(
+      `the embedding provider "${providerId}" would not go on, so nothing was published and readers keep what they had\n` +
+        `  it said: ${failureReason(cause)}${why === "" ? "" : ` (${why})`}\n` +
+        "  fix: put right what it says, or wait if it is busy, then run this again",
+      { cause },
+    );
+  }
 }
 
 /** Why a finished build cannot be served, led by what the provider said. */

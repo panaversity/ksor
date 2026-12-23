@@ -10,7 +10,7 @@
  * gone. Only history remembers.
  *
  * The baseline may be INCOMPLETE only if it SAYS so: every version history
- * holds is read, or `entries` comes back null and the caller reports that it
+ * holds is read, or `unreadable` says why not and the caller reports that it
  * could not verify. A version silently skipped would contribute neither
  * digests nor ids while the answer still read "verified"
  * (`git-ledger.integration.test.ts`).
@@ -30,10 +30,15 @@ export interface HistoricLedger {
   /** False outside any repository, and false without a git binary. */
   readonly repository: boolean;
   readonly shallow: boolean;
-  /** Null when history could not be read; empty in a repository with no commit. */
+  /**
+   * Null when history could not be read; empty in a repository with no commit.
+   * On a shallow clone, what its own commits show: less than history, and a
+   * deletion among those commits is still a deletion.
+   */
   readonly entries: readonly LedgerBaselineEntry[] | null;
   /**
-   * Why `entries` is null, in the caller's words. Two different states reached
+   * Why `entries` is null or, for `shallow`, not all of history, in the
+   * caller's words. Two different states reached
    * one refusal that asserted "this is a shallow clone" as fact — a diagnosis
    * stated for a state nobody distinguished (27352a4).
    */
@@ -69,12 +74,12 @@ export function historicLedger(root: string): HistoricLedger {
   // history for a ledger id to disappear from, so its baseline is empty and
   // verified, not missing.
   const born = git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]) !== null;
-  const entries = shallow ? null : born ? historicEntries(root) : [];
+  const entries = born ? historicEntries(root) : [];
   return {
     repository: true,
     shallow,
     entries,
-    unreadable: entries !== null ? null : shallow ? "shallow" : "unreadable",
+    unreadable: shallow ? "shallow" : entries === null ? "unreadable" : null,
   };
 }
 

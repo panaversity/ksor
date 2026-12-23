@@ -511,6 +511,52 @@ describe("notes (record spec §4)", () => {
   });
 });
 
+describe("old addresses (specs/ksor/moved-pages)", () => {
+  let work: string;
+  let fixture: Fixture;
+
+  beforeAll(() => {
+    work = realpathSync(mkdtempSync(path.join(tmpdir(), "ksor-staged-moves-")));
+    fixture = writeRecord(path.join(work, "record"));
+  });
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+  it("reach the build only with the page they lead to", () => {
+    const knowledge = path.join(fixture.root, "knowledge");
+    const moved = (rel: string, old: string): void => {
+      const file = path.join(knowledge, rel);
+      const text = readFileSync(file, "utf8");
+      writeFileSync(file, text.replace("ksor:\n", `ksor:\n  moved_from: [${old}]\n`));
+    };
+    moved("public-policy.md", "was/public-policy, was/older");
+    moved("stale.md", "was/stale");
+    moved("internal-note.md", "was/moved-internal");
+    moved("draft-doc.md", "was/moved-draft");
+    moved("denied.md", "was/moved-denied");
+    moved("archive/gone.md", "was/moved-archived");
+    writeLock(fixture.root);
+    const r = stage(fixture);
+    expect(r.status, r.stderr).toBe(0);
+    const { pages } = r.manifest;
+    expect(pages["public-policy.md"]?.["movedFrom"]).toEqual(["was/public-policy", "was/older"]);
+    expect(pages["stale.md"]).toMatchObject({ machine: false, movedFrom: ["was/stale"] });
+    expect(pages["revoked.md"]?.["movedFrom"]).toEqual([]);
+    const all = JSON.stringify(r.manifest) + bytesOf(fixture.stage).toString("latin1");
+    expect(all).not.toMatch(/was\/moved-/);
+  });
+
+  it("refuses the site build when one was withdrawn", () => {
+    const file = path.join(fixture.root, "knowledge", "public-policy.md");
+    writeFileSync(file, readFileSync(file, "utf8").replace("was/older", "archive/old"));
+    writeLock(fixture.root);
+    const r = stage(fixture);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr.split("\n")[0]).toMatch(
+      /^ksor-moved-from-denied: knowledge\/public-policy\.md/,
+    );
+  });
+});
+
 describe("a takedown, from the command to the site", () => {
   let work: string;
   let fixture: Fixture;
@@ -925,11 +971,58 @@ okf_version: "0.2"
     expect(r.stderr).toContain("may read:\n  knowledge/internal-note.md (for internal)\n");
     expect(r.stderr).toContain("knowledge/secret/plan.md (for internal)");
     expect(r.stderr).toContain("KSOR_AUDIENCE=public,internal");
-    // Withdrawn, so no wider viewer would see it.
-    expect(r.stderr).not.toContain("denied.md");
 
     const wider = stage(fixture, { NODE_ENV: "development", KSOR_AUDIENCE: "public,internal" });
     expect(wider.stderr).not.toContain("not in this preview");
+
+    // The dev server starts processes that load this file too. Five of them
+    // said the same thing, one after the page was put right.
+    const helper = stage(fixture, { NODE_ENV: "development", KSOR_DEV_VOICE: "1" });
+    expect(helper.stderr).not.toContain("not in this preview");
+  });
+
+  it("a development evaluation names what was withdrawn apart, since no wider viewer shows it", () => {
+    for (const KSOR_AUDIENCE of ["public", "public,internal"]) {
+      const { stderr } = stage(fixture, { NODE_ENV: "development", KSOR_AUDIENCE });
+      expect(stderr).toContain(
+        "ksor: withdrawn in .ksor/takedowns.yaml, so in no preview:\n" +
+          "  knowledge/archive/gone.md\n  knowledge/denied.md\n",
+      );
+      expect(stderr).toContain("ksor takedown --revoke");
+    }
+  });
+
+  it("says it once, though a dev server loads this in one process after another", () => {
+    writeFileSync(
+      path.join(fixture.site, "twice.mjs"),
+      `import { spawnSync } from "node:child_process";
+await import("./stage.mjs");
+const again = spawnSync(process.execPath, ["stage.mjs"], { encoding: "utf8" });
+console.error(again.stderr + "second process: " + again.status);
+`,
+    );
+    const { NODE_ENV: _, KSOR_AUDIENCE: _wider, ...env } = process.env;
+    const { stderr } = spawnSync(process.execPath, ["twice.mjs"], {
+      cwd: fixture.site,
+      encoding: "utf8",
+      env: { ...env, NODE_ENV: "development" },
+      timeout: EVALUATION_TIMEOUT_MS,
+    });
+    expect(stderr).toContain("second process: 0");
+    expect(stderr.split("not in this preview"), stderr).toHaveLength(2);
+    expect(stderr.split("so in no preview"), stderr).toHaveLength(2);
+  });
+
+  it("the manifest counts what this viewer's site leaves out, and a build prints no names", () => {
+    writeLock(fixture.root);
+    const narrow = stage(fixture);
+    expect(narrow.manifest["leftOut"]).toEqual({ restricted: 2, drafts: 1, withdrawn: 2 });
+    expect(narrow.stderr).not.toContain("knowledge/");
+    expect(readFileSync(path.join(fixture.site, ".staged-knowledge.json"), "utf8")).not.toContain(
+      "internal-note",
+    );
+    const wide = stage(fixture, { KSOR_AUDIENCE: "public,internal" });
+    expect(wide.manifest["leftOut"]).toEqual({ restricted: 0, drafts: 1, withdrawn: 2 });
   });
 
   it("development needs no lock: drafts admitted and marked, stamps null and unstamped", () => {
@@ -1535,6 +1628,27 @@ await until(() => existsSync(path.join(stage, "returns.md")));
 console.log(JSON.stringify({ refused, shown: existsSync(path.join(stage, "returns.md")) }));
 `;
 
+/** Many documents break a rule at once, and then the preview starts a program. */
+const MANY_REFUSED_HARNESS = `
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+let said = "";
+console.error = (text) => (said = String(text));
+const { knowledgeSourceDir } = await import("./lib/stage-knowledge.ts");
+knowledgeSourceDir();
+await sleep(500);
+said = "";
+const bad = ${JSON.stringify(STABLE("Returns", "How a return works", "public"))}.replace(/ {2}audience: .*\\n/, "");
+for (let i = 0; i < 600; i += 1) writeFileSync(path.resolve("../../knowledge/returns-" + i + ".md"), bad);
+const deadline = Date.now() + 30_000;
+while (!said.includes("returns-599.md") && Date.now() < deadline) await sleep(50);
+const started = spawnSync(process.execPath, ["--version"]);
+console.log(JSON.stringify({ said: said.length, status: started.status, error: String(started.error ?? "") }));
+`;
+
 /**
  * `pnpm dev` carries the record into the stage as the owner writes it, and a
  * removal is part of that. It was not: the refresh wrote every new and edited
@@ -1638,6 +1752,28 @@ describe("the dev refresh says why a document is not shown", () => {
       expect(refused[0]).toContain("ksor-audience-missing: knowledge/returns.md");
       expect(refused[0]).toContain("fix: ");
       expect(shown, "the corrected document never arrived").toBe(true);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  // What was said is remembered in the environment, and the system starts no
+  // program with 128 KB in one variable: git first, which reads the ledger's past.
+  it("can still start a program after a refusal of hundreds of documents", () => {
+    const work = realpathSync(mkdtempSync(path.join(tmpdir(), "ksor-stage-many-")));
+    try {
+      const fixture = writeRecord(path.join(work, "record"));
+      writeFileSync(path.join(fixture.site, "many.mjs"), MANY_REFUSED_HARNESS);
+      const r = spawnSync(process.execPath, ["many.mjs"], {
+        cwd: fixture.site,
+        encoding: "utf8",
+        env: { ...process.env, KSOR_AUDIENCE: "public,internal", NODE_ENV: "development" },
+        timeout: EVALUATION_TIMEOUT_MS,
+      });
+      expect(r.status, `${r.stderr}${String(r.error ?? "")}`).toBe(0);
+      const seen = JSON.parse(r.stdout.trim().split("\n").pop() ?? "") as { said: number };
+      expect(seen.said).toBeGreaterThan(128 * 1024);
+      expect(seen).toMatchObject({ status: 0, error: "" });
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

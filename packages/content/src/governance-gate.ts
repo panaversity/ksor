@@ -80,6 +80,8 @@ function preview(names: readonly string[]): string {
 export interface GateOptions {
   /** Governance REPORTS that are not refusals (`ksor-takedown-unmerged`) — stderr at boot and at ingest. */
   readonly report?: (line: string) => void;
+  /** The generation judged is an older one, about to be served again. */
+  readonly goingBack?: boolean;
 }
 
 /**
@@ -138,6 +140,15 @@ export async function assertGovernanceServable(
           "   AND NOT EXISTS (SELECT 1 FROM content_nodes n" +
           "                    WHERE n.tenant_id = d.tenant_id AND n.corpus_id = d.corpus_id" +
           "                      AND n.generation = $3 AND n.stable_id = d.stable_id)" +
+          // Its document has moved, and this generation has it where the same
+          // entry withdraws it under its old address (`ledger-apply.ts`). A page
+          // only: in a folder, the page that says where it was does not answer
+          // for the others that were withdrawn with it.
+          "   AND NOT (d.scope = 'node' AND EXISTS (SELECT 1 FROM takedown_denylist o" +
+          "                     JOIN content_nodes n ON n.tenant_id = o.tenant_id AND n.corpus_id = o.corpus_id" +
+          "                                         AND n.generation = $3 AND n.stable_id = o.stable_id" +
+          "                    WHERE o.tenant_id = d.tenant_id AND o.corpus_id = d.corpus_id" +
+          "                      AND o.ledger_id = d.ledger_id AND o.revoked_at IS NULL))" +
           " ORDER BY d.stable_id",
         [instance.tenantId, instance.corpusId, generation],
       );
@@ -232,8 +243,21 @@ export async function assertGovernanceServable(
   }
 
   if (state.orphaned.length > 0) {
+    const first = `${state.orphaned.length} takedown(s) match no document in generation ${state.generation}\n`;
+    if (options.goingBack === true) {
+      throw new GovernanceGateError(
+        first +
+          "  why: what they withdrew was published after that generation, or was at another address then, " +
+          "and nothing says which. If it only moved, that generation would serve it again\n" +
+          "  fix: if it is new since then, delete it from the record, say so, and roll back again:\n" +
+          "    ksor takedown --actor <who> --removed <ledger id>\n" +
+          "  (ksor takedown --ledger shows each entry with its id)\n" +
+          "  if it was at another address, do not roll back: put the text right in git and run your `refresh` script",
+        state.orphaned,
+      );
+    }
     throw new GovernanceGateError(
-      `${state.orphaned.length} takedown(s) match no document in generation ${state.generation}\n` +
+      first +
         "  why: a denial is recorded against a stable_id, and the serving predicate matches it " +
         "against the documents in this generation. An id that no longer exists denies NOTHING — " +
         "so a withdrawn document that was renamed or moved is served again by search, read, " +
@@ -243,7 +267,7 @@ export async function assertGovernanceServable(
         "cannot tell a rename from a deletion:\n" +
         "    ksor takedown --actor <who> --removed <ledger id>\n" +
         "    ksor takedown --actor <who> --reason <why> <the new stable_id>\n" +
-        "  (ksor takedown --list shows what is recorded)",
+        "  (ksor takedown --ledger shows each entry with its id)",
       state.orphaned,
     );
   }

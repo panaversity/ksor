@@ -53,3 +53,15 @@ export function questionHash(question: {
 }): string {
   return textHash([question.question, ...question.options]);
 }
+
+/** The first of these keys that holds anything: a page that moved is read where it was saved. */
+export function firstSaved(
+  storage: { getItem(key: string): string | null },
+  keys: readonly string[],
+): string | null {
+  for (const key of keys) {
+    const value = storage.getItem(key);
+    if (value !== null) return value;
+  }
+  return null;
+}

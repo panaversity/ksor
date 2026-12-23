@@ -2,14 +2,12 @@
 
 export function basePathFrom(value) {
   if (value === undefined || value === "") return "";
-  const path = /^\/?((?:(?!\.{1,2}(?:\/|$))[\w.~-]+\/)*(?!\.{1,2}(?:\/|$))[\w.~-]+)\/?$/.exec(
-    value,
-  );
-  if (path === null) {
+  const parts = value.replace(/^\//, "").replace(/\/$/, "").split("/");
+  if (parts.some((part) => !/^[\w.~-]+$/.test(part) || /^\.{1,2}$/.test(part))) {
     throw new Error(
       `KSOR_BASE_PATH is ${JSON.stringify(value)}: write the path the site is served under, like repo or /repo, ` +
         "and leave it unset for a site at the root of its address",
     );
   }
-  return `/${path[1]}`;
+  return `/${parts.join("/")}`;
 }

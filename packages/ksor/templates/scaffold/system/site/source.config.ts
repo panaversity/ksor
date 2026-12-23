@@ -10,7 +10,7 @@ import { rehypeEmbeds } from "./lib/embed-rule";
 import { rehypeFootnoteSources } from "./lib/footnote-rule";
 import { rehypeMath, remarkGithubMath } from "./lib/math-rule";
 import { rehypeMermaid } from "./lib/mermaid-rule";
-import { preparePictures, remarkPictures } from "./lib/picture-rule";
+import { preparePictures, remarkPictureReferences, remarkPictures } from "./lib/picture-rule";
 import { rehypeStackedTables } from "./lib/table-rule";
 import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
 import { z } from "zod";
@@ -212,6 +212,13 @@ export default defineConfig({
      */
     rehypeCodeOptions: {
       ...rehypeCodeDefaultOptions,
+      // The defaults' own palettes, `github-light` and `github-dark`, are drawn
+      // for a white page and a black one. A code block here sits on `--muted`
+      // (app/global.css), where their comments and keywords fall under the
+      // 4.5:1 a reader needs. This pair is GitHub's newer one and clears it, all
+      // but its light comment grey, which takes the palette's next grey down.
+      themes: { light: "github-light-default", dark: "github-dark-default" },
+      colorReplacements: { "#6e7781": "#57606a" },
       lazy: true,
       fallbackLanguage: "text",
     },
@@ -321,6 +328,8 @@ export default defineConfig({
           },
         },
       ],
+      /** `![alt][ref]`, as the picture it stands for. See lib/picture-rule.ts. */
+      remarkPictureReferences,
       /** A picture's light copy, beside the author's own. See lib/picture-rule.ts. */
       remarkPictures,
     ],

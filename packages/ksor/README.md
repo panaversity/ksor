@@ -22,6 +22,8 @@ Then write a document and publish it:
 ```console
 $ npx ksor build
 ksor build: 6 document(s), 5 admitted to a machine surface
+  1 document(s) held back from the public version, or from part of it:
+    refund-policy.md — draft, until somebody approves it
 ```
 
 (`npx` emits an npm project; `pnpm dlx` or `bunx` emit that manager's, and
@@ -94,7 +96,7 @@ operate it. Everything emitted is yours (the templates are MIT-0), the
 scaffold is deterministic and offline, and every refusal explains itself.
 
 > **`0.x` status:** `init` works, `build` checks the record and writes its
-> lock, `migrate` rewrites a pre-profile record into the profile, and `serve`
+> lock, `migrate` brings a project made by an older ksor up to this one, and `serve`
 > runs the MCP server over a built record (with `ingest`/`schema`/`calibrate`/
 > `gc` — the climbed rung, needing Postgres and a provider key). Only `dev` is
 > designed, not implemented — it prints an honest notice and exits `2` (inside

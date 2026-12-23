@@ -145,12 +145,12 @@ Worker tries again on the next request, so setting a secret is the whole fix.
 Every `KSOR_*` variable means what it means on the container. Four things
 differ, and each refuses rather than guessing:
 
-| Setting              | On a Worker                                                                                                                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| The database         | The `HYPERDRIVE` binding, never a variable. A different binding name goes in `defineWorker({ database: "…" })`. Without one the Worker answers `503` and logs the cause.                         |
-| `KSOR_SNAPSHOT_KEYS` | **Required.** Each Worker instance lives for seconds; without a shared key a search token from one request would be refused by the next.                                                         |
-| Auth                 | The Worker is a public endpoint, so it refuses to serve unless sign-in is configured (the three variables above) or you set `KSOR_AUTH=disabled-public` on purpose. `disabled-local` is refused. |
-| `KSOR_ALLOWED_HOSTS` | Set it to the host name clients use. Requests for any other `Host` are refused, except on `/live` and `/ready`.                                                                                  |
+| Setting              | On a Worker                                                                                                                                                                                                       |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The database         | The `HYPERDRIVE` binding, never a variable. A different binding name goes in `defineWorker({ database: "…" })`. Without one the Worker answers `503` and logs the cause.                                          |
+| `KSOR_SNAPSHOT_KEYS` | **Required.** Each Worker instance lives for seconds; without a shared key a search token from one request would be refused by the next. Use at least 32 random characters: the server warns about a shorter one. |
+| Auth                 | The Worker is a public endpoint, so it refuses to serve unless sign-in is configured (the three variables above) or you set `KSOR_AUTH=disabled-public` on purpose. `disabled-local` is refused.                  |
+| `KSOR_ALLOWED_HOSTS` | Set it to the host name clients use. Requests for any other `Host` are refused, except on `/live` and `/ready`.                                                                                                   |
 
 If your authorization server is itself a Worker on the same account's
 `workers.dev`, add `"global_fetch_strictly_public"` to `compatibility_flags`,

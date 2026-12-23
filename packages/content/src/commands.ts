@@ -46,12 +46,30 @@ import {
   type LedgerRow,
   type TakedownRow,
 } from "./takedown-ops.js";
-import { applyLedger, unmergedLines } from "./ingest/ledger-apply.js";
+import {
+  applyLedger,
+  elsewhereLines,
+  leftElsewhere,
+  unmergedLines,
+  type Elsewhere,
+  type LedgerApplyReport,
+  type Moves,
+} from "./ingest/ledger-apply.js";
+import {
+  stillServed,
+  remedyText,
+  stillServedLines,
+  withdrawFrom,
+  type Remedy,
+  type StillServed,
+} from "./ingest/still-served.js";
+import { withdrawnElsewhere, withdrawnLines } from "./withdrawn-text.js";
 import {
   denies,
   inForce,
   mintLedgerId,
   parseLedger,
+  type Denial,
   type Expected,
   type Ledger,
   type LedgerEntry,
@@ -59,11 +77,14 @@ import {
 } from "./record/ledger.js";
 import { LedgerLocked, withLedgerLock, writeLedgerEntry } from "./ledger-file.js";
 import { treeShapeOf } from "./record/check.js";
-import { loadRecord, resolveInstanceDir } from "./record/load.js";
+import { loadRecord, resolveInstanceDir, type LoadedRecord } from "./record/load.js";
+import { movesIn } from "./record/moved.js";
+import { conceptIdOf } from "./record/profile.js";
 import type { Refusal } from "./record/refusal.js";
 import { parsePolicy } from "./record/policy.js";
 import {
   authorizeActor,
+  buildAhead,
   checkActorNamed,
   decideExpected,
   decideRowStep,
@@ -376,6 +397,15 @@ async function withPool<T>(dsn: string, op: (pool: pg.Pool) => Promise<T>): Prom
   const pool = contentPool(dsn, 4);
   try {
     return await op(pool);
+  } catch (exc) {
+    // A read keeps the driver's words to itself, because a server's log is read
+    // by people the record is not for. This is the operator's own terminal, so
+    // ask once more, and let the driver say what is missing. Only for the
+    // general error: one with a class of its own already says what is wrong.
+    if (exc instanceof ContentStoreError && exc.constructor === ContentStoreError) {
+      await pool.query("SELECT 'schema_meta'::regclass");
+    }
+    throw exc;
   } finally {
     await pool.end();
   }
@@ -1163,8 +1193,19 @@ async function takedownCommand(args: string[]): Promise<number> {
     const dsn = resolveDsn(instance);
     if (typeof dsn === "number") return dsn;
     if (mode.kind === "apply") {
-      const applied = await withPool(dsn, (pool) =>
-        runIngest(pool, instance!.tenantId, (c) => applyLedger(c, instance!, parsedLedger.ledger)),
+      const record = loadRecord(root);
+      const moves = movesIn(record.files);
+      const { applied, still } = await withPool(dsn, (pool) =>
+        runIngest(pool, instance!.tenantId, (c) =>
+          applyAndLook(
+            c,
+            instance!,
+            parsedLedger.ledger,
+            inForce(parsedLedger.ledger),
+            moves,
+            record,
+          ),
+        ),
       );
       process.stdout.write(
         applied.changed === 0
@@ -1172,6 +1213,9 @@ async function takedownCommand(args: string[]): Promise<number> {
           : `takedown: applied ${applied.changed} denial row(s) from .ksor/takedowns.yaml\n`,
       );
       for (const line of unmergedLines(applied.unmerged)) process.stderr.write(line + "\n");
+      sayLeft(applied.elsewhere, still.elsewhere, (id) =>
+        withdrawFrom(root, record.files, moves, id),
+      );
       return 0;
     }
     printDenials(await withPool(dsn, (pool) => listTakedowns(pool, instance!)));
@@ -1179,11 +1223,15 @@ async function takedownCommand(args: string[]): Promise<number> {
   }
 
   // ── the writing modes ───────────────────────────────────────────────────
+  const record = loadRecord(root);
+  const moves = movesIn(record.files);
+  const tree = treeShapeOf(record);
   let expected: Expected = "present";
+  let untouched: readonly string[] = [];
   if (mode.kind === "deny") {
-    const decided = decideExpected(mode, treeShapeOf(loadRecord(root)));
+    const decided = decideExpected(mode, tree, moves);
     if (!decided.ok) return refuseVerb(decided.refusal);
-    expected = decided.expected;
+    ({ expected, untouched } = decided);
   }
 
   const dsnEnv = instance?.dsnEnv ?? "the DSN variable";
@@ -1194,6 +1242,10 @@ async function takedownCommand(args: string[]): Promise<number> {
     fileOnly: values["file-only"],
   });
   if (!step.ok) return refuseVerb(step.refusal);
+  // Before the entry is written: a value that cannot be a DSN is put right and
+  // run again, not left as an act the server was never told about.
+  const dsn = step.step === "entry-only" ? null : resolveDsn(instance!);
+  if (typeof dsn === "number") return dsn;
 
   const actor = values.actor!.trim();
 
@@ -1279,17 +1331,49 @@ async function takedownCommand(args: string[]): Promise<number> {
     );
   }
   const { entry, after: reparsed } = outcome;
+  // What THIS denial did not reach; `--apply` reports the whole ledger's.
+  const missedBy = (all: readonly Elsewhere[]): readonly Elsewhere[] =>
+    mode.kind === "deny" ? all.filter((e) => denies([mode], conceptIdOf(e.old))) : [];
+  const remedy = (id: string): Remedy => withdrawFrom(root, record.files, moves, id);
   process.stdout.write(
     `takedown: ${describe(entry)}\n  recorded as \`${entry.id}\` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger\n`,
   );
+  const standing = reparsed.ok ? inForce(reparsed.ledger) : [];
+  const about = entry.kind === "denial" ? entry.id : mode.kind === "deny" ? "" : mode.target;
+  const target = (reparsed.ok ? reparsed.ledger.entries : []).find(
+    (e): e is Denial => e.kind === "denial" && e.id === about,
+  );
+  /** What is left to do, or to know, before the next build; said last, where it is read. */
+  const sayAhead = (named: readonly string[], older: boolean): void => {
+    if (target === undefined) return;
+    const back = withdrawnElsewhere(root, record.files, standing).filter(
+      (w) => denies([target], conceptIdOf(w.was)) && !named.includes(w.now),
+    );
+    const ahead = buildAhead({ kind: mode.kind, target, standing, tree, moves, older });
+    process.stderr.write(withdrawnLines(back) + ahead.map((line) => `  ${line}\n`).join(""));
+  };
+  const sayUntouched = (covered: readonly string[]): void => {
+    const left = untouched.filter(
+      (id) => !covered.includes(id) && !denies(standing, conceptIdOf(id)),
+    );
+    if (left.length === 0) return;
+    process.stdout.write(
+      `  this does NOT withdraw what the record still holds: ${left.join(", ")}\n`,
+    );
+  };
 
   if (step.step === "entry-only") {
     process.stdout.write(`  ${step.why}\n`);
+    sayUntouched([]);
+    const missed = missedBy(leftElsewhere(standing, moves));
+    sayLeft(missed, [], remedy);
+    sayAhead(
+      missed.map((m) => m.id),
+      false,
+    );
     return 0;
   }
 
-  const dsn = resolveDsn(instance!);
-  if (typeof dsn === "number") return dsn;
   if (!reparsed.ok) {
     return fail(
       ENVIRONMENT,
@@ -1297,16 +1381,20 @@ async function takedownCommand(args: string[]): Promise<number> {
         reparsed.refusals.map((r) => `  ${r.slug}: ${r.why}`).join("\n"),
     );
   }
+  let report: Awaited<ReturnType<typeof applyAndLook>>;
   try {
-    const applied = await withPool(dsn, (pool) =>
-      runIngest(pool, instance!.tenantId, (c) => applyLedger(c, instance!, reparsed.ledger)),
+    report = await withPool(dsn!, (pool) =>
+      runIngest(pool, instance!.tenantId, (c) =>
+        applyAndLook(
+          c,
+          instance!,
+          reparsed.ledger,
+          entry.kind === "denial" ? [entry] : [],
+          moves,
+          record,
+        ),
+      ),
     );
-    process.stdout.write(
-      applied.changed === 0
-        ? "  the denylist row already said exactly this — no surface changed\n"
-        : `  ${outcomeOf(entry, reparsed.ledger)}\n`,
-    );
-    for (const line of unmergedLines(applied.unmerged)) process.stderr.write(line + "\n");
   } catch (exc) {
     // The entry is on disk and the row is not: say so, and name the one command
     // that closes the gap. Exit 3 — the act was recorded, the environment failed.
@@ -1320,13 +1408,69 @@ async function takedownCommand(args: string[]): Promise<number> {
         "where the database is reachable (it applies every unapplied entry under its recorded actor)",
     );
   }
+  // Outside the `try`: the row is written, and nothing said about it may read as
+  // though it were not.
+  const { applied, still } = report;
+  const missed = missedBy(applied.elsewhere);
+  const denied = entry.kind === "denial";
+  process.stdout.write(
+    applied.changed === 0
+      ? "  the denylist row already said exactly this — no surface changed\n"
+      : missed.length > 0
+        ? "  the row is written, and a document that had left this address is not covered by it\n"
+        : still.elsewhere.length > 0
+          ? "  the row is written, and agents are STILL served this text at another address\n"
+          : denied && still.published && !still.reached
+            ? "  the row is written, and changes nothing agents are served today: what is published has no document\n" +
+              "  at this address. If they can still read the text, withdraw the address `search` and `read` give for\n" +
+              "  it (`provenance.stable_id`)\n"
+            : `  ${outcomeOf(entry, reparsed.ledger, moves)}\n`,
+  );
+  sayUntouched(applied.oldAddresses.map((r) => r.stableId));
+  sayLeft(missed, still.elsewhere, remedy);
+  const left = [...missed.map((m) => m.id), ...still.elsewhere];
+  const older = [...left, ...(expected === "removed" && still.reached ? [target!.stableId] : [])];
+  sayAhead(
+    left,
+    older.some((id) => remedy(id).pull),
+  );
+  for (const line of unmergedLines(applied.unmerged)) process.stderr.write(line + "\n");
   return 0;
 }
 
+/** Apply the ledger, and see in the same transaction what these denials leave agents with. */
+async function applyAndLook(
+  client: pg.PoolClient,
+  instance: ContentInstance,
+  ledger: Ledger,
+  denials: readonly Denial[],
+  moves: Moves,
+  record: LoadedRecord,
+): Promise<{ applied: LedgerApplyReport; still: StillServed }> {
+  const documents = treeShapeOf(record).documentIds;
+  const applied = await applyLedger(client, instance, ledger, moves, documents);
+  const entries = new Set(denials.map((d) => d.id));
+  const old = applied.oldAddresses.filter((r) => entries.has(r.ledgerId)).map((r) => r.stableId);
+  return { applied, still: await stillServed(client, instance, denials, record.files, old) };
+}
+
+/** A page is named once: as one that moved, or as the same text somewhere else. */
+function sayLeft(
+  moved: readonly Elsewhere[],
+  served: readonly string[],
+  remedy: (id: string) => Remedy,
+): void {
+  const named = new Set(moved.map((m) => m.id));
+  const rest = served.filter((id) => !named.has(id));
+  for (const line of [...elsewhereLines(moved, remedy), ...stillServedLines(rest, remedy)]) {
+    process.stderr.write(line + "\n");
+  }
+}
+
 /** What the act changed for readers — a lift must not be reported in a denial's words. */
-function outcomeOf(entry: LedgerEntry, ledger: Ledger): string {
+function outcomeOf(entry: LedgerEntry, ledger: Ledger, moves: Moves): string {
   if (entry.kind === "denial") {
-    return "the row is written — no surface serves it from this request on";
+    return "the row is written — no agent is served it from this request on, and the website drops it at its next build";
   }
   if (entry.kind === "amendment") {
     return "the row says so too — nothing changes for readers, it stays withdrawn";
@@ -1336,9 +1480,12 @@ function outcomeOf(entry: LedgerEntry, ledger: Ledger): string {
     lifted?.kind === "denial"
       ? lifted.stableId.replace(/^knowledge\//, "").replace(/#section$/, "")
       : "";
-  return denies(inForce(ledger), id)
+  // Also where the page is now: lifting the entry for an address it has left
+  // shows nobody anything while another one withdraws the page.
+  const now = [...moves].find(([, old]) => old.includes(id))?.[0];
+  return denies(inForce(ledger), id) || (now !== undefined && denies(inForce(ledger), now))
     ? "another entry still withdraws it, so nothing changes for readers — see `ksor takedown --list`"
-    : "the denial is lifted — agents can get it again from this request on, and the website shows it from its next build";
+    : "the denial is lifted — what it withdrew can be served again: to agents from this request on, on the website from its next build";
 }
 
 /** One line naming the act, for the operator watching. */
@@ -1435,7 +1582,12 @@ async function rollbackCommand(args: string[]): Promise<number> {
         `  hidden notes:      ${plan.noted.length} document(s) there hold notes their editors hid, which agents would be served`,
       );
     process.stdout.write(lines.join("\n") + "\n");
-    await assertRollbackAllowed(pool, instance, plan);
+    const root = dirname(resolve(instancePathOf(values.instance!)));
+    const { files } = loadRecord(root);
+    const moves = movesIn(files);
+    await assertRollbackAllowed(pool, instance, plan, (id) =>
+      remedyText(withdrawFrom(root, files, moves, id)),
+    );
     if (values.apply !== true) {
       process.stdout.write(
         "nothing has been applied yet — add --apply --actor human:<you> to do it\n",

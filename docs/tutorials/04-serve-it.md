@@ -24,9 +24,10 @@ envelopes are pretty-printed and trimmed to the fields under discussion, and
 the agent's replies are re-wrapped to this page's width; nothing is reworded. A
 console block that begins or ends with `...` is one you are joining mid-stream —
 `npm run refresh` runs three commands and prints all of them, and the blocks
-below show the half under discussion. One line, marked where it appears, was
-added after the walk; it is the only line on this page that was not captured
-from the run.
+below show the half under discussion. Three kinds of line were added after the
+walk, because ksor has printed them since: one caveat, marked where it appears,
+and in step 3 the line that starts with `result:` and the one that says who the
+measurement was made for. No other line on this page is missing from the run.
 
 **You need:** the `handbook` from tutorial 2, with the `.env` you wrote in hello
 world — `KSOR_DB_URL`, `GEMINI_API_KEY`, `KSOR_AUTH=disabled-local` — and a
@@ -239,6 +240,8 @@ free key — but not zero-key, because the questions are still embedded.
 </details>
 
 ```
+result: a floor was found. The block to paste is at the end.
+measured as a reader who may open everything (public)
 measured on generation 1 (served), model gemini-embedding-001, door: queries-file
 CAVEAT: --queries-file floors are measured on human/gold-derived queries — section-weighted eval targets, NOT per-node passage samples — so this floor's low tail is a different distribution than the synthesized door's; record 'door: queries-file' beside the number and never compare the two doors' floors as interchangeable.
 CAVEAT: the out-of-corpus probes are the BUILT-IN set, which is entirely far-domain — a shipped set cannot be scope-adjacent, because adjacency depends on a corpus it has never seen. Far-domain probes score low against anything, so this margin is an OVER-estimate and a floor it blesses may still answer near-misses just outside your scope. Re-run with --ooc-file naming questions a reader might plausibly ask that this record does NOT cover, and trust that verdict over this one.
@@ -260,7 +263,7 @@ retrieval:
   floor_digest: 8bfb07d0e6f5
 ```
 
-Read it from the bottom. It separated: the best out-of-corpus probe scored
+The first line is the answer, and the rest is where it comes from. It separated: the best out-of-corpus probe scored
 0.578, your weakest real question 0.656, and the floor is the midpoint, 0.617.
 The weakest question is listed by name because **the floor is set by the
 weakest of them** — a vague question drags it down, and a question the record
@@ -301,6 +304,8 @@ npx ksor calibrate --instance instance.md --queries-file questions.txt --ooc-fil
 </details>
 
 ```
+result: NO usable floor. 1 question your record does not cover scored as high as one it does.
+...
 separation margin: -0.005 (over 8 in-corpus / 6 out-of-corpus probes)
 zero-FA floor (never refuse a real question): 0.656 -> coverage 0.643, ooc leak 0.111
 ...
@@ -345,12 +350,10 @@ same product within the same 30 days, with proof of purchase. An exchange for a
 different product is handled as a refund and a new purchase.
 ```
 
-An edit is a new act, so bump `generated.at` and approve it again, as you:
+An edit is a new act, so approve it again, as you:
 
-```yaml
-generated: { by: "human:priya", at: 2026-09-02T14:00:00Z }
-ksor:
-  approval: { by: "human:priya", at: 2026-09-02T14:30:00Z }
+```sh
+npx ksor approve knowledge/refund-policy.md --by human:priya
 ```
 
 Move the exchange question from `ooc.txt` to `questions.txt` — it is in the
@@ -380,6 +383,8 @@ Two chunks embedded, five carried forward unchanged: an edit costs what the
 edit touched. Then the measurement, on generation 2:
 
 ```
+result: a floor was found. The block to paste is at the end.
+...
 measured on generation 2 (served), model gemini-embedding-001, door: queries-file
 ...
 separation margin: 0.025 (over 9 in-corpus / 5 out-of-corpus probes)
@@ -609,7 +614,7 @@ environment reads like a person and is whatever the shell happened to be.
 ```
 takedown: knowledge/finance/late-claims denied (scope: node, expected: present)
   recorded as `2026-09-02T14:01:15.834Z-aa6e77` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger
-  the row is written — no surface serves it from this request on
+  the row is written — no agent is served it from this request on, and the website drops it at its next build
 ```
 
 Ledger first, row second, in one act. `.ksor/takedowns.yaml` gained an entry

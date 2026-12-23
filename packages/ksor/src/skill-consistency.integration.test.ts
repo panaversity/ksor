@@ -247,8 +247,12 @@ describe("what a skill tells an agent to run, runs", () => {
 
   it("add-sources: the correction example and the finishing steps publish a document", () => {
     const { body } = split(skillMd("add-sources"));
-    const example = /```md\n([\s\S]*?)```/.exec(body)?.[1]?.replace(/^ {3}/gm, "");
-    const [sources, text] = (example ?? "").split(/^---$/m);
+    const correction = body.slice(body.indexOf("## When the owner corrects a document"));
+    const example = (kind: string): string | undefined =>
+      new RegExp(`\`\`\`${kind}\\n([\\s\\S]*?)\`\`\``)
+        .exec(correction)?.[1]
+        ?.replace(/^ {3}/gm, "");
+    const [sources, text] = [example("yaml"), example("md")];
     if (sources === undefined || text === undefined) throw new Error("no example in the skill");
 
     const work = realpathSync(mkdtempSync(path.join(tmpdir(), "ksor-skill-")));

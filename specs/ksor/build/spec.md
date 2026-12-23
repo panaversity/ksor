@@ -76,9 +76,10 @@ version(s) this shallow clone holds`) beside the provenance line, and the
    `build.lock.json` (§2). Stdout names every file written and the
    `build_id`; every document the public version does not hold, with the reason
    (draft, deprecated, withdrawn, its audience, or a date), twenty of a kind at
-   most and the rest counted; and, while `instance.md` still carries the
-   starter's own sentences, one notice that every surface repeats them. A
-   withdrawn document is given that reason alone.
+   most and the rest counted; each published address that is gone since the last
+   committed lock ([moved pages](../moved-pages/spec.md) §4); and, while
+   `instance.md` still carries the starter's own sentences, one notice that every
+   surface repeats them. A withdrawn document is given that reason alone.
 4. **Bundles** (`--bundles`, plan §4.2): for `public` and each registered
    audience X, an OKF bundle at `.ksor/out/bundles/<X>/` built for the viewer
    list `[public, X]` exactly: the admitted concepts (§2), companions beside
@@ -284,10 +285,10 @@ spec §5): the lock is hand-editable and travels in the same change as the
 ledger, so on its own it cannot see an entry DELETED — recomputing
 `ledger_sha256` and emptying `ledger_entries` made the two agree about a
 denial that was gone, and the denied document staged again (reproduced
-2026-08-25). Outside a repository, and on a shallow clone, the site says
-`ksor-ledger-unverifiable` beside the build and falls back to the lock alone
-rather than refusing every shallow CI checkout — `ksor build` refuses that
-state outright. The drafts switch must
+2026-08-25). On a shallow clone the site reads the commits it holds, says
+`ksor-ledger-unverifiable` beside the build, and does not refuse every shallow
+CI checkout — `ksor build` refuses that state unless
+`--allow-unverifiable-ledger` is explicit. The drafts switch must
 agree in BOTH directions: a `drafts: shown` lock refuses a build that did not
 ask for drafts, because one preview lock accidentally committed would
 otherwise publish every draft on every later production deploy. `as_of` and

@@ -34,6 +34,27 @@ describe("linkTargets and resolveLink — both OKF §6.1 forms", () => {
   });
 
   /**
+   * The site shows a picture written `![alt][ref]`, so its address has to be read
+   * in every place Markdown lets the `[ref]:` line stand. One this misses is a
+   * picture the site is not given, or a link no rule ever judges.
+   */
+  it.each([
+    ["over two lines", "[plan]:\n  /secret/plan.md\n"],
+    ["in a quote", "> [plan]: /secret/plan.md\n"],
+    ["in a list item", "- One.\n\n  [plan]: /secret/plan.md\n"],
+    ["deep in a list", "1. One.\n   - Two.\n\n     [plan]: /secret/plan.md\n"],
+    ["with a label over two lines", "[pl\\\nan]: /secret/plan.md\n"],
+    ["with its title on the next line", '[plan]: /secret/plan.md\n  "The plan"\n'],
+  ])("reads a reference definition %s", (_where, definition) => {
+    expect(linkTargets(`See ![the plan][plan].\n\n${definition}`)).toEqual(["/secret/plan.md"]);
+  });
+
+  it("reads no destination from a line that only looks like a definition", () => {
+    expect(linkTargets("Written as\n[plan]: /secret/plan.md\n")).toEqual([]);
+    expect(linkTargets("```\n[plan]: /secret/plan.md\n```\n")).toEqual([]);
+  });
+
+  /**
    * A link whose TEXT is an image is one link with two destinations, and the
    * one that decides governance is the OUTER one. Reading only the inner
    * destination let a public document point at a restricted target and escape

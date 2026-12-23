@@ -720,12 +720,15 @@ describe("the ksor installed in a project (built artifact)", () => {
           env: { ...process.env, npm_config_user_agent: "npm/11.0.0 node/v24.0.0" },
         });
 
-      const refused = run("build");
+      const refused = run("ingest", "--bogus");
       expect(refused.status, refused.stdout + refused.stderr).toBe(1);
-      expect(refused.stderr.split("\n")[0]).toBe("error: ksor-instance-missing");
+      expect(refused.stderr.split("\n")[0]).toBe("error: bad-args");
       expect(refused.stderr.trimEnd().split("\n").at(-1)).toBe(
         "  note: where this says `ksor`, type `npx ksor` in this project",
       );
+      const elsewhere = run("build");
+      expect(elsewhere.stderr.split("\n")[0]).toBe("error: ksor-instance-missing");
+      expect(elsewhere.stderr, "no command is named, so none is respelled").not.toContain("note:");
       expect(run("--version").stderr).toBe("");
 
       mkdirSync(path.join(root, "knowledge"));

@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { localCommand } from "./local-command.js";
+import { localCommand, namesCommand } from "./local-command.js";
 
 const project = path.resolve("/work/acme");
 const installed = path.join(project, "node_modules", "@panaversity", "ksor", "dist", "cli.mjs");
@@ -25,5 +25,17 @@ describe("localCommand", () => {
     expect(localCommand(cached, project, "npm/11.0.0")).toBeNull();
     expect(localCommand(installed, path.resolve("/work/acme-two"), "npm/11.0.0")).toBeNull();
     expect(localCommand(path.resolve("/src/ksor/dist/cli.mjs"), project, undefined)).toBeNull();
+  });
+});
+
+describe("namesCommand", () => {
+  it.each([
+    ["  fix: run `ksor build`, which regenerates every index", true],
+    ["  fix: ksor build && ksor ingest --instance instance.md --flip", true],
+    ["ksor build: 1 problem(s) — nothing written:", false],
+    ["ksor serve · acme", false],
+    ["  fix: put KSOR_DB_URL=postgresql://... in .env and run it again", false],
+  ])("%s", (text, expected) => {
+    expect(namesCommand(text)).toBe(expected);
   });
 });

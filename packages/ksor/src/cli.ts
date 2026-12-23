@@ -16,7 +16,7 @@ import { runApprove } from "./approve/index.js";
 import { runBuild } from "./build/index.js";
 import { runMigrate } from "./migrate/index.js";
 import { runInit } from "./init/index.js";
-import { localCommand } from "./local-command.js";
+import { commandNote, localCommand, namesCommand } from "./local-command.js";
 import { unsupportedPlatform } from "./init/platform.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
@@ -99,7 +99,7 @@ const usage =
   "  dev        run the human surface locally, watching\n" +
   "  build      check the record, generate its indexes, write build.lock.json\n" +
   "  approve    write a named actor's approval into a document\n" +
-  "  migrate    rewrite a pre-profile record into the KSoR Profile (--write applies)\n" +
+  "  migrate    bring a project made by an older ksor up to this one (--write applies)\n" +
   "  serve      start the MCP agent surface (reads ./instance.md)\n" +
   "  ingest     load / refresh the corpus into the database\n" +
   "  calibrate  measure the abstention floor\n" +
@@ -301,10 +301,18 @@ async function main(args: readonly string[]): Promise<number> {
 // Every fix names the command as `ksor`. Said once, at the end, rather than
 // spelled per manager in each message; on `exit`, because `serve` leaves by
 // `process.exit`.
-process.on("exit", (code) => {
-  if (here !== null && (code === exitCodes.refused || code === exitCodes.environment)) {
-    process.stderr.write(`  note: where this says \`ksor\`, type \`${here}\` in this project\n`);
-  }
-});
+if (here !== null) {
+  let named = false;
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((chunk: string | Uint8Array, ...rest: []) => {
+    named ||= namesCommand(String(chunk));
+    return write(chunk, ...rest);
+  }) as typeof process.stderr.write;
+  process.on("exit", (code) => {
+    if (named && (code === exitCodes.refused || code === exitCodes.environment)) {
+      write(`${commandNote(here)}\n`);
+    }
+  });
+}
 
 process.exitCode = await main(process.argv.slice(2));

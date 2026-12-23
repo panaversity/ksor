@@ -101,6 +101,12 @@ hides things: the Next dev-tools badge, un-minified CSS, hot-reload state.
 
 - Both themes, at a wide window and a narrow one.
 - Keyboard focus is visible on every control you added; motion is behind `motion-safe:`.
+- WCAG 2.2 AA holds: 4.5:1 for text against the surface it is really on, 24px for anything
+  pressed, a name for every control. The browser suite below runs axe over the home page, a
+  document with every attachment, search and the 404 page, and prints the rule, the element and
+  the measured value. `packages/ksor/src/e2e-axe.ts` holds the few failures that stand, each with
+  its reason; a new one is fixed, not added there. A program sees only part of what a reader
+  meets, so go through the page with the Tab key as well.
 - `site.governance: false` still renders (governance keys disappear, the record still lists).
 - The static export carries what you designed: `grep` the built HTML for the thing you added.
 - `pnpm fmt lint guard check:corpus typecheck test:unit test:integration` — and for anything the

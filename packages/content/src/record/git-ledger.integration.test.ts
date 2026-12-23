@@ -177,6 +177,21 @@ describe("the git baseline is complete, or it says it is not", () => {
     expect(history.unreadable).toBe("unreadable");
   });
 
+  it("reads what a shallow clone holds, and says it is not all of history", () => {
+    commitTo(root, entry("td-1", "personal data"), "record the denial");
+    run(root, "commit", "--allow-empty", "-m", "later");
+    const clone = mkdtempSync(path.join(tmpdir(), "ksor-git-shallow-"));
+    try {
+      run(clone, "clone", "-q", "--depth=1", `file://${root}`, ".");
+      const history = historicLedger(clone);
+      expect(history.unreadable).toBe("shallow");
+      expect(history.entries?.map((e) => e.id)).toEqual(["td-1"]);
+      expect(refusalsIn(clone, "[]\n")).toEqual(["ksor-ledger-shrank"]);
+    } finally {
+      rmSync(clone, { recursive: true, force: true });
+    }
+  });
+
   it("reads a ledger version larger than the default spawn buffer", () => {
     // `spawnSync`'s default `maxBuffer` is 1 MB: past it the child is killed,
     // `status` is null, and the version reads as unfetchable. Skipping it left

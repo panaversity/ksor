@@ -96,6 +96,15 @@ describe("the emitted checker meets the filesystem honestly", () => {
     expect(r.out).toMatch(/fix: add a `---` line/);
   });
 
+  it("a fix that is a ksor command says how it is typed in this project", () => {
+    const note = "note: where this says `ksor`, type `npx ksor` in this project";
+    const stale = check(project({ "knowledge/index.md": `${ROOT_INDEX}\nmine\n` }));
+    expect(stale.out).toContain("problem: ksor-index-stale");
+    expect(stale.out).toContain(note);
+    const other = check(project({ "knowledge/b.md": "---\ntitle: B\nbody without a fence\n" }));
+    expect(other.out, "and one that is not, does not").not.toContain(note);
+  });
+
   it("the report survives a pipe: every problem line arrives", () => {
     const files: Record<string, string> = {};
     for (let i = 0; i < 300; i += 1) files[`knowledge/bad-${i}.md`] = "no frontmatter\n";

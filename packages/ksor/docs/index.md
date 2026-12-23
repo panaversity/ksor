@@ -46,7 +46,7 @@ instead of their training memory. The corpus grows with each implemented verb.
   its retention) and `ksor rollback` (serve the previous generation again). `ksor build`
   (check the record, generate its indexes, write `build.lock.json`),
   `ksor approve` (write a named actor's approval into a document) and
-  `ksor migrate` (rewrite a pre-profile record into the KSoR Profile — a diff
+  `ksor migrate` (bring a project made by an older ksor up to this one — a diff
   first, `--write` to apply) need no database. Only `ksor dev` remains designed, not implemented: it prints an
   honest notice and exits `2`.
   - **[writing.md](./writing.md)** — what a document can hold beyond prose:
@@ -79,17 +79,20 @@ instead of their training memory. The corpus grows with each implemented verb.
     ksor. `ksor migrate` offers a diff and changes nothing without `--write`;
     `--write-site` is the one flag to remember, because it is the only path by
     which a dependency bump reaches a project already scaffolded. Includes the
-    list of files migrate does NOT carry, so you know what to diff by hand.
+    files migrate leaves to you, which it names.
   - **[authorization.md](./authorization.md)** — putting the record behind an
     authorization server, with worked recipes for four of them — two self-hosted,
     one hosted, one an organisation's own — executed rather than written. `ksor serve` refuses to boot unauthenticated on a public bind,
     so this is the last step of a deployment, not an optional hardening pass.
 - Exit codes are a contract: `1` refused (first stderr line is a stable
-  slug such as `error: bad-name`, followed by a remedy), `2` designed but
+  slug such as `error: bad-name`, followed by a remedy; the last line may say how
+  `ksor` is typed in this project), `2` designed but
   not implemented, `3` the environment cannot run ksor
   (`error: unsupported-platform`, `error: broken-install`,
-  `error: ksor-provider-key-missing`, `error: ksor-provider-key-rejected`,
-  `error: environment`).
+  `error: environment`, and for the served record: `error: ksor-dsn-missing`,
+  `error: ksor-dsn-invalid`, `error: ksor-database-unreachable`,
+  `error: ksor-database-missing`, `error: ksor-provider-key-missing`,
+  `error: ksor-provider-key-rejected`, `error: ksor-embedding-failed`).
 - The package root exports the CLI contract: `exitCodes`, `verbs`, and
   `resolveCommand`.
 

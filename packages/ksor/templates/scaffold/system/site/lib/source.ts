@@ -301,6 +301,29 @@ export function folderSlugs(): string[][] {
   return [...stagedIndexes().keys()].map((dir) => (dir === "" ? [] : dir.split("/")));
 }
 
+/** An old address as route slugs, spelled the way the loader spells a page's own. */
+function slugsOf(address: string): string[] {
+  return address.split("/").map(encodeURI);
+}
+
+/**
+ * Every address a page of this build had before (`ksor.moved_from`), as
+ * `/docs/...` slugs. A page this viewer may not see is not in the stage, so
+ * its old addresses are not here either: they answer like any that never was.
+ */
+export function movedSlugs(pages: readonly KnowledgePage[]): string[][] {
+  return pages.flatMap((page) => (stagePageOf(pathOf(page))?.movedFrom ?? []).map(slugsOf));
+}
+
+/** The page of this build that was once at these slugs, or null. */
+export function movedPage(slug: readonly string[] = []): KnowledgePage | null {
+  const wanted = slug.join("/");
+  return (
+    source.getPages().find((page) => movedSlugs([page]).some((old) => old.join("/") === wanted)) ??
+    null
+  );
+}
+
 /** Is this route a folder page in this viewer's stage? Returns its directory. */
 export function folderOfRoute(url: string): string | null {
   const dir = dirOfRoute(url);

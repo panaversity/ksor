@@ -105,7 +105,7 @@ describe.runIf(adminDsn !== "")("takedown read plane (db)", () => {
     );
     const parsed = parseLedger(LEDGER, ".ksor/takedowns.yaml");
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.refusals));
-    await runIngest(pool, TENANT, (c) => applyLedger(c, instance, parsed.ledger));
+    await runIngest(pool, TENANT, (c) => applyLedger(c, instance, parsed.ledger, new Map()));
   }, 180_000);
 
   afterAll(async () => {
@@ -129,7 +129,7 @@ describe.runIf(adminDsn !== "")("takedown read plane (db)", () => {
   it("a revoked row is not listed — the list is what is IN FORCE", async () => {
     const revoked = parseLedger(REVOKED_LEDGER, ".ksor/takedowns.yaml");
     if (!revoked.ok) throw new Error(JSON.stringify(revoked.refusals));
-    await runIngest(pool, TENANT, (c) => applyLedger(c, instance, revoked.ledger));
+    await runIngest(pool, TENANT, (c) => applyLedger(c, instance, revoked.ledger, new Map()));
     expect(await listTakedowns(pool, instance)).toEqual([]);
     const row = await pool.query(
       "SELECT revoked_at FROM takedown_denylist WHERE tenant_id = $1 AND stable_id = $2",
@@ -139,7 +139,7 @@ describe.runIf(adminDsn !== "")("takedown read plane (db)", () => {
     // Put the record back the way the rest of this file expects it.
     const again = parseLedger(LEDGER, ".ksor/takedowns.yaml");
     if (!again.ok) throw new Error(JSON.stringify(again.refusals));
-    await runIngest(pool, TENANT, (c) => applyLedger(c, instance, again.ledger));
+    await runIngest(pool, TENANT, (c) => applyLedger(c, instance, again.ledger, new Map()));
   });
 
   it("the §7 act is readable, and names the LEDGER's actor rather than whoever ran the apply", async () => {
@@ -181,7 +181,7 @@ describe.runIf(adminDsn !== "")("takedown read plane (db)", () => {
     const restore = parseLedger(LEDGER, ".ksor/takedowns.yaml");
     if (!restore.ok) throw new Error(JSON.stringify(restore.refusals));
     const restored = restore.ledger;
-    await runIngest(pool, TENANT, (c) => applyLedger(c, instance, revoked.ledger));
+    await runIngest(pool, TENANT, (c) => applyLedger(c, instance, revoked.ledger, new Map()));
     try {
       const rows = await acts();
       const act = rows.find((r) => r.action === "takedown_revoked");
@@ -199,7 +199,7 @@ describe.runIf(adminDsn !== "")("takedown read plane (db)", () => {
       // recording one: they must not both name the denier.
       expect(act?.actor, "the revoker is not the denier").not.toBe("human:ciso");
     } finally {
-      await runIngest(pool, TENANT, (c) => applyLedger(c, instance, restored));
+      await runIngest(pool, TENANT, (c) => applyLedger(c, instance, restored, new Map()));
     }
   });
 
