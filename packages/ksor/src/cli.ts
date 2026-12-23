@@ -99,6 +99,7 @@ const usage =
   "  grant      authorize ingest for this corpus (or --revoke it)\n" +
   "  takedown   deny a document from every surface (or --list / --revoke it)\n" +
   "  gc         collect superseded generations\n" +
+  "  rollback   serve the previous generation again (--apply does it)\n" +
   "\n" +
   "Exit codes: 1 refused · 2 designed but not implemented · 3 environment\n" +
   `Docs: node_modules/${pkg.name}/docs · ${pkg.homepage}\n`;
@@ -251,7 +252,7 @@ async function main(args: readonly string[]): Promise<number> {
   }
 
   // The corpus operations the bundled kernel provides — delegated to its write-
-  // plane dispatcher (schema --apply / ingest / calibrate / gc). It owns the
+  // plane dispatcher (schema --apply / ingest / calibrate / gc / rollback). It owns the
   // same exit contract (1 refused, 3 environment).
   if (
     verb === "ingest" ||
@@ -259,7 +260,8 @@ async function main(args: readonly string[]): Promise<number> {
     verb === "grant" ||
     verb === "takedown" ||
     verb === "calibrate" ||
-    verb === "gc"
+    verb === "gc" ||
+    verb === "rollback"
   ) {
     return runContentCli(args.slice(args.indexOf(verb)));
   }

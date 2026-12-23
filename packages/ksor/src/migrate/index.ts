@@ -9,15 +9,7 @@
  * and every one of them is something the owner has to see.
  */
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { Document, isCollection } from "yaml";
@@ -38,7 +30,6 @@ import {
 import { attachmentKindOf } from "@panaversity/ksor-content";
 
 import { exitCodes } from "../index.js";
-import { applyProse, type PackageManager } from "../init/manager.js";
 import { ACTOR_FORM, isWritableActor } from "./actor.js";
 import { DenialReadError, readDbDenials, type DbDenial } from "./denials.js";
 import {
@@ -49,6 +40,16 @@ import {
   type ReservedFate,
 } from "./ledger-out.js";
 import { renderDiff, type FileChange } from "./diff.js";
+import {
+  baseTemplates,
+  indentOf,
+  isVersion,
+  SiteBaseError,
+  siteUpdate,
+  siteVersion,
+  uncommittedSite,
+  type SiteUpdate,
+} from "./site.js";
 import {
   instanceNameOf,
   migrateConcept,
@@ -73,7 +74,8 @@ export interface MigrateOptions {
 
 export const MIGRATE_USAGE = `Usage: ksor migrate [--write] [--instance <path>] [--actor human:<id>]
                     [--approve-by human:<id>] [--attribute <stable_id>=<actor>]...
-                    [--generated-at <instant>] [--write-site]
+                    [--generated-at <instant>]
+                    [--write-site [--site-from <version>]]
 
 Rewrites a pre-profile record into the KSoR Profile of OKF: audiences expanded
 upward from the old ordered model, provenance into sources, the instance into
@@ -96,8 +98,13 @@ name (ksor-migrate-underivable), and so is a denial it cannot attribute.
   --generated-at <instant>
                       stamp every document's \`generated.at\` with this instant
                       instead of the last commit that touched it
-  --write-site        offer every file of system/site this ksor emits, so the
-                      adopter-owned site can read the record this run writes
+  --write-site        bring system/site up to this ksor, keeping your changes:
+                      what ksor changed since your site's version is merged
+                      into your files, and where both changed the same lines
+                      they are marked for you to settle (exit 1)
+  --site-from <version>
+                      the ksor version your system/site came from, when it is
+                      not the one in system/site/lib/rules-version.ts
 `;
 
 interface Parsed {
@@ -107,6 +114,7 @@ interface Parsed {
   readonly approveBy: string | null;
   readonly generatedAt: string | null;
   readonly writeSite: boolean;
+  readonly siteFrom: string | null;
   readonly attributions: ReadonlyMap<string, string>;
 }
 
@@ -123,8 +131,16 @@ function parseArgs(args: readonly string[]): Parsed | string {
   let approveBy: string | null = null;
   let generatedAt: string | null = null;
   let writeSite = false;
+  let siteFrom: string | null = null;
   const attributions = new Map<string, string>();
-  const VALUED = ["--instance", "--actor", "--approve-by", "--attribute", "--generated-at"];
+  const VALUED = [
+    "--instance",
+    "--actor",
+    "--approve-by",
+    "--attribute",
+    "--generated-at",
+    "--site-from",
+  ];
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i] ?? "";
     if (VALUED.includes(arg)) {
@@ -154,6 +170,11 @@ function parseArgs(args: readonly string[]): Parsed | string {
           return `--generated-at must be an ISO 8601 instant with an offset (e.g. 2026-08-25T12:00:00Z), got "${value}"`;
         }
         generatedAt = value;
+      } else if (arg === "--site-from") {
+        if (!isVersion(value)) {
+          return `--site-from is a ksor version (e.g. 0.0.60), got "${cap(value)}"`;
+        }
+        siteFrom = value;
       } else {
         const at = value.indexOf("=");
         if (at <= 0 || at === value.length - 1) {
@@ -172,7 +193,8 @@ function parseArgs(args: readonly string[]): Parsed | string {
     else if (arg === "--write-site") writeSite = true;
     else return `unknown argument "${arg}"`;
   }
-  return { instance, write, actor, approveBy, generatedAt, writeSite, attributions };
+  if (siteFrom !== null && !writeSite) return "--site-from says what --write-site updates from";
+  return { instance, write, actor, approveBy, generatedAt, writeSite, siteFrom, attributions };
 }
 
 // `.md` only. `loadRecord` reads `.md` and `.yaml` as text and nothing else, so
@@ -527,13 +549,40 @@ export async function runMigrate(
   if (staleLock !== null) changes.push(staleLock);
 
   // ── the site, which the adopter owns and only this can update ──────────
+  let site: SiteUpdate | null = null;
   if (parsed.writeSite) {
-    changes.push(
-      ...siteChanges(root, options.templatesDir, {
-        name: identity.ok ? identity.name : path.basename(root),
-        version: options.version,
-      }),
-    );
+    const name = identity.ok ? identity.name : path.basename(root);
+    const recorded = parsed.siteFrom ?? siteVersion(root) ?? scaffoldedVersion(oldFm);
+    try {
+      const base =
+        recorded === null
+          ? null
+          : baseTemplates(recorded, {
+              version: options.version,
+              templatesDir: options.templatesDir,
+            });
+      try {
+        site = siteUpdate(root, options.templatesDir, { name, version: options.version }, base);
+      } finally {
+        base?.dispose();
+      }
+    } catch (error) {
+      if (!(error instanceof SiteBaseError)) throw error;
+      io.err(`error: ksor-site-base-unavailable\n${error.message}\n`);
+      return exitCodes.environment;
+    }
+    if (site.changes.length > 0 && parsed.write && recorded !== null) {
+      const dirty = uncommittedSite(root);
+      if (dirty.length > 0) {
+        io.err(
+          `error: ksor-site-uncommitted\nsystem/site has uncommitted changes: ${dirty.slice(0, 5).join(", ")}\n` +
+            "  why: the update merges into your files in place, and git is how you would get the old ones back\n" +
+            "  fix: commit or stash them, then run this again\n",
+        );
+        return exitCodes.refused;
+      }
+    }
+    changes.push(...site.changes);
   }
 
   if (refusals.length > 0) return refusal(io, refusals);
@@ -543,6 +592,7 @@ export async function runMigrate(
   }
   if (!parsed.write) {
     io.out(renderDiff(changes));
+    if (site !== null) io.out(site.summary);
     io.out(
       `\nksor migrate: ${changes.length} file(s) would change. Re-run with --write to apply.\n` +
         (parsed.actor === null
@@ -586,10 +636,30 @@ export async function runMigrate(
     writeFileSync(abs, change.after);
     io.out(`${change.before === null ? "wrote" : "rewrote"} ${change.path}\n`);
   }
+  if (site !== null) io.out(site.summary);
   io.out(
     `\nksor migrate: ${changes.length} file(s) written. Run \`ksor build\` to generate the indexes and the lock.\n`,
   );
+  if (site !== null && site.conflicts.length > 0) {
+    io.err(
+      `error: ksor-site-conflicts\n${site.conflicts.length} file(s) in system/site need you to choose: ${site.conflicts.join(", ")}\n` +
+        "  why: you and ksor changed the same lines, and only you know what yours are for\n" +
+        "  fix: settle each `<<<<<<< yours` block, then build and commit. Do not run migrate again first\n",
+    );
+    return exitCodes.refused;
+  }
   return 0;
+}
+
+/** The version instance.md says its site came from: format 2's `toolchain`, or format 1's `ksor`. */
+function scaffoldedVersion(fm: Readonly<Record<string, unknown>>): string | null {
+  for (const key of ["toolchain", "ksor"]) {
+    const group = fm[key];
+    if (typeof group !== "object" || group === null) continue;
+    const version = (group as Record<string, unknown>)["scaffolded"];
+    if (typeof version === "string" && isVersion(version)) return version;
+  }
+  return null;
 }
 
 /** The last commit that touched the file — `generated.at` is when the text was produced, not when it was migrated. */
@@ -975,184 +1045,4 @@ function manifestChange(root: string): FileChange | null {
   const eol = before.includes("\r\n") ? "\r\n" : "\n";
   const after = `${rendered.replaceAll("\n", eol)}${/\r?\n$/.test(before) ? eol : ""}`;
   return before === after ? null : { path: "package.json", before, after };
-}
-
-/** The indentation the adopter's manifest is written in: their string, or none when it is minified. */
-function indentOf(json: string): string | number {
-  const indent = /\n([ \t]+)\S/.exec(json)?.[1];
-  // No indented member at all: either minified, or one line. Re-indenting it
-  // would be the rewrite this exists to avoid, so it stays as it is.
-  if (indent === undefined) return json.includes("\n") ? 2 : 0;
-  // `JSON.stringify` caps a string indent at 10 characters and ignores one
-  // built of anything else, so a value it would not honour is not offered to it.
-  return indent.length <= 10 && /^( +|\t+)$/.test(indent) ? indent : 2;
-}
-
-/** What a text file of the template is; the site's icon has no diff to review. */
-const SITE_TEXT_EXTENSIONS = new Set([
-  ".ts",
-  ".tsx",
-  ".mjs",
-  ".js",
-  ".json",
-  ".css",
-  ".md",
-  ".yaml",
-  ".yml",
-  ".txt",
-]);
-
-/**
- * The whole of `system/site`, which the adopter owns (decision 4) and which
- * nothing else can update. Offering only `*-rule.ts` left every other file
- * this release changed — the 18 copied record modules, `source.config.ts`,
- * the staging library — at the pre-profile version, so a correctly migrated
- * record could not be built at all. The set is WALKED, not listed, so a file
- * added to the template later is offered without anyone remembering to.
- *
- * Rendered through the same two substitutions `ksor init` applies, because a
- * template's raw bytes carry `KSOR-STAMP-…` placeholders and pnpm spellings
- * that an npm or bun scaffold cannot run.
- */
-function siteChanges(root: string, templatesDir: string, stamps: Stamps): FileChange[] {
-  const from = path.join(templatesDir, "system", "site");
-  // Only ever an UPDATE. A record with no site of its own is not one that
-  // wants a `system/site` conjured into it by a migration.
-  if (!existsSync(from) || !existsSync(path.join(root, "system", "site"))) return [];
-  const manager = managerOf(root);
-  const out: FileChange[] = [];
-  const walk = (dir: string, rel: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
-      a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-    )) {
-      if (entry.name === "node_modules") continue;
-      const abs = path.join(dir, entry.name);
-      const child = `${rel}/${entry.name}`;
-      if (entry.isDirectory()) {
-        walk(abs, child);
-        continue;
-      }
-      if (!SITE_TEXT_EXTENSIONS.has(path.extname(entry.name))) continue;
-      const rendered = applyProse(
-        readFileSync(abs, "utf8")
-          .replaceAll("KSOR-STAMP-NAME", stamps.name)
-          .replaceAll("KSOR-STAMP-VERSION", stamps.version),
-        manager,
-      );
-      const target = path.join(root, child);
-      const before = existsSync(target) ? readFileSync(target, "utf8") : null;
-      // The site's MANIFEST is merged, never replaced. Every other file here is
-      // ours to reissue whole; this one is a register the adopter also writes
-      // in, and byte-copying it deleted whatever they had added — walked live
-      // on a scaffold carrying one extra dependency, which the upgrade removed
-      // in the same hunk that carried a security pin, so the site stopped
-      // building on the release that was meant to fix it. Shown as a diff and
-      // gated on --write either way; a removal an adopter has to spot inside a
-      // whole-site diff is not the same as one they chose.
-      const after =
-        child === "system/site/package.json" && before !== null
-          ? mergeSiteManifest(before, rendered)
-          : rendered;
-      if (before !== after) out.push({ path: child, before, after });
-    }
-  };
-  walk(from, "system/site");
-  return out;
-}
-
-/** Packages the emitted site used to pin, at the version it pinned them. */
-const RETIRED: Readonly<Record<string, string>> = {
-  // Held KaTeX to a line under GHSA-238p-pmpm-9mq7; lib/math-rule.ts renders.
-  "rehype-katex": "7.0.1",
-  "@types/katex": "0.16.8",
-};
-
-/**
- * The site manifest, merged: what ksor pins wins, what the adopter added stays.
- *
- * Applied per SECTION rather than per file. `dependencies`, `devDependencies`
- * and `scripts` are registers with two authors — ksor owns the entries it ships
- * (they are what the emitted site is built and tested against, and a security
- * bump reaches an existing project through exactly this path), and the adopter
- * owns everything else in them. A key ksor no longer ships is left alone rather
- * than deleted, except a `RETIRED` one still at the exact version ksor pinned:
- * that one ksor added and only ksor's own reissued files used.
- *
- * Unparseable on either side falls back to the template, which is the same
- * whole-file offer every other site file gets — a diff, gated on `--write`.
- */
-function mergeSiteManifest(before: string, template: string): string {
-  const parse = (text: string): Record<string, unknown> | null => {
-    try {
-      const value: unknown = JSON.parse(text);
-      return typeof value === "object" && value !== null && !Array.isArray(value)
-        ? (value as Record<string, unknown>)
-        : null;
-    } catch {
-      return null;
-    }
-  };
-  const mine = parse(before);
-  const theirs = parse(template);
-  if (mine === null || theirs === null) return template;
-
-  const section = (key: string): Record<string, unknown> | undefined => {
-    const a = mine[key];
-    const b = theirs[key];
-    const table = (v: unknown): Record<string, unknown> | null =>
-      typeof v === "object" && v !== null && !Array.isArray(v)
-        ? (v as Record<string, unknown>)
-        : null;
-    const ours = table(b);
-    const adopters = table(a);
-    if (ours === null) return adopters ?? undefined;
-    if (adopters === null) return ours;
-    // Adopter's ORDER first, so the diff shows the versions that moved rather
-    // than reordering every line around them.
-    const merged: Record<string, unknown> = {};
-    for (const [name, version] of Object.entries(adopters)) {
-      if (!(name in ours) && RETIRED[name] === version) continue;
-      merged[name] = name in ours ? ours[name] : version;
-    }
-    for (const [name, version] of Object.entries(ours)) {
-      if (!(name in merged)) merged[name] = version;
-    }
-    return merged;
-  };
-
-  const MERGED = ["dependencies", "devDependencies", "scripts"] as const;
-  const out: Record<string, unknown> = { ...mine, ...theirs };
-  for (const key of MERGED) {
-    const value = section(key);
-    if (value === undefined) delete out[key];
-    else out[key] = value;
-  }
-  // The adopter's own formatting, for the reason the root manifest gives: a
-  // re-indented file arrives as an unreviewable whole-file hunk and their next
-  // formatter run reverts it.
-  const eol = before.includes("\r\n") ? "\r\n" : "\n";
-  const rendered = JSON.stringify(out, null, indentOf(before)).replaceAll("\n", eol);
-  return `${rendered}${/\r?\n$/.test(before) ? eol : ""}`;
-}
-
-interface Stamps {
-  readonly name: string;
-  readonly version: string;
-}
-
-/**
- * Which manager this repository was scaffolded for, from what it committed.
- * `ksor init` reads `npm_config_user_agent` — the run that scaffolds is the
- * run that knows — but a migration is a different run, so it reads the tree.
- * An unrecognized tree falls back to pnpm, exactly as init does.
- */
-function managerOf(root: string): PackageManager {
-  if (existsSync(path.join(root, "pnpm-workspace.yaml"))) return "pnpm";
-  if (existsSync(path.join(root, "bun.lock")) || existsSync(path.join(root, "bun.lockb"))) {
-    return "bun";
-  }
-  if (existsSync(path.join(root, "package-lock.json")) || existsSync(path.join(root, ".npmrc"))) {
-    return "npm";
-  }
-  return "pnpm";
 }

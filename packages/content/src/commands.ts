@@ -84,7 +84,10 @@ import { widestViewer } from "./lib/policy-row.js";
 import { overlapAdvice } from "./calibrate/overlap.js";
 import { detectSourceCommit, provenanceGap, provenanceNotice } from "./lib/provenance.js";
 import { GeminiTextGenerator } from "./lib/providers/gemini.js";
+import { expireReaderLog } from "./ingest/expire-log.js";
 import { runGc } from "./ingest/gc.js";
+import { applyRollback, assertRollbackAllowed, planRollback } from "./ingest/rollback.js";
+import { isIndividualActor } from "./record/actor.js";
 
 const REFUSED = 1;
 const ENVIRONMENT = 3;
@@ -97,7 +100,7 @@ Usage:
       --instance reads the dimension from instance.md; --apply (with
       --instance) provisions the instance's database, or migrates an
       existing one forward through schema/migrations/.
-  ksor ingest --instance PATH [--flip] [--source-commit SHA]
+  ksor ingest --instance PATH [--flip] [--republish] [--source-commit SHA]
       Build one generation from the record beside instance.md: run the record
       checker, require a fresh build.lock.json, apply the takedown ledger, then
       structure atomically, embed resumably, finalize behind the ready gate.
@@ -137,7 +140,14 @@ Usage:
       takedown_authorities must name it.
   ksor gc --instance PATH [--dry-run]
       Reap generations the §5 algebra allows (never active/rollback, 40-min
-      token grace, ≥2 complete generations remain).
+      token grace, ≥2 complete generations remain). When instance.md declares
+      budgets.log_retention_days, also delete reader history older than that:
+      searches and reads only, never who published or withdrew what.
+  ksor rollback --instance PATH [--apply --actor ACTOR]
+      Serve the previous generation again. Without --apply it prints what
+      readers would gain and lose, and changes nothing. Takedowns stay in
+      force. The record that was rolled back is held: ingest refuses to publish
+      it again unchanged, until it is edited or --republish says to.
 
 --instance PATH is an instance.md, or a directory at or below the record
 root: --instance . works from anywhere inside it.
@@ -502,6 +512,7 @@ async function ingestCommand(args: string[]): Promise<number> {
     options: {
       instance: { type: "string" },
       flip: { type: "boolean", default: false },
+      republish: { type: "boolean", default: false },
       "source-commit": { type: "string" },
     },
   });
@@ -568,6 +579,7 @@ async function ingestCommand(args: string[]): Promise<number> {
           // shrink guard does NOT do (it refuses inside the build and leaves the
           // old generation serving). Found live against Neon, 2026-08-21.
           flip: false,
+          republish: values.republish === true,
           provider,
           onLog: (line) => process.stdout.write(line + "\n"),
           onReport: (line) => process.stderr.write(line + "\n"),
@@ -1294,23 +1306,85 @@ async function gcCommand(args: string[]): Promise<number> {
   if (typeof instance === "number") return instance;
   const dsn = resolveDsn(instance);
   if (typeof dsn === "number") return dsn;
-  const report = await withPool(dsn, (pool) =>
-    runGc(pool, instance, { dryRun: values["dry-run"] ?? false }),
-  );
+  const dryRun = values["dry-run"] ?? false;
+  const report = await withPool(dsn, (pool) => runGc(pool, instance, { dryRun }));
   if (report.collectable.length === 0) {
     process.stdout.write("gc: nothing collectable (active/rollback/grace all hold)\n");
-    return 0;
-  }
-  if (report.dryRun) {
+  } else if (report.dryRun) {
     process.stdout.write(
       `gc (dry-run): would reap generations [${report.collectable.join(", ")}]\n`,
     );
-    return 0;
   }
   for (const generation of report.reaped) {
     process.stdout.write(`gc: reaped generation ${generation}\n`);
   }
+
+  const days = instance.logRetentionDays;
+  if (days === null || dryRun) return 0;
+  const expired = await withPool(dsn, (pool) => expireReaderLog(pool, instance, days));
+  if (expired === null) {
+    // The owner said how long to keep it. Carrying on would keep it for ever
+    // while the record claims otherwise.
+    return refuse(
+      "ksor-log-retention-unavailable",
+      `instance.md keeps reader history for ${days} day(s), and this database cannot delete any of it\n` +
+        "  why: the permission arrived in schema 2.6 and this database is older\n" +
+        "  fix: ksor schema --instance instance.md --apply",
+    );
+  }
+  process.stdout.write(`gc: deleted ${expired} reader history row(s) older than ${days} day(s)\n`);
   return 0;
+}
+
+/** The first few names, and how many more. */
+function some(ids: readonly string[]): string {
+  const shown = ids.slice(0, 10).join(", ");
+  return ids.length > 10 ? `${shown}, and ${ids.length - 10} more` : shown;
+}
+
+async function rollbackCommand(args: string[]): Promise<number> {
+  const { values } = parseArgs({
+    args,
+    options: {
+      instance: { type: "string" },
+      apply: { type: "boolean", default: false },
+      actor: { type: "string" },
+    },
+  });
+  if (values.apply === true && !isIndividualActor(values.actor)) {
+    return refuse(
+      "bad-args",
+      "--apply needs --actor: `human:<id>` or `process:<id>`, whoever decided this\n" +
+        "  why: it changes what every reader is served, and the log keeps the name",
+    );
+  }
+  const instance = loadInstance(values.instance);
+  if (typeof instance === "number") return instance;
+  const dsn = resolveDsn(instance);
+  if (typeof dsn === "number") return dsn;
+
+  return withPool(dsn, async (pool) => {
+    const plan = await planRollback(pool, instance);
+    const lines = [
+      `rollback: generation ${plan.from} -> ${plan.to} (built ${plan.builtAt}, source ${plan.sourceCommit})`,
+    ];
+    if (plan.returning.length > 0) lines.push(`  readers get back:  ${some(plan.returning)}`);
+    if (plan.leaving.length > 0) lines.push(`  readers lose:      ${some(plan.leaving)}`);
+    process.stdout.write(lines.join("\n") + "\n");
+    await assertRollbackAllowed(pool, instance, plan);
+    if (values.apply !== true) {
+      process.stdout.write("nothing changed — add --apply --actor human:<you> to do it\n");
+      return 0;
+    }
+    const restored = await applyRollback(pool, instance, plan, values.actor!);
+    process.stdout.write(
+      `ROLLED BACK — generation ${restored} is served from the next request on\n` +
+        "  The website is unchanged: it is built from git. Put the record right there\n" +
+        "  (`git revert`), then refresh. Until the record changes, ingest refuses to\n" +
+        `  publish what generation ${plan.from} held.\n`,
+    );
+    return 0;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1347,6 +1421,8 @@ export async function runContentCli(argv: readonly string[]): Promise<number> {
         return await takedownCommand(rest);
       case "gc":
         return await gcCommand(rest);
+      case "rollback":
+        return await rollbackCommand(rest);
       default:
         return refuse("unknown-verb", `unknown command ${JSON.stringify(command)}\n` + USAGE);
     }

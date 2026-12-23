@@ -108,6 +108,7 @@ describe.runIf(canRun)("behavioural evals", () => {
       abstain: { vectorFloor: null, keywordFloor: null, floorDigest: null },
       textSearchConfig: "english",
       maximumResponseCharacters: 120_000,
+      logRetentionDays: null,
       instructions: "",
       title: TENANT,
       description: "An eval record.",

@@ -435,7 +435,7 @@ describe.runIf(adminDsn !== "")("ingest pipeline db acceptance", () => {
 
   it("(7) rollback restores the prior generation and logs the CHECK-allowed action", async () => {
     const restored = await runIngest(pool, TENANT, (c) =>
-      rollback(c, { tenantId: TENANT, corpusId: CORPUS }),
+      rollback(c, { tenantId: TENANT, corpusId: CORPUS, actor: "human:ops" }),
     );
     expect(restored).toBe(2);
     const pointer = await pool.query(

@@ -130,6 +130,8 @@ const groupSchemas = {
   }),
   budgets: z.object({
     maximum_response_characters: z.number().int().min(1).default(120_000),
+    /** Days of reader history `ksor gc` keeps. null = kept until somebody deletes it. */
+    log_retention_days: z.number().int().min(1).max(36_500).nullable().default(null),
   }),
 } as const;
 
@@ -147,6 +149,8 @@ export interface ContentInstance {
   readonly dsnEnv: string;
   readonly abstain: AbstainConfig;
   readonly maximumResponseCharacters: number;
+  /** Days of reader history to keep; null = for ever. */
+  readonly logRetentionDays: number | null;
   /** The MCP server's instructions (the body, edge-trimmed). */
   readonly instructions: string;
   /** Transport name (registry key, never persisted). */
@@ -240,6 +244,7 @@ export function parseInstanceText(text: string): ContentInstance {
     },
     textSearchConfig: retrieval.text_search_config,
     maximumResponseCharacters: budgets.maximum_response_characters,
+    logRetentionDays: budgets.log_retention_days,
     instructions: doc.instructions,
     embeddingProvider: embedding.provider,
     embeddingModel,

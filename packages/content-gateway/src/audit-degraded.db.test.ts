@@ -115,6 +115,7 @@ describe.runIf(adminDsn !== "")("the audit-degraded field on the tool surface (d
       abstain: { vectorFloor: null, keywordFloor: null, floorDigest: null },
       textSearchConfig: "english",
       maximumResponseCharacters: 120_000,
+      logRetentionDays: null,
       instructions: "",
       embeddingProvider: "fake",
       embeddingModel: "fake-embed-001",

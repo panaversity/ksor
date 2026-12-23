@@ -175,7 +175,10 @@ describe.runIf(adminDsn !== "")("forward migration (db)", () => {
     const required = schemaVersion();
     expect(compareSchemaVersion("2.4", required)).toBeLessThan(0);
     const report = await runMigrations(pool, "2.4", required);
-    expect(report.applied, "exactly the 2.4 -> 2.5 step").toEqual(["2.4-2.5__okf-profile.sql"]);
+    expect(report.applied, "each step after 2.4, in order").toEqual([
+      "2.4-2.5__okf-profile.sql",
+      "2.5-2.6__reader-history-can-expire.sql",
+    ]);
     expect(await version()).toBe(required);
   });
 
