@@ -48,7 +48,7 @@ describe("generationPosture — what this door is serving, or that it is serving
 describe("the boot report reads as one aligned block", () => {
   it("starts every value at the same column, whatever the label's length", () => {
     const cases: readonly [string, string][] = [
-      ["db", "direct endpoint · TLS verified"],
+      ["db", "direct endpoint · TLS required"],
       ["db pool", "prewarmed 2 connection(s)"],
       ["auth", "DISABLED"],
       ["abstain", "OFF"],

@@ -97,21 +97,22 @@ describe("pinnedTlsDsn — act on the driver's warning instead of forwarding it"
   });
 });
 
-describe("tlsPosture — one phrase, stating what IS", () => {
+describe("tlsPosture — one phrase, printed before any connection exists", () => {
   it("says nothing about a loopback DSN — a local socket needs no certificate story", () => {
     expect(tlsPosture("postgresql://u@localhost:5432/db?sslmode=require")).toBeNull();
   });
 
   it("names the pin so the boot report explains the DSN the operator wrote", () => {
     const out = tlsPosture("postgresql://u@db.example.com/x?sslmode=require");
-    expect(out).toContain("verified");
+    expect(out).toContain("TLS required");
     expect(out).toContain("sslmode=require");
     expect(out).toContain("verify-full");
   });
 
-  it("distinguishes verified, off, and deliberately unverified", () => {
-    expect(tlsPosture("postgresql://u@db.example.com/x?sslmode=verify-full")).toBe("TLS verified");
-    expect(tlsPosture("postgresql://u@db.example.com/x")).toBe("TLS verified");
+  // "TLS verified" stood above "NOT REACHED — the server does not support SSL".
+  it("distinguishes required, off, and deliberately unverified, and claims no result", () => {
+    expect(tlsPosture("postgresql://u@db.example.com/x?sslmode=verify-full")).toBe("TLS required");
+    expect(tlsPosture("postgresql://u@db.example.com/x")).toBe("TLS required");
     expect(tlsPosture("postgresql://u@db.example.com/x?sslmode=disable")).toContain("off");
     expect(tlsPosture("postgresql://u@db.example.com/x?sslmode=no-verify")).toContain("UNVERIFIED");
   });
