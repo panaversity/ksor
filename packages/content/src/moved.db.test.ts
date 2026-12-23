@@ -427,4 +427,59 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       expect(r.text).not.toContain("no surface serves it");
     });
   });
+
+  describe("a rollback", () => {
+    it("restores the older version's old addresses with it", async () => {
+      const w = await world();
+      await w.publish({ "money/refunds.md": moved() });
+      await w.publish({ "cash/refunds.md": moved({}, NEW) });
+      expect(await w.at(NEW)).toBe("knowledge/cash/refunds");
+      await w.tellsNothing();
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(0);
+      expect(await w.at(OLD)).toBe(NEW);
+      expect(await w.at(NEW)).toBe(NEW);
+    });
+
+    const rewritten =
+      "# Refunds\n\nEvery refund is now decided by a person, case by case, on the day.\n";
+
+    it("follows moved_from: refuses a page moved, rewritten and given to staff only", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      await w.publish({ "money/refunds.md": moved({ audience: ["staff"], body: rewritten }) });
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(1);
+      expect(r.text).toContain("ksor-rollback-widens");
+      expect(r.text).toContain(`${OLD} (now ${NEW})`);
+      expect(r.text).toContain(`ksor takedown --actor <who> --reason <why> ${NEW}`);
+      expect(await w.active()).toBe(2);
+      expect((await w.takedown(NEW)).code, "the fix it prints").toBe(0);
+      const again = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(again.code, again.text).toBe(0);
+      await w.tellsNothing(["public", "staff"]);
+    });
+
+    it("allows one that every reader of the older version may still read", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      await w.publish({ "money/refunds.md": moved({ body: rewritten }) });
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(0);
+      expect(await w.at(OLD)).toBe(OLD);
+    });
+
+    it("refuses a withdrawn page whose move nobody declared", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      await w.publish({ "money/refunds.md": page() });
+      expect((await w.takedown(NEW)).code).toBe(0);
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(1);
+      expect(r.text).toContain(`${OLD} (now ${NEW})`);
+      expect(r.text, "withdrawing it twice would not help").not.toContain("ksor takedown");
+      expect(await w.active()).toBe(2);
+      await w.tellsNothing();
+    });
+  });
 });
