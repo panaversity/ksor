@@ -179,7 +179,9 @@ It refuses, changing nothing, when:
   help. This includes a page that was moved and then narrowed or withdrawn,
   followed by its `ksor.moved_from`. Without that line it is known by its text
   alone, so one that was moved, narrowed **and edited** is not caught. Check for
-  one yourself before you add `--apply`.
+  one yourself before you add `--apply`. It also includes a text that was
+  withdrawn and then replaced: lifting the withdrawal was for the new text, and
+  the older generation holds the old one.
 - the older generation holds a frontmatter key you have since listed in
   `private_keys` (`ksor-rollback-exposes`). Correct the record in git instead.
 

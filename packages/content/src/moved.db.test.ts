@@ -632,6 +632,25 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       expect((await w.takedown(LAST)).code).toBe(0);
       expect(await w.at(NEW)).toBe(NEW);
     });
+
+    it.each([
+      ["given to staff only", ["staff"], false],
+      ["withdrawn", ["public"], true],
+    ])("does not come back in a rollback when it was %s", async (_, audience, withdraw) => {
+      const w = await world();
+      await w.publish({ "money/refunds.md": moved() });
+      await w.publish({ "finance/refunds.md": moved({ audience, body: rewritten }) });
+      if (withdraw) expect((await w.takedown(LAST)).code).toBe(0);
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(1);
+      expect(r.text).toContain(`${NEW} (now ${LAST})`);
+      expect(await w.active()).toBe(2);
+      if (withdraw) return;
+      await w.type(r.text);
+      const again = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(again.code, again.text).toBe(0);
+      expect(await w.at(NEW, ["public", "staff"])).toContain("no document with slug");
+    });
   });
 
   it("a lift says when another entry still stops the build", async () => {
@@ -669,6 +688,33 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
   });
 
   describe("a rollback", () => {
+    it("does not bring back a withdrawn text whose replacement was the reason for the lift", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      const entry = entryOf((await w.takedown(OLD)).text);
+      await w.publish({ "policies/refunds.md": page({ body: rewritten }) }, w.ledger());
+      expect((await w.lift(entry)).code).toBe(0);
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(1);
+      expect(r.text).toContain("ksor-rollback-widens");
+      expect(r.text).toContain(`the withdrawal of ${OLD} was lifted`);
+      expect(await w.active()).toBe(2);
+      await w.type(r.text);
+      expect((await w.run("rollback", "--apply", "--actor", "human:ciso")).code).toBe(0);
+      await w.tellsNothing();
+    });
+
+    it("allows one when the lift was for the text itself", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      const entry = entryOf((await w.takedown(OLD)).text);
+      expect((await w.lift(entry)).code).toBe(0);
+      await w.publish({ "policies/refunds.md": page(), "fees.md": other }, w.ledger());
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(0);
+      expect(await w.at(OLD)).toBe(OLD);
+    });
+
     it("restores the older version's old addresses with it", async () => {
       const w = await world();
       await w.publish({ "money/refunds.md": moved() });
