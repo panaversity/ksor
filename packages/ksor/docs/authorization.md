@@ -304,20 +304,22 @@ configured for one caller returns a plain `401` to the other with nothing
 naming the mismatch (found the hard way, 2026-08-26). One API, one caller per
 row:
 
-| The caller                                        | Auth0 Application Type      | Token endpoint auth        | Callback                                                            | Needs step 5 |
-| ------------------------------------------------- | --------------------------- | -------------------------- | ------------------------------------------------------------------- | ------------ |
-| the SITE's sign-in control (`NEXT_PUBLIC_KSOR_*`) | **Single Page Application** | **None** — PKCE, no secret | `https://your-site/auth/callback`                                   | no           |
-| an assistant a person logs into (Claude, an IDE)  | **Regular Web Application** | client secret              | the assistant's own, e.g. `https://claude.ai/api/mcp/auth_callback` | **yes**      |
-| a script, worker or backend agent                 | **Machine to Machine**      | client secret              | none                                                                | **yes**      |
+| The caller                                       | Auth0 Application Type      | Token endpoint auth     | Callback                                                            | Needs step 5 |
+| ------------------------------------------------ | --------------------------- | ----------------------- | ------------------------------------------------------------------- | ------------ |
+| the SITE's sign-in (`KSOR_SITE_CLIENT_ID`)       | **Regular Web Application** | client secret, and PKCE | `https://your-site/auth/callback`                                   | no           |
+| an assistant a person logs into (Claude, an IDE) | **Regular Web Application** | client secret           | the assistant's own, e.g. `https://claude.ai/api/mcp/auth_callback` | **yes**      |
+| a script, worker or backend agent                | **Machine to Machine**      | client secret           | none                                                                | **yes**      |
 
 The site row is a different flow and not really part of this page: it requests
 `openid profile email` and **no audience**, so it never touches your API and
 needs no grant. It also **makes no page private** — it shows a reader's name on a
 site anyone can still read
-([keeping people out](./deploying.md#keeping-people-out-of-the-site)). It is here only so you do not try to serve it and an assistant
-from one application — a public client with no secret and a confidential client
-that sends one cannot be the same registration, and the failure is a `401` at
-the token endpoint that says nothing about why.
+([keeping people out](./deploying.md#keeping-people-out-of-the-site)). It has two
+addresses to register, not one: the callback, and `https://your-site/` as an
+allowed logout URL. It is here only so you do not serve it and an assistant from
+one application: each has its own addresses and its own secret, and changing the
+secret of one would break the other. Setting it up is in
+[deploying.md](./deploying.md#sign-in-on-the-website).
 
 ### 1. Describe the door
 

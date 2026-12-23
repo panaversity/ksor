@@ -131,7 +131,7 @@ jobs:
   scaffold-e2e:
     name: Scaffold walkthrough (browser)
     runs-on: ubuntu-latest
-    # ~8-11 min normally (playwright install + 3 browser suites) — measured
+    # ~8-11 min normally (playwright install + 4 browser suites) — measured
     # 8.3 and 10.2 min on main and 8.5 on a branch, 2026-08-27. The comment
     # here said "~5 min" and had been wrong for a while; the cap is the thing
     # it justifies, so a stale number quietly makes 25 look like 5x headroom
@@ -160,6 +160,9 @@ jobs:
       # document leaves no trace below its tier, with positive controls so
       # "filtered" can never be confused with "broken".
       - run: KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts packages/ksor/src/visibility-conformance.integration.test.ts
+      # Sign-in on the website (specs/ksor/server-sign-in): the same site built as
+      # a server, and a reader signing in and out of it.
+      - run: KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts packages/ksor/src/site-server.integration.test.ts
 
   kernel-db:
     name: Kernel acceptance (Postgres)
@@ -258,7 +261,7 @@ jobs:
   upgrade-acceptance:
     name: Upgrade acceptance
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

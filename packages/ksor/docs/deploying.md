@@ -77,6 +77,9 @@ because they are different things:
 | **the site** | a fully static export — HTML, `llms.txt`, search | upload a folder to any static host     |
 | **the door** | the MCP server, a live process reading Postgres  | run a container that listens on a port |
 
+With [sign-in](#sign-in-on-the-website) turned on, the site is a Node.js server
+instead of a folder. That section says what is different.
+
 `ksor init` emits everything both need: `Dockerfile` and `.dockerignore` for the
 door, and a `vercel.json` that puts the two behind one domain. This page is the
 walkthrough, executed rather than described.
@@ -477,9 +480,9 @@ choose it for you.
 
 ## Keeping people out of the site
 
-The door has auth ([authorization.md](./authorization.md)). The **site** is
-static files, so it has none — and the way to protect it is not to add code, it
-is to put something in front of it.
+The door has auth ([authorization.md](./authorization.md)). The **site** has none,
+with sign-in on or off — and the way to protect it is not to add code, it is to put
+something in front of it.
 
 Three requirements, three different answers. Pick the row you actually have.
 
@@ -495,14 +498,12 @@ never reaches the files.
 | Cloudflare    | Cloudflare Access in front of the deployment                                                         |
 | anything else | an authenticating reverse proxy — nginx with `auth_request`, oauth2-proxy, Caddy with `forward_auth` |
 
-This is the strongest gate available to a static site, and the only one that
+This is the strongest gate available to the site, and the only one that
 holds against `curl`. It is coarse — whole deployment, all or nothing — which is
 exactly right when the answer is "this record is internal".
 
-**A sign-in button on the site is not an alternative to this.** The gate has
-already authenticated the reader before a page renders; a second login inside it
-would ask the same person to sign in twice, and on its own would protect
-nothing.
+**[Sign-in on the website](#sign-in-on-the-website) is not an alternative to
+this.** It shows a name and protects nothing.
 
 ### "Some documents are restricted, most are not"
 
@@ -547,8 +548,8 @@ tier is usually content that belongs in its own record, with its own gate. That
 is what the audience model and the second-record design anticipate.
 
 **Or fork the site — you already own it.** `system/site` is yours outright
-(decision 4). Nothing stops you removing `output: "export"` and filtering per
-request in your own repository. ksor's contract is unaffected; this is a
+(decision 4). Nothing stops you running it as a server and filtering per request
+in your own repository. ksor's contract is unaffected; this is a
 directory you own, changed the way you want it.
 
 What you take on if you do:
@@ -571,69 +572,151 @@ JavaScript runs — `curl` and every crawler see it. A component that blurs or
 collapses it is presenting, not protecting. If you build one, say so in its own
 comment, or the next reader will take it for a gate.
 
-## Naming the reader — the sign-in control
+## Sign-in on the website
 
-The site ships an optional sign-in control. Read the section above before you
-turn it on, because the one thing it does not do is the thing its name suggests.
+The site can let readers sign in with your own provider and show their name in
+the navbar. It is off until you turn it on.
 
-**What it does:** signs the reader in against your authorization server and puts
-their name in the navbar. That is the whole feature.
+**It makes no page private.** Every published page stays open to anyone who has
+its address. To keep people out, use one of the answers above; sign-in is not a
+step toward them.
 
-**What it does not do:** restrict anything. The site is a static export — every
-published document is a file the host hands to whoever asks, and no amount of
-browser JavaScript changes that. If the requirement is "keep people out", the
-answer is the origin gate above, and the sign-in control is not a step toward it.
-
-So the honest use is a record already behind a gate, where the reader is
-authenticated but anonymous to the page, and you want the navbar to say who they
-are and offer a way out. That is worth having. It is not access control.
+**It needs a server.** With sign-in off, the site is files that any static host
+can serve. With it on, the site is a Node.js server you run, patch and pay for.
+GitHub Pages, S3 and plain nginx cannot offer it.
 
 ### Turning it on
 
-Register a **public** client — PKCE, no secret — at the same authorization
-server the door names in `KSOR_SSO_URL`, then set three variables in the
-repository-root `.env`:
+1. Set `site.url` in `instance.md` to the address your readers open.
+2. At your provider, register a **web application** with these two addresses,
+   written exactly like this. The build prints them for you.
 
-```sh
-NEXT_PUBLIC_KSOR_SSO_URL=https://your-sso.example.com
-NEXT_PUBLIC_KSOR_OAUTH_CLIENT_ID=your-client-id
-NEXT_PUBLIC_KSOR_OAUTH_REDIRECT_URI=https://your-site.example.com/auth/callback
+   | What the provider calls it          | Value                                         |
+   | ----------------------------------- | --------------------------------------------- |
+   | callback, or redirect URI           | `https://your-site.example.com/auth/callback` |
+   | logout, or post-logout redirect URI | `https://your-site.example.com/`              |
+
+3. Set these in the project's `.env`, or in your host's environment:
+
+   ```sh
+   KSOR_SITE_CLIENT_ID=your-client-id
+   KSOR_SITE_CLIENT_SECRET=your-client-secret
+   KSOR_SSO_URL=https://your-sso.example.com
+   KSOR_SITE_SESSION_SECRET=          # openssl rand -hex 32
+   ```
+
+4. `pnpm build`, then `pnpm start`. It listens on port 3000, or on `PORT`. Put your
+   own https proxy in front of it. A service manager that signals only the process it
+   started should run `node next-no-telemetry.mjs start` in `system/site` instead:
+   package managers do not pass a stop signal on.
+
+`KSOR_SITE_SESSION_SECRET` is needed only where the site runs. Do not give it to
+the build. A provider that gives a web application no secret works too: leave
+`KSOR_SITE_CLIENT_SECRET` out.
+
+Any provider that publishes OpenID Connect discovery
+(`/.well-known/openid-configuration`) works, and there is no setting for a vendor.
+
+To try it on a laptop, set `KSOR_SITE_ORIGIN=http://localhost:3000`, and register
+`http://localhost:3000/auth/callback` and `http://localhost:3000/` as well.
+
+| Setting                  | When you need it                                                                                                                                                                 |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KSOR_SITE_SESSION_DAYS` | To change how long a reader stays signed in after their last visit. 1 to 400 days; 30 when unset                                                                                 |
+| `KSOR_SITE_SIGN_OUT_URL` | Your provider's document names no `end_session_endpoint`. Give its sign-out address, with `{return}` where the way back goes: `https://sso.example.com/logout?returnTo={return}` |
+| `KSOR_SITE_KEEP_TOKENS`  | Your own server routes call your provider's services. See [below](#calling-your-providers-services)                                                                              |
+| `KSOR_BASE_PATH`         | The site is under a sub-path. Set it for `pnpm build` **and** for `pnpm start`; the addresses above become `/your-path/auth/callback` and `/your-path/`                          |
+
+### What it keeps, and for how long
+
+One sealed cookie in the reader's browser, which no script on the page can read.
+It holds the reader's id, name and email, and the ID token that says so, which
+many providers ask for at sign-out. Nothing about the reader is kept on the
+server, and no access token is kept at all.
+
+- **One session cannot be ended from the server.** To sign everyone out at once,
+  change `KSOR_SITE_SESSION_SECRET`.
+- **Somebody you remove at the provider** keeps their name on the page until their
+  cookie ends. This is fine while a sign-in opens nothing. Do not build a private
+  page on it.
+- **The cookie also goes to the MCP server** when both share one domain. It opens
+  nothing there.
+
+Sign out ends the session here and at the provider. If your provider offers no
+way to do that, the reader is told they may still be signed in there.
+
+### When something is missing
+
+The build stops if the provider or the site's address is missing
+(`ksor-sign-in-incomplete`). A running server without its secret still serves every
+page; only sign-in answers with `ksor-sign-in-unavailable`, and the log names what
+to set. If your provider is down, reading works and nobody is signed out.
+
+### Calling your provider's services
+
+ksor needs no token after sign-in, so it keeps none. If your own server routes call
+services that accept your provider's tokens, set `KSOR_SITE_KEEP_TOKENS=1`. The
+access and refresh tokens then stay in the sealed cookie and are renewed.
+
+**One condition.** Your provider must accept the same refresh token twice within a
+short time, ten seconds or more. Providers call this a reuse interval, a rotation
+overlap or leeway. Without it, two copies of your server renewing at the same moment
+can look like theft, and the provider ends the reader's sign-in. Set it at the
+provider before you turn this on. A provider that never replaces a refresh token is
+fine as it is.
+
+Name the route `route.server.ts`, so that a build without sign-in leaves it out:
+
+```ts
+// system/site/app/api/scores/route.server.ts
+import { currentReader } from "@/lib/server/reader";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request): Promise<Response> {
+  const reader = await currentReader();
+  if (reader === null) return new Response(null, { status: 401 });
+  if (reader.accessToken === null) return new Response(null, { status: 503 });
+  return fetch("https://scores.example.com/", {
+    method: "POST",
+    headers: { authorization: `Bearer ${reader.accessToken}` },
+    body: await request.text(),
+  });
+}
 ```
 
-All three or none: with any of them missing the control does not render, which
-is the default and is not an error.
+`currentReader()` gives `{ id, name, email, accessToken }`, or `null` when nobody is
+signed in or another site's page sent the request. Save things under `id`, never
+under the email: an email can move to another person. Never send `accessToken` to the
+page.
 
-They are `NEXT_PUBLIC_`, so they are **inlined at build time**. Set them before
-`pnpm build`; setting them on a running site changes nothing. This also means
-they are public — which is correct, because a public client has nothing secret
-to leak, and it is the reason none of these is a secret.
+### On Vercel
 
-Two things to get exactly right at the provider:
+The emitted `vercel.json` serves the static site. With sign-in on, the site has to
+be a Next.js service instead. Change the `site` block to:
 
-- **The redirect URI must match byte for byte**, including the scheme and any
-  trailing slash. This is the failure everyone hits first, and providers report
-  it as a generic callback mismatch.
-- **Add the site's origin to the allowed web origins** (Auth0 calls it that;
-  others call it CORS). The token exchange is a browser `fetch`, so a missing
-  origin fails as CORS, not as auth.
+```json
+"site": {
+  "root": "system/site",
+  "framework": "nextjs",
+  "installCommand": "cd ../.. && pnpm install --no-frozen-lockfile",
+  "buildCommand": "cd ../.. && pnpm build"
+}
+```
 
-For local work, both values are `http://localhost:3000` — and the callback is
-`http://localhost:3000/auth/callback`.
+A live project runs in this form. ksor itself has not deployed it, so check the
+whole sign-in after your first deploy. A preview deployment has another address, and
+your provider sends readers to the registered one, so signing in from a preview
+takes the reader to the real site.
 
-Endpoints are **discovered**, not configured: the control reads
-`/.well-known/oauth-authorization-server`, then OIDC discovery. Any provider
-publishing either one works, which is why there is no vendor setting here.
-Verified against Auth0 and against a Better Auth deployment.
+Not tried: Cloudflare Workers.
 
-### What it stores, and for how long
+### Coming from the old sign-in
 
-The session lives in `sessionStorage` — this tab, until it closes. No refresh
-token is requested and none is stored.
-
-That is deliberate, and it is a smaller footprint than the obvious alternative.
-A token that unlocks nothing on this site should not outlive the visit; the
-blast radius should match the benefit. If you need a longer session, you need
-the gate, not a longer-lived token in a browser.
+It ran in the browser and is gone. A build that finds its settings stops with
+`ksor-sign-in-moved` and prints the new lines with your values in them. If your site
+is on a static host, it can no longer offer sign-in: move the site to a server, or
+delete the old lines.
 
 ## Authorization, or the deliberate absence of it
 
@@ -743,6 +826,7 @@ route.
 Nothing above is Vercel-specific except `vercel.json`. On any other host:
 
 1. Build the site — `pnpm build` — and upload `system/site/out/` as static files.
+   With [sign-in](#sign-in-on-the-website) on, run `pnpm start` there instead.
 2. Build and run the container, giving it the environment above.
 3. Put the door at `/mcp` on the same domain, or a different one; if it is a
    different domain, set `KSOR_MCP_RESOURCE_URL` to the door's real URL, since

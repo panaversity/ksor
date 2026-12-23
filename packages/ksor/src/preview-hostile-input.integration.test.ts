@@ -15,7 +15,7 @@
  * rather than a built scaffold, so it costs directories and processes rather
  * than an install and a Next build.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import net from "node:net";
@@ -377,4 +377,16 @@ describe("the preview server refuses a bad environment, and says which", () => {
     expect(code, err).toBe(3);
     expect(err, "the refusal names the knob to turn").toContain("KSOR_PREVIEW_HOST");
   }, 30_000);
+
+  it("with nothing built, says to build, and that a site with sign-in is started", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "ksor-preview-none-"));
+    roots.push(root);
+    copyFileSync(PREVIEW, path.join(root, "preview.mjs"));
+    const { status, stderr } = spawnSync(process.execPath, [path.join(root, "preview.mjs")], {
+      encoding: "utf8",
+    });
+    expect(status, stderr).toBe(3);
+    expect(stderr).toContain("run the build first");
+    expect(stderr).toContain("`start`");
+  });
 });

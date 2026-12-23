@@ -15,7 +15,7 @@ endpoint with nothing to keep running. Choose the container when you want the
 host ksor is tested on every day, or when your database is not reachable from
 Cloudflare.
 
-The site is unaffected: it stays a static export on whatever host serves it.
+The site is unaffected: it stays on whatever host serves it.
 
 ## What you need
 

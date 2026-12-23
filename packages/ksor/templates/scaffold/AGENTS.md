@@ -10,8 +10,8 @@ version. **Read the page for the job before you start it:**
 | add a summary, flashcards, a quiz, slides, tabs, a callout, a diagram, maths or an embed | `writing.md`                                     |
 | set up the MCP server for the first time, or turn the abstention gate on                 | `serving.md`                                     |
 | publish to a running server, or withdraw a document                                      | `ingesting.md`                                   |
-| choose a host, or deploy either surface                                                  | `deploying.md`, `deploying-workers.md`           |
-| require sign-in                                                                          | `authorization.md`                               |
+| choose a host, deploy either surface, or let readers sign in on the website              | `deploying.md`, `deploying-workers.md`           |
+| require sign-in on the MCP server                                                        | `authorization.md`                               |
 | change what agents see in `system/gateways/content.ts`                                   | `tool-surface.md`                                |
 | move to a newer ksor                                                                     | `upgrading.md`                                   |
 
@@ -171,7 +171,8 @@ act on this record. When the last one goes, delete that actor from
 
 `pnpm build` runs `ksor build` first: it regenerates every `index.md`, checks the
 record and writes `build.lock.json`. Commit both. The site is static files in
-`system/site/out/`, for any host; `KSOR_BASE_PATH=/repo pnpm build` targets a
+`system/site/out/`, for any host (with sign-in on it is a server instead, run by
+`pnpm start`); `KSOR_BASE_PATH=/repo pnpm build` targets a
 sub-path. Plain `pnpm build` is the `public` viewer.
 `KSOR_AUDIENCE=public,<audience> pnpm build` includes restricted documents, so
 **that build goes behind that audience's own access control, never on a public

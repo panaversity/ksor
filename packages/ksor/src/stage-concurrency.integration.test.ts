@@ -152,8 +152,8 @@ function project(root: string, options: { documents: number; audience: string })
     }),
   );
 
-  // Copied whole, subdirectories included: the scaffold's lib gained `auth/`
-  // when sign-in landed, and a flat read broke on the directory. What this
+  // Copied whole, subdirectories included: the scaffold's lib gained one when
+  // sign-in landed, and a flat read broke on the directory. What this
   // harness needs is the staging modules, but copying the tree is both simpler
   // and immune to the next directory that appears beside them. The record
   // module beside it, and its two runtime deps linked from this package.

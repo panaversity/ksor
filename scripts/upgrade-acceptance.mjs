@@ -7,6 +7,10 @@
  * asked for exactly that (2026-12-23), so this starts from the real 0.0.60 on
  * npm, changes the site the ways an owner does, and ends in a real site build.
  *
+ * The project used the sign-in that ran in the browser, which ksor no longer
+ * has: its build must stop and say so, then work with sign-in on a server, and
+ * then as static files without sign-in.
+ *
  * The starting version is pinned, not "latest": the day after a release latest
  * IS this code, and a walk with nothing to merge proves nothing. Move it forward
  * when no project is on it any more.
@@ -14,7 +18,7 @@
  * Usage: node scripts/upgrade-acceptance.mjs [from-version]
  */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -97,6 +101,16 @@ try {
     '"class-variance-authority"',
     '"server-only": "0.0.1",\n    "class-variance-authority"',
   );
+  // They signed readers in, and had changed one of the files that did it.
+  const changedAuth = "lib/auth/config.ts";
+  change(path.join(site, changedAuth), "/**", "// Ours: agreed with the identity team.\n/**");
+  const envFile = path.join(project, ".env");
+  writeFileSync(
+    envFile,
+    "NEXT_PUBLIC_KSOR_SSO_URL=https://sso.example.com\n" +
+      "NEXT_PUBLIC_KSOR_OAUTH_CLIENT_ID=record-site\n" +
+      "NEXT_PUBLIC_KSOR_OAUTH_REDIRECT_URI=https://record.example.com/auth/callback\n",
+  );
   git("add", "-A");
   git("commit", "-qm", `a project on ksor ${from}`);
 
@@ -109,10 +123,12 @@ try {
   git("add", "-A");
   git("commit", "-qm", "take the new ksor");
   const migrate = ["ksor", "migrate", "--instance", "instance.md", "--write-site", "--write"];
-  run("npx", ["--no-install", ...migrate, "--actor", "human:owner"], inProject);
+  const said = run("npx", ["--no-install", ...migrate, "--actor", "human:owner"], inProject);
   const marked = git("ls-files", "--cached", "--others", "--exclude-standard", "system/site")
     .split("\n")
     .filter((file) => /\.(?:tsx?|mjs|css|json)$/.test(file))
+    // Git still lists one the update removed, until that is committed.
+    .filter((file) => existsSync(path.join(project, file)))
     .filter((file) => /^(?:<{7}|>{7}) /m.test(readFileSync(path.join(project, file), "utf8")));
   must(marked.length === 0, `both sides changed the same lines in: ${marked.join(", ")}`);
 
@@ -121,6 +137,45 @@ try {
     rmSync(path.join(project, stale), { recursive: true, force: true });
   }
   npmInstall();
+
+  // The old sign-in's files are gone, but for the one they changed.
+  const auth = readdirSync(path.join(site, "lib", "auth")).map((file) => `lib/auth/${file}`);
+  must(auth.join() === changedAuth, `left of the old sign-in: ${auth.join(", ")}`);
+  must(
+    !existsSync(path.join(site, "app", "auth", "callback", "page.tsx")),
+    "the old callback page is still there",
+  );
+  must(
+    said.slice(said.indexOf("and kept because")).includes(changedAuth),
+    `the update did not name ${changedAuth}:\n${said}`,
+  );
+
+  // Its settings are still there, so the build stops, and gives the new ones.
+  const stopped = spawnSync("npm", ["run", "build"], { ...inProject, encoding: "utf8" });
+  must(stopped.status !== 0, "a build with the old sign-in's settings went ahead");
+  must(
+    stopped.stderr.includes("error: ksor-sign-in-moved") &&
+      stopped.stderr.includes("KSOR_SITE_CLIENT_ID=record-site\n") &&
+      stopped.stderr.includes("KSOR_SSO_URL=https://sso.example.com\n"),
+    `the build did not say what to set:\n${stopped.stdout}${stopped.stderr}`,
+  );
+
+  // Kept: the site is now a server.
+  writeFileSync(
+    envFile,
+    "KSOR_SITE_CLIENT_ID=record-site\nKSOR_SSO_URL=https://sso.example.com\n" +
+      "KSOR_SITE_ORIGIN=https://record.example.com\n",
+  );
+  run("npm", ["run", "build"], inProject);
+  must(existsSync(path.join(site, ".next", "BUILD_ID")), "sign-in on made no server build");
+  must(!existsSync(path.join(site, "out")), "sign-in on left static files to upload");
+  must(
+    JSON.parse(readFileSync(manifestPath, "utf8")).scripts.start !== undefined,
+    "the project has no way to start its site",
+  );
+
+  // Given up: static files again.
+  writeFileSync(envFile, "");
   run("npm", ["run", "build"], inProject);
   run("npm", ["run", "check"], inProject);
 

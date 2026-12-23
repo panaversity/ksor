@@ -1,14 +1,11 @@
 /**
  * Serve the STATIC EXPORT, so the build has somewhere to land.
  *
- * The site is `output: "export"` — there is no server to start, which is what
- * makes the record hostable anywhere. But it also means the `start` script
- * every other project has does not exist here, and running one is the first
- * instinct after a build; the package manager then reports a missing script,
- * which explains nothing about why there is nothing to start.
- *
- * So this is the answer to "and now how do I look at it". It is node:http and
- * nothing else — no dependency to install and no network fetch, so it works
+ * A site built without sign-in is `output: "export"` — there is no server to
+ * start, which is what makes the record hostable anywhere. This is the answer
+ * to "and now how do I look at it"; `start` is for a site built with sign-in,
+ * and each of the two names the other when it is the wrong one. It is node:http
+ * and nothing else — no dependency to install and no network fetch, so it works
  * offline and behind a firewall, for the same reason the build itself
  * downloads nothing.
  *
@@ -55,7 +52,10 @@ const TYPES = new Map([
 try {
   statSync(ROOT);
 } catch {
-  console.error(`preview: ${ROOT} does not exist — run the build first.`);
+  console.error(
+    `preview: ${ROOT} does not exist — run the build first.\n` +
+      "  A site built with sign-in has no such folder: it runs on a server, with `start`.",
+  );
   process.exit(3);
 }
 

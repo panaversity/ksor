@@ -138,10 +138,10 @@ pnpm build      # the static site, into system/site/out/
 pnpm preview    # serve exactly those bytes
 ```
 
-There is no `start` script, and that is not an omission: the site is a static
-export, so nothing serves it at runtime. `pnpm preview` is `node:http` and
-nothing else — no dependency, no network fetch — so it works offline and behind
-a firewall, like the build itself.
+The site is a static export, so nothing serves it at runtime: `pnpm start` is only
+for a site with [sign-in](#sign-in) on. `pnpm preview` is `node:http` and nothing
+else — no dependency, no network fetch — so it works offline and behind a
+firewall, like the build itself.
 
 It binds loopback, so it is reachable from this machine only. To open the built
 site from a container published with `-p`, a cloud dev box, or a phone on the
@@ -639,11 +639,16 @@ access control you already trust (VPN, SSO proxy, authenticated host). The tiers
 govern what a build contains; where each build may be served is yours to
 enforce.
 
-The site can also show a **sign-in control** that names the reader in the
-navbar. It is off until you set three variables (see `.env.example`), and it
-names people rather than keeping them out — a static export cannot gate itself,
-so it is worth having on a record already behind one of the answers above, and
-is not a substitute for them. Setup and the honest limits:
+### Sign-in
+
+The site can let readers **sign in** with your own provider and show their name in
+the navbar. It is off until you set `KSOR_SITE_CLIENT_ID` (see `.env.example`).
+
+- **It makes no page private.** Use one of the answers above for that.
+- **It needs a server.** `pnpm build` then makes a site that `pnpm start` runs, and
+  no `system/site/out/`. GitHub Pages, S3 and other static hosts cannot offer it.
+
+Setup and the honest limits: "Sign-in on the website" in
 `node_modules/@panaversity/ksor/docs/deploying.md`.
 
 ---
@@ -658,7 +663,8 @@ is not a substitute for them. Setup and the honest limits:
 | `pnpm dev`              | the site at `:3000`, drafts visible and marked                                                    | while you write                  |
 | `pnpm check`            | runs the record checker as a program                                                              | before every commit              |
 | `pnpm build`            | `ksor build` (index pages, checker, `build.lock.json`), then the static site to `system/site/out/` | before a deploy                  |
-| `pnpm preview`          | serves `system/site/out/` — there is no `start`, the site is a static export                      | to check a build                 |
+| `pnpm preview`          | serves `system/site/out/`                                                                         | to check a build                 |
+| `pnpm start`            | runs a site built with [sign-in](#sign-in) on; without sign-in there is nothing to start          | where that site is hosted        |
 | `pnpm provision`        | applies the schema, authorizes ingest                                                             | once, for the agent surface      |
 | `pnpm refresh`          | builds, ingests the record, collects retired generations                                          | every time you publish           |
 | `pnpm serve`            | the MCP server on `:8080`                                                                         | to run the door locally          |
@@ -742,7 +748,8 @@ map rather than a substitute.
 | What you see                                                         | What it means                                                                                              | What to do                                                                             |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `pnpm check` refuses a document                                      | `status: stable` without both `generated` and `ksor.approval`, or an approval earlier than the text it approves | add both keys; approval cannot precede what it approves                                |
-| `start` — missing script                                             | there is none: the site is a static export, so nothing serves it at runtime                                | `pnpm preview`, or upload the folder                                                   |
+| `ksor-site-is-static` at `pnpm start`                                | the site was built without sign-in, so it is files and nothing serves it at runtime                        | `pnpm preview`, or upload the folder                                                   |
+| `ksor-sign-in-unavailable` on the site                               | sign-in is on and the running server is missing a setting; the pages still work                            | the server's log names it — usually `KSOR_SITE_SESSION_SECRET`                         |
 | `pnpm preview` exits `3`                                             | no `system/site/out/` yet, `PORT` is not a port number, the port is taken, or `KSOR_PREVIEW_HOST` cannot be bound — it says which | build first; or set a free `PORT` (`dev` uses 3000 too). `preview` binds loopback; set `KSOR_PREVIEW_HOST` to reach it from a container or another device |
 | `pnpm serve` refuses to boot                                         | it will not run unauthenticated by accident                                                                | `KSOR_AUTH=disabled-local` in `.env` for a loopback run                                |
 | the deployed or containerised door refuses with `disabled-local`     | it binds `0.0.0.0` — a public bind                                                                         | `KSOR_AUTH=disabled-public` in the host environment, or configure the SSO variables    |
@@ -795,7 +802,8 @@ here to reach.
 
 Two things that argument does NOT cover, and you should treat as real: an
 advisory in the **build** toolchain, which does run, on your machine and in your
-CI; and any advisory at all if you later add a served route and stop exporting.
+CI; and **any advisory at all once [sign-in](#sign-in) is on**, because the site is
+then a server. Keep it up to date like one.
 Read what an advisory affects before deciding it is inert — the static export is
 a reason, not a blanket.
 

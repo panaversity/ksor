@@ -34,7 +34,7 @@ const NOW = (
 ).version;
 
 /** One extension nobody thought to list was one file no upgrade ever brought. */
-const NEW_FILES = ["lib/public-env.mjs", "lib/public-env.d.mts", "components/diagram.tsx"];
+const NEW_FILES = ["lib/site-env.mjs", "lib/site-env.d.mts", "components/diagram.tsx"];
 
 let work: string;
 let registry: Server;
@@ -220,7 +220,7 @@ describe("updating a site its owner has changed", () => {
     for (const added of NEW_FILES) {
       expect(existsSync(path.join(root, "system/site", added)), `new in ksor: ${added}`).toBe(true);
     }
-    expect(at("lib/public-env.mjs")).toBe(ours("lib/public-env.mjs"));
+    expect(at("lib/site-env.mjs")).toBe(ours("lib/site-env.mjs"));
     expect(existsSync(path.join(root, "system/site/lib/people-rule.ts")), "deleted stays so").toBe(
       false,
     );
@@ -228,10 +228,8 @@ describe("updating a site its owner has changed", () => {
       ours("lib/reading-time.ts"),
     );
     expect(r.text).toMatch(/you deleted it[^\n]*\n +system\/site\/lib\/people-rule\.ts/);
-    expect(existsSync(path.join(root, "system/site/lib/gone.ts")), "never deleted for them").toBe(
-      true,
-    );
-    expect(r.text).toMatch(/no longer part of ksor[^\n]*\n +system\/site\/lib\/gone\.ts/);
+    expect(existsSync(path.join(root, "system/site/lib/gone.ts")), "untouched by them").toBe(false);
+    expect(r.text).toMatch(/removed: [^\n]*\n +system\/site\/lib\/gone\.ts/);
 
     const deps = (JSON.parse(at("package.json")) as { dependencies: Record<string, string> })
       .dependencies;
@@ -244,6 +242,60 @@ describe("updating a site its owner has changed", () => {
 
     const again = await migrate(root);
     expect(again.text, "the next update starts from this version").toContain("nothing to migrate");
+  });
+
+  it("keeps a file ksor no longer ships when they changed it, or git has no copy", async () => {
+    const root = project((site) => put(site, "lib/gone.ts", "// the old file, and theirs\n"));
+    const gone = path.join(root, "system/site/lib/gone.ts");
+    const changed = await migrate(root, "--write");
+    expect(changed.code, changed.text).toBe(0);
+    expect(readFileSync(gone, "utf8")).toBe("// the old file, and theirs\n");
+    expect(changed.text).toMatch(/and kept because[^\n]*\n +system\/site\/lib\/gone\.ts/);
+
+    const untracked = project(() => undefined);
+    git(untracked, "rm", "-q", "--cached", "system/site/lib/gone.ts");
+    put(untracked, ".gitignore", "gone.ts\n");
+    git(untracked, "add", "-A");
+    git(untracked, "commit", "-qm", "we ignore this one");
+    const r = await migrate(untracked, "--write");
+    expect(r.code, r.text).toBe(0);
+    expect(existsSync(path.join(untracked, "system/site/lib/gone.ts"))).toBe(true);
+  });
+
+  it("removes an unchanged one from a CRLF checkout too, and shows it first", async () => {
+    const root = project((site) =>
+      put(
+        site,
+        "lib/gone.ts",
+        readFileSync(path.join(site, "lib/gone.ts"), "utf8").replaceAll("\n", "\r\n"),
+      ),
+    );
+    const gone = path.join(root, "system/site/lib/gone.ts");
+    expect((await migrate(root)).text).toContain("system/site/lib/gone.ts");
+    expect(existsSync(gone), "a dry run removes nothing").toBe(true);
+    await migrate(root, "--write");
+    expect(existsSync(gone)).toBe(false);
+  });
+
+  it("gives the project a start script, spelled as its own dev script is, once", async () => {
+    const root = project(() => undefined);
+    const scripts = { dev: "npm --prefix system/site run dev", theirs: "echo" };
+    put(root, "package.json", `${JSON.stringify({ name: "x", scripts }, null, 2)}\n`);
+    git(root, "add", "-A");
+    git(root, "commit", "-qm", "manifest");
+    await migrate(root, "--write");
+    const after = (): Record<string, string> =>
+      (
+        JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as {
+          scripts: Record<string, string>;
+        }
+      ).scripts;
+    expect(after()).toEqual({ ...scripts, start: "npm --prefix system/site run start" });
+    put(root, "package.json", `${JSON.stringify({ name: "x", scripts }, null, 2)}\n`);
+    git(root, "add", "-A");
+    git(root, "commit", "-qm", "we do not want it");
+    await migrate(root, "--write");
+    expect(after(), "taken out by them, so it stays out").toEqual(scripts);
   });
 
   it("does not write over uncommitted work", async () => {

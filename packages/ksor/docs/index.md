@@ -25,7 +25,8 @@ instead of their training memory. The corpus grows with each implemented verb.
   the pnpm spelling and your own scaffold's README speaks your manager.
 - Inside a scaffolded project, `pnpm install && pnpm dev` serves the record
   at `http://localhost:3000`; `pnpm build` writes a fully static export to
-  `system/site/out/`. `KSOR_BASE_PATH=/repo pnpm build` targets sub-path
+  `system/site/out/`, or, with [sign-in](./deploying.md#sign-in-on-the-website)
+  on, a site that `pnpm start` runs. `KSOR_BASE_PATH=/repo pnpm build` targets sub-path
   hosting.
 - `ksor serve` runs the MCP server over a built record — the climbed rung,
   needing Postgres and a provider key — alongside the write plane that keeps

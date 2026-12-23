@@ -36,6 +36,8 @@ export interface SiteUpdate {
   readonly conflicts: readonly string[];
   /** What happened, by file, for a person to read. */
   readonly summary: string;
+  /** This ksor's project has a `start` script, and the one this site came from had none. */
+  readonly startIsNew: boolean;
 }
 
 /** The old version could not be had: an environment problem, never a refusal of the record. */
@@ -204,6 +206,12 @@ function threeWay(
   }
 }
 
+/** Whether git has a copy, so that what is removed here can be had back. */
+function tracked(root: string, child: string): boolean {
+  const r = spawnSync("git", ["ls-files", "--error-unmatch", "--", child], { cwd: root });
+  return r.error === undefined && r.status === 0;
+}
+
 /**
  * Whether this project has never had the file, so nobody can have deleted it.
  * An update before 0.0.74 left out a file whose extension it did not know, and
@@ -257,7 +265,7 @@ export function siteUpdate(
   // Only ever an UPDATE. A record with no site of its own is not one that
   // wants a `system/site` conjured into it by a migration.
   if (!existsSync(path.join(root, ...SITE.split("/")))) {
-    return { changes: [], conflicts: [], summary: "" };
+    return { changes: [], conflicts: [], summary: "", startIsNew: false };
   }
   const manager = managerOf(root);
   const now = renderedSite(templatesDir, stamps, manager);
@@ -266,8 +274,10 @@ export function siteUpdate(
       ? null
       : renderedSite(base.templatesDir, { ...stamps, version: base.version }, manager);
   const changes: FileChange[] = [];
-  const did: Record<"updated" | "merged" | "added" | "conflict" | "deleted" | "dropped", string[]> =
-    { updated: [], merged: [], added: [], conflict: [], deleted: [], dropped: [] };
+  const did: Record<
+    "updated" | "merged" | "added" | "conflict" | "deleted" | "removed" | "kept",
+    string[]
+  > = { updated: [], merged: [], added: [], conflict: [], deleted: [], removed: [], kept: [] };
 
   const replaced: string[] = [];
 
@@ -315,8 +325,17 @@ export function siteUpdate(
     ]);
     offer(restore(merged.text), merged.conflicted ? "conflict" : "merged");
   }
-  for (const child of then?.keys() ?? []) {
-    if (!now.has(child) && existsSync(path.join(root, child))) did.dropped.push(child);
+  // A file ksor no longer ships goes, when it is exactly what ksor shipped and
+  // git has it. Left behind it is not harmless: a retired page beside the route
+  // that replaced it is a build error.
+  for (const [child, was] of then ?? []) {
+    const target = path.join(root, child);
+    if (now.has(child) || !existsSync(target)) continue;
+    const before = readFileSync(target, "utf8");
+    if (before.replaceAll("\r\n", "\n") === was && tracked(root, child)) {
+      changes.push({ path: child, before, after: null });
+      did.removed.push(child);
+    } else did.kept.push(child);
   }
 
   const line = (label: string, files: readonly string[]): string =>
@@ -332,8 +351,20 @@ export function siteUpdate(
         line("updated (you had not changed it):", did.updated) +
         line("added:", did.added) +
         line("changed by ksor, and you deleted it, so it was left out:", did.deleted) +
-        line("no longer part of ksor; delete it if nothing of yours uses it:", did.dropped);
-  return { changes, conflicts: did.conflict, summary };
+        line("removed: no longer part of ksor, and you had not changed it:", did.removed) +
+        line(
+          "no longer part of ksor, and kept because you changed it or git has no copy " +
+            "(delete it if nothing of yours uses it):",
+          did.kept,
+        );
+  const startIsNew = hasStart(templatesDir) && (base === null || !hasStart(base.templatesDir));
+  return { changes, conflicts: did.conflict, summary, startIsNew };
+}
+
+function hasStart(templatesDir: string): boolean {
+  const file = path.join(templatesDir, "package.json");
+  if (!existsSync(file)) return false;
+  return "start" in (JSON.parse(readFileSync(file, "utf8")) as { scripts: object }).scripts;
 }
 
 /** Packages the emitted site used to pin, at the version it pinned them. */

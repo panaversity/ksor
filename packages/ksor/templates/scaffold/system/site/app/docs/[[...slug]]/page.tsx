@@ -230,6 +230,9 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
   );
 }
 
+/** Only what was published when the site was built. A server makes no page for any other address. */
+export const dynamicParams = false;
+
 export async function generateStaticParams() {
   const params = source.generateParams();
   // Every directory this viewer's stage holds an index for is a page too —
