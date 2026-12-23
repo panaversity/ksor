@@ -176,7 +176,9 @@ project to see what changed since you made yours:
 - `AGENTS.md`, `README.md`, `CLAUDE.md`
 - the skills in `.agents/skills/` and `.claude/skills/`, other than the format checker
 - `.github/workflows/validate.yml` and `publish.yml`, and `.github/dependabot.yml`
-- `Dockerfile` and `.dockerignore`, which go together, and `vercel.json`
+- `Dockerfile` and `.dockerignore`, which go together, and `vercel.json`. If pnpm patches a
+  package for you, add `COPY patches ./patches` above the install in the new `Dockerfile` and
+  `!patches` to `.dockerignore`, or the image does not build
 - `.env.example`, `.mcp.json`, `.ksor/people.yaml`, `.gitattributes`, `.gitignore`
 - in the root `package.json`: scripts that are new, such as `preview`, and `overrides`
 - `pnpm-workspace.yaml` or `.npmrc`, and the lockfile
