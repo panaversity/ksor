@@ -7,3 +7,5 @@
 **A refused server says which setting changes only the port.** `PORT=8081 pnpm serve` was refused as a public server, and the message did not name `KSOR_MCP_PORT`, which is the one for another port on your own computer. It still refuses.
 
 **A withdrawal is finished even when nobody reads the output.** `ksor takedown … | head -1` could stop after writing the file and before writing the database, so your server went on giving out the page. The command now finishes what it does. If you have ever piped or cut off a takedown, run `ksor takedown --apply` once: it writes whatever is missing. And no `ksor … | head -1` ends in a page of Node errors any more.
+
+**`verify.mjs` names a file it cannot find in one sentence.** The script of the add-sources skill printed a Node error for a mistyped name.
