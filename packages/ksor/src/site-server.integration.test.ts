@@ -42,6 +42,8 @@ const NOT_THE_SITES = {
   GEMINI_API_KEY: "canary-provider-key",
 };
 const PAGE = "public, max-age=0, must-revalidate";
+/** In a note to the team, which is not published. */
+const NOTE = "zznotagreedzz";
 /** A page the record carries, which tries to act as the reader who opened it. */
 const ASKS_AS_THE_READER = `<!doctype html><title>Try it</title><output></output><script>
 const ask = (at, method) =>
@@ -79,14 +81,19 @@ describe.runIf(enabled)("a site with sign-in on", () => {
   let running: { readonly child: ChildProcess; readonly log: () => string } | null = null;
 
   /**
-   * What `pnpm start` runs, until it answers. Without pnpm, because the shell a
-   * package manager puts between ends at SIGTERM and does not pass it on.
+   * What `pnpm start` runs, or `pnpm dev`, until it answers. Without pnpm,
+   * because the shell a package manager puts between ends at SIGTERM and does
+   * not pass it on.
    */
-  async function start(env: Record<string, string> = {}): Promise<() => string> {
-    const script = ["next-no-telemetry.mjs", "start", "-H", "127.0.0.1", "-p", String(port)];
+  async function start(
+    env: Record<string, string> = {},
+    command: "start" | "dev" = "start",
+  ): Promise<() => string> {
+    const script = ["next-no-telemetry.mjs", command, "-H", "127.0.0.1", "-p", String(port)];
     const child = spawn(process.execPath, script, {
       cwd: site,
-      env: { ...process.env, KSOR_SITE_ORIGIN: origin, ...env },
+      // The test runner's own value would have the preview take itself for a build.
+      env: { ...process.env, NODE_ENV: undefined, KSOR_SITE_ORIGIN: origin, ...env },
     });
     let log = "";
     child.stdout.on("data", (chunk) => (log += String(chunk)));
@@ -173,8 +180,9 @@ export async function POST(): Promise<Response> {
     const parent = path.join(project, "knowledge", "surfaces", "for-agents");
     writeFileSync(`${parent}.sim.html`, ASKS_AS_THE_READER);
     appendFileSync(`${parent}.md`, '\n[Try it](./for-agents.sim.html "embed")\n');
-    // A picture, a document in Urdu, and a link from it to a heading.
-    const document = (title: string, extra: string, body: string): string =>
+    // A picture, a document in Urdu, a link from it to a heading, a note to the
+    // team, and pages that moved: one everybody may read, and two they may not.
+    const document = (title: string, extra: string, body: string, was?: string): string =>
       `---
 type: Document
 title: ${title}
@@ -184,19 +192,32 @@ generated: { by: "ksor-test/1.0", at: 2026-08-01T00:00:00Z }
 ${extra}ksor:
   audience: [public]
   approval: { by: "${starterApprover(project)}", at: 2026-08-02T00:00:00Z }
----
+${was === undefined ? "" : `  moved_from: [${was}]\n`}---
 
 ${body}
 `;
+    appendFileSync(
+      path.join(project, ".ksor", "governance.yaml"),
+      "audiences:\n  staff: { description: Staff }\n",
+    );
     const knowledge = path.join(project, "knowledge");
     writeFileSync(path.join(knowledge, "crate.png"), heavyPng());
     writeFileSync(
       path.join(knowledge, "returns.md"),
       document(
         "Returns",
-        "",
-        "First words.\n\n![A crate](./crate.png)\n\n## Late fees\n\nThe zanzibar crate.",
+        `# ${NOTE}\n`,
+        `First words.\n\n<!-- ${NOTE} -->\n\n![A crate](./crate.png)\n\n## Late fees\n\nThe zanzibar crate.`,
+        "money/refunds",
       ),
+    );
+    writeFileSync(
+      path.join(knowledge, "pay-table.md"),
+      document("Pay zzsecretzz", "", "Staff only.", "was/pay-scale").replace("[public]", "[staff]"),
+    );
+    writeFileSync(
+      path.join(knowledge, "new-rules.md"),
+      document("Rules zzsecretzz", "", "Not finished.", "was/old-rules").replace("stable", "draft"),
     );
     writeFileSync(
       path.join(knowledge, "urdu.md"),
@@ -217,6 +238,7 @@ ${body}
   it("is the static site while sign-in is off, with nothing of it inside", () => {
     const build = buildScaffold(project);
     expect(build.status, `${build.stdout}\n${build.stderr}`.slice(-3000)).toBe(0);
+    expect(build.stdout).toContain("ksor: the website is ready in system/site/out: 7 documents, ");
     const out = path.join(site, "out");
     expect(existsSync(path.join(out, "index.html"))).toBe(true);
     expect(files(out).filter((file) => /[\\/](auth|me)[\\/]/.test(file))).toEqual([]);
@@ -285,6 +307,11 @@ ${body}
     expect(said).toContain("Register with your provider: https://handbook.example/auth/callback\n");
     expect(said).not.toContain("Edge Runtime");
     expect(existsSync(path.join(site, "out"))).toBe(false);
+    expect(build.stdout.trimEnd().split("\n").slice(-3)).toEqual([
+      "ksor: the website is ready to run on a server: 7 documents, the ones [public] may read.",
+      "  `start` at the project root runs it.",
+      "  2 left out: 1 for other readers, 1 draft. `ksor build` says which.",
+    ]);
     // A route that would work an unpublished address out on request says so here.
     const { dynamicRoutes } = JSON.parse(
       readFileSync(path.join(site, ".next", "prerender-manifest.json"), "utf8"),
@@ -296,7 +323,8 @@ ${body}
       "/md/[[...slug]]": false,
       "/search-index/[...part]": false,
     });
-    for (const secret of [CLIENT_SECRET, SECRET, ...Object.values(NOT_THE_SITES)]) {
+    const unpublished = [NOTE, "zzsecretzz", "pay-scale", "old-rules"];
+    for (const secret of [CLIENT_SECRET, SECRET, ...Object.values(NOT_THE_SITES), ...unpublished]) {
       expect(holding(path.join(site, ".next"), secret), secret).toEqual([]);
     }
   }, 300_000);
@@ -343,6 +371,43 @@ ${body}
     expect(slash.status).toBe(308);
     expect(slash.headers.get("location")).toBe("/auth/callback/?code=x&state=y");
     expect(slash.headers.getSetCookie()).toEqual([]);
+  }, 120_000);
+
+  it("leads on from a page's old address, and says nothing at one the reader may not see", async () => {
+    await start();
+    const old = await fetch(`${origin}/docs/money/refunds/`);
+    expect(`${old.status} ${old.headers.get("cache-control")}`).toBe(`200 ${PAGE}`);
+    expect(await old.text()).toContain(
+      '<meta http-equiv="refresh" content="0; url=/docs/returns/"',
+    );
+    expect(await fetch(`${origin}/md/money/refunds.md`).then((r) => r.text())).toBe(
+      "This page has moved to /md/returns.md\n",
+    );
+    expect(await fetch(`${origin}/md/returns.md`).then((r) => r.text())).toContain("<!-- -->");
+
+    const answer = async (at: string, headers: Headers): Promise<string> => {
+      const response = await fetch(`${origin}${at}`, { headers });
+      const { date: _, ...rest } = Object.fromEntries(response.headers);
+      return JSON.stringify([response.status, rest, await response.text()], null, 1);
+    };
+    // Of one length, so that nothing but the name can differ.
+    for (const [hidden, never] of [
+      ["was/pay-scale", "was/no-such-p"],
+      ["was/old-rules", "was/no-such-p"],
+      ["pay-table", "no-such-p"],
+      ["new-rules", "no-such-p"],
+    ] as const) {
+      for (const at of [`/docs/${hidden}/`, `/md/${hidden}.md`]) {
+        // As a browser asks, and as a page already open asks for its next one.
+        for (const headers of [new Headers(), new Headers({ rsc: "1" })]) {
+          const got = await answer(at, headers);
+          expect(got.replaceAll(hidden, never), at).toBe(
+            await answer(at.replace(hidden, never), headers),
+          );
+          expect(got, at).toMatch(/^\[\s*404,/);
+        }
+      }
+    }
   }, 120_000);
 
   it("starts with the sims and the sub-path it was built with, and no others", async () => {
@@ -504,6 +569,15 @@ ${body}
       ]);
       expect(await page.locator("html").getAttribute("lang")).toBe("en");
 
+      // In a list a title reads from its own first letter, whatever the site's language.
+      await page.goto(`${origin}/docs/`);
+      const listed = page.locator("#nd-page .ksor-words", { hasText: "واپسی" });
+      expect(await listed.evaluate((at) => getComputedStyle(at).unicodeBidi)).toBe("plaintext");
+      await page.goto(`${origin}/docs/money/refunds/`);
+      await page.waitForURL(`${origin}/docs/returns/`);
+      await reader.waitFor();
+      await page.goto(`${origin}/docs/urdu/`);
+
       await page.getByRole("link", { name: "فیس" }).click();
       await page.waitForURL(`${origin}/docs/returns/#late-fees`);
       await expect
@@ -589,6 +663,17 @@ ${body}
     } finally {
       await browser.close();
     }
+  }, 120_000);
+
+  it("previews with sign-in on, and says once which page the preview leaves out", async () => {
+    const log = await start({}, "dev");
+    expect((await fetch(`${origin}/docs/returns/`)).status).toBe(200);
+    expect((await fetch(`${origin}/api/me/`)).status).toBe(200);
+    expect(log().split("ksor: not in this preview").length - 1, log()).toBe(1);
+    expect(log()).toContain(
+      "which shows what [public] may read:\n  knowledge/pay-table.md (for staff)\n",
+    );
+    expect(log()).not.toContain("the website is ready");
   }, 120_000);
 });
 

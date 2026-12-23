@@ -8,10 +8,10 @@ It also does more of the work itself:
 
 - It adds `.ksor/people.yaml`, `.gemini/settings.json` and the program that checks a converted document, if your project never had them. A file you deleted stays deleted.
 - It lets git see `.ksor/people.yaml` in a project whose `.gitignore` hid it. `ksor build` refuses that state.
-- With the website, it gives your root `package.json` the `preview` script, and in an npm or bun project the `overrides` the new site needs. An entry of yours stays as it is.
+- With the website, it gives your root `package.json` the `preview` and `start` scripts, and in an npm or bun project the `overrides` the new site needs. An entry of yours stays as it is.
 - It asks for `--actor` only when what it would write needs a name.
 
-**A website build says what it made**: how many documents, which readers they are for, how many were left out and why, and the folder they are in. If `KSOR_AUDIENCE` stands in your `.env`, it says that the website was still built for everyone: that file is for the agent server. To build for other readers, put it on the command: `KSOR_AUDIENCE=public,staff npm run build`.
+**A website build says what it made**: how many documents, which readers they are for, how many were left out and why, and the folder they are in, or for a site built with sign-in, that `start` runs it. If `KSOR_AUDIENCE` stands in your `.env`, it says that the website was still built for everyone: that file is for the agent server. To build for other readers, put it on the command: `KSOR_AUDIENCE=public,staff npm run build`.
 
 **`pnpm dev` names a page that was withdrawn**, and how to bring it back. It already named the restricted ones.
 

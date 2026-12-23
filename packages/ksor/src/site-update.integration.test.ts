@@ -350,6 +350,7 @@ describe("updating a site its owner has changed", () => {
     expect(r.text).toMatch(/no longer part of ksor[\s\S]*\.agents\/skills\/make-slides\/SKILL\.md/);
 
     // None of them is touched, and what only sits there until it is used arrives.
+    expect(read(".agents/skills/make-slides/SKILL.md")).toBe("# a skill ksor used to ship\n");
     expect(read("AGENTS.md")).toBe("# ours\n");
     expect(existsSync(path.join(root, ".github/workflows/publish.yml"))).toBe(false);
     for (const rel of [".ksor/people.yaml", ".gemini/settings.json"]) {
