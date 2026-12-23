@@ -301,7 +301,8 @@ export async function generateMetadata(props: PageProps<"/docs/[[...slug]]">): P
     const to = movedPage(params.slug);
     if (to === null) notFound();
     const site = siteUrl();
-    const canonical = site === null ? addressOf(to) : new URL(addressOf(to), site);
+    // A string: given a URL object, Next puts THIS page's path on it.
+    const canonical = site === null ? addressOf(to) : new URL(addressOf(to), site).href;
     return { title: to.data.title, alternates: { canonical } };
   }
 

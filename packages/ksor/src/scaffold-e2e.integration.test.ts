@@ -1417,6 +1417,8 @@ questions:
     const knowledge = path.join(project, "knowledge");
     const policy = path.join(project, ".ksor", "governance.yaml");
     const policyBefore = readFileSync(policy, "utf8");
+    const instanceMd = path.join(project, "instance.md");
+    const instanceBefore = readFileSync(instanceMd, "utf8");
     const outDir = path.join(project, "system", "site", "out");
     const folders = ["zz-policies", "zz-money"].map((name) => path.join(knowledge, name));
     const put = (rel: string, text: string): void => {
@@ -1479,6 +1481,12 @@ questions:
           ksor: from("zz-policies/fees"),
         }),
       );
+      // Only a site that says where it is has a sitemap, and gives a search
+      // engine a whole address to follow.
+      writeFileSync(
+        instanceMd,
+        instanceBefore.replace("---\n", "---\nsite: { url: https://record.example }\n"),
+      );
       const second = buildScaffold(project, { KSOR_BASE_PATH: "/repo" });
       expect(second.status, (second.stdout + second.stderr).slice(-2000)).toBe(0);
 
@@ -1486,7 +1494,7 @@ questions:
       const head = html.slice(0, html.indexOf("</head>"));
       const now = "/repo/docs/zz-money/refunds/";
       expect(head).toContain(`<meta http-equiv="refresh" content="0; url=${now}"/>`);
-      expect(head).toContain(`<link rel="canonical" href="${now}"/>`);
+      expect(head).toContain(`<link rel="canonical" href="https://record.example${now}"/>`);
       expect(html).not.toContain("noindex");
       expect(visible("docs/zz-policies/refunds")).toMatch(
         /This page has moved.*Refunds zzrefundszz/,
@@ -1505,6 +1513,7 @@ questions:
       for (const rel of ["llms.txt", "sitemap.xml", "api/search", "index.html", "md/index.md"]) {
         expect(built(rel), rel).not.toContain("zz-policies");
       }
+      expect(built("sitemap.xml")).toContain("/repo/docs/zz-money/refunds/");
       // On the page itself, where the folder it is in is open.
       const page = built("docs/zz-money/refunds/index.html");
       const sidebar = /<aside[^>]*id="nd-sidebar".*?<\/aside>/s.exec(page)?.[0] ?? "";
@@ -1520,6 +1529,7 @@ questions:
     } finally {
       await browser.close();
       writeFileSync(policy, policyBefore);
+      writeFileSync(instanceMd, instanceBefore);
       for (const dir of folders) rmSync(dir, { recursive: true, force: true });
     }
   }, 600_000);
