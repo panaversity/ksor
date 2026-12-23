@@ -110,9 +110,10 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
 
    - `KSOR_DB_URL` — the Postgres store named by `instance.md`'s `dsn_env`. It
      needs the pgvector extension, pgvector 0.8.0 or newer:
-     `CREATE EXTENSION vector;` A value set in your shell wins over `.env`, and
-     the commands say so when the two differ. `provision` and `refresh` name the
-     database they changed, except in CI, where a log can be public.
+     `CREATE EXTENSION vector;` A value set in your shell wins over `.env`:
+     `provision` and `refresh` say so when the two differ, and `serve` does not.
+     They also name the database they changed, except in CI, where a log can be
+     public.
    - `GEMINI_API_KEY` — the embedding provider key.
    - `KSOR_AUTH=disabled-local` — **required for a local run.** `ksor serve`
      refuses to boot unauthenticated without it, deliberately, so a server is

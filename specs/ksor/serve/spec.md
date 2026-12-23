@@ -36,8 +36,8 @@ measured is unchanged.
 **`ksor schema --apply` and `ksor ingest` name the database they used**: its name
 and its host, and never the user, the password, the port, the options or the query.
 With `CI` set they print neither, because the log of a public repository is public.
-A verb that uses the database says when a value set in the shell beats another one
-in `.env`, and shows neither value. Held by `which-database.db.test.ts`.
+Every verb that opens the database, except `serve`, says when a value set in the shell
+beats another one in `.env`, and shows neither value. Held by `which-database.db.test.ts`.
 
 **An ingest the embedding provider refused ends by name.** A refused key is
 `ksor-provider-key-rejected` (exit 3), at the first answer; any other failure is
