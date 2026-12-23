@@ -60,8 +60,15 @@ export const EMBED_DIM_MAX = 2000;
  * dropped `visibility` — an operator who pasted it recorded that a 2.0 reader
  * can read a 2.5 database.
  */
-export const SCHEMA_VERSION = "2.5";
+export const SCHEMA_VERSION = "2.6";
 export const SCHEMA_COMPATIBLE_FROM = "2.5";
+/**
+ * The OLDEST database this build can serve and publish to. It moves only when a
+ * step adds something serving or ingest needs: 2.6 adds one permission that
+ * only log expiry uses, and refusing to boot over it would take a working
+ * server down on upgrade for a feature its owner never turned on.
+ */
+export const SCHEMA_REQUIRED = "2.5";
 
 /** Both values of the `schema_meta` row a DDL text declares. Pure: the drift
  * test hands it `schema.sql`. */
@@ -147,7 +154,7 @@ export class SchemaStateError extends ContentStoreError {
  * propagates, and the caller treats an unreachable store as a warning.
  */
 export async function assertSchemaCompatible(pool: pg.Pool): Promise<void> {
-  const required = schemaVersion();
+  const required = SCHEMA_REQUIRED;
   let dbVersion: string | undefined;
   try {
     const r = await pool.query(

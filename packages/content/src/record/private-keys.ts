@@ -14,9 +14,17 @@ import { parseDocument, stringify, isMap, isScalar } from "yaml";
 
 import { splitFrontmatter } from "./frontmatter.js";
 
+const NOTICE = "# withheld by .ksor/governance.yaml: ";
+
 /** The line left in place, so a reader of the document knows something was withheld. */
 function notice(keys: readonly string[]): string {
-  return `# withheld by .ksor/governance.yaml: ${keys.join(", ")}`;
+  return `${NOTICE}${keys.join(", ")}`;
+}
+
+/** The keys a published block says it is without. */
+export function withheldKeys(block: string): string[] {
+  const line = block.split("\n").find((l) => l.startsWith(NOTICE));
+  return line === undefined ? [] : line.slice(NOTICE.length).split(", ");
 }
 
 /** Deep equality over plain YAML data, blind to key order. */

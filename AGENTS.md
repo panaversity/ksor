@@ -197,6 +197,12 @@ reverse it, and a reversed decision keeps its entry with a revision note.
    Ownership is unchanged: migrate prints the diff and changes nothing until
    `--write`, and it refuses by name rather than authoring anything the
    adopter has to mean (a title, a description, the actor behind a takedown)._
+   _Revision 2026-12-23: the site is MERGED, not offered whole. A real project
+   on 0.0.60 was offered 80 whole files, its own work to be picked back out of
+   the diff (measured on a copy, 2026-12-23). `--write-site` now compares with the version the site
+   came from (`npm pack`, read and never run) and leaves conflict markers where
+   both sides changed the same lines. "Applied only by explicit overwrite" still
+   holds: nothing is written without `--write`, and never over uncommitted work._
 5. **Toolchain** per the `research/base-environment.md` §2 ledger: TS 7 native
    (never depend on its compiler API before 7.1 — guard rule 6), Node ≥24,
    pnpm exact-pinned, pure ESM, tsdown with `isolatedDeclarations` (explicit
@@ -1668,6 +1674,49 @@ gateway` package, serve-by-spawn) is superseded._
     run that says nothing was published, so a level-0 record owes it nothing
     (principle 7). Reversed if adopters are mostly not on GitHub, which would make
     it one recipe of several rather than a scaffold file.
+
+37. **A rollback is an act that shows itself first, names its actor, and holds**
+    (owner, 2026-12-23). The previous generation was kept as a "rollback target"
+    from the first release with no way to reach it. `ksor rollback` prints what
+    readers gain and lose; `--apply --actor` moves the pointer.
+
+    **It never widens an audience.** A document narrowed since the older
+    generation refuses the whole rollback (`ksor-rollback-widens`), because the
+    older row carries the older list and a pointer move says nothing about it.
+    The same for a frontmatter key made private since (`ksor-rollback-exposes`,
+    decision 33), which the older generation still holds.
+    Takedowns have no generation and hold throughout.
+
+    **It holds until the record changes.** The daily job (decision 36) would
+    otherwise undo it overnight, so ingest refuses the same `build_id` or the
+    same commit until `--republish`. No column records the hold: a RETIRED run
+    newer than the active one can only come from a rollback, and `gc` keeps it.
+    Costs: the job is red until somebody corrects the record, and any other merge
+    releases the hold. Contract: `specs/ksor/rollback/spec.md`. Reversed if a
+    hold keeps a correct record from publishing.
+
+38. **Reader history may expire; the record's own acts may not** (owner,
+    2026-12-23). `retrieval_log` names people, and nothing could delete a row of
+    it. `budgets.log_retention_days` is the owner's number, applied by `ksor gc`;
+    unset keeps everything, because deleting an audit trail is not a default to
+    choose for someone. The row policy lets the publishing role delete the four
+    READ actions and nothing else, so who published or withdrew what outlives any
+    setting (critical rule 1).
+
+    **Schema 2.6 is not required to serve.** `SCHEMA_REQUIRED` is now separate
+    from `SCHEMA_VERSION`: a step only an optional feature needs must not stop a
+    working server on upgrade. The feature that needs it refuses by name instead.
+    Reversed if a law or a customer needs governance rows erased too, which is a
+    different act with an actor of its own.
+
+39. **A reader can be limited, by identity and per process** (owner,
+    2026-12-23). `KSOR_READER_LIMIT_PER_MINUTE` protects the owner's embedding
+    bill. By verified `sub`, never by address, since assistants share addresses.
+    In memory, so replicas multiply it: a shared counter would add a database
+    write to every read, which decision 17 has spent three revisions removing.
+    Unset is no limit, because a service that signs in once for many people would
+    be throttled by a default; an unreadable value refuses to start. Reversed to
+    a shared counter if an exact ceiling is ever what somebody needs.
 
 **Open questions — decide independently when the work arrives:** ~~how
 retrieval and abstention are implemented for `serve`~~ — decided 2026-08-19,

@@ -107,6 +107,7 @@ describe.runIf(adminDsn !== "")("the audit-degraded signal on every serving arm 
       abstain: { vectorFloor: null, keywordFloor: null, floorDigest: null },
       textSearchConfig: "english",
       maximumResponseCharacters: 120_000,
+      logRetentionDays: null,
       instructions: "Answer only from the record.",
       title: CORPUS,
       description: "The audit-degraded test record.",

@@ -114,6 +114,10 @@ Two limits are Cloudflare's, and both are worth knowing before you rely on it:
   even when several travel together, which is most of the warm-call figures
   above. The container beside its database does not pay it.
 
+`KSOR_READER_LIMIT_PER_MINUTE` counts within one Worker instance, and Cloudflare
+runs many and replaces them often, so here it slows one reader down rather than
+stopping them at an exact number.
+
 ## What has not been tested
 
 Sustained load on a paid plan, and a record of realistic size. The load

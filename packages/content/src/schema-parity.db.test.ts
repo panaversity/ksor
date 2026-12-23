@@ -76,6 +76,9 @@ const PROBES = {
                   FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'`,
   privileges: `SELECT grantee || ' -> ' || table_name || '.' || privilege_type AS k, 'granted' AS v
                  FROM information_schema.role_table_grants WHERE table_schema = 'public'`,
+  columnPrivileges: `SELECT grantee || ' -> ' || table_name || '.' || column_name || '.' || privilege_type AS k,
+                            'granted' AS v
+                       FROM information_schema.column_privileges WHERE table_schema = 'public'`,
   triggers: `SELECT tgrelid::regclass::text || '.' || tgname AS k, pg_get_triggerdef(oid) AS v
                FROM pg_trigger WHERE NOT tgisinternal`,
   // The CURRENT row only. `schema_meta` is a history, so a migrated database
@@ -136,6 +139,10 @@ describe.runIf(adminDsn !== "")(
           " DROP COLUMN applied_at, DROP COLUMN revoked_ledger_id, DROP COLUMN revoked_at, DROP COLUMN expected",
       );
       await migrated.query("ALTER TABLE sources DROP COLUMN frontmatter");
+      await migrated.query("DROP POLICY IF EXISTS reader_history_expires ON retrieval_log");
+      await migrated.query(
+        "REVOKE SELECT (tenant_id, corpus_id, action, created_at), DELETE ON retrieval_log FROM sor_content_ingest",
+      );
       await migrated.query("DROP POLICY IF EXISTS takedown_write ON takedown_denylist");
       await migrated.query("DROP POLICY IF EXISTS tenant_read ON retrieval_log");
       await migrated.query(
@@ -164,7 +171,7 @@ describe.runIf(adminDsn !== "")(
     it("walked the whole shipped chain to get here", () => {
       // If the rewind missed something the chain no-ops and this suite compares a
       // fresh database against itself — green, and proving nothing.
-      expect(applied.length, `applied: ${applied.join(", ")}`).toBe(4);
+      expect(applied.length, `applied: ${applied.join(", ")}`).toBe(5);
     });
 
     const read = async (pool: pg.Pool, probe: ProbeName): Promise<Map<string, string>> => {

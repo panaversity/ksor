@@ -46,6 +46,8 @@ npm install         # or: bun install
 pnpm update -r --depth Infinity source-map-js
 ```
 
+For `parse5`, name the package that holds it: `hast-util-raw`.
+
 `--actor` is required for step 3 whenever the migration touches governance, and
 the tool will not guess one: a ledger entry that names a person who was never
 there is worse than no entry (decision 21). Use the identifier your
@@ -65,7 +67,7 @@ easier to read when nothing else is uncommitted.
 | `.agents/` and `.claude/` format-checker        | the emitted checker, so your own `pnpm check` and your CI agree with the tool               |
 | root `package.json` **scripts**                 | scripts a release broke — a removed flag, a step that now needs `ksor build` in front of it |
 | `build.lock.json`                               | DELETED when this ksor cannot read it — see below                                           |
-| `system/site/**`                                | **only with `--write-site`** — every file of the site this release emits                    |
+| `system/site/**`                                | **only with `--write-site`** — what ksor changed, merged into your files                    |
 
 `--write-site` is the one to remember, because it is the only path by which a
 security bump reaches an existing project: the site's `package.json` is where
@@ -87,14 +89,34 @@ Skip the migration and step 5 tells you the same thing: `ksor build` exits 1
 naming the file, and so does `pnpm build`, which runs it first. Nothing is lost
 — a lock is computed from the tree, never edited.
 
-### The site manifest is merged, not replaced
+### Your changes to the site are kept
 
-Every other file under `system/site` is reissued whole. `system/site/package.json`
-is not, because it is a register with two authors: ksor owns the entries it
-ships, you own everything else. So a dependency or script you added survives the
-upgrade, and the pins ksor ships move to the new versions. An entry ksor no
-longer ships is left alone rather than deleted, unless ksor added it and it is
-still at the exact version ksor pinned.
+The update compares three things: the site ksor shipped at the version yours
+came from, the site it ships now, and your files.
+
+| the file                          | what happens                                              |
+| --------------------------------- | --------------------------------------------------------- |
+| ksor did not change it            | nothing, whatever you did to it                           |
+| only ksor changed it              | updated                                                   |
+| you both did, in different places | merged                                                    |
+| you both changed the same lines   | both versions left in the file, marked, for you to choose |
+| new in ksor                       | added                                                     |
+| you deleted it                    | stays deleted, and named if ksor changed it               |
+| ksor stopped shipping it          | left there, and named                                     |
+
+When lines are marked, the command lists the files and exits 1
+(`ksor-site-conflicts`). Everything else is already done: open each file, settle
+every `<<<<<<< yours` block, then go on to step 4. Your coding agent can do this
+with you.
+
+`system/site/package.json` is merged entry by entry. What you added stays, a pin
+ksor moved moves, and a version you had chosen yourself is named when ksor's
+replaces it.
+
+It fetches the old version with `npm`, so it needs the network. It reads that
+version from `system/site/lib/rules-version.ts`; if your site came from a
+different one, say which with `--site-from 0.0.60`. It will not write over
+uncommitted changes in `system/site`.
 
 ## What `migrate` does not carry
 

@@ -114,8 +114,8 @@ Each ingest builds a **fresh generation** — invisible until activated — and
 carries every unchanged embedding forward from the last complete one, matched by
 content hash. Only changed or previously-failed chunks are re-embedded.
 
-`--flip` swaps the active pointer, and the previous generation stays as a
-rollback target.
+`--flip` swaps the active pointer, and the previous generation stays, so that a
+bad publish can be undone: [Undoing a publish](#undoing-a-publish).
 
 **`gc` will not take it.** It never collects the active generation, the rollback
 generation, or any generation a live snapshot token could still pin, and it
@@ -137,6 +137,64 @@ Three consequences worth knowing:
 A flip that would drop more than `KSOR_MAX_SHRINK` of the record (default
 `0.15`, i.e. 15%) **refuses**. When a large deletion is intended, say so:
 `KSOR_ALLOW_SHRINK=1`.
+
+## Undoing a publish
+
+Something wrong went out. `ksor rollback` serves the previous generation again,
+without embedding anything:
+
+```sh
+pnpm exec ksor rollback --instance instance.md                             # what readers would gain and lose
+pnpm exec ksor rollback --instance instance.md --apply --actor human:<you>  # do it
+```
+
+The next request is answered from the older generation. Then **put the record
+right in git** (`git revert`, or edit the document and approve it again), merge,
+and refresh. Two things a rollback does not do:
+
+- **It does not change the website**, which is built from git. That changes when
+  you revert and rebuild.
+- **It does not withdraw a document for good.** If something must not be read,
+  use `ksor takedown`: a takedown holds in every generation, and a rollback
+  never lifts one.
+
+**The rollback holds until the record changes.** Refreshing the same record is
+refused (`ksor-rolled-back`), so the daily publishing job cannot quietly put the
+bad version back. That job fails until you merge a correction, which is the
+reminder. ANY merge counts as a change, so correct the bad document before
+merging something else. To publish the record as it is after all, add
+`--republish` to `ksor ingest`.
+
+It refuses, changing nothing, when:
+
+- there is no earlier generation, or it already went back. One step is kept.
+- the older generation would show a document to readers it has been taken away
+  from since (`ksor-rollback-widens`). Withdraw that document first.
+- the older generation holds a frontmatter key you have since listed in
+  `private_keys` (`ksor-rollback-exposes`). Correct the record in git instead.
+
+## How long reader history is kept
+
+Every read by an agent leaves a row in `retrieval_log`: who asked (the `sub` from
+their sign-in), when, which documents they were given, and a search's length and
+score. The question itself is not stored, and neither is the answer. By default
+the rows are kept for ever. To delete them after a time, say how many days in
+`instance.md`:
+
+```yaml
+budgets:
+  log_retention_days: 90
+```
+
+`ksor gc`, which `pnpm refresh` runs last, then deletes older rows. **It never
+deletes who published, rolled back or withdrew something**; the database itself
+keeps those rows, whoever asks. Two things to know:
+
+- `ksor calibrate --check` reads the last 30 days of searches, so a shorter
+  retention gives it less to judge by.
+- A database made before 0.0.73 needs `ksor schema --instance instance.md
+--apply` once. Until then `gc` stops with `ksor-log-retention-unavailable`.
+  Serving and publishing carry on either way.
 
 ## Did it work?
 
@@ -221,6 +279,32 @@ activity, and says so by email.
 
 A project made before this job existed can copy the file from a fresh
 `ksor init`; [upgrading.md](./upgrading.md) lists what `migrate` leaves to you.
+
+### Publishing without GitHub
+
+Nothing in ksor needs GitHub. The job above is one way to run this, and anything
+that can check out the repository and run Node 24 on a schedule can do the same:
+
+```sh
+git clone --branch main <your-repository> record && cd record   # the whole history, not --depth 1
+npm install --global pnpm@11 && pnpm install --no-frozen-lockfile
+KSOR_DB_URL=… GEMINI_API_KEY=… pnpm refresh
+```
+
+GitLab CI, a cron job on a small server and a scheduled container all fit. Keep
+what the shipped job keeps:
+
+- **The whole git history.** Approvals and takedowns are checked against it.
+- **`main` as it is now**, never an older commit, which could put a withdrawn
+  document back.
+- **One run at a time.**
+- **Hours, not minutes,** for a first publish of a large record. Later ones
+  embed only what changed.
+- **The two keys as the platform's secrets**, never in the repository.
+
+On Cloudflare, a Worker cannot do this alone: it has no git and no long-running
+process. A container started on a schedule can. ksor ships no recipe for that,
+and nobody has tested one.
 
 ### If an ingest is interrupted
 

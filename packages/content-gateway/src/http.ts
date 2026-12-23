@@ -42,6 +42,7 @@ import {
   bootLine,
   withoutSdkResponseModeWarning,
 } from "./boot-report.js";
+import { messageCount, READER_LIMIT_ENV, readerLimit, readerLimitFromEnv } from "./reader-limit.js";
 import { notReadyReason, refusalBody } from "./refusal-body.js";
 import { buildServer } from "./server.js";
 import type { Composition } from "./compose.js";
@@ -344,6 +345,21 @@ export async function createDoor(
   const maxBodyBytes = envInt(process.env, "KSOR_MAX_BODY_BYTES", 1_000_000, { minimum: 1024 });
   const maxInflight = envInt(process.env, "KSOR_MAX_INFLIGHT", 64, { minimum: 1 });
   let inflight = 0;
+  // Read here for the reason the two above are, and refusing on a bad value.
+  const perReader = readerLimitFromEnv(process.env);
+  if (auth.mode === "public") {
+    keyLines.push(
+      bootLine(
+        "readers",
+        perReader === null
+          ? `no per-reader limit (set ${READER_LIMIT_ENV} before opening to the public)`
+          : `at most ${perReader} requests a minute each, counted by this process`,
+      ),
+    );
+  } else if (perReader !== null) {
+    keyLines.push(bootLine("readers", `${READER_LIMIT_ENV} has no effect: nobody signs in here`));
+  }
+  const limiter = perReader === null ? null : readerLimit(perReader);
 
   // /ready is UNAUTHENTICATED and touches the DB — left uncapped it is a
   // pool-exhaustion amplifier: a flood checks out a connection per probe,
@@ -760,6 +776,24 @@ export async function createDoor(
         );
       }
       bearer = token;
+      if (limiter !== null) {
+        const body: unknown = await c.req.raw
+          .clone()
+          .json()
+          .catch(() => null);
+        const wait = limiter.take(identity.sub, messageCount(body));
+        if (wait > 0) {
+          return c.json(
+            {
+              error:
+                `too many requests — each reader of this record may send ${perReader} a minute. ` +
+                `Try again in ${wait} second${wait === 1 ? "" : "s"}.`,
+            },
+            429,
+            { "retry-after": String(wait) },
+          );
+        }
+      }
     }
 
     if (inflight >= maxInflight) {

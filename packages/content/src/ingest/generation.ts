@@ -442,9 +442,27 @@ export async function flip(
  */
 export async function rollback(
   client: pg.PoolClient,
-  opts: { tenantId: string; corpusId: string },
+  opts: {
+    tenantId: string;
+    corpusId: string;
+    /** WHO rolled back. Named by the caller, never guessed (decision 21). */
+    actor: string;
+    /** The move that was shown and checked: refuse if a publish happened since. */
+    expect?: { from: number; to: number };
+  },
 ): Promise<number> {
   await client.query(LOCK_SQL, [opts.tenantId]);
+  const before = await client.query(
+    "SELECT active_generation, rollback_generation FROM corpora WHERE tenant_id = $1 AND corpus_id = $2",
+    [opts.tenantId, opts.corpusId],
+  );
+  const from = Number(before.rows[0]?.active_generation ?? 0);
+  const to = Number(before.rows[0]?.rollback_generation ?? 0);
+  if (opts.expect !== undefined && (opts.expect.from !== from || opts.expect.to !== to)) {
+    throw new Error(
+      `rollback refused: the record was published or rolled back while this ran (generation ${from} is active now) — run it again`,
+    );
+  }
   const res = await client.query(
     "UPDATE corpora SET active_generation = rollback_generation, updated_at = now()" +
       " WHERE tenant_id = $1 AND corpus_id = $2" +
@@ -473,8 +491,14 @@ export async function rollback(
   // automated eval-fail rollback never actually rolled back).
   await client.query(
     "INSERT INTO retrieval_log (tenant_id, corpus_id, generation, actor, action, detail)" +
-      ` VALUES ($1, $2, $3, 'sor-ingest', 'generation_activated', '{"rolled_back": true}')`,
-    [opts.tenantId, opts.corpusId, restored],
+      " VALUES ($1, $2, $3, $4, 'generation_activated', $5::jsonb)",
+    [
+      opts.tenantId,
+      opts.corpusId,
+      restored,
+      opts.actor,
+      JSON.stringify({ rolled_back: true, from }),
+    ],
   );
   return restored;
 }
@@ -520,6 +544,10 @@ export async function collectableGenerations(
       continue;
     }
     if (gen === active || (rollbackGen !== null && gen === rollbackGen)) continue;
+    // Retired AND newer than the active one: it was rolled back. Kept until the
+    // next publish passes it, because it is what stops the same record being
+    // published again (`rolledBackBuild`).
+    if (state === "retired" && gen > active) continue;
     if (finishedAt === null || ts.getTime() - finishedAt.getTime() < GC_GRACE_MS) continue;
     if (remaining - 1 < MIN_COMPLETE_GENERATIONS) continue;
     remaining -= 1;

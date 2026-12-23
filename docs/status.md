@@ -10,7 +10,7 @@ updated: 2026-12-23.
 attached). It ships the working `ksor init` described below — including the
 visibility model and the deploy story — AND the bundled content kernel, so
 `ksor build`, `ksor approve`, `ksor migrate`, `ksor serve`, `ksor ingest`, `ksor schema`,
-`ksor grant`, `ksor takedown`, `ksor calibrate` and `ksor gc` all run from the
+`ksor grant`, `ksor takedown`, `ksor calibrate`, `ksor gc` and `ksor rollback` all run from the
 one `ksor` binary. The scaffold ships THREE skills — `intake-interview`,
 `add-sources`, `format-checker`; `make-slides` and `make-summary` were removed
 after 0.0.55 (they remain in the history below as what 0.0.38 added).
@@ -145,6 +145,13 @@ and all four say to delete the producer once the samples are replaced. What the
 owner writes is unaffected — a new document is `draft` and reaches no machine
 surface until they approve it.
 
+**`ksor rollback` runs** (`specs/ksor/rollback/spec.md`): prints what readers
+would gain and lose, and with `--apply --actor` serves the previous generation
+again. The record it rolled back is held until it changes. **Reader history can
+expire** (`budgets.log_retention_days`, applied by `ksor gc`; schema 2.6, which
+only this needs — a 2.5 database still serves and publishes). **Each signed-in
+reader can be limited** (`KSOR_READER_LIMIT_PER_MINUTE`, counted per process).
+
 **`ksor migrate` runs** (research/okf-native.md §1.8): `--write`,
 `--instance`, `--actor`, `--approve-by`, `--attribute`, `--generated-at`,
 `--write-site`. It rewrites a pre-profile record into the profile — `visibility`
@@ -165,13 +172,14 @@ name this command as the remedy for. It also DELETES a
 refuses a stale one as `ksor-lock-invalid` rather than regenerating a takedown
 baseline it cannot parse) — the migration decision 28 pairs that removal with.
 Without `--write` it prints a
-unified diff and changes nothing. `--write-site` UPDATES every file of
-`system/site` this release emits — the byte-copied rule modules, the site's
-`next.config.mjs`, and its `package.json`, which is the only path by which a
-dependency bump reaches a record already scaffolded. It never creates a site.
-That manifest is MERGED rather than reissued: the entries ksor ships move to
-this release's versions and anything the adopter added stays, because copying
-it whole deleted their own dependencies (walked live, 2026-08-30). It refuses by name (`ksor-migrate-underivable`) rather
+unified diff and changes nothing. `--write-site` UPDATES `system/site`, which is
+the only path by which a dependency bump reaches a record already scaffolded. It
+never creates a site. Since 0.0.73 it is a three-way merge against the version
+the site came from (`src/migrate/site.ts`): the owner's changes stay, ksor's
+arrive, and lines both changed are marked and exit 1 (`ksor-site-conflicts`).
+Tried 2026-12-23 on a copy of a real site last updated at 0.0.60: 16 files to
+settle where the whole-file offer had been 80, with 30 of the owner's own files
+not mentioned at all. `package.json` is merged by entry. It refuses by name (`ksor-migrate-underivable`) rather
 than author a title, a description, a `generated.at` or the actor behind a
 takedown — and rather than DERIVE either of the two values a re-run can no
 longer know: an audience, once the `audiences:` model it deleted is gone (it

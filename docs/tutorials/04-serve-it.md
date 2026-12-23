@@ -72,7 +72,7 @@ npm run serve
 report what they found. On this empty database:
 
 ```
-schema: applied 2.5 at dim 1536, text search english (database named by KSOR_DB_URL)
+schema: applied 2.6 at dim 1536, text search english (database named by KSOR_DB_URL)
 granted: sor_content_ingest may now ingest handbook
 ```
 

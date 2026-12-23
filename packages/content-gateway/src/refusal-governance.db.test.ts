@@ -50,6 +50,7 @@ const instance: ContentInstance = {
   abstain: { vectorFloor: null, keywordFloor: null, floorDigest: null },
   textSearchConfig: "english",
   maximumResponseCharacters: 120_000,
+  logRetentionDays: null,
   instructions: "",
   embeddingProvider: "fake",
   embeddingModel: "fake-embed-001",

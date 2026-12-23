@@ -44,7 +44,7 @@ export const NESTED_INSTANCE_KEYS: Readonly<Record<string, readonly string[]>> =
   database: ["dsn_env", "tenant_id"],
   embedding: ["provider", "model", "dim"],
   retrieval: ["text_search_config", "vector_floor", "floor_digest", "keyword_floor"],
-  budgets: ["maximum_response_characters"],
+  budgets: ["maximum_response_characters", "log_retention_days"],
   // The site's own group. The kernel does not consume it, but ONE reader now
   // validates the instance for every surface (decision 26), and a key nobody
   // reads is a setting the owner believes is in effect — `site.title` was

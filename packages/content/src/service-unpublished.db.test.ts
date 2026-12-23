@@ -55,6 +55,7 @@ describe.runIf(adminDsn !== "")("search on a record with nothing published (db)"
       abstain: { vectorFloor: null, keywordFloor: null, floorDigest: null },
       textSearchConfig: "english",
       maximumResponseCharacters: 120_000,
+      logRetentionDays: null,
       instructions: "Answer only from the record.",
       title: CORPUS,
       description: "The never-ingested test record.",

@@ -293,7 +293,7 @@ CREATE TABLE schema_meta (
 -- reader's predicate no longer resolves — compatible_from moves to 2.5.
 -- Existing databases move forward through schema/migrations/; schema.sql
 -- provisions a FRESH one at the current version.
-INSERT INTO schema_meta (schema_version, compatible_from) VALUES ('2.5', '2.5');
+INSERT INTO schema_meta (schema_version, compatible_from) VALUES ('2.6', '2.5');
 
 CREATE OR REPLACE FUNCTION touch_updated_at() RETURNS trigger AS $$
 BEGIN NEW.updated_at = now(); RETURN NEW; END; $$ LANGUAGE plpgsql;
@@ -384,6 +384,9 @@ GRANT SELECT ON retrieval_log TO sor_content_auditor;
 GRANT SELECT ON takedown_denylist, schema_meta, corpora, ingestion_runs TO sor_content_auditor;
 GRANT SELECT, INSERT, UPDATE, DELETE ON corpora, ingestion_runs, content_nodes, sources, chunks, slug_aliases, node_centroids TO sor_content_ingest;
 GRANT INSERT ON retrieval_log TO sor_content_ingest;
+-- 2.6: reader history can expire (`budgets.log_retention_days`). Only the columns
+-- the DELETE names are readable: this role still cannot see who asked for what.
+GRANT SELECT (tenant_id, corpus_id, action, created_at), DELETE ON retrieval_log TO sor_content_ingest;
 GRANT USAGE, SELECT ON SEQUENCE retrieval_log_id_seq, ingestion_runs_run_id_seq TO sor_content_ingest;
 
 -- FORCE: even a table owner obeys (spec §5 hardened over legacy ENABLE).
@@ -411,6 +414,11 @@ CREATE POLICY tenant_read ON retrieval_log FOR SELECT
   USING (tenant_id = current_setting('app.tenant_id', true));
 CREATE POLICY tenant_write ON retrieval_log FOR INSERT
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+-- Reads expire; what was published or withdrawn, and by whom, never does.
+CREATE POLICY reader_history_expires ON retrieval_log FOR DELETE TO sor_content_ingest
+  USING (tenant_id = current_setting('app.tenant_id', true)
+         AND action IN ('similarity_searched','search_abstained','outline_served','content_served')
+         AND EXISTS (SELECT 1 FROM ingest_tenant_grants g WHERE g.role_name = current_user AND g.tenant_id = retrieval_log.tenant_id));
 -- Ingest mutations: tenant GUC match AND the grant table authorizes THIS role for THIS tenant
 -- (a CLI flag is not authorization — spec §5).
 CREATE POLICY takedown_write ON takedown_denylist FOR ALL TO sor_content_ingest

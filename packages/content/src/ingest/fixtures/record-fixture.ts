@@ -96,6 +96,7 @@ export interface RecordSpec {
   readonly ledger?: string | null;
   readonly instance?: string;
   readonly database?: boolean;
+  readonly buildId?: string;
 }
 
 /** Write the record and its lock; returns the root. */
@@ -117,7 +118,7 @@ export function writeRecord(root: string, spec: RecordSpec): string {
     mkdirSync(dirname(abs), { recursive: true });
     writeFileSync(abs, text);
   }
-  writeIndexesAndLock(root);
+  writeIndexesAndLock(root, spec.buildId);
   return root;
 }
 
@@ -187,6 +188,7 @@ export function instanceOf(
     abstain: { vectorFloor: null, keywordFloor: null, floorDigest: null },
     textSearchConfig: "english",
     maximumResponseCharacters: 120_000,
+    logRetentionDays: null,
     instructions: "",
     embeddingProvider: "fake",
     embeddingModel: "fake-embed-001",

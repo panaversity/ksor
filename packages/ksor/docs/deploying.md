@@ -390,17 +390,34 @@ snapshot EPHEMERAL key — generation pins will NOT survive a restart or a
 
 ### Set these once auth is ON
 
-| variable               | why                                        |
-| ---------------------- | ------------------------------------------ |
-| `KSOR_ALLOWED_HOSTS`   | Host allow-list — DNS-rebind defence       |
-| `KSOR_ALLOWED_ORIGINS` | browser Origin allow-list, and CORS for it |
-| `KSOR_SSO_ISSUER`      | one more check per token, for one variable |
+| variable                       | why                                              |
+| ------------------------------ | ------------------------------------------------ |
+| `KSOR_ALLOWED_HOSTS`           | Host allow-list — DNS-rebind defence             |
+| `KSOR_ALLOWED_ORIGINS`         | browser Origin allow-list, and CORS for it       |
+| `KSOR_SSO_ISSUER`              | one more check per token, for one variable       |
+| `KSOR_READER_LIMIT_PER_MINUTE` | how many requests each signed-in reader may send |
 
 Unset, Host validation is simply off on a public bind — permissive, not refusing,
 so it is never the reason a deploy fails. It earns its place when auth is on:
 rebinding is worth an attacker's effort only when it reaches something they could
 not reach directly. With `KSOR_AUTH=disabled-public` the record is already served
 to anyone who types the URL, so there is nothing for rebinding to steal.
+
+**Set `KSOR_READER_LIMIT_PER_MINUTE` before you open a record to the public.**
+Each search costs an embedding call on your key, and without a limit one reader
+can make as many as they like. `KSOR_READER_LIMIT_PER_MINUTE=60` lets each person
+send 60 at once and then one a second; past that the door answers `429` with a
+`retry-after` header, before it does any work. It counts the verified person,
+not their address, because assistants call from shared addresses.
+
+- **Each running instance counts for itself**, so three replicas allow up to
+  three times the number. Set a spending limit with your embedding provider too:
+  that is the one that cannot be exceeded.
+- **A program with one identity is one reader.** If a service signs in once and
+  asks for many people, the limit covers all of them together. Leave it unset, or
+  set it high enough for that service.
+- It has no effect with `KSOR_AUTH=disabled-public`: nobody is identified. Limit
+  by address at your host or proxy there.
 
 **`KSOR_ALLOWED_ORIGINS` is also what lets a browser-based MCP client in.** A
 coding agent or a hosted assistant calls the door from a server and sends no
@@ -520,7 +537,8 @@ reaches which URL.
 
 What the door gives that a static site cannot is the **audit**, not the
 authorization: every read writes a `retrieval_log` row naming the verified
-caller, so "who read what" is answerable afterwards. That is worth having, and
+caller, so "who read what" is answerable afterwards, for as long as
+[you keep it](./ingesting.md#how-long-reader-history-is-kept). That is worth having, and
 it is a different thing from "were they allowed to", which is still decided by
 which door they can reach.
 

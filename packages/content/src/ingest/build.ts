@@ -64,6 +64,7 @@ import type { Policy } from "../record/policy.js";
 import { publishedBlock } from "../record/private-keys.js";
 import type { Refusal } from "../record/refusal.js";
 import { reviewNotice } from "../record/review-age.js";
+import { rolledBackBuild, RollbackRefused } from "./rollback.js";
 import { BATCH, buildPendingSql, drain, FAIL_SQL, rowsToInputs, WRITE_SQL } from "./worker.js";
 
 // The per-chunk insert columns — byte-similar to the oracle's _CHUNK_INSERT;
@@ -393,6 +394,8 @@ export interface BuildGenerationOptions {
    * of KSOR_ALLOW_SHRINK=1 (oracle env: SOR_ALLOW_SHRINK).
    */
   readonly force?: boolean;
+  /** Publish a record that was rolled back, unchanged. Without it that refuses. */
+  readonly republish?: boolean;
   /** The one composed embedding provider; `provider.modelId` is threaded into every DB-writing step. */
   readonly provider: EmbeddingProvider;
   /** Progress lines; silent by default (the report carries every number). */
@@ -458,6 +461,8 @@ export function policyRow(policy: Policy): Record<string, unknown> {
     approval_authorities: policy.approvalRules,
     takedown_authorities: { actors: policy.takedownActors },
     ownership: policy.ownership,
+    // Read by `ksor rollback`: a key private now must not come back.
+    private_keys: policy.privateKeys,
   };
 }
 
@@ -836,6 +841,28 @@ export async function buildGeneration(
   // the migration and the crash-looping container said so).
   if (applied.unledgered.length > 0)
     throw new RecordRefused([unledgeredRefusal(applied.unledgered)]);
+
+  // After the ledger, so a withdrawal still lands while publishing is held.
+  if (options.republish !== true) {
+    const buildId = lock.lock.buildId;
+    const held = await runIngest(pool, tenant, (c) =>
+      rolledBackBuild(c, {
+        tenantId: tenant,
+        corpusId: instance.corpusId,
+        buildId,
+        sourceCommit: options.sourceCommit,
+      }),
+    );
+    if (held !== null) {
+      throw new RollbackRefused(
+        "ksor-rolled-back",
+        `this exact record was published as generation ${held} and rolled back, so it is not published again\n` +
+          "  why: a scheduled refresh would otherwise undo the rollback while nobody was looking\n" +
+          "  fix: put the record right (`git revert`, or edit it and approve it again), then refresh\n" +
+          "       to publish it as it is after all: ksor ingest --instance instance.md --flip --republish",
+      );
+    }
+  }
 
   // ---- allocate + structure + carry: ONE transaction (atomic per generation)
   let structure;

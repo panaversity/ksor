@@ -594,5 +594,7 @@ want open while deploying.
   deliberately — the door will not come up on a public address without one of
   them, and the second is a decision, not a default.
 - `KSOR_ALLOWED_HOSTS` set to the host you serve on.
+- `KSOR_READER_LIMIT_PER_MINUTE` set, so that one reader cannot run up the
+  embedding bill ([deploying.md](./deploying.md#set-these-once-auth-is-on)).
 - `KSOR_SNAPSHOT_KEYS` shared across every replica. Unset means a key per
   process, so a citation minted by one replica fails on another.

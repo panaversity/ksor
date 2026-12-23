@@ -198,6 +198,9 @@ pnpm serve       # the MCP server; it never publishes
   nothing, and only edited text is embedded again. Once
   `KSOR_DB_URL` and the provider key are repository secrets, `publish.yml` does
   this after every merge to `main` and once a day.
+- **A bad publish?** `pnpm exec ksor rollback --instance instance.md` shows what
+  serving the previous version would change; `--apply --actor human:<owner>` does
+  it, once the owner says so. Then correct the record in git.
 - **`GEMINI_API_KEY` is the one step no agent can do.** Ask the owner to create
   it at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) (the
   free tier is enough) and put it in `.env`. Never print a key or commit one.
