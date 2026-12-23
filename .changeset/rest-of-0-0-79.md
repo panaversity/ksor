@@ -11,3 +11,5 @@
 **`verify.mjs` names a file it cannot find in one sentence.** The script of the add-sources skill printed a Node error for a mistyped name.
 
 **`ksor build` tells you when `build.lock.json` is missing from git.** It compares with that file to notice that the address of a published page is gone. A project that committed its pages and never this file was told nothing. If you see the line: `git add build.lock.json`, and commit it with your pages from then on.
+
+**`AGENTS.md` of a new project says how to add a package to the site**, for the package manager the project uses. In a project you already have: `pnpm -C system/site add <name>`, `npm install -w system/site <name>` or `bun add --cwd system/site <name>`, from the project folder.
