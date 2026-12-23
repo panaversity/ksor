@@ -15,7 +15,8 @@ import {
   pythonFormatFixed,
   pythonRound,
   recommendFloor,
-  renderReport,
+  renderBlock,
+  renderStatistics,
   requireScore,
   riskCoverageCurve,
   statsAtFloor,
@@ -101,7 +102,7 @@ describe("report assembly and the printed recommendation block", () => {
       );
       expect(report).toEqual(c.expected);
       // `null`: these bytes come from the Python oracle, which had no predicate digest.
-      expect(renderReport(report, null)).toBe(c.rendered);
+      expect(renderStatistics(report) + renderBlock(report, null)).toBe(c.rendered);
     });
   }
 

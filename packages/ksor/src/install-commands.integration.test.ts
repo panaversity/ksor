@@ -51,3 +51,21 @@ describe("documented run-the-CLI commands pin a version", () => {
     ).toEqual([]);
   });
 });
+
+/**
+ * pnpm 11 leaves out every version published in the last day unless it is told
+ * not to, and `@latest` then means yesterday's: on the evening of 0.0.77 the
+ * documented command made a project with 0.0.71, and said nothing about it.
+ */
+describe("documented pnpm commands take the newest ksor", () => {
+  it.each([
+    "README.md",
+    "packages/ksor/README.md",
+    "packages/ksor/docs/deploying.md",
+    "docs/tutorials/01-hello-world.md",
+  ])("%s", (file) => {
+    const runs = [...read(file).matchAll(/pnpm dlx\s[^\n]*@panaversity\/ksor@latest/g)];
+    expect(runs.length, "no pnpm command found at all").toBeGreaterThan(0);
+    for (const [run] of runs) expect(run).toContain("--config.minimum-release-age=0");
+  });
+});

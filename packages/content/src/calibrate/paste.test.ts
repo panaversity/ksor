@@ -1,7 +1,7 @@
 /**
  * The calibration report's printed block, pasted.
  *
- * `ksor calibrate` ends with "Paste into instance.md:" and then a block. An
+ * `ksor calibrate` ended with "Paste into instance.md:" and then a block. An
  * adopter followed it literally and the file was refused — the report printed
  *
  *     Paste into instance.md:
@@ -24,7 +24,8 @@
 import { describe, expect, it } from "vitest";
 
 import { fixture } from "./fixtures/math.js";
-import { buildReport, renderReport } from "./math.js";
+import { buildReport } from "./math.js";
+import { calibrationText } from "./overlap.js";
 import { parseInstanceDocument } from "../record/instance.js";
 
 const CLOCK = new Date("2026-08-21T00:00:00Z");
@@ -35,19 +36,13 @@ title: Acme Handbook
 description: The governed handbook of Acme.
 `;
 
-/**
- * What a reader copies: the block the report ENDS with, taken byte-for-byte.
- *
- * Both verdicts end in one, which is the property this depends on — a report
- * that buries its paste target in the middle is a report whose last word is
- * something else.
- */
-function pastedBlock(rendered: string): string {
-  const lines = rendered.trimEnd().split("\n");
-  const start = lines.lastIndexOf("retrieval:");
-  expect(start, `the report does not end in a pasteable block:\n${rendered}`).toBeGreaterThan(-1);
-  expect(lines[start - 1] ?? "", "the block is introduced by an instruction").toMatch(/:$|^$/);
-  return lines.slice(start).join("\n");
+/** What a reader copies out of the whole output: from `retrieval:` to the blank line after it. */
+function pastedBlock(output: string): string {
+  const lines = output.split("\n");
+  const start = lines.indexOf("retrieval:");
+  expect(start, `no pasteable block:\n${output}`).toBeGreaterThan(-1);
+  expect(lines[start - 1], "the block is introduced by an instruction").toMatch(/:$/);
+  return lines.slice(start, lines.indexOf("", start)).join("\n");
 }
 
 function paste(block: string): ReturnType<typeof parseInstanceDocument> {
@@ -66,7 +61,7 @@ describe("the block `ksor calibrate` tells you to paste is a block instance.md a
   it("a SEPARABLE measurement's block parses, and carries the floor it measured", () => {
     for (const c of separable) {
       const report = buildReport(c.detail, c.meta, c.target_precision, CLOCK);
-      const block = pastedBlock(renderReport(report, "8bfb07d0e6f5"));
+      const block = pastedBlock(calibrationText(report, ["public"], "8bfb07d0e6f5"));
       const read = paste(block);
       expect(read.ok, `${c.name} — refused:\n${block}\n${JSON.stringify(read, null, 2)}`).toBe(
         true,
@@ -86,7 +81,7 @@ describe("the block `ksor calibrate` tells you to paste is a block instance.md a
   it("a NON-separable measurement's fail-closed block parses too, as `uncalibrated`", () => {
     for (const c of notSeparable) {
       const report = buildReport(c.detail, c.meta, c.target_precision, CLOCK);
-      const block = pastedBlock(renderReport(report, "8bfb07d0e6f5"));
+      const block = pastedBlock(calibrationText(report, ["public"], "8bfb07d0e6f5"));
       const read = paste(block);
       expect(read.ok, `${c.name} — refused:\n${block}\n${JSON.stringify(read, null, 2)}`).toBe(
         true,
@@ -102,7 +97,7 @@ describe("the block `ksor calibrate` tells you to paste is a block instance.md a
     // frontmatter, because the key above it is not a mapping.
     for (const c of fixture.report_cases) {
       const report = buildReport(c.detail, c.meta, c.target_precision, CLOCK);
-      const block = pastedBlock(renderReport(report, null));
+      const block = pastedBlock(calibrationText(report, ["public"], "8bfb07d0e6f5"));
       expect(block.split("\n")[0], c.name).toBe("retrieval:");
     }
   });

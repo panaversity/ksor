@@ -1761,6 +1761,11 @@ _Revision 2026-12-23: the preview also lists the documents whose text goes
 back to an older version. The usual reason to roll back is one page with
 the wrong text, and that page was not in it._
 
+_Revision 2026-12-23: `--actor` must be somebody the policy names, as for
+`approve` and `takedown`: an approver of the whole record, or somebody who may
+withdraw. Until then it took any name, so the row said who acted and nothing
+said they might. It is authorisation and not verification (decision 21)._
+
 ## 38. Reader history may expire; the record's own acts may not
 
 **Reader history may expire; the record's own acts may not** (owner,

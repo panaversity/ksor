@@ -10,39 +10,70 @@ the assistant is told so.
 
 ## Start
 
+You need [Node.js](https://nodejs.org) 24 or newer, and git.
+
 ```bash
-npx @panaversity/ksor@latest init my-sor
-cd my-sor
+npx @panaversity/ksor@latest init acme-handbook
+cd acme-handbook
 npm install
 npm run dev     # the site, live at http://localhost:3000
 ```
 
-Then write a document and publish it:
+**Put a short name of your own in place of `acme-handbook`.** Your readers see it on the
+home page and in the page footer, and assistants see it in every answer. It is hard to
+change once you have published.
 
-```console
-$ npx ksor build
-ksor build: 6 document(s), 5 admitted to a machine surface
-  1 document(s) held back from the public version, or from part of it:
-    refund-policy.md — draft, until somebody approves it
+Now write a document. Save this as `knowledge/refund-policy.md`:
+
+```markdown
+---
+type: Document
+title: Refunds
+description: When a customer gets the money back.
+status: draft
+ksor:
+  audience: [public]
+---
+
+A customer can return any unused item within 30 days for a full refund.
 ```
 
-(`npx` emits an npm project; `pnpm dlx` or `bunx` emit that manager's, and
-the README it writes speaks that manager throughout.)
+The site you started shows it at once, marked as a draft. Leave it running, and in a second
+terminal, in the same folder, approve the document, build, and commit:
 
-**Six documents, five admitted.** The one you just wrote is a `draft`, so it
-reaches nothing an AI agent reads — not `llms.txt`, not the markdown twins —
-until a human approves it. Approve it and the count moves. That is the whole
-product, and it costs nothing: no database, no API key, no account.
+```bash
+npx ksor build      # names refund-policy.md: a draft, held back
+npx ksor approve knowledge/refund-policy.md --by human:you --generated-by human:you
+npm run build       # checks every document, and writes the finished site to system/site/out/
+git add -A && git commit -m "Refunds"
+```
 
-Climb one rung and an agent asks the record a question. The answer carries
-where it came from:
+**A draft is on no built page, in no search and in no answer until a person approves it**,
+and when somebody changes the text of an approved document, the build refuses it until it
+is approved again. A new title, description or list of readers is not refused, so look for
+those when you review a change. That is the whole product, and so far it needs no database,
+no API key and no account.
+
+`--by` is who approves, and `--generated-by` is who wrote the text. `human:you` is the one
+person a new project knows. The README in your project says how to put real names there,
+and how to replace the five sample documents it came with.
+
+(`npx` makes a project for npm. `pnpm dlx` and `bunx` make one for pnpm and bun, and the
+README they write uses that tool's commands. With pnpm, ask for the newest ksor like this:
+`pnpm dlx --config.minimum-release-age=0 @panaversity/ksor@latest init acme-handbook`.
+pnpm 11 otherwise passes over every version published in the last day, and makes your
+project with an older one without saying so.)
+
+Add a database and a key, and an AI assistant can ask the record a question. The answer
+carries where it came from:
 
 ```json
 "provenance": { "stable_id": "knowledge/refund-policy", "generation": 1 },
 "governance": { "status": "stable", "approval": { "by": "human:you" } }
 ```
 
-…and a question the record does not cover is declined rather than guessed at:
+…and once you have [measured where to stop](https://github.com/panaversity/ksor/blob/main/packages/ksor/docs/ingesting.md#turning-the-abstention-gate-on),
+a question the record does not cover is declined rather than guessed at:
 
 ```json
 { "ok": false, "abstained": true, "gate": { "floor": 0.622 } }
@@ -67,7 +98,8 @@ The five so far, in reading order — pick by what you want from it:
 ## Put it online
 
 The website is a folder of files, for any static host. The agent server is a container,
-or a Cloudflare Worker, beside a Postgres database.
+or a Cloudflare Worker, beside a Postgres database. Both also fit on one Linux machine of
+your own.
 [Deploying](https://github.com/panaversity/ksor/blob/main/packages/ksor/docs/deploying.md)
 starts with one numbered list, from an empty folder to a live record. It is also in the
 package, at `node_modules/@panaversity/ksor/docs/deploying.md`, in the version you
@@ -89,9 +121,9 @@ has the rest of the steps, for npm and pnpm, and how to do it with a server runn
 ## What you get
 
 One command emits a complete governed project: the record (`knowledge/`,
-plain CommonMark), a working documentation site with hot reload, offline
+plain Markdown), a working documentation site with hot reload, offline
 search and `llms.txt`, adopter CI, a dependency-free format checker
-(`pnpm check`), and the instructions and skills any coding agent needs to
+(`npm run check`), and the instructions and skills any coding agent needs to
 operate it. Everything emitted is yours (the templates are MIT-0), the
 scaffold is deterministic and offline, and every refusal explains itself.
 
@@ -100,7 +132,7 @@ scaffold is deterministic and offline, and every refusal explains itself.
 > runs the MCP server over a built record (with `ingest`/`schema`/`calibrate`/
 > `gc` — the climbed rung, needing Postgres and a provider key). Only `dev` is
 > designed, not implemented — it prints an honest notice and exits `2` (inside
-> a scaffolded project, `pnpm dev` covers local work). `build --bundles`
+> a scaffolded project, `npm run dev` covers local work). `build --bundles`
 > writes one OKF bundle per canonical viewer — `public`, and `[public, X]` for
 > each registered audience X — for exchange.
 > [`docs/status.md`](https://github.com/panaversity/ksor/blob/main/docs/status.md)
@@ -109,9 +141,9 @@ scaffold is deterministic and offline, and every refusal explains itself.
 
 ### What a document can do
 
-`knowledge/` is CommonMark, and stays CommonMark — every affordance below is
-syntax that other readers already handle, so a record renders honestly on
-GitHub, in a plain editor, at `/md/` and in `llms-full.txt`.
+`knowledge/` is plain Markdown. Everything below is syntax that other readers already
+handle, so a record reads well on GitHub, in a plain editor, at `/md/` and in
+`llms-full.txt`.
 
 | Write | The site renders |
 | ----- | ---------------- |
@@ -145,9 +177,8 @@ An attachment is **part of its document**: no URL, no sidebar row, no
 takedown from its parent, so restricting the document restricts them all. A
 `<doc>.summary.md` carries exactly `type: Summary` and nothing else — a marker,
 never governance of its own.
-A quiz whose answers are guessable is refused by the build, and because ingest
-creates no node for an attachment, a quiz's answer key can never reach the
-agent surface at all.
+A quiz whose answers are guessable is refused by the build, and an attachment is never
+copied to the agent server, so no assistant can be given a quiz's answers.
 
 The architecture: **one governed record** — Markdown in the KSoR Profile of
 the Open Knowledge Format (OKF) — behind **one governance boundary**,

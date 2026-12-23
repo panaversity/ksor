@@ -69,6 +69,7 @@ describe("ownApprovalNotice (record spec §2.3)", () => {
   it("reads as a fact about the record, and never as a refusal", () => {
     const text = ownApprovalNotice([concept(own)]);
     expect(text).not.toMatch(/error|refus|problem:|fix:/i);
+    expect(text).toContain("approved by whoever wrote them");
     expect(text).toContain("not proof");
   });
 });

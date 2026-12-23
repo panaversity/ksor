@@ -157,7 +157,7 @@
 
   **`ksor-takedown-readded` no longer leads to publishing the text.** When a withdrawn page is back and must stay withdrawn, the message now says to withdraw it as it stands first and lift the old entry after that.
 
-- 59a6da4: **The files a new project is given now carry it further.** Two people and an AI agent who had never seen ksor each started a project and wrote down where they got stuck. These are the parts that were in the project's own files. A project you already have keeps its own copies; the end of this note says which ones to change.
+- 59a6da4: **The files a new project is given now carry it further.** Three AI agents, each given the part of somebody new to ksor, started a project and wrote down where they got stuck. (This entry first said two of them were people. That was wrong.) These are the parts that were in the project's own files. A project you already have keeps its own copies; the end of this note says which ones to change.
 
   **The website keeps deploying on Vercel after the tenth commit.** Vercel copies only the last ten commits, and `ksor build` refuses a history it cannot read. The emitted `vercel.json` now tells it to go on, with `ksor build --allow-unverifiable-ledger`. A withdrawal deleted from the ledger is still refused there, by comparing with `build.lock.json` and with the ten commits, and the two GitHub workflows still check the whole history. On any short clone, `ksor build` with that flag, `check` and the website now read the commits that are there, where they read none.
 

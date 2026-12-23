@@ -89,7 +89,11 @@ working out of the box; an unrecognized value **fails the build** —
 never widens it.
 Restricted-tier builds render a quiet audience label in the site chrome
 ("internal build — not for publication"), so a leaked screenshot names
-itself.
+itself. They also ask no search engine in: `noindex, nofollow` on every page
+(and as `x-robots-tag` on every address of a site with sign-in on),
+`Disallow: /` in `robots.txt`, an empty sitemap. `site.url` is the public
+site's address, so nothing in such a build gives it as its own. That is a
+request to crawlers and keeps nobody out: the gate in front does.
 
 **Per-request filtering (the C architecture) is not forbidden — it is an
 escalation** that must be deliberately adopted, per instance, when a

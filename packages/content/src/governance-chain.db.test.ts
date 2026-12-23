@@ -552,4 +552,75 @@ describe.runIf(adminDsn !== "")("a pin does not outlive a restriction (db)", () 
     const doc = await readDocument(doorAt("public"), "handbook", { snapshotToken: pinFor(1) });
     expect(doc.text, "the property pins exist for is unaffected").toContain("Onboarding");
   }, 120_000);
+
+  // The other direction. Being allowed the page as it stands today does not
+  // allow the text it held while it was somebody else's.
+  it.each([
+    ["for staff only", { audience: ["internal"] }],
+    ["a draft", { status: "draft" as const }],
+  ])(
+    "never serves the text a page held while it was %s",
+    async (_, before) => {
+      const publish = async (over: object, body: string): Promise<number> => {
+        writeFileSync(
+          path.join(work2, "knowledge", "pay.md"),
+          profileDoc({ title: "Pay", body, ...over }),
+          "utf8",
+        );
+        writeIndexesAndLock(work2, `sha256:${body.length}`);
+        const built = await buildGeneration(pool2, inst2, {
+          provider: buildShippedProvider("fake", { apiKey: null }),
+          recordRoot: work2,
+          flip: true,
+          sourceCommit: body.slice(0, 40),
+        });
+        return built.generation;
+      };
+      const older = await publish(
+        before,
+        `# Pay\n\nThe offer ${SECRET} is the ceiling managers may agree to without asking, and it is ` +
+          `never to be named to a candidate or to the team before the review is over.\n`,
+      );
+      await publish(
+        {},
+        `# Pay\n\nPay is reviewed once a year, in March, and every member of staff is told the outcome ` +
+          `in writing by their own manager before the end of that month.\n`,
+      );
+      const pinned = { snapshotToken: pinFor(older) };
+      for (const address of ["pay", "knowledge/pay"]) {
+        const doc = await readDocument(doorAt("public"), address, pinned);
+        expect(doc.text, `read ${address} with a token for generation ${older}`).not.toContain(
+          SECRET,
+        );
+        expect(doc.text).toContain("reviewed once a year");
+        expect(doc.snapshot_status).toBe("refreshed (not in that version)");
+      }
+    },
+    240_000,
+  );
+
+  it("answers a page the pinned version did not have in the same words", async () => {
+    writeFileSync(
+      path.join(work2, "knowledge", "parking.md"),
+      profileDoc({
+        title: "Parking",
+        body: `# Parking\n\nEach site has its own car park, and a permit is given out at the front desk on the first day.\n`,
+      }),
+      "utf8",
+    );
+    writeIndexesAndLock(work2, "sha256:parking");
+    const { generation } = await buildGeneration(pool2, inst2, {
+      provider: buildShippedProvider("fake", { apiKey: null }),
+      recordRoot: work2,
+      flip: true,
+      sourceCommit: "parking",
+    });
+    const doc = await readDocument(doorAt("public"), "parking", {
+      snapshotToken: pinFor(generation - 1),
+    });
+    expect(doc.snapshot_status).toBe("refreshed (not in that version)");
+    await expect(
+      readDocument(doorAt("public"), "no-such-page", { snapshotToken: pinFor(generation - 1) }),
+    ).rejects.toBeInstanceOf(UnknownSlug);
+  }, 120_000);
 });

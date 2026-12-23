@@ -146,6 +146,15 @@ function filesContaining(root: string, probe: string | Buffer): string[] {
   );
 }
 
+const NOT_TO_BE_FOUND = '<meta name="robots" content="noindex, nofollow"';
+
+/** The pages that do not carry the text. */
+function pagesWithout(root: string, text: string): string[] {
+  return walkFiles(root)
+    .filter((file) => file.endsWith(".html") && !readFileSync(file, "utf8").includes(text))
+    .map((file) => path.relative(root, file).replaceAll("\\", "/"));
+}
+
 /** A stable, approved concept in the profile's shape (record spec §2). */
 function concept(options: {
   title: string;
@@ -153,8 +162,9 @@ function concept(options: {
   audience: readonly string[];
   body: string;
   order?: number;
+  was?: string;
 }): string {
-  const { title, description, audience, body, order } = options;
+  const { title, description, audience, body, order, was } = options;
   return `---
 type: Document
 title: "${title}"
@@ -164,7 +174,7 @@ ${order === undefined ? "" : `order: ${order}\n`}generated: { by: "ksor-test/1.0
 ksor:
   audience: [${audience.join(", ")}]
   approval: { by: "human:kim", at: 2026-08-02T00:00:00Z }
----
+${was === undefined ? "" : `  moved_from: [${was}]\n`}---
 
 ${body}
 `;
@@ -221,6 +231,15 @@ takedown_authorities:
 `,
       );
 
+      const instance = path.join(project, "instance.md");
+      writeFileSync(
+        instance,
+        readFileSync(instance, "utf8").replace(
+          "---\n",
+          "---\nsite: { url: https://record.example }\n",
+        ),
+      );
+
       const knowledge = path.join(project, "knowledge");
       writeFileSync(
         path.join(knowledge, "welcome.md"),
@@ -230,6 +249,7 @@ takedown_authorities:
           audience: ["public"],
           body: "Public welcome body.",
           order: 0,
+          was: "hello",
         }),
       );
       writeFileSync(
@@ -333,6 +353,18 @@ takedown_authorities:
       expect(llms).not.toContain("board-minutes");
       // No audience label on the public build.
       expect(filesContaining(outDir, "not for publication")).toEqual([]);
+      // And the control for what the next build must not do: this one asks to be found.
+      expect(readFileSync(path.join(outDir, "robots.txt"), "utf8")).toBe(
+        "User-Agent: *\nAllow: /\n\nSitemap: https://record.example/sitemap.xml\n",
+      );
+      expect(readFileSync(path.join(outDir, "sitemap.xml"), "utf8")).toContain(
+        "<loc>https://record.example/docs/welcome/</loc>",
+      );
+      expect(pagesWithout(outDir, NOT_TO_BE_FOUND)).toContain("docs/welcome/index.html");
+      expect(
+        readFileSync(path.join(outDir, "docs", "hello", "index.html"), "utf8"),
+        "a moved page's old address names the new one",
+      ).toContain('rel="canonical" href="https://record.example/docs/welcome/"');
     }, 300_000);
 
     it("public,internal: the internal concepts appear, the restricted one does not, label present", () => {
@@ -354,6 +386,22 @@ takedown_authorities:
         "a build for more than public must name itself",
       ).toBeGreaterThan(0);
     }, 300_000);
+
+    it("public,internal: asks no search engine in, and never gives the public site's address as its own", () => {
+      // The build above. What keeps other people out is in front of the site;
+      // this is for the day that is missing, or lets a crawler through.
+      expect(readFileSync(path.join(outDir, "robots.txt"), "utf8")).toBe(
+        "User-Agent: *\nDisallow: /\n\n",
+      );
+      expect(readFileSync(path.join(outDir, "sitemap.xml"), "utf8")).not.toContain("<url>");
+      expect(pagesWithout(outDir, NOT_TO_BE_FOUND)).toEqual([]);
+      // `site.url` is where the PUBLIC site is. A link there loses a member of staff.
+      expect(filesContaining(outDir, "record.example")).toEqual([]);
+      expect(
+        readFileSync(path.join(outDir, "docs", "hello", "index.html"), "utf8"),
+        "a moved page's old address leads on inside this site",
+      ).toContain('rel="canonical" href="/docs/welcome/"');
+    });
 
     it("public,restricted (the control): every restricted canary present — and INTERNAL still absent", () => {
       mustPass(build("public,restricted"), "restricted build");

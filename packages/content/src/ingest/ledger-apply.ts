@@ -321,7 +321,7 @@ export async function applyLedger(
     [instance.tenantId, instance.corpusId],
   );
   const unmerged = before.rows
-    .filter((r) => r.ledger_id !== null && !ids.has(r.ledger_id))
+    .filter((r) => r.in_force && r.ledger_id !== null && !ids.has(r.ledger_id))
     .map((r) => ({ stableId: r.stable_id, ledgerId: r.ledger_id! }))
     .sort((a, b) => (a.stableId < b.stableId ? -1 : 1));
 

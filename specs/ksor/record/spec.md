@@ -188,9 +188,10 @@ twins and `llms-full.txt` carry `review_outdated: true` (a derived key, like
 `trust_tier`), and the door's `verified` is the act of the kind that set the
 tier, for an agent to compare with `generated.at`. `min_trust_tier` still
 admits it: a floor on the tier is not a floor on its age. Held to
-`REVIEW_AGE_CASES`. The same three commands say which actors approved, or were
-the only reviewer of, `stable` text that `generated.by` says they wrote: one line
-per actor, with the counts. It is a notice and never a refusal. The policy decides
+`REVIEW_AGE_CASES`. `ksor build` says which actors approved, or were the only
+reviewer of, `stable` text that `generated.by` says they wrote: one line per
+actor, with the counts, and there alone, because an approval and an ingest each
+go with a build. It is a notice and never a refusal. The policy decides
 who may approve, and a one-person record is a record too; an owner who wants no
 AI to approve lists only people in `approval_authorities`. It compares the names
 the record gives, which are not proof (decision 21). **`verified` is a claim gated by pull-request review, NOT by
@@ -476,7 +477,7 @@ declares: no `database:` → the entry only; `database:` and the DSN present →
 the entry, then the row, and a row failure exits `3` naming the entry already
 written and `--apply` (idempotent: apply every unapplied entry under its
 recorded actor, no `--actor` needed — ingest's step, on demand) as the fix;
-`database:` and no DSN → refused (`ksor-takedown-dsn-missing`) unless
+`database:` and no DSN → refused (`ksor-takedown-dsn-missing`, exit `3`) unless
 `--file-only`; a DSN that cannot be one → refused before the entry is written
 (`ksor-dsn-invalid`, exit `3`). `--reason` is REQUIRED on a denial: `takedown_denylist.reason`
 is `NOT NULL`, and the entry is the only place the withdrawal is ever
@@ -500,7 +501,8 @@ the checker green over a hold that denied nothing, and
 
 **A denial that names nothing is refused and nothing is written**
 (`ksor-takedown-unmatched`, exit `1`), at both scopes: the refusal names the
-closest ids, or says that the id is a folder, or a document. It is judged
+closest ids (a name cut short, `price-list` for `price-list-2025`, is one), or
+says that the id is a folder, or a document. It is judged
 against the same tree the §6 checker reads (`treeShapeOf`), so a file attached
 to a document, or a generated index, is no document here either. `removed` used
 to be INFERRED from the absence, which let one typing slip report a withdrawal
@@ -554,8 +556,10 @@ checker set the way the ingest slugs are: `ksor-takedown-unattributed` (no
 `ksor-takedown-record-root`, `ksor-takedown-moved` (a page has left the
 address, [moved pages](../moved-pages/spec.md) §5), `ksor-takedown-unmatched`,
 `ksor-takedown-not-removed`, `ksor-takedown-unknown-entry` (`--revoke`/`--removed` naming no denial),
-`ksor-takedown-dsn-missing`, `ksor-ledger-locked` (exit `3`: another
-`ksor takedown` holds the file).
+`ksor-takedown-already-lifted` (`--revoke` of a denial an earlier entry lifted: a
+second lift would change nothing and read as a decision). Two are the
+environment's, exit `3`: `ksor-takedown-dsn-missing`, and `ksor-ledger-locked`
+(another `ksor takedown` holds the file).
 
 **How a row lifts.** `takedown_denylist` gains `ledger_id`, `actor`,
 `applied_at`, and nullable `revoked_ledger_id` / `revoked_at`; the `DENIED`
@@ -571,7 +575,8 @@ the last run's (`ksor-ledger-shrank`), and reports — at every ingest and
 every boot, naming the id and the way out (merge the entry; or, when it is
 lost, withdraw the document again and revoke that) — a row whose ledger id the
 ingested ledger does not contain (`ksor-takedown-unmerged`: the verb wrote the
-row, the pull request was never merged). **A lift is for its own entry.** A row
+row, the pull request was never merged; a row that has been lifted withholds
+nothing and is not reported). **A lift is for its own entry.** A row
 in force under an entry this ledger does not revoke stays: the ledger of a
 checkout without the newer entry may end in an older lift, and applying that
 must not serve the document again. The boot gate refuses a row with no ledger id
@@ -678,7 +683,8 @@ actor-typed slots; NOT `ksor.owner`, which is unparsed free text),
 `ksor-instant-form` (a
 timestamp that is not an instant with an explicit offset, §2.3),
 `ksor-footnote-unkeyed`,
-`ksor-reserved-name`, `ksor-index-stale` (check only),
+`ksor-reserved-name`, `ksor-index-stale` (check only: the checker fails on it, and
+lists it after the problems as a page to rebuild, not as a fault of a document),
 `ksor-attachment-frontmatter` (any key but `type: Summary`),
 `ksor-attachment-orphan`, `ksor-attachment-of-index` (a companion named after
 a directory's generated `index.md`, which is not a document and can carry

@@ -6,8 +6,9 @@
  * file is a thin caller of `checkRecord` and `checkScaffoldStructure`, and
  * prints in the line format the hand-written checker always used.
  *
- * Read-only: it refuses a stale index (`ksor-index-stale`) and never writes
- * one — `ksor build` is the verb that regenerates.
+ * Read-only: it fails on a stale index (`ksor-index-stale`) and never writes
+ * one — `ksor build` is the verb that regenerates. That one is said apart from
+ * the problems, because it is no fault of a document or of its author.
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -96,12 +97,24 @@ const record = checkRecord(loadRecord(root), {
   ledgerBaselines: [...historyBaseline(), ...lockBaseline()],
 });
 const structure = checkScaffoldStructure(loadScaffoldStructure(root));
-const problems = sortRefusals([...record.refusals, ...structure]);
+const found = sortRefusals([...record.refusals, ...structure]);
+const problems = found.filter((r) => r.slug !== "ksor-index-stale");
+const stale = found.filter((r) => r.slug === "ksor-index-stale");
 
 if (problems.length > 0) {
   console.error(`format-checker: ${problems.length} problem(s):\n`);
   for (const p of problems) console.error(`  ${formatRefusal(p)}\n`);
-  if (problems.some((p) => namesCommand(p.fix))) {
+}
+if (stale.length > 0) {
+  const pages = `${stale.length} index page(s) are out of date`;
+  console.error(
+    `${problems.length > 0 ? `  Besides, ${pages}` : `format-checker: your documents are fine. ${pages}`}:\n\n` +
+      stale.map((r) => `  ${r.path}\n    note: ${r.slug}\n`).join("") +
+      "\n  fix: run `ksor build`, which writes these pages itself, and commit the result\n",
+  );
+}
+if (found.length > 0) {
+  if (found.some((p) => namesCommand(p.fix))) {
     // Under any package manager: this file is the same in every scaffold.
     console.error(commandNote(NPX));
   }

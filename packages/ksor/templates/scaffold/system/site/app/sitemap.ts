@@ -13,7 +13,7 @@ export const dynamic = "force-static";
  * withdrawn document, even in a build that shows drafts. Each is dated by its
  * approval, which moves whenever its text does. Addresses end in a slash
  * because the site serves them that way, so none is a redirect. Empty until
- * instance.md declares `site.url`.
+ * instance.md declares `site.url`, and in a build for more readers than the public.
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   const site = siteUrl();

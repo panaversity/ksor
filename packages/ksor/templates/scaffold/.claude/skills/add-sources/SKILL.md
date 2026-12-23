@@ -2,7 +2,7 @@
 name: add-sources
 description: Turn what the owner has into governed knowledge in knowledge/ — a document, a page, pasted text, notes, or something nobody ever wrote down that they tell you. Use when the owner shares material to add, says "add this to the knowledge base", asks how to get existing content in, or wants to write down what they know from memory with no source to hand. Not for editing the site.
 metadata:
-  version: "2.1.0"
+  version: "2.2.0"
 ---
 
 # Add sources
@@ -76,10 +76,11 @@ the PDF never mentions. So the person step runs EVERY time, after the file:
    node .agents/skills/add-sources/verify.mjs /tmp/in.txt knowledge/<path>.md
    ```
 
-   It lists every load-bearing token in the document's body — numbers, dates,
-   thresholds, codes, capitalised names — that the extraction does not hold as
-   a whole value. Each one is a value you changed (fix it, verbatim), one you
-   wrote another way (`9:30` for `09:30`: write it as the source does), one the
+   It says `ok`, or lists every load-bearing token in the document's body —
+   numbers, dates, thresholds, codes, capitalised names — that the extraction
+   does not hold as a whole value, with the lines it stands on. Each one is a
+   value you changed (fix it, verbatim), one you wrote another way (`9:30` for
+   `09:30`, or a footnote in your own words: write it as the source does), one the
    owner gave you (see "When the owner corrects a document"), or one you
    introduced (delete it, or turn it into an `Open question:` line for the
    owner). A value that passes was in the source; nothing more is claimed.
@@ -165,7 +166,7 @@ A rule that is replaced as a whole is a new document, and the old one is
   marked; that page is what the owner confirms against, not a message in a
   terminal. "Their words, tightened — never your invention" is the standard,
   and it is theirs to say whether you met it.
-- **Then ask them to approve it.** A draft reaches no machine surface: no
+- **Then ask them to approve it.** Until then it is on no built page: no
   `llms.txt`, no `/md/` twin, nothing for an agent to cite. When the owner says
   "approved", record it with the command, never by hand, and build again:
 

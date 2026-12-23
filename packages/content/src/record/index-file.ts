@@ -31,7 +31,7 @@ export interface IndexInput {
   /** The instance title — the root index's heading. */
   readonly title: string;
   readonly concepts: readonly IndexConcept[];
-  /** Every bundle-relative directory the walker found, empty ones included. */
+  /** Every bundle-relative directory the walker found, whether or not it earns an index. */
   readonly dirs: readonly string[];
 }
 

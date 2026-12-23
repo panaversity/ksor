@@ -461,6 +461,34 @@ narrowed or withdrawn, also when another page has its old address now. It knows
 the page by its text, so one that was also edited is not caught. It says how
 many documents in the older version hold notes.
 
+### What three trial runs stumbled over (after 0.0.77)
+
+Three AI agents, each given the part of somebody new to ksor and only the published
+0.0.76, tried to set it up. No outside person has tested it. What stopped or misled
+them is changed:
+
+- **`dev` listens on this machine only**; `KSOR_DEV_HOST` opens it
+  (`next-no-telemetry.mjs`). A build for more readers than `public` says `noindex`,
+  refuses crawlers and has an empty sitemap. That is a request, not a lock.
+- **`ksor rollback --apply` takes only an actor the policy names** (decision 37).
+  Lifting a lifted withdrawal is refused, and the server's start-up report leaves
+  lifted ones out.
+- **Deleting the samples does not trip the shrink guard.** A sample is a page the
+  starter wrote and the starter approved. `publish.yml` has a box that lets one
+  large removal through, for that run.
+- **`ksor build` counts each reader group's pages**, names a page that was public
+  and is not now, and leaves `build.lock.json` alone when only the time is new.
+- **A snapshot token opens only text its holder could have read then**: `read` asks
+  the pinned row as well as the live one (`rowAdmits`, `lib/admit.ts`). Still open:
+  the older text of a page that was withdrawn, rewritten and lifted, and a
+  frontmatter key made private since, for as long as the token lives.
+- **A server of your own is documented from start to finish**
+  (`packages/ksor/docs/deploying.md`, "Your own server"): the website and the agent
+  server on one Linux machine behind Caddy, with updates, the way back, and a staff
+  site behind one password. Followed literally by an AI agent on 2026-12-23, with Caddy's local
+  certificates; a certificate from a public issuer was not tried, and no automated
+  test runs the recipe.
+
 ### Sign-in on the website runs on a server (after 0.0.76)
 
 `KSOR_SITE_CLIENT_ID` builds the site as a Node.js server that signs readers in with
@@ -1156,7 +1184,7 @@ date`. The same badge marks the row in the sidebar, in every listing and in
   trusted publishing, CI with SHA-pinned actions.
 - **Governance machinery**: AGENTS.md constitution (CLAUDE.md symlinks to it)
   carrying one line per decision, `docs/decisions.md` carrying the full record, guard invariants (`pnpm guard`), corpus integrity checks (`pnpm check:corpus`),
-  package-boundary tests at baseline zero, and five repo-maintenance skills
+  package-boundary tests at baseline zero, and six repo-maintenance skills
   under `.agents/skills/` (`implement-spec`, `release`, plus vendored `find-skills`,
   `skill-creator`, `mcp-builder` — the vendored three hash-pinned in
   `skills-lock.json`).

@@ -690,6 +690,18 @@ ${body}
     );
     expect(log()).not.toContain("the website is ready");
   }, 120_000);
+
+  it("tells search engines to stay out of a site for more readers than the public, at every address", async () => {
+    const told = async (at: string): Promise<string | null> =>
+      (await fetch(`${origin}${at}`, { redirect: "manual" })).headers.get("x-robots-tag");
+    await start({}, "dev");
+    expect(await told("/docs/returns/")).toBeNull();
+    await stop();
+    await start({ KSOR_AUDIENCE: "public,staff" }, "dev");
+    for (const at of ["/", "/docs/pay-table/", "/md/pay-table.md", "/llms.txt", "/api/me/"]) {
+      expect(await told(at), at).toBe("noindex, nofollow");
+    }
+  }, 180_000);
 });
 
 describe.runIf(!enabled)("a site with sign-in on (gated)", () => {

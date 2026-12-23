@@ -5,7 +5,7 @@
  * floor blessed entirely by far-domain probes — questions about astronomy score
  * low against any corpus, so a margin measured against them is an over-estimate
  * and the floor it recommends may still answer the near-misses just outside a
- * record's scope. `renderReport` gates that line on `ooc_source === "built-in"`.
+ * record's scope. `renderStatistics` gates that line on `ooc_source === "built-in"`.
  *
  * It never printed on the CLI. `ksor calibrate` with no `--ooc-file` passes
  * `null`, the classification tested `=== undefined`, and the probes themselves
@@ -18,7 +18,7 @@
 import { describe, expect, it } from "vitest";
 
 import { fixture } from "./fixtures/math.js";
-import { BUILT_IN_OOC, BUILT_IN_OOC_CAVEAT, buildReport, renderReport } from "./math.js";
+import { BUILT_IN_OOC, BUILT_IN_OOC_CAVEAT, buildReport, renderStatistics } from "./math.js";
 import { resolveOoc } from "./run.js";
 
 const CLOCK = new Date("2026-09-02T00:00:00Z");
@@ -26,9 +26,8 @@ const CASE = fixture.report_cases[0];
 
 function rendered(oocSource: "built-in" | "provided"): string {
   if (CASE === undefined) throw new Error("the oracle fixture has no report case");
-  return renderReport(
+  return renderStatistics(
     buildReport(CASE.detail, { ...CASE.meta, oocSource }, CASE.target_precision, CLOCK),
-    null,
   );
 }
 

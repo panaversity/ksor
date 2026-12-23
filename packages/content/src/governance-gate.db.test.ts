@@ -147,6 +147,22 @@ describe.runIf(adminDsn !== "")("the governance boot gate (db)", () => {
     }
   });
 
+  it("says nothing about a withdrawal lifted since the last publish: it is not in force", async () => {
+    await seed({ generation: 3, schemaVersion: "2.5", ledgerIds: [] });
+    await deny("knowledge/doc-3", "2026-08-25T11:00:00Z-bbbbbb", "2026-08-25T12:00:00Z");
+    const lines: string[] = [];
+    try {
+      await assertGovernanceServable(pool, instance, undefined, { report: (l) => lines.push(l) });
+      expect(lines).toEqual([]);
+      const applied = await runIngest(pool, TENANT, (client) =>
+        applyLedger(client, instance, { entries: [], ids: [] }, new Map()),
+      );
+      expect(applied.unmerged, "and neither does an ingest that never saw the entry").toEqual([]);
+    } finally {
+      await clearDenials();
+    }
+  });
+
   it("says nothing about a row the ledger accounts for, revoked or in force", async () => {
     await seed({
       generation: 3,
@@ -177,7 +193,7 @@ describe.runIf(adminDsn !== "")("the governance boot gate (db)", () => {
     const ingest = src.slice(src.indexOf("buildGeneration(pool, instance, {"));
     const build = ingest.indexOf("flip: false,");
     const gate = ingest.indexOf("assertGovernanceServable(pool, instance, report.generation");
-    const doFlip = ingest.indexOf("flip(client, {");
+    const doFlip = ingest.indexOf("publish(client, {");
     expect(build, "the build must not flip").toBeGreaterThan(-1);
     expect(gate, "the gate must run").toBeGreaterThan(-1);
     expect(doFlip, "the command must flip itself").toBeGreaterThan(-1);

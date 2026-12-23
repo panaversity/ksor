@@ -99,7 +99,7 @@ function emittedSlugs(root: string): { readonly status: number | null; readonly 
   const slugs: string[] = [];
   const lines = result.stderr.split("\n");
   for (let i = 0; i < lines.length; i += 1) {
-    const m = /^\s{4}problem: (ksor-[a-z-]+)$/.exec(lines[i] ?? "");
+    const m = /^\s{4}(?:problem|note): (ksor-[a-z-]+)$/.exec(lines[i] ?? "");
     if (m !== null) slugs.push(`${m[1]} ${(lines[i - 1] ?? "").trim()}`);
   }
   return { status: result.status, slugs: slugs.sort() };
@@ -175,7 +175,7 @@ describe("the emitted check.mjs judges the conformance fixture exactly as the ke
    * index. A checker that quietly fixed what it found would make a stale index
    * unreportable and would edit an adopter's tree from CI.
    */
-  it("refuses a stale index without rewriting it, and touches nothing else", () => {
+  it("fails on a stale index without rewriting it, and touches nothing else", () => {
     const stale = REFUSALS.find((r) => r.name === "ksor-index-stale")!;
     const root = materialize(stale);
     const before = new Map(

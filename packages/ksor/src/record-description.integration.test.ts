@@ -58,6 +58,8 @@ function describeRecord(instanceMd: string): string {
   for (const rel of [
     "lib/shared.ts",
     "lib/governance.ts",
+    "lib/audience.ts",
+    "lib/audience-rule.ts",
     "record/frontmatter.ts",
     // The splitter's YAML shape rules moved out into their own module; a copy
     // list that names files is a list that has to be kept, and a missing one

@@ -31,6 +31,7 @@ This is the box on the website. The agent server's search is Postgres
 
 - The files are cut from the pages the site shows, so what staging keeps out
   (another audience's document, a draft, a withdrawn one) is in none of them.
+  Nor is what the page does not show as words: a comment, a footnote's mark.
 - **One way for every size of record.** A word file is about 32 KB, and no word
   is dropped for being common: a question that needs it would lose its page. A
   record that publishes no page yet has one empty word file, because Next
@@ -113,7 +114,7 @@ page below the tenth before, and do not show it now.
 `packages/ksor/src/search-rule.test.ts` (every script, ranking, sizes at 2,000
 documents, a site published again), `site-large-files.integration.test.ts`,
 the search cases in `scaffold-e2e.integration.test.ts` (a browser under a
-sub-path, no outside request, no comment text), the sweeps in
+sub-path, no outside request, no comment text or footnote mark), the sweeps in
 `visibility-conformance.integration.test.ts`, and `scripts/upgrade-acceptance.mjs`.
 
 ## 6 · Out of scope

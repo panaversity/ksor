@@ -23,9 +23,14 @@ embedding:
 
 It is a stand-in that matches words and not meaning, so it finds a document when
 the question uses the document's own words. **It is for a look around, never for
-real readers**, and there is no floor worth measuring with it. Use a database you can
-throw away: when you have a key, take the two lines out and start on an empty one,
-because a database holds the vectors of one model only.
+real readers.** Use a database you can throw away: when you have a key, take the two
+lines out and start on an empty one, because a database holds the vectors of one model
+only.
+
+**At first it answers every question**, also one your record does not cover. To see it
+decline without a key, write two files of questions and run `ksor calibrate` with both:
+[how](./ingesting.md#turning-the-abstention-gate-on). Use the documents' own words in the
+first file. The number you get is for this trial only. Measure again when you have a key.
 
 ## The steps
 
@@ -140,7 +145,7 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
    A refresh on an unchanged record costs **nothing at all**: ingest compares
    the corpus it just read against the generation already serving and, when
    they are identical at the same commit, consumes no generation and writes no
-   rows ("unchanged — generation N already serves this corpus"). Edit a
+   rows ("unchanged — nothing to publish: assistants already get exactly this"). Edit a
    document and the next refresh builds a generation for it, re-embedding only
    what changed and carrying the rest forward by content hash — so an ordinary
    edit makes a handful of provider calls, not a corpus-worth.

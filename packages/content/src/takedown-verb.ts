@@ -15,10 +15,12 @@ import { howToSet } from "./lib/next-command.js";
 import { isIndividualActor } from "./record/actor.js";
 import {
   denies,
+  inForce,
   RECORD_ROOT_DENIAL,
   targetPresent,
   type Denial,
   type Expected,
+  type Ledger,
   type Scope,
   type TreeShape,
 } from "./record/ledger.js";
@@ -303,19 +305,52 @@ export function decideRowStep(opts: {
 /** How many near misses a refusal names before it stops helping. */
 const NEAREST_SHOWN = 3;
 
+/** Fewer letters than this begin too many names to be a hint. */
+const NAME_START = 3;
+
 /**
- * The ids closest to one that names nothing. The same last name in another
- * folder counts as closest, because a page looked for in the wrong folder is as
- * common a slip as a mistyped one and is far away by edit distance.
+ * How far one id is from another. The same last name in another folder counts
+ * as no distance, because a page looked for in the wrong folder is as common a
+ * slip as a mistyped one and is far away by letters. So does a name somebody
+ * cut short: `price-list` for `price-list-2025`.
  */
+function apart(id: string, other: string): number {
+  const [a, b] = [id, other].map((p) => p.slice(p.lastIndexOf("/") + 1)) as [string, string];
+  if (a === b) return 0;
+  const cut = a.length < b.length ? b.startsWith(a) : a.startsWith(b);
+  if (cut && Math.min(a.length, b.length) >= NAME_START) return 1;
+  return distance(id, other);
+}
+
+/** The ids closest to one that names nothing. */
 function closest(id: string, ids: Iterable<string>): string[] {
-  const leaf = (p: string): string => p.slice(p.lastIndexOf("/") + 1);
   return [...ids]
-    .map((other) => ({ other, far: leaf(other) === leaf(id) ? 0 : distance(id, other) }))
+    .map((other) => ({ other, far: apart(id, other) }))
     .filter(({ far }) => far <= Math.max(2, Math.floor(id.length / 4)))
     .sort((a, b) => a.far - b.far || (a.other < b.other ? -1 : 1))
     .slice(0, NEAREST_SHOWN)
     .map(({ other }) => other);
+}
+
+/**
+ * A withdrawal lifted already. A second lift changes nothing and reads as a
+ * decision somebody took, in a file nothing may be deleted from.
+ */
+export function checkNotLifted(target: Denial, ledger: Ledger): VerbRefusal | null {
+  const lift = ledger.entries.find((e) => e.kind === "revocation" && e.revokes === target.id);
+  if (lift === undefined) return null;
+  const id = target.stableId.slice(BUNDLE.length).replace(/#section$/, "");
+  // The page may be withdrawn all the same, and then this is the wrong entry to lift.
+  const others = inForce(ledger).filter((d) => denies([d], id));
+  return {
+    slug: "ksor-takedown-already-lifted",
+    why: `${lift.by} lifted it on ${lift.at} (entry \`${lift.id}\`), so there is nothing left to lift — nothing was written`,
+    fix:
+      others.length > 0
+        ? `${target.stableId} is still withdrawn, by another entry. To lift that one: ${others.map((d) => `ksor takedown --actor <who> --revoke ${d.id}`).join("\n       ")}`
+        : "`ksor takedown --list` shows what is still withdrawn" +
+          `\n       if the server still withholds ${target.stableId}, it has not heard of the lift: ksor takedown --apply`,
+  };
 }
 
 /**

@@ -14,13 +14,18 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { dirtyNotice, PROVENANCE_GAPS, provenanceGap, provenanceNotice } from "./commands.js";
+import {
+  detectSourceCommit,
+  PROVENANCE_GAPS,
+  provenanceGap,
+  provenanceNotice,
+} from "./commands.js";
 
 const made: string[] = [];
 const dir = (prefix: string): string => {
@@ -55,6 +60,36 @@ describe("provenanceGap", () => {
     // A committed repository is no longer any of the gap states the notice
     // exists for — the caller reads a real SHA instead.
     expect(provenanceGap(repo)).toBe("no-commit");
+  });
+});
+
+describe("detectSourceCommit", () => {
+  const repository = (): { root: string; git: (...args: string[]) => string } => {
+    const root = dir("ksor-prov-source-");
+    const git = (...args: string[]): string =>
+      execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: "pipe" }).trim();
+    git("init", "--quiet");
+    git("config", "user.email", "t@example.test");
+    git("config", "user.name", "T");
+    mkdirSync(path.join(root, "knowledge"));
+    writeFileSync(path.join(root, "knowledge", "a.md"), "a\n");
+    writeFileSync(path.join(root, "instance.md"), "one\n");
+    git("add", "-A");
+    git("commit", "-m", "the record", "--quiet");
+    return { root, git };
+  };
+
+  it("says when any file the record is made of has changed since, and only then", () => {
+    const { root, git } = repository();
+    const record = git("rev-parse", "HEAD");
+    writeFileSync(path.join(root, "notes.txt"), "beside the record\n");
+    expect(detectSourceCommit(root)).toBe(record);
+    writeFileSync(path.join(root, "instance.md"), "two\n");
+    expect(detectSourceCommit(root)).toBe(`${record}-dirty`);
+  });
+
+  it("names no commit where there is none", () => {
+    expect(detectSourceCommit(dir("ksor-prov-none-"))).toBe("unspecified");
   });
 });
 
@@ -107,14 +142,6 @@ describe("provenanceNotice", () => {
       ).not.toContain("--source-commit");
     }
     expect(PROVENANCE_GAPS.length, "every gap was actually visited").toBeGreaterThan(0);
-  });
-
-  it("…and `dirtyNotice` does not offer an ingest reader a build-only flag either", () => {
-    expect(dirtyNotice("abc123", "build")).toContain("--strict");
-    expect(
-      dirtyNotice("abc123", "generation"),
-      "`--strict` is a `ksor build` flag; `ksor ingest --strict` is `error: bad-args`",
-    ).not.toContain("--strict");
   });
 
   it("…and still offers it to `ingest`, which does accept it", () => {

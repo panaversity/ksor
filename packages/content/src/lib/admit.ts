@@ -34,9 +34,9 @@
  * exposing `gen`.
  */
 
-import { AUDIENCE_ALLOWED } from "./audience.js";
-import { LIFECYCLE_ADMITS } from "./lifecycle.js";
-import { TRUST_ADMITS } from "./trust.js";
+import { AUDIENCE_ALLOWED, audienceAllowed } from "./audience.js";
+import { LIFECYCLE_ADMITS, lifecycleAdmits } from "./lifecycle.js";
+import { TRUST_ADMITS, trustAdmits } from "./trust.js";
 
 /**
  * The CTE named `name`, over the generation CTE named `gen` and the denied set
@@ -74,6 +74,17 @@ ${name} AS (
 /** The membership predicate for a node aliased `alias`, against the set `name`. */
 export function admitted(alias: string, name = "admitted"): string {
   return `${alias}.node_id IN (SELECT node_id FROM ${name})`;
+}
+
+/**
+ * The same three predicates on ONE row, for the version a read takes its text
+ * from. A document this caller may read today may have been a draft, or for
+ * other readers, when that version was published; being admitted now says
+ * nothing about the text it held then. A section holds no text and is judged
+ * by {@link admitted} alone.
+ */
+export function rowAdmits(alias: string): string {
+  return `(${alias}.kind = 'section' OR (${audienceAllowed(alias)} AND ${lifecycleAdmits(alias)} AND ${trustAdmits(alias)}))`;
 }
 
 /** The set every serving statement binds, over the generation CTE `g`. */

@@ -348,7 +348,7 @@ describe.runIf(adminDsn !== "")("ingest pipeline db acceptance", () => {
     expect(report.refusal).toBeNull();
   }, 180_000);
 
-  it("(5) shrink guard: a candidate that lost 70% of its nodes is READY but refused the flip; force overrides", async () => {
+  it("(5) shrink guard: a candidate that lost 70% of its documents is READY but not published; force overrides", async () => {
     const a = notesRecord(join(tmp, "shrink-a"), "shrink-notes", 10);
     const b = notesRecord(join(tmp, "shrink-b"), "shrink-notes", 10, (i) => i <= 3);
     const shrinkInstance = instanceOf("shrink", "shrink-notes");
@@ -369,7 +369,7 @@ describe.runIf(adminDsn !== "")("ingest pipeline db acceptance", () => {
     expect(refused.ready, "the candidate itself is healthy").toBe(true);
     expect(refused.flipped).toBe(false);
     expect(refused.refusal, JSON.stringify(refused.refusal)).toMatch(
-      /^REFUSING FLIP: corpus shrank 70% vs gen 1 \(> KSOR_MAX_SHRINK=15%\)/,
+      /^7 of 10 document\(s\) are gone since generation 1/,
     );
     const held = await pool.query(
       "SELECT active_generation FROM corpora WHERE tenant_id = 'shrink'",

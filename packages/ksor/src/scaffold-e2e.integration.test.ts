@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -547,6 +547,15 @@ ${body}
         // the log exists — so the evidence is attached here instead.
         throw new Error(
           `${(error as Error).message}\nlast status ${lastStatus}; dev server said:\n${devLog.slice(-4000)}`,
+        );
+      }
+      // Drafts are on this page, so nobody else on the network may open it.
+      const elsewhere = Object.values(networkInterfaces())
+        .flatMap((all) => all ?? [])
+        .find(({ family, internal }) => family === "IPv4" && !internal);
+      if (elsewhere !== undefined) {
+        await expect(fetch(`http://${elsewhere.address}:3217/`), elsewhere.address).rejects.toThrow(
+          "fetch failed",
         );
       }
       // Proof we reached OUR server: the record's MACHINE identity, which is
@@ -2869,14 +2878,16 @@ deck:
     }
   }, 600_000);
 
-  it("puts no editor's comment in a search file", () => {
+  it("puts no editor's comment and no footnote mark in a search file", () => {
     try {
       write(
         "noted",
         concept({
           title: "Noted",
           description: "A comment inside a paragraph.",
-          body: "Shown before <!-- UNSHOWNREMARK --> and SHOWNAFTER.",
+          extra:
+            'sources:\n  - { id: rate-card, resource: "https://example.com/r", title: Rates }\n',
+          body: "Shown before <!-- UNSHOWNREMARK --> and SHOWNAFTER.[^rate-card]\n\n[^rate-card]: CITEDWORDS, 2026.",
         }),
       );
       const build = buildScaffold(project);
@@ -2890,6 +2901,8 @@ deck:
       expect(holding("shownafter"), "control: the paragraph is indexed").toHaveLength(2);
       expect(holding("unshownremark")).toEqual([]);
       expect(holding("<!--"), "a result shows the words, not the mark").toEqual([]);
+      expect(holding("citedwords"), "what a footnote says can be found").toHaveLength(2);
+      expect(holding("[^"), "and its mark is not a word either").toEqual([]);
     } finally {
       rmSync(path.join(project, "knowledge", "noted.md"), { force: true });
     }

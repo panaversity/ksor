@@ -32,12 +32,11 @@ No `node_modules/` yet? Run `pnpm install`.
 | `system/`     | **the system** — all code that serves the record                               |
 | `instance.md` | what this SoR is authoritative for; its prose IS the MCP server's instructions |
 
-The record survives the system: `knowledge/` must stay readable and complete
-even if `system/` is deleted. Dependency flows one way — the system reads the
-record; the record never references the system.
+`knowledge/` must stay readable and complete even if `system/` is deleted: the
+system reads the record; the record never references the system.
 
-`instance.md` (`format: 2`) carries a closed key set: `name` (the machine
-identity), `title` (the display title), `description`, `language` (the default
+`instance.md` (`format: 2`) carries a closed key set: `name` (public, in every
+citation: the owner chooses it before the first publish), `title` (the display title), `description`, `language` (the default
 for its documents), `toolchain`, `site`, `mcp_url`, `version`, and, once you
 serve agents, `database` / `embedding` / `retrieval` / `budgets`. `pnpm check`
 refuses any other key. It is read when the server or build STARTS, so restart
@@ -47,8 +46,8 @@ Authority lives in `.ksor/governance.yaml`: the audiences a document may name
 (`public` is implicit), who may approve one, and who may take one down.
 Takedowns are `.ksor/takedowns.yaml`, an append-only ledger written by
 `ksor takedown`; never edit or delete a line. `.ksor/people.yaml` maps an actor
-to the name a page prints (`"human:bashiraziz": Bashir Aziz`) and confers no
-authority; offer to add an entry when you write an actor it does not know.
+to the name a page prints (`"human:bashiraziz": Bashir Aziz`) and gives no
+authority; offer to add an actor it does not know.
 
 ## Critical rules
 
@@ -67,9 +66,9 @@ authority; offer to add an entry when you write an actor it does not know.
 
 ```sh
 pnpm install     # once, after cloning or scaffolding
-pnpm dev         # the site, hot-reloading, at http://localhost:3000
+pnpm dev         # the site, hot-reloading, at http://localhost:3000, on this computer only
 pnpm build       # static site into system/site/out/
-pnpm check       # the format checker — run before handing off any knowledge change
+pnpm check       # the format checker
 ```
 
 ## Writing knowledge
@@ -80,13 +79,15 @@ pnpm check       # the format checker — run before handing off any knowledge c
   the owner rather than choosing. That boundary is the product.
 - Copy load-bearing values (numbers, thresholds, dates) exactly from their
   source, name the source in `sources`, and cite it from the claim with a GFM
-  footnote whose label is that source's `id`.
+  footnote whose label is that source's `id`. The owner decided it? They are the
+  source: `resource: "human:<id> (<role>), <instant>"`.
 - One document per file under `knowledge/`; the path is its identity and its
   URL — ascii lowercase, digits, hyphens; no two files differing only in case;
   never both `foo.md` and a folder `foo/`. `log.md` and `README.md` are
   reserved names.
 - When you move or rename a published document, add its old address to it, so
-  links and citations still lead there: `ksor.moved_from: [policies/refunds]`.
+  links and citations still lead there: `ksor.moved_from: [policies/refunds]`. Fix
+  the links to it in other documents: each approved one needs approving again.
 - The frontmatter `title` IS the page heading, in any language. Never repeat it
   as an `# h1`, and quote any value containing a colon.
 - Images live beside the document that uses them, referenced by relative links
@@ -105,24 +106,27 @@ say how to fix it.
   `Definition`, `Decision Record`, `Example` or `Attested Computation`; those
   also require `sources` and `ksor.owner`.
 - **`ksor.audience`** is a list — `[public]`, or audiences registered in
-  `.ksor/governance.yaml`. Never omit it and never infer it: ask. A document may
+  `.ksor/governance.yaml`. Never omit it, infer it or change it: ask. A document may
   not link to one that some of its readers cannot read (`ksor-link-widens`).
-  **Publication, not authorship: anyone who can clone the repository reads
-  every document regardless of frontmatter; if someone must not read a
-  document and can clone, the answer is a second repository.**
+  **Restricting a page that was public?** The old page stays online until the site is
+  rebuilt and its folder replaced, not copied over. Then `pnpm refresh`.
+  **Anyone who can clone the repository reads every document, whatever its
+  audience: if somebody must not, use a second repository.**
 - **`stable`** also carries `generated: { by, at }` and
   `ksor.approval: { by, at }` by an actor the policy authorises. `generated.at`
   dates the TEXT, and is no later than the approval: edit a stable document's
   body and `ksor build` and `ksor ingest` refuse `ksor-generated-stale` until the
-  owner approves it again (`ksor approve`, below, moves both dates).
+  owner approves it again (`ksor approve`, below, moves both dates). A changed
+  title, description or readers (`ksor.audience`) is not refused: ask first.
 - **`deprecated`** carries `ksor.deprecated: { by, at }` and usually
   `ksor.superseded_by: <id>`, a stable document every reader of this one may
   read. A replaced document is deprecated, never deleted.
 - **`verified`** (`[{ by, at }]`) says who checked the text and sets the trust
   tier: none → unverified, machine actors → machine-confirmed, any `human:` →
-  human-reviewed. Unlike `ksor.approval`, the policy does not gate WHO may
-  appear here, so the pull request that adds an entry is the only thing behind
-  it. Never add a `human:` entry for someone who did not read it. An edit after
+  human-reviewed. Approved and unverified is normal: approval only says it may be
+  published. Unlike `ksor.approval`, the policy does not gate WHO may appear here,
+  so the pull request that adds an entry is the only thing behind it. Never add a
+  `human:` entry for someone who did not read it. An edit after
   the review keeps the tier, and `ksor build` names the document: have it read
   again, or remove the entry.
 - **Optional:** `order` (reading position), `sources`
@@ -150,23 +154,20 @@ say how to fix it.
 - A folder per topic. Its `index.md` is GENERATED by `ksor build`, so a folder's own
   introduction is a named document inside it, such as `overview.md`, and the
   folder sorts where its lowest-`order:` document does.
-- A folder is named after its `overview.md`: `ai-worker/` whose overview is
-  titled "The AI Worker" is "The AI Worker" in the sidebar, in the index and to
-  an agent. Without one, or when that title is only "Overview", it is named
-  after its directory ("Ai worker").
+- A folder is named after the title of its `overview.md`, everywhere. Without one,
+  or when that title is only "Overview", it is named after its directory
+  (`ai-worker/` is "Ai worker").
 - Sidebar position is the governed `order:` key: documents that declare it come
   first, ascending; the rest follow in name order.
 - One order drives every surface: the sidebar, `llms.txt`, the home page's first
-  link and the MCP `outline` tool. The server picks up a change at the next
-  `pnpm refresh`.
+  link and the MCP `outline` tool.
 
 ## Approving and publishing
 
 **A draft reaches no built surface** — not the page, the sidebar, search or
-`llms.txt`. A build of a record whose documents are all drafts reports
-`0 admitted to a machine surface` and is working correctly. `pnpm dev` shows
-drafts; that is the preview. `KSOR_DRAFTS=show pnpm build` makes a `noindex`
-review copy for people, never a way to ship.
+`llms.txt`. A build of drafts alone reports `0 approved and current for everyone`
+and is correct. `pnpm dev` shows drafts. `KSOR_DRAFTS=show pnpm build` makes a
+`noindex` review copy for people, never a way to ship.
 
 **Approving is a person's act**: anyone `approval_authorities` names. Never approve
 on their behalf to make a build look fuller. Ask, and when they say yes, write down
@@ -180,23 +181,23 @@ Always through the command: never type `ksor.approval` into a document. Started
 in this folder, Claude Code asks the owner before it runs this, `ksor takedown`
 or `ksor rollback --apply` (`.claude/settings.json`). If they refuse, stop there.
 
-Then `pnpm exec ksor build`, then commit. **Ask the owner before you** add an approver
+Then `pnpm exec ksor build`, then commit. **Not online yet?** Nobody else can see
+what you built: say so, and offer `deploying.md` → "Zero to live". **Ask the owner before you** add an approver
 to the policy, push or merge, publish to a server people use (`pnpm refresh`), or open
 one to everyone.
 
 On GitHub a pull request is also built (`Full build`), so an edit to an approved
 document needs its new approval in that same pull request.
 
-**The five starter documents publish until you replace them.** They are approved
-by `ksor-starter/KSOR-STAMP-VERSION`, a producer and not a person, and they
-describe KSoR rather than this organisation. Replacing them is the owner's first
-act on this record. When the last one goes, delete that actor from
+**The five starter documents publish until you replace them.** They describe KSoR,
+not this organisation, and are approved by `ksor-starter/KSOR-STAMP-VERSION`, which
+is not a person. Replace them first. When the last one goes, delete that actor from
 `approval_authorities`: nothing the owner wrote should be approved by a tool.
 
 `pnpm build` runs `ksor build` first: it regenerates every `index.md`, checks the
 record and writes `build.lock.json`. Commit both. The site is static files in
 `system/site/out/`, for any host; with sign-in on, a server that `pnpm start` runs.
-`KSOR_BASE_PATH=/repo pnpm build` targets a sub-path. Plain `pnpm build` is the `public` viewer.
+`KSOR_BASE_PATH=/repo pnpm build` targets a sub-path. Plain `pnpm build` is `public`.
 `KSOR_AUDIENCE=public,<audience> pnpm build` includes restricted documents, so
 **that build goes behind that audience's own access control, never on a public
 host**. To see a restricted page: `KSOR_AUDIENCE=public,<audience> pnpm dev`.
@@ -257,8 +258,8 @@ pnpm exec ksor takedown --instance instance.md --actor human:<who> <stable-id> -
 ```
 
 The stable id is `knowledge/<path-without-.md>`. The MCP server stops serving it
-at once; **the site stops at its next build**, so merge the ledger entry, rebuild
-and redeploy. `--actor` is the person who decided, named in
+at once; **the site stops at its next build**, so merge the ledger entry, rebuild,
+replace the site's folder, and `pnpm refresh`. `--actor` is the person who decided, named in
 `takedown_authorities`; never guess one. No database yet: add `--file-only`.
 `--scope subtree` withdraws a folder and everything ever added beneath it.
 
@@ -277,23 +278,23 @@ and redeploy. `--actor` is the person who decided, named in
 
 You own `system/site/` outright — these are the seams, cheapest first:
 
-- **Display title** — `instance.md`'s `title:` key (the intake interview
-  writes it). Headline, navbar, and browser title follow on restart.
+- **Display title** — `instance.md`'s `title:` key. Headline, navbar, and
+  browser title follow on restart.
 - **Accent color** — the one brand pair in `system/site/app/global.css`
-  (`--primary` and `--primary-foreground`, light and dark); every accented
-  element follows, in the shell and in every shadcn component alike.
-- **Logo and favicon** — replace `system/site/app/icon.png`; the tab icon
-  and the home-page mark are the same file.
+  (`--primary` and `--primary-foreground`, light and dark); everything
+  accented follows.
+- **Logo and favicon** — replace `system/site/app/icon.png`, which is
+  both.
 - **Components** — the site is a shadcn/ui project (`system/site/components.json`),
-  so `pnpm dlx shadcn@latest add <name> -c system/site` writes a component into
-  `system/site/components/ui/`, yours like everything else here. It takes the
-  site's colours.
-- **Anything deeper** — edit the site like the Next.js app it is; the only
-  rule that survives customization is critical rule 1. The whole shell is
-  replaceable behind a five-clause contract: render the record, `llms.txt`,
-  per-page md artifacts, browser smoke, and no authored content.
+  so `pnpm dlx shadcn@latest add <name> -c system/site` writes one into
+  `system/site/components/ui/`, in the site's colours. Look there first: badge,
+  button, card, dropdown-menu, progress and separator are in use. A new one can add
+  a package: commit `package.json` and the lockfile with it.
+- **Anything deeper** — edit the site like the Next.js app it is; critical
+  rule 1 still holds. The whole shell is replaceable behind a five-clause contract:
+  render the record, `llms.txt`, per-page md artifacts, browser smoke, and no
+  authored content.
 
 ## What this project owns
 
-Everything. `ksor init` wrote it (the version is in `instance.md`); change anything in
-`system/` deliberately.
+Everything. `ksor init` wrote it (the version is in `instance.md`).

@@ -26,8 +26,8 @@ Three things live here:
 - [Reference](#reference): [commands](#commands) · [the files](#the-files-explained) · [when something refuses you](#when-something-refuses-you) · [dependencies](#dependencies-and-advisories)
 - [Ownership](#ownership)
 
-The long pages come with the tool and match its version. They are in
-`node_modules/@panaversity/ksor/docs/`, and this file names the one to open.
+The long pages are linked from here as `docs/…`. The same pages come with the tool,
+always in its version, in `node_modules/@panaversity/ksor/docs/`.
 
 ---
 
@@ -38,7 +38,9 @@ pnpm install
 pnpm dev        # your record, at http://localhost:3000
 ```
 
-Port 3000 is taken? `PORT=3001 pnpm dev`.
+Port 3000 is taken? `PORT=3001 pnpm dev`. Only this computer can open that page, because
+it shows drafts. To look at it on your phone: `KSOR_DEV_HOST=0.0.0.0 pnpm dev`, and then
+your computer's own address in place of `localhost`.
 
 <!-- ksor:pm pnpm -->
 
@@ -111,10 +113,12 @@ program, which is also what `pnpm check` runs).
 | --- | --- |
 | **record**, or corpus | your documents: the folder `knowledge/` |
 | **frontmatter** | the block between two `---` lines at the top of a document: its title, status, who approved it |
-| **draft**, **stable** | not published yet; approved and published |
+| **draft**, **stable** | not published yet; approved, so the next build publishes it |
+| **approved** | somebody `.ksor/governance.yaml` names said this text may be published |
+| **unverified** | nobody is on record as having checked the text against the facts. A page can be approved and unverified: that is normal, and honest. When somebody has checked it, add `verified: [{ by: "human:omar", at: 2026-12-23T10:00:00Z }]` to its frontmatter |
 | **audience** | who a document is for: `public`, or a group you name |
 | **agent server**, or door | the program assistants ask. It speaks MCP, an open standard they already know |
-| **publish** | copy the approved documents into the database, for the agent server: `pnpm refresh` |
+| **publish** | put the approved documents where readers get them: `pnpm build` makes the website, `pnpm refresh` updates the agent server's database. Until you [put them online](#quick-deployment), both are on your computer and nobody else can see them |
 | **generation** | one published version, numbered. The previous one is kept, so a publish can be undone |
 | **embedding** | a list of numbers that stands for the meaning of a text, so a question can match a passage that uses other words. A provider such as Google makes them, with your key |
 | **floor**, or gate | how close a passage must be before it counts as an answer. Below it the server **abstains**: it says the record does not cover the question |
@@ -136,17 +140,21 @@ order:
 
    | file | what to write in it |
    | --- | --- |
-   | `instance.md` | `title`, `description`, and in the text below, what the record covers. Every assistant is given that text |
+   | `instance.md` | `title`, `description`, and in the text below, what the record covers. Every assistant is given that text. And `name`: it is **public**, on the website and in every citation, so choose it before you publish for the first time |
    | `.ksor/governance.yaml` | who may approve and who may withdraw, in place of `human:you`, and your audiences |
    | `.ksor/people.yaml` | the name to print for each person: `"human:sara": Sara Khan` |
 
 2. **Write and approve one document of your own**, as below. A record is never
    empty: delete all five samples first and the build refuses `ksor-record-empty`.
-3. **Delete each sample** as your own knowledge arrives. Do not turn one into yours:
-   the tool's approval would stay on a text nobody reviewed.
+3. **Delete each sample** as your own knowledge arrives. `what-is-a-ksor.md` has a summary
+   beside it, `what-is-a-ksor.summary.md`: delete the two together. Do not turn a sample
+   into yours: the tool's approval would stay on a text nobody reviewed.
 4. **When the last one is gone, delete `ksor-starter/KSOR-STAMP-VERSION`** from
    `approval_authorities` in `.ksor/governance.yaml`. Nothing of yours should be
    approved by a tool.
+
+Changing `name` later makes a new record in the database: `pnpm grant`, then
+`pnpm refresh`. Citations made before keep the old name.
 
 If a document of yours was approved by `human:you` before the interview, change the
 name in it too. A document approved by somebody the policy no longer names is
@@ -181,6 +189,8 @@ Everyone gets 25 working days of leave a year.[^handbook]
 - **`type: Policy` needs `sources` and `ksor.owner`.** So do `Procedure`, `Control`,
   `Standard` and a few more. `type: Document` needs neither: use it when nothing else
   fits.
+- **You decided it yourself?** Then you are the source:
+  `resource: "human:sara (Operations manager), 2026-12-23T10:00:00Z"`.
 - **The title is the heading.** Do not repeat it in the text.
 - **The path is the address.** This one is at `/docs/policies/annual-leave/`.
 
@@ -194,16 +204,20 @@ pnpm exec ksor approve knowledge/policies/annual-leave.md --by human:you --gener
 pnpm build
 ```
 
-- **`--by` is who approves**, and `.ksor/governance.yaml` must name them.
+- **`--by` is who approves**, and `.ksor/governance.yaml` must name them. You may approve
+  what you wrote yourself. The page shows who wrote it and who approved it.
 - **`--generated-by` is what wrote the text**: a person, or the agent that drafted it.
   You need it the first time only.
 - **The build lists each document it left out**, and why.
 - **Commit after the build**, so that the index pages it writes are in the same commit.
-- **Changed an approved document? Approve it again.** The build refuses
-  `ksor-generated-stale` until you do.
+- **Changed the text of an approved document? Approve it again.** The build refuses
+  `ksor-generated-stale` until you do. A new title, description or list of readers
+  (`ksor.audience`) is not refused, so look for those when you review a change.
+- **Moving a document changes every page that links to it**, so each of those needs
+  approving again too: [`docs/writing.md`][writing], "Moving a document".
 
 If Claude Code runs `approve` for you, it stops and asks you first. That is a reminder,
-not a lock: `docs/writing.md` says how to make approval hold on GitHub.
+not a lock: [`docs/writing.md`][writing] says how to make approval hold on GitHub.
 
 Run `pnpm check` before you commit: it says what is wrong with a document, why, and how
 to fix it. **On GitHub, a pull request is also built** (`Full build` in
@@ -237,15 +251,21 @@ KSOR_AUDIENCE=public,staff pnpm build
 ```
 
 **The site that second command builds must never reach a public host.** How to run a
-public and a staff site from this one repository: `docs/deploying.md`, "Keeping people
-out of the site". **Anyone who can clone the repository reads every document** whatever
+public and a staff site from this one repository: [`docs/deploying.md`][deploying],
+"Keeping people out of the site".
+
+**Was the document public until now?** Changing its audience is not enough. Approve it
+again, build the public site, and put the new files **in place of** the old ones: copied
+over them, the old page stays online. Then `pnpm refresh`, for the agent server.
+
+**Anyone who can clone the repository reads every document** whatever
 its audience: if somebody must not, use a second repository.
 
 ### More than text
 
 A document can have a summary, slides, flashcards and a quiz, and hold tabs, callouts,
 diagrams and equations. Ask your agent ("make slides for
-knowledge/policies/annual-leave.md"), or see `docs/writing.md`. Each is part of its
+knowledge/policies/annual-leave.md"), or see [`docs/writing.md`][writing]. Each is part of its
 document: reviewed with it, and withdrawn with it.
 
 ---
@@ -258,7 +278,7 @@ pgvector 0.8.0 or newer, and a key for making [embeddings](#words-used-here). Fo
 **Only want to see it work?** You can skip the key. Put
 `embedding: { provider: fake }` in `instance.md`, use a database you can throw away,
 and leave out `GEMINI_API_KEY` and `calibrate` below. It matches words and not meaning,
-so never put it in front of readers.
+and it never says "I don't know", so never put it in front of readers.
 
 ### 1. Get a database
 
@@ -321,7 +341,7 @@ pnpm serve      # the agent server, at http://127.0.0.1:8080/mcp
 far off, and says `abstain OFF` when it starts. Measure your own: a floor from another
 record means nothing here. **If the first line says `NO usable floor`, do not paste:**
 that block makes the server refuse every question. What to do then, and how to measure
-with questions a person wrote: `docs/ingesting.md`, "Turning the abstention gate on".
+with questions a person wrote: [`docs/ingesting.md`][ingesting], "Turning the abstention gate on".
 
 ### Ask it something
 
@@ -340,8 +360,8 @@ Start a new session of your agent and ask three things, **in this order**:
    itself.
 
 The second is the one that matters: anything can answer a question it has the text for.
-Any other assistant, and a hosted one: `docs/serving.md`, "Connecting an assistant". It
-declines when it should not? `docs/ingesting.md`, "It says it does not know".
+Any other assistant, and a hosted one: [`docs/serving.md`][serving], "Connecting an
+assistant". It declines when it should not? [`docs/ingesting.md`][ingesting], "It says it does not know".
 
 ---
 
@@ -349,7 +369,7 @@ declines when it should not? `docs/ingesting.md`, "It says it does not know".
 
 The website and the agent server on one address, with Vercel. **Do
 [Serving to agents](#serving-to-agents) first**, with a hosted database. For any other
-host, and for the whole path as one numbered list: `docs/deploying.md`.
+host, and for the whole path as one numbered list: [`docs/deploying.md`][deploying].
 
 1. **Push to GitHub.** Make an empty repository there, then:
 
@@ -372,8 +392,8 @@ host, and for the whole path as one numbered list: `docs/deploying.md`.
    | `KSOR_AUTH` | `disabled-public`: **anyone who has the address can read this record and ask it questions, on your key**. Your decision, not your agent's |
 
    To ask people to sign in instead, leave `KSOR_AUTH` out and set the three variables in
-   `docs/authorization.md`. That covers the agent server. The website is a separate
-   question: `docs/deploying.md`, "Keeping people out of the site".
+   [`docs/authorization.md`][authorization]. That covers the agent server. The website is
+   a separate question: [`docs/deploying.md`][deploying], "Keeping people out of the site".
 
 4. **Deploy, and check it**:
 
@@ -384,7 +404,16 @@ host, and for the whole path as one numbered list: `docs/deploying.md`.
    ```
 
    Then ask it one real question: it is the only check that uses your key. The command,
-   and what each answer means: `docs/deploying.md`, "Verifying a deployment".
+   and what each answer means: [`docs/deploying.md`][deploying], "Verifying a deployment".
+
+5. **Write the address down in `instance.md`**, then build, commit and push. Search
+   engines are told of your pages, and assistants of your server, from here:
+
+   ```yaml
+   mcp_url: https://your-record.vercel.app/mcp
+   site:
+     url: https://your-record.vercel.app
+   ```
 
 **Deploying does not publish.** The server serves what is already in the database, so an
 empty answer means `pnpm refresh` has not run against that database.
@@ -398,13 +427,17 @@ empty answer means `pnpm refresh` has not run against that database.
   (Settings → Secrets and variables → Actions). `.github/workflows/publish.yml` then
   publishes after every merge to `main`, and once a day. Until then it does nothing, and
   you run `pnpm refresh`. It approves nothing itself.
+- **You removed many documents at once.** The publish stops, `ksor-shrink-guard`, in case
+  it was a mistake. If it was not: `KSOR_ALLOW_SHRINK=1 pnpm refresh`. On GitHub: Actions →
+  Publish knowledge → Run workflow, and tick the box. Both count for that one time.
 - **`instance.md` or the floor changed.** Build and deploy the agent server again: it
   carries its own copy.
-- **A document must go.** `pnpm exec ksor takedown` stops the agent server at once and
-  writes `.ksor/takedowns.yaml`. Commit that file, rebuild the website and replace the
-  old files on your web server: copied over them, the page stays online.
-  `docs/ingesting.md`, "Withdrawing a document", has the rest. If a newer document
-  replaces it, mark the old one `deprecated` instead.
+- **A document must go.** `pnpm exec ksor takedown --actor human:you --reason "why"
+  knowledge/refunds` stops the agent server at once and writes `.ksor/takedowns.yaml`.
+  **No agent server? Add `--file-only`.** Commit that file, rebuild the website and replace
+  the old files on your web server: copied over them, the page stays online. With an agent
+  server, `pnpm refresh` too. [`docs/ingesting.md`][ingesting], "Withdrawing a document",
+  has the rest. If a newer document replaces it, mark the old one `deprecated` instead.
 - **A document has an end date** (`stale_after`) or a start date
   (`ksor.effective_from`). The agent server follows the clock. The website does not: it
   is decided when it is built, so it needs a rebuild after that date. Create a deploy
@@ -414,10 +447,11 @@ empty answer means `pnpm refresh` has not run against that database.
   serving the previous version would change, and does nothing until you add `--apply`.
 - **You want readers to sign in on the website.** It shows their name and makes **no page
   private**, and the website must then run on a server (`pnpm start`), which GitHub Pages
-  and other static hosts are not: `docs/deploying.md`, "Sign-in on the website".
+  and other static hosts are not: [`docs/deploying.md`][deploying], "Sign-in on the
+  website".
 - **The website lives under a path**, such as `user.github.io/repo`: build it with
   `KSOR_BASE_PATH=/repo pnpm build`.
-- **A newer ksor is out**: `docs/upgrading.md`.
+- **A newer ksor is out**: [`docs/upgrading.md`][upgrading].
 
 ---
 
@@ -428,7 +462,7 @@ empty answer means `pnpm refresh` has not run against that database.
 | Command | What it does | When |
 | --- | --- | --- |
 | `pnpm install` | fetches what the project needs, `ksor` included | first, then commit the lockfile |
-| `pnpm dev` | the website at `:3000`, with drafts, marked | while you write |
+| `pnpm dev` | the website at `:3000`, on this computer only, with drafts, marked | while you write |
 | `pnpm check` | checks every document against the rules | before every commit |
 | `pnpm build` | checks the record, writes the index pages and `build.lock.json`, then the website into `system/site/out/` | before every commit you publish |
 | `pnpm preview` | shows the built website from `system/site/out/` | to check a build |
@@ -456,7 +490,7 @@ empty answer means `pnpm refresh` has not run against that database.
 | Entry | What it is |
 | --- | --- |
 | `system/site/` | the website's code |
-| `system/gateways/content.ts` | the tools assistants see: `docs/tool-surface.md` |
+| `system/gateways/content.ts` | the tools assistants see: [`docs/tool-surface.md`][tool-surface] |
 | `package.json` | the commands above, and the version of `@panaversity/ksor` this project uses |
 | `Dockerfile`, `.dockerignore` | the agent server, for any host that runs containers |
 | `vercel.json` | the website and the agent server on one address, on Vercel. Delete it if you deploy elsewhere |
@@ -506,6 +540,7 @@ A refusal here is usually a rule doing its job, and it names its own fix.
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
+| `ksor` does not exist, or is not found | the project is not installed yet | `pnpm install`, then the same command |
 | a new document is not on the built site | a draft is on no built page | [approve it](#a-new-document-publishes-nothing) |
 | the home page and `/llms.txt` are empty | every document is still a draft | approve one and build again |
 | `/llms.txt` in the preview does not change | `pnpm dev` works it out once, when it starts | restart `pnpm dev`. The built site is always current |
@@ -513,13 +548,14 @@ A refusal here is usually a rule doing its job, and it names its own fix.
 | `ksor-record-empty` | every document was deleted, and a record is never empty | add one of your own before you delete the last sample |
 | `ksor-approver-unauthorised` | a document was approved by somebody `.ksor/governance.yaml` no longer names, usually `human:you` | approve it again as yourself, or put the name back |
 | `ksor-generated-stale` | an approved text changed and nobody approved the change. `pnpm check` does not look at history, so only a build says it | approve it again |
+| `ksor-shrink-guard` | many documents are gone at once, so the publish stopped and changed nothing | put them back, or [say it was meant](#after-it-is-live) |
 | `ksor-site-is-static` at `pnpm start` | the site was built without sign-in, so it is files and there is nothing to start | `pnpm preview`, or upload the folder |
 | `ksor-sign-in-unavailable` on the website | sign-in is on and the running server is missing a setting. The pages still work | its log names the setting, usually `KSOR_SITE_SESSION_SECRET` |
 | `pnpm preview` exits `3` | nothing is built yet, or the port is taken. It says which | build first, or set `PORT`. To open it from another device: `KSOR_PREVIEW_HOST=0.0.0.0 pnpm preview` |
 | `pnpm serve` refuses to start | it never runs without sign-in by accident | `KSOR_AUTH=disabled-local` in `.env`, for this machine |
 | a container or a host refuses `disabled-local` | it can be reached from outside, so it asks for a decision | set up sign-in, or `KSOR_AUTH=disabled-public` on the host: anyone can then read the record |
 | it answers questions the record does not cover | no floor is set: `abstain OFF` when it starts | [step 4](#4-bring-it-up): `calibrate`, paste, restart. On a host, build and deploy again |
-| it says it does not know, and it should | one of several causes | `docs/ingesting.md`, "It says it does not know" |
+| it says it does not know, and it should | one of several causes | [`docs/ingesting.md`][ingesting], "It says it does not know" |
 | a deployed server has no documents | deploying does not publish, and a host cannot reach a database on your laptop | one hosted database for both, then `pnpm refresh` |
 | an expired document is still on the site | the website is decided when it is built | rebuild. Set the deploy hook if you use end dates |
 | Vercel: `no services are declared` | it filled Root Directory with `system/site` | set it to `./` |
@@ -569,3 +605,11 @@ Everything here is yours. The scaffold was generated by
 [ksor](https://github.com/panaversity/ksor) (version in `instance.md`) and is
 granted without attribution or licence obligations; your knowledge was never
 anyone else's to license.
+
+[authorization]: https://github.com/panaversity/ksor/blob/@panaversity/ksor@KSOR-STAMP-VERSION/packages/ksor/docs/authorization.md
+[deploying]: https://github.com/panaversity/ksor/blob/@panaversity/ksor@KSOR-STAMP-VERSION/packages/ksor/docs/deploying.md
+[ingesting]: https://github.com/panaversity/ksor/blob/@panaversity/ksor@KSOR-STAMP-VERSION/packages/ksor/docs/ingesting.md
+[serving]: https://github.com/panaversity/ksor/blob/@panaversity/ksor@KSOR-STAMP-VERSION/packages/ksor/docs/serving.md
+[tool-surface]: https://github.com/panaversity/ksor/blob/@panaversity/ksor@KSOR-STAMP-VERSION/packages/ksor/docs/tool-surface.md
+[upgrading]: https://github.com/panaversity/ksor/blob/@panaversity/ksor@KSOR-STAMP-VERSION/packages/ksor/docs/upgrading.md
+[writing]: https://github.com/panaversity/ksor/blob/@panaversity/ksor@KSOR-STAMP-VERSION/packages/ksor/docs/writing.md

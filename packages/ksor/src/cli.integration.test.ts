@@ -664,7 +664,7 @@ describe("ksor takedown reads the ledger on the record init emits, with no DSN i
       // The act, without a database: refused by name, with the flag that
       // records the entry now named in the fix — the act is not weakened.
       const bare = run(root, "--actor", "human:ciso", "--reason", "legal", "knowledge/policies/x");
-      expect(bare.status, bare.stdout + bare.stderr).toBe(1);
+      expect(bare.status, bare.stdout + bare.stderr).toBe(3);
       expect(bare.stderr.split("\n")[0]).toBe("error: ksor-takedown-dsn-missing");
       expect(bare.stderr, "the remedy names --file-only").toContain("--file-only");
 

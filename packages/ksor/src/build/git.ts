@@ -11,19 +11,9 @@ import { join } from "node:path";
 import {
   git as run,
   historicLedger,
+  INPUTS,
   type LedgerBaselineEntry,
 } from "@panaversity/ksor-content/record";
-
-/** The inputs a projection reads; nothing else moves `source_commit` (the lock itself included). */
-export const INPUTS: readonly string[] = [
-  "knowledge",
-  "instance.md",
-  ".ksor/governance.yaml",
-  // The site publishes the names this file maps, so an edit to it changes
-  // published bytes and must move `source_commit` like any other input.
-  ".ksor/people.yaml",
-  ".ksor/takedowns.yaml",
-];
 
 export interface GitFacts {
   /** False outside any repository (or without a git binary). */

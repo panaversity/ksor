@@ -99,10 +99,29 @@ describe("the emitted checker meets the filesystem honestly", () => {
   it("a fix that is a ksor command says how it is typed in this project", () => {
     const note = "note: where this says `ksor`, type `npx ksor` in this project";
     const stale = check(project({ "knowledge/index.md": `${ROOT_INDEX}\nmine\n` }));
-    expect(stale.out).toContain("problem: ksor-index-stale");
+    expect(stale.out).toContain("note: ksor-index-stale");
     expect(stale.out).toContain(note);
     const other = check(project({ "knowledge/b.md": "---\ntitle: B\nbody without a fence\n" }));
     expect(other.out, "and one that is not, does not").not.toContain(note);
+  });
+
+  // A person with one good new document read "2 problem(s)", both of them in
+  // files ksor writes.
+  it("an index page that is out of date is said after the documents, and fails the check", () => {
+    const index = { "knowledge/index.md": `${ROOT_INDEX}\nmine\n` };
+    const fine = check(project(index));
+    expect(fine.out).toContain("your documents are fine. 1 index page(s) are out of date");
+    expect(fine.out).toContain("fix: run `ksor build`");
+    expect(fine.out).not.toContain("problem");
+    expect(fine.status, "a stale index is still not a record to merge").toBe(1);
+
+    const body = "See [the plan](nowhere.md).\n";
+    const both = check(project({ ...index, "knowledge/a.md": doc("A", { body }) }));
+    expect(both.out).toContain("format-checker: 1 problem(s)");
+    expect(both.out).not.toContain("your documents are fine");
+    expect(both.out.indexOf("ksor-index-stale")).toBeGreaterThan(
+      both.out.indexOf("ksor-link-dead"),
+    );
   });
 
   it("the report survives a pipe: every problem line arrives", () => {

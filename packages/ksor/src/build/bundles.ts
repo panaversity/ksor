@@ -57,7 +57,7 @@ export interface BundleInput {
   readonly files: ReadonlyMap<string, string>;
   /** Record-relative path → bytes, for every non-markdown file under `knowledge/`. */
   readonly assets: ReadonlyMap<string, Uint8Array>;
-  /** Record-relative directories under `knowledge/`, empty ones included. */
+  /** Record-relative directories under `knowledge/`, whether or not they earn an index. */
   readonly dirs: readonly string[];
   /** The policy's `private_keys`, which no bundle carries. */
   readonly privateKeys?: readonly string[];

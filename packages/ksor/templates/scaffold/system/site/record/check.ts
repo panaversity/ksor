@@ -6,7 +6,7 @@
  */
 import { ATTACHMENT_SUFFIXES, attachmentKindOf, parentDocumentOf } from "../lib/attachment-rule";
 import { mayReach } from "../lib/audience-rule";
-import { checkFootnotes, linkTargets, resolveLink } from "./citations";
+import { checkFootnotes, linkTargets, linkTo, resolveLink } from "./citations";
 import { splitFrontmatter } from "./frontmatter";
 import { checkHeadingLinks, pageHeadings } from "./headings";
 import { checkHygiene } from "./hygiene";
@@ -31,7 +31,7 @@ import { sortRefusals, type Refusal } from "./refusal";
 export interface RecordFiles {
   /** Record-relative path → text, for every file the checker reads (`knowledge/**`, `.ksor/*.yaml`, `instance.md`). */
   readonly files: ReadonlyMap<string, string>;
-  /** Record-relative directories under `knowledge/`, empty ones included. */
+  /** Record-relative directories under `knowledge/`, each holding a file somewhere below it. */
   readonly dirs: readonly string[];
   /** Every other file under `knowledge/` (images, strays) with its bytes; OS junk excluded. */
   readonly assets?: ReadonlyMap<string, Uint8Array>;
@@ -396,9 +396,12 @@ function checkLinks(
       });
       continue;
     }
-    if (seen.has(id)) continue;
-    seen.add(id);
-    if (!targets.exists(id)) {
+    const dead = !targets.exists(id);
+    // A dead link is reported as written: two to one page may name two headings.
+    const key = dead ? `dead: ${target}` : id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (dead) {
       const moved = movedTo(targets.concepts.values(), id);
       refusals.push({
         slug: "ksor-link-dead",
@@ -407,7 +410,7 @@ function checkLinks(
         fix:
           moved === undefined
             ? "fix the path (it resolves against this document's directory, or against knowledge/ when it starts with `/`) or remove the link"
-            : `that page moved: link to \`knowledge/${moved.id}.md\` instead`,
+            : `that page moved: write \`${linkTo(sourceId, moved.id, target)}\` instead`,
       });
       continue;
     }

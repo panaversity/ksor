@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { countLine } from "./build/held-back.js";
 import { releaseNote } from "./release-note.js";
 
 import { verbs } from "./index.js";
@@ -261,7 +262,7 @@ describe("the scaffold's AGENTS.md is short, and routes to pages that ship", () 
   it.each(["AGENTS.md", "README.md"])("%s names sections that exist", (file) => {
     const named = [
       ...flat(read(`${SCAFFOLD}/${file}`)).matchAll(
-        /`(?:docs\/)?([a-z-]+\.md)`(?: →|,)((?: "[^"]+",?)+)/g,
+        /`(?:docs\/)?([a-z-]+\.md)`(?:\]\[[a-z-]+\])?(?: →|,)((?: "[^"]+",?)+)/g,
       ),
     ].flatMap(([, page, titles]) =>
       [...titles!.matchAll(/"([^"]+)"/g)].map((title) => ({ page: page!, title: title[1]! })),
@@ -274,6 +275,22 @@ describe("the scaffold's AGENTS.md is short, and routes to pages that ship", () 
         ),
     );
     expect(missing).toEqual([]);
+  });
+
+  // An AI agent in a new owner's part looked for a `docs/` folder and found none (2026-12-23).
+  it("links every `docs/` page the starter README names to the page of its own version", () => {
+    const readme = read(`${SCAFFOLD}/README.md`);
+    const pages = [...readme.matchAll(/`docs\/([a-z-]+)\.md`(\]\[[a-z-]+\])?/g)];
+    expect(pages.length).toBeGreaterThan(5);
+    const unlinked = pages.filter(([, page, link]) => link !== `][${page!}]`);
+    expect(unlinked.map(([text]) => text)).toEqual([]);
+    const shipped = readdirSync(path.join(repoRoot, "packages/ksor/docs"));
+    for (const page of new Set(pages.map((m) => m[1]!))) {
+      expect(shipped).toContain(`${page}.md`);
+      expect(readme).toContain(
+        `\n[${page}]: https://github.com/panaversity/ksor/blob/@panaversity/ksor@KSOR-STAMP-VERSION/packages/ksor/docs/${page}.md\n`,
+      );
+    }
   });
 
   it("names every key `instance.md` may hold, because it says any other is refused", () => {
@@ -1448,11 +1465,49 @@ describe("deploying.md opens with the whole order, zero to live", () => {
     for (const command of commands) expect(command).toContain("--allow-unverifiable-ledger");
   });
 
+  /**
+   * Followed on a test server (2026-12-23): the ssh line for "another terminal" used a
+   * name set in the first one, and the file with the database password was open to every
+   * account on the machine.
+   */
+  it("gives commands for a server of your own that work in a new terminal", () => {
+    const own = /## Your own server\n([\s\S]*?)\n## /.exec(page)?.[1] ?? "";
+    const staff = /### A staff site behind a password\n([\s\S]*?)\n### /.exec(page)?.[1] ?? "";
+    const using = fencedBlocks(own + staff).filter((block) => block.includes("$S"));
+    expect(using.length).toBeGreaterThan(2);
+    for (const block of using) expect(block).toMatch(/^\s*S=you@records\.example\.com$/m);
+  });
+
+  it("closes every settings file on that server to other accounts", () => {
+    const own = /## Your own server\n([\s\S]*?)\n## /.exec(page)?.[1] ?? "";
+    const files = [...own.matchAll(/env_file: (\S+)/g)].map((m) => m[1]!);
+    expect(files).toEqual(["agent.env", "db.env"]);
+    for (const file of files) expect(own).toContain(`chmod 600 my-record/${file}`);
+  });
+
   it("names every setting the Vercel import needs", () => {
     const vercel = /## Vercel: both from one import\n([\s\S]*?)\n## /.exec(page)?.[1] ?? "";
     for (const name of ["KSOR_DB_URL", "GEMINI_API_KEY", "KSOR_SNAPSHOT_KEYS", "KSOR_AUTH"])
       expect(vercel).toContain(`\`${name}`);
   });
+});
+
+/**
+ * `ksor-generated-stale` compares the body. A new title, description or audience on an
+ * approved document builds with no word said, and both pages promised a refusal
+ * (tried 2026-12-23).
+ */
+describe("a page that promises a refusal for a changed document says what it does not cover", () => {
+  for (const page of [
+    "packages/ksor/README.md",
+    `${SCAFFOLD}/README.md`,
+    `${SCAFFOLD}/AGENTS.md`,
+  ]) {
+    it(page, () => {
+      const text = read(page).replace(/\s+/g, " ");
+      expect(text).toMatch(/title, description or (list of )?readers.{0,20} (is|are) not refused/);
+    });
+  }
 });
 
 /** Examples a reader copies whole, held to the file they copy over. */
@@ -1490,3 +1545,39 @@ it.each(readdirSync(path.join(repoRoot, "packages/ksor/docs")).filter((f) => f.e
     expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   },
 );
+
+/** An agent told to expect a line the build no longer prints takes a working build for a broken one. */
+it("the emitted AGENTS.md quotes what a build of drafts prints", () => {
+  const printed = countLine([[]], ["public"]).split(", ")[1]!;
+  expect(printed).toMatch(/^0 /);
+  expect(read(`${SCAFFOLD}/AGENTS.md`)).toContain(`\`${printed}\``);
+});
+
+/** A new owner's first hour, walked from the packed 0.0.78 (2026-12-23). */
+describe("the emitted README, in the first hour", () => {
+  const page = read(`${SCAFFOLD}/README.md`);
+
+  it("says how to open the preview from another device", () => {
+    expect(page).toContain("KSOR_DEV_HOST=0.0.0.0 pnpm dev");
+  });
+
+  /** Five samples are six files: without its page, the summary refuses the build. */
+  it("names every file that stays behind when the samples are deleted", () => {
+    const attached = readdirSync(path.join(repoRoot, SCAFFOLD, "knowledge"), {
+      recursive: true,
+      encoding: "utf8",
+    }).filter((f) => /\.(summary\.md|yaml)$/.test(f));
+    expect(attached.length).toBeGreaterThan(0);
+    for (const file of attached) expect(page).toContain(path.basename(file));
+  });
+
+  /** `init` always declares a database, so a website alone was refused `ksor-takedown-dsn-missing`. */
+  it("says how to withdraw a page with no agent server", () => {
+    const step = /^- \*\*A document must go\.\*\*[\s\S]*?(?=^- )/m.exec(page)?.[0];
+    expect(step).toContain("--file-only");
+    const section = /^## Withdrawing a document\n([\s\S]*?)\n\| to…/m.exec(
+      read("packages/ksor/docs/ingesting.md"),
+    )?.[1];
+    expect(section).toContain("--file-only");
+  });
+});

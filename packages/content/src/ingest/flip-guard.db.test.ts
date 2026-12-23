@@ -36,6 +36,7 @@ let dsn = "";
 let pool: pg.Pool;
 let admin: pg.Pool;
 let out: string[] = [];
+let errors: string[] = [];
 
 const note = (i: number): string =>
   profileDoc({
@@ -44,6 +45,11 @@ const note = (i: number): string =>
   });
 
 const INSTANCE = `---\nformat: 2\nname: guard\ntitle: Guard\ndescription: The guard record.\ndatabase:\n  dsn_env: KSOR_FLIP_GUARD_DSN\nembedding:\n  provider: fake\n---\n\nThis record exists to drive the ingest command's pre-flip guards.\n`;
+
+const STARTER = "ksor-starter/0.0.77";
+const policy = `version: "0.1"\napproval_authorities:\n  - actors: [human:cfo, ${STARTER}]\ntakedown_authorities:\n  actors: [human:ciso]\n`;
+const approvedByStarter = (i: number): string =>
+  note(i).replace('by: "human:cfo"', `by: "${STARTER}"`);
 
 /** Write a whole record with `count` documents, and return its instance.md path. */
 async function corpusOf(name: string, count: number): Promise<string> {
@@ -55,7 +61,15 @@ async function corpusOf(name: string, count: number): Promise<string> {
 
 async function ingest(instancePath: string, flip: boolean): Promise<number> {
   out = [];
+  errors = [];
   const write = process.stdout.write.bind(process.stdout);
+  const complain = process.stderr.write.bind(process.stderr);
+  const agent = process.env["npm_config_user_agent"];
+  process.env["npm_config_user_agent"] = "pnpm/11.0.0 npm/? node/v24";
+  process.stderr.write = ((chunk: string): boolean => {
+    errors.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
   process.stdout.write = ((chunk: string): boolean => {
     out.push(String(chunk));
     return true;
@@ -64,6 +78,9 @@ async function ingest(instancePath: string, flip: boolean): Promise<number> {
     return await runContentCli(["ingest", "--instance", instancePath, ...(flip ? ["--flip"] : [])]);
   } finally {
     process.stdout.write = write;
+    process.stderr.write = complain;
+    if (agent === undefined) delete process.env["npm_config_user_agent"];
+    else process.env["npm_config_user_agent"] = agent;
   }
 }
 
@@ -97,12 +114,12 @@ describe.runIf(adminDsn !== "")("ksor ingest --flip refuses what serving would (
     if (work !== "") await rm(work, { recursive: true, force: true });
   });
 
-  it("publishes a first generation, and prints the pre-flip delta it decided on", async () => {
+  it("publishes a first generation, and ends with what assistants got", async () => {
     expect(await ingest(await corpusOf("full", 10), true)).toBe(0);
     expect(await active()).toBe(1);
-    // The delta line is the guard's own evidence. It vanished entirely when the
-    // guard was bypassed, which is how the bypass was visible at all.
-    expect(out.join(""), "the command must SAY what it compared").toMatch(/pre-flip delta vs gen/);
+    const text = out.join("");
+    expect(text).toMatch(/published generation 1: assistants can now read 10 document\(s\)\.\n$/);
+    expect(text, "no word of the machinery").not.toMatch(/FLIP|flip|nodes|chunks/);
   });
 
   it("REFUSES to activate a generation that lost most of the record", async () => {
@@ -110,6 +127,11 @@ describe.runIf(adminDsn !== "")("ksor ingest --flip refuses what serving would (
     const text = out.join("");
     expect(code, `exit code; output was:\n${text}`).toBe(1);
     expect(await active(), "the previous generation must keep serving").toBe(1);
+    expect(errors.join("")).toMatch(/^error: ksor-shrink-guard$/m);
+    expect(errors.join(""), "the whole command, in the words of this project").toContain(
+      "KSOR_ALLOW_SHRINK=1 pnpm refresh",
+    );
+    expect(errors.join("")).toContain("knowledge/note-3.md");
   });
 
   it("activates the same shrunken corpus when the drop is declared deliberate", async () => {
@@ -126,5 +148,36 @@ describe.runIf(adminDsn !== "")("ksor ingest --flip refuses what serving would (
     const before = await active();
     expect(await ingest(await corpusOf("nano", 1), false)).toBe(0);
     expect(await active(), "no flip was requested, so nothing moved").toBe(before);
+    expect(out.join("")).toMatch(/is ready and not published/);
+  });
+
+  // The first thing a new owner is told to do.
+  it("publishes a record whose samples were deleted, and says they are gone", async () => {
+    const own = { "note-1.md": note(1), "note-2.md": note(2) };
+    const samples = Object.fromEntries(
+      [1, 2, 3, 4, 5].map((i) => [
+        `sample-${i}.md`,
+        approvedByStarter(i + 10).replace(/(generated: \{ by: )"[^"]+"/, `$1"${STARTER}"`),
+      ]),
+    );
+    const record = { name: "guard", instance: INSTANCE, policy };
+    writeRecord(join(work, "with"), { ...record, docs: { ...own, ...samples } });
+    writeRecord(join(work, "without"), { ...record, docs: own });
+    expect(await ingest(join(work, "with", "instance.md"), true), errors.join("")).toBe(0);
+    expect(await ingest(join(work, "without", "instance.md"), true), errors.join("")).toBe(0);
+    expect(out.join("")).toContain("5 gone (knowledge/sample-1.md, ");
+  });
+
+  // A page made by copying a sample often keeps the sample's approval line.
+  it("counts the owner's own page, whoever its approval names", async () => {
+    const docs = Object.fromEntries(
+      [1, 2, 3, 4, 5].map((i) => [`own-${i}.md`, approvedByStarter(i + 20)]),
+    );
+    const record = { name: "guard", instance: INSTANCE, policy };
+    writeRecord(join(work, "whole"), { ...record, docs });
+    writeRecord(join(work, "part"), { ...record, docs: { "own-1.md": docs["own-1.md"]! } });
+    expect(await ingest(join(work, "whole", "instance.md"), true), errors.join("")).toBe(0);
+    expect(await ingest(join(work, "part", "instance.md"), true), out.join("")).toBe(1);
+    expect(errors.join("")).toContain("4 of 5 document(s) are gone");
   });
 });

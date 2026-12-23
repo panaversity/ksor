@@ -175,12 +175,47 @@ describe("ksor.moved_from — the addresses a document had before", () => {
     ).toEqual(["ksor-moved-from-denied knowledge/cash/refunds.md"]);
   });
 
-  it("a dead link to an old address is told the new one", () => {
+  // Typed as given: an assistant is told to obey a printed fix literally.
+  it.each([
+    [
+      "from another folder",
+      "knowledge/cash/fees.md",
+      "../policies/refunds.md",
+      "../money/refunds.md",
+    ],
+    ["from the folder it left", "knowledge/policies/fees.md", "refunds", "../money/refunds.md"],
+    [
+      "from the folder it went to",
+      "knowledge/money/fees.md",
+      "/policies/refunds",
+      "/money/refunds.md",
+    ],
+    [
+      "from the top",
+      "knowledge/fees.md",
+      "policies/refunds.md#holidays",
+      "money/refunds.md#holidays",
+    ],
+  ])("a dead link %s to an old address is told the link to write", (_, from, dead, link) => {
+    const record = (href: string) => ({
+      "knowledge/money/refunds.md": doc("[policies/refunds]", "Refunds.\n\n## Holidays\n\nNone.\n"),
+      [from]: doc(undefined, `See [refunds](${href}).\n`),
+    });
+    const refusals = check(record(dead));
+    expect(slugs(refusals)).toEqual([`ksor-link-dead ${from}`]);
+    expect(refusals[0]?.fix).toBe(`that page moved: write \`${link}\` instead`);
+    expect(slugs(check(record(link)))).toEqual([]);
+  });
+
+  it("each dead link to it is told its own, so no heading is lost", () => {
+    const body = "See [a](policies/refunds.md#holidays) and [b](policies/refunds.md#fees).\n";
     const refusals = check({
       "knowledge/money/refunds.md": doc("[policies/refunds]"),
-      "knowledge/money/fees.md": doc(undefined, "See [refunds](../policies/refunds.md).\n"),
+      "knowledge/fees.md": doc(undefined, body),
     });
-    expect(slugs(refusals)).toEqual(["ksor-link-dead knowledge/money/fees.md"]);
-    expect(refusals[0]?.fix).toContain("knowledge/money/refunds");
+    expect(refusals.map((r) => /`(.+)`/.exec(r.fix)?.[1]).sort()).toEqual([
+      "money/refunds.md#fees",
+      "money/refunds.md#holidays",
+    ]);
   });
 });

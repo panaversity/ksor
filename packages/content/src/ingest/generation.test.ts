@@ -1,6 +1,6 @@
 /**
- * The pure algebra of the generational lifecycle: the ready gate, the shrink
- * guard, and the carry-forward match key — each factored out of the SQL so
+ * The pure algebra of the generational lifecycle: the ready gate, how much of a
+ * record may be gone, the closing sentence, and the carry-forward match key — each factored out of the SQL so
  * the policy is pinned without a database.
  */
 
@@ -8,17 +8,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   ABANDONED_AFTER_MS,
-  addedSlugs,
   carryKeyMatches,
   GC_GRACE_MS,
   generationReady,
   MAX_FAILED_FRACTION,
   MIN_COMPLETE_GENERATIONS,
-  removedSlugs,
-  shrinkFraction,
-  shrinkUnsafe,
+  publishedSentence,
+  toleratedLoss,
+  tooMuchGone,
   type CarryKey,
-  type FlipDelta,
+  type PublishDelta,
+  type PublishedDoc,
 } from "./generation.js";
 
 describe("constants (oracle generation.py values, exactly)", () => {
@@ -61,43 +61,105 @@ describe("ready gate", () => {
   });
 });
 
-describe("shrink guard", () => {
-  it("a first ingest never trips (nothing to shrink from)", () => {
-    expect(shrinkFraction(0, 10)).toBe(0);
-    expect(shrinkUnsafe(0, 0, 0.15)).toBe(false);
+const doc = (over: Partial<PublishedDoc> = {}): PublishedDoc => ({
+  served: true,
+  sample: false,
+  print: "p1",
+  ...over,
+});
+const docs = (count: number, over: Partial<PublishedDoc> = {}): [string, PublishedDoc][] =>
+  Array.from({ length: count }, (_, i) => [`knowledge/page-${i + 1}`, doc(over)]);
+const delta = (
+  before: readonly (readonly [string, PublishedDoc])[],
+  after: readonly (readonly [string, PublishedDoc])[],
+): PublishDelta => ({
+  from: before.length === 0 ? 0 : 4,
+  before: new Map(before),
+  after: new Map(after),
+});
+
+describe("how much of a record may be gone before publishing stops", () => {
+  const stops = (before: number, after: number): boolean =>
+    tooMuchGone(delta(docs(before), docs(after)), toleratedLoss(before)) !== null;
+
+  it("never stops a first publish, or a record that grew", () => {
+    expect(stops(0, 10)).toBe(false);
+    expect(stops(10, 12)).toBe(false);
   });
 
-  it("growth is never a shrink", () => {
-    expect(shrinkFraction(10, 12)).toBe(0);
-    expect(shrinkUnsafe(10, 12, 0.15)).toBe(false);
+  it("stops when more than 15% is gone, and not at 15%", () => {
+    expect(stops(10, 8), "20%").toBe(true);
+    expect(stops(20, 17), "15%").toBe(false);
   });
 
-  it("measures the net fractional drop and compares strictly", () => {
-    expect(shrinkFraction(10, 8)).toBeCloseTo(0.2);
-    expect(shrinkUnsafe(10, 8, 0.15), "20% > 15%").toBe(true);
-    // Exactly at the threshold is tolerated (strict >, as the oracle).
-    expect(shrinkUnsafe(20, 17, 0.15), "15% == 15% must not trip").toBe(false);
+  it("lets one page go from a small record, unless it was most of it", () => {
+    expect(stops(5, 4)).toBe(false);
+    expect(stops(2, 1), "half is not most").toBe(false);
+    expect(stops(1, 0)).toBe(true);
+    expect(stops(5, 3), "two pages are 40%").toBe(true);
   });
 
-  it("a pure rename (one removed + one added) never trips — count-based by design", () => {
-    const delta: FlipDelta = {
-      priorGeneration: 1,
-      priorSlugs: new Set(["a", "b", "c"]),
-      newSlugs: new Set(["a", "b", "c-renamed"]),
-    };
-    expect(removedSlugs(delta)).toEqual(["c"]);
-    expect(addedSlugs(delta)).toEqual(["c-renamed"]);
-    expect(shrinkUnsafe(delta.priorSlugs.size, delta.newSlugs.size, 0.15)).toBe(false);
+  it("does not count the samples, whoever deletes them", () => {
+    const samples = docs(5, { sample: true }).map(([id, d]) => [`${id}-sample`, d] as const);
+    expect(tooMuchGone(delta([...docs(3), ...samples], docs(3)), 0.15)).toBeNull();
+    expect(tooMuchGone(delta(samples, []), 0.15), "nothing of the owner's was there").toBeNull();
+    // And they do not hide a loss either: 3 of 4 own pages, whatever the samples say.
+    expect(tooMuchGone(delta([...docs(4), ...samples], [...docs(1), ...samples]), 0.15)).toEqual({
+      gone: ["knowledge/page-2", "knowledge/page-3", "knowledge/page-4"],
+      of: 4,
+    });
+    // Nor when somebody approved them in the same publish: they are no new pages.
+    const approved = samples.map(([id]) => [id, doc()] as const);
+    expect(
+      tooMuchGone(delta([...docs(4), ...samples], [...docs(1), ...approved]), 0.15)?.gone,
+    ).toHaveLength(3);
   });
 
-  it("added/removed are sorted set differences", () => {
-    const delta: FlipDelta = {
-      priorGeneration: 3,
-      priorSlugs: new Set(["z", "m", "a"]),
-      newSlugs: new Set(["m", "b", "y"]),
-    };
-    expect(addedSlugs(delta)).toEqual(["b", "y"]);
-    expect(removedSlugs(delta)).toEqual(["a", "z"]);
+  it("counts, so a page that only moved is no loss", () => {
+    const moved = [...docs(2), ["knowledge/elsewhere", doc()] as const];
+    expect(tooMuchGone(delta(docs(3), moved), 0.15)).toBeNull();
+  });
+});
+
+describe("the sentence a publish ends with", () => {
+  const said = (d: PublishDelta): string => publishedSentence(d, 5);
+
+  it("names what changed for the people and assistants who read it", () => {
+    const before = [...docs(3), ["knowledge/old", doc()] as const];
+    const after = [
+      ...docs(2),
+      ["knowledge/page-3", doc({ print: "p2" })] as const,
+      ["knowledge/new", doc()] as const,
+    ];
+    expect(said(delta(before, after))).toBe(
+      "published generation 5: 1 new (knowledge/new.md), 1 changed (knowledge/page-3.md), " +
+        "1 gone (knowledge/old.md). Assistants get this from now on.",
+    );
+  });
+
+  it("counts a first publish instead of naming every page", () => {
+    expect(said(delta([], [...docs(5), ["knowledge/draft", doc({ served: false })]]))).toBe(
+      "published generation 5: assistants can now read 5 document(s).",
+    );
+  });
+
+  it("says that nothing changed when only a draft did", () => {
+    const before = [...docs(2), ["knowledge/draft", doc({ served: false })] as const];
+    const after = [...docs(2), ["knowledge/draft", doc({ served: false, print: "p2" })] as const];
+    expect(said(delta(before, after))).toBe(
+      "published generation 5: no document that assistants read has changed.",
+    );
+  });
+
+  it("calls a page new when a draft became readable, and gone when it stopped being", () => {
+    const hidden = ["knowledge/x", doc({ served: false })] as const;
+    const shown = ["knowledge/x", doc()] as const;
+    expect(said(delta([hidden, ...docs(1)], [shown, ...docs(1)]))).toContain(
+      "1 new (knowledge/x.md)",
+    );
+    expect(said(delta([shown, ...docs(1)], [hidden, ...docs(1)]))).toContain(
+      "1 gone (knowledge/x.md)",
+    );
   });
 });
 

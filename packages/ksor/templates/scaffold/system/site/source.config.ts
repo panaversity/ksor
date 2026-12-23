@@ -188,8 +188,14 @@ export default defineConfig({
      * src and then takes a path RELATIVE to the document's directory.
      */
     remarkImageOptions: { publicDir: path.resolve(process.cwd(), STAGE_DIR) },
-    /** The page drops raw HTML, so a search result does too: `<!-- -->` is not a word. */
-    remarkStructureOptions: { stringify: { handlers: { html: () => "" } } },
+    /**
+     * A search result shows the page's words, not its code: the page drops raw
+     * HTML (`<!-- -->`), and shows `[^the-id]` as a small number. What the
+     * footnote says is a paragraph of its own, and stays findable.
+     */
+    remarkStructureOptions: {
+      stringify: { handlers: { html: () => "", footnoteReference: () => "" } },
+    },
     /**
      * A fence in a language the highlighter does not carry renders as PLAIN
      * TEXT rather than failing the build.

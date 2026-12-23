@@ -2,6 +2,7 @@ import { createMDX } from "fumadocs-mdx/next";
 import { PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from "next/constants.js";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
@@ -64,9 +65,19 @@ function subPath() {
 }
 const basePath = subPath();
 
+/**
+ * The addresses a phone or a colleague opens `dev` at, once `KSOR_DEV_HOST`
+ * lets them in. Next refuses its own scripts to a page at an address it was not
+ * told of, and there search and the theme button do nothing.
+ */
+const devAddresses = process.env.KSOR_DEV_HOST?.trim()
+  ? Object.values(networkInterfaces()).flatMap((all) => (all ?? []).map(({ address }) => address))
+  : [];
+
 /** @type {import('next').NextConfig} */
 const shared = {
   reactStrictMode: true,
+  allowedDevOrigins: devAddresses,
   // Emit docs/example/index.html rather than docs/example.html — the layout
   // every static file host serves correctly, GitHub Pages included.
   trailingSlash: true,
@@ -103,6 +114,17 @@ const shared = {
  */
 const staticSite = { ...shared, output: "export" };
 
+/** The same question as `forMoreThanPublic` in lib/audience.ts, which this file cannot import. */
+const readersBesidesThePublic = (process.env.KSOR_AUDIENCE ?? "")
+  .split(",")
+  .some((id) => !["", "public"].includes(id.trim()));
+
+/** What its pages say to a search engine, for the addresses that are not pages. */
+const STAY_OUT = {
+  source: "/:path*",
+  headers: [{ key: "x-robots-tag", value: "noindex, nofollow" }],
+};
+
 /**
  * Sign-in on: the same pages, built the same way, and a server for the
  * addresses under `/auth/` and `/api/me/`. Those files end in `.server.ts`, an
@@ -118,6 +140,7 @@ const serverSite = (siteUrl) => ({
   // Written into the build, because a running server may not have instance.md.
   env: { SITE_URL_AT_BUILD: siteUrl, SITE_BASE_PATH_AT_BUILD: basePath },
   headers: async () => [
+    ...(readersBesidesThePublic ? [STAY_OUT] : []),
     {
       // Next.js would let a shared cache keep a page for a year, and a
       // withdrawn document with it. Files under /_next/static are named by

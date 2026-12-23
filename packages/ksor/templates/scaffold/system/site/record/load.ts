@@ -76,6 +76,8 @@ interface Walked {
   readonly symlinks: string[];
 }
 
+const held = (out: Walked): number => out.files.size + out.assets.size + out.symlinks.length;
+
 function walk(abs: string, rel: string, out: Walked): void {
   for (const entry of readdirSync(abs, { withFileTypes: true }).sort((a, b) =>
     a.name < b.name ? -1 : 1,
@@ -86,8 +88,12 @@ function walk(abs: string, rel: string, out: Walked): void {
     if (entry.isSymbolicLink()) {
       out.symlinks.push(childRel);
     } else if (entry.isDirectory()) {
+      const [mark, before] = [out.dirs.length, held(out)];
       out.dirs.push(childRel);
       walk(childAbs, childRel, out);
+      // A folder holding nothing is in no commit, so a clone would not have it,
+      // and published here it would be a section with no page.
+      if (held(out) === before) out.dirs.length = mark;
     } else if (entry.isFile() && /\.(md|yaml)$/.test(entry.name)) {
       out.files.set(childRel, readFileSync(childAbs, "utf8"));
     } else if (entry.isFile()) {

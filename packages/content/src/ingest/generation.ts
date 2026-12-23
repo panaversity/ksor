@@ -16,7 +16,10 @@
 
 import type pg from "pg";
 
+import { LIFECYCLE_ADMITS } from "../lib/lifecycle.js";
+import { some } from "../lib/next-command.js";
 import { TOKEN_TTL_S } from "../lib/snapshot.js";
+import { DENIED_CTE, DENY } from "../lib/takedown.js";
 import { schemaVersion } from "../schema.js";
 
 /** §5 rule 2: snapshot-token TTL (30 min) + 10 min = 40 min from retirement. */
@@ -320,76 +323,100 @@ export async function generationHealth(
   };
 }
 
-/**
- * The node-slug delta of a CANDIDATE generation vs the currently-active one —
- * the CHEAP structural pre-flip guard (no embeds, one query per generation).
- * A catastrophic content DROP (a half-walked tree, an adapter regression) is
- * caught BEFORE the flip serves it. Count-based, so a pure slug RENAME (one
- * removed + one added, net zero) never trips; a real deletion does.
- */
-export interface FlipDelta {
-  readonly priorGeneration: number;
-  readonly priorSlugs: ReadonlySet<string>;
-  readonly newSlugs: ReadonlySet<string>;
+/** A document of one generation, as publishing the next one compares it. */
+export interface PublishedDoc {
+  /** Assistants can read it: approved, in date and not withdrawn. */
+  readonly served: boolean;
+  /** `ksor init` wrote it, and nobody has approved it since. */
+  readonly sample: boolean;
+  /** Differs when anything a reader is given of it does. */
+  readonly print: string;
 }
 
-export function addedSlugs(delta: FlipDelta): string[] {
-  return [...delta.newSlugs].filter((s) => !delta.priorSlugs.has(s)).sort();
+/** What publishing a generation would change, by document id. */
+export interface PublishDelta {
+  /** The generation readers have now; 0 when nothing was ever published. */
+  readonly from: number;
+  readonly before: ReadonlyMap<string, PublishedDoc>;
+  readonly after: ReadonlyMap<string, PublishedDoc>;
 }
 
-export function removedSlugs(delta: FlipDelta): string[] {
-  return [...delta.priorSlugs].filter((s) => !delta.newSlugs.has(s)).sort();
+/** The share of a record that may be gone unasked: 15%, or one page where a page is more than that. */
+export function toleratedLoss(documents: number): number {
+  return documents < 2 ? 0.15 : Math.max(0.15, 1 / documents);
 }
 
-/**
- * Net fractional drop in node count vs the prior generation. Zero when the
- * prior generation is empty (a FIRST ingest has nothing to shrink from) so
- * the guard never trips on it.
- */
-export function shrinkFraction(priorCount: number, newCount: number): number {
-  if (priorCount === 0) return 0;
-  return Math.max(0, priorCount - newCount) / priorCount;
-}
+const ownOf = (docs: ReadonlyMap<string, PublishedDoc>): string[] =>
+  [...docs].filter(([, d]) => !d.sample).map(([id]) => id);
 
 /**
- * True when the corpus shrank by MORE than the tolerated fraction — the flip
- * should be refused unless the drop is explicitly acknowledged. A first
- * ingest is always safe.
+ * The documents that are gone, when they are more of the record than
+ * `tolerated`. It catches a record that was not copied whole before readers
+ * lose it. Counted, so a page that moved is no loss; and without the samples,
+ * which every new owner is told to delete.
  */
-export function shrinkUnsafe(priorCount: number, newCount: number, maxShrink: number): boolean {
-  return priorCount > 0 && shrinkFraction(priorCount, newCount) > maxShrink;
+export function tooMuchGone(
+  delta: PublishDelta,
+  tolerated: number,
+): { readonly gone: readonly string[]; readonly of: number } | null {
+  const own = ownOf(delta.before);
+  // A sample approved by a person since is the owner's now, and not one page more.
+  const kept = ownOf(delta.after).filter((id) => delta.before.get(id)?.sample !== true);
+  const lost = own.length - kept.length;
+  if (lost <= 0 || lost / own.length <= tolerated) return null;
+  return { gone: own.filter((id) => !delta.after.has(id)), of: own.length };
 }
 
-/** Read the node-slug sets of the active generation and the candidate; the caller decides. */
-export async function flipDelta(
+/** What a publish changed for whoever reads it: the sentence it ends with. */
+export function publishedSentence(delta: PublishDelta, generation: number): string {
+  const { before, after } = delta;
+  const read = [...after].filter(([, d]) => d.served);
+  const start = `published generation ${generation}: `;
+  if (delta.from === 0) return `${start}assistants can now read ${read.length} document(s).`;
+  const had = (id: string): boolean => before.get(id)?.served === true;
+  const parts = [
+    ["new", read.filter(([id]) => !had(id))],
+    ["changed", read.filter(([id, d]) => had(id) && before.get(id)?.print !== d.print)],
+    ["gone", [...before].filter(([id, d]) => d.served && after.get(id)?.served !== true)],
+  ] as const;
+  const said = parts
+    .filter(([, docs]) => docs.length > 0)
+    .map(([what, docs]) => `${docs.length} ${what} (${some(docs.map(([id]) => `${id}.md`))})`);
+  return said.length === 0
+    ? `${start}no document that assistants read has changed.`
+    : `${start}${said.join(", ")}. Assistants get this from now on.`;
+}
+
+const PUBLISHED_DOCS_SQL = `
+WITH RECURSIVE g AS (SELECT $3::bigint AS gen), ${DENIED_CTE}
+SELECT n.stable_id AS id, ${LIFECYCLE_ADMITS} AND ${DENY} AS served,
+       COALESCE(n.generated ->> 'by' LIKE 'ksor-starter/%'
+                AND n.approval ->> 'by' LIKE 'ksor-starter/%', false) AS sample,
+       md5(concat_ws(' ', s.content_hash, s.frontmatter)) AS print
+  FROM content_nodes n JOIN g ON n.generation = g.gen
+  LEFT JOIN sources s ON s.node_id = n.node_id AND s.tenant_id = n.tenant_id
+ WHERE n.tenant_id = $1 AND n.corpus_id = $2 AND n.doc_status IS NOT NULL
+ ORDER BY n.stable_id`;
+
+/** Read what the active generation and the candidate hold; the caller decides. */
+export async function publishDelta(
   client: pg.PoolClient,
   opts: { tenantId: string; corpusId: string; newGeneration: number },
-): Promise<FlipDelta> {
+): Promise<PublishDelta> {
   const pointer = await client.query(
     "SELECT active_generation FROM corpora WHERE tenant_id = $1 AND corpus_id = $2",
     [opts.tenantId, opts.corpusId],
   );
-  const raw: unknown = pointer.rows[0]?.active_generation ?? null;
-  const prior = raw === null ? 0 : Number(raw);
-
-  // stable_id, NOT slug: the shrink guard counts NODES, and slugs are unique
-  // only per parent (every section's overview.md shares the slug "overview"),
-  // so a slug count collapses them and hides real node loss (review finding
-  // #7, 2026-08-19). stable_id is the durable per-corpus node identity.
-  const nodesOf = async (generation: number): Promise<ReadonlySet<string>> => {
-    if (generation < 1) return new Set();
-    const res = await client.query(
-      "SELECT stable_id FROM content_nodes WHERE tenant_id = $1 AND generation = $2",
-      [opts.tenantId, generation],
-    );
-    return new Set(res.rows.map((r): string => String(r.stable_id)));
+  const from = Number(pointer.rows[0]?.active_generation ?? 0);
+  const docsOf = async (generation: number): Promise<ReadonlyMap<string, PublishedDoc>> => {
+    const { rows } = await client.query<PublishedDoc & { id: string }>(PUBLISHED_DOCS_SQL, [
+      opts.tenantId,
+      opts.corpusId,
+      generation,
+    ]);
+    return new Map(rows.map(({ id, ...doc }) => [id, doc]));
   };
-
-  return {
-    priorGeneration: prior,
-    priorSlugs: await nodesOf(prior),
-    newSlugs: await nodesOf(opts.newGeneration),
-  };
+  return { from, before: await docsOf(from), after: await docsOf(opts.newGeneration) };
 }
 
 /**

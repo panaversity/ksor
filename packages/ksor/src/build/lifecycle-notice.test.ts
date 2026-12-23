@@ -49,6 +49,7 @@ describe("lifecycleNotice", () => {
       AT,
     );
     expect(text).toContain("2026-09-01T00:00:00.000Z");
+    expect(text).toContain("published files do not change by themselves");
     expect(text).toContain("soon.md");
     expect(text).not.toContain("2030-01-01");
   });

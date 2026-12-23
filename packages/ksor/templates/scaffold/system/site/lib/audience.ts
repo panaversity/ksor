@@ -52,6 +52,13 @@ function readViewer(): readonly string[] {
 }
 
 /**
+ * Is this build for more readers than the public? Then it asks no search engine
+ * in. What keeps other people out is in front of the site; this is for the day
+ * that is missing, or lets a crawler through.
+ */
+export const forMoreThanPublic = (): boolean => viewer().length > 1;
+
+/**
  * What a restricted build calls itself, in the site chrome — so a leaked
  * screenshot of an internal site says which audiences it was built for. The
  * public build says nothing new.

@@ -156,6 +156,14 @@ is not the site or the door — a bundle carries no `llms.txt`, no search index,
 no citations. It is the record, filtered to one viewer, in the format the record
 is already written in.
 
+## When a page is no longer for everyone
+
+If the last committed build had a page for everyone and this one does not, the
+build names it. Changing `ksor.audience` changes files, not what is already out:
+the page stays online until you publish the website again, a server for assistants
+gives it out until the next `refresh`, and earlier copies stay in git. A project that
+is not in git is compared with its last build, so it is told once.
+
 ## When a review is older than the text
 
 A document keeps the trust tier its last review gave it, even if the text is
@@ -175,11 +183,11 @@ returns the document; its `verified.at` is then earlier than its `generated.at`.
 
 ## When the author approved their own text
 
-`ksor build`, `ksor approve` and `ksor ingest` say when the same actor wrote a
-published document and approved it, or was its only reviewer:
+`ksor build` says when the same actor wrote a published document and approved it,
+or was its only reviewer:
 
 ```
-  documents approved or reviewed only by the actor who wrote them, by the names in the record, which are not proof:
+  approved by whoever wrote them, or reviewed by nobody else (the names are the record's, not proof):
     human:you — approved 4, only reviewer of 1
 ```
 

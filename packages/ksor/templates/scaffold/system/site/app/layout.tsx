@@ -6,6 +6,7 @@ import "./global.css";
 // itself rather than through a plugin that brings its own copy.
 import "katex/dist/katex.min.css";
 import type { Metadata } from "next";
+import { forMoreThanPublic } from "@/lib/audience";
 import { appTitle } from "@/lib/shared";
 import { basePath, badgeByUrl } from "@/lib/source";
 import { readStageManifest } from "@/lib/stage-manifest";
@@ -26,7 +27,10 @@ export const metadata: Metadata = {
   // A build that shows drafts (`KSOR_DRAFTS=show`) is a preview, and a static
   // site's pages are open-web artefacts: it says so to every crawler rather
   // than letting a draft be indexed under the record's name (build spec §3).
-  ...(readStageManifest().drafts === "shown" ? { robots: { index: false, follow: false } } : {}),
+  // So does a build for more readers than the public.
+  ...(readStageManifest().drafts === "shown" || forMoreThanPublic()
+    ? { robots: { index: false, follow: false } }
+    : {}),
 };
 
 export default function Layout({ children }: LayoutProps<"/">) {

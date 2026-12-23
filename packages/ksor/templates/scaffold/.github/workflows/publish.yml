@@ -24,6 +24,12 @@ on:
   schedule:
     - cron: "43 2 * * *"
   workflow_dispatch:
+    inputs:
+      # A publish that would take away many documents at once stops and changes nothing.
+      allow_large_removal:
+        description: "Many documents were removed on purpose: publish anyway, this once"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -85,6 +91,8 @@ jobs:
           KSOR_DB_URL: ${{ secrets.KSOR_DB_URL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # Empty unless somebody ticked the box for this run. Repeating a run asks again.
+          KSOR_ALLOW_SHRINK: ${{ inputs.allow_large_removal && github.run_attempt == 1 && '1' || '' }}
         run: pnpm refresh
 
   # A website is files: a document whose `stale_after` or `effective_from`

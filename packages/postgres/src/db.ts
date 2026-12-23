@@ -162,8 +162,8 @@ export function pinnedTlsDsn(dsn: string): string {
 }
 
 /**
- * The one-phrase TLS posture for the boot report. Says what IS, never what
- * might go wrong later — the pin above removed the "might".
+ * The one-phrase TLS posture for the boot report: what ksor will insist on. It
+ * is printed before anything has connected, so it claims no result.
  */
 export function tlsPosture(dsn: string): string | null {
   let url: URL;
@@ -176,8 +176,8 @@ export function tlsPosture(dsn: string): string | null {
   const mode = effectiveSslMode(url);
   if (mode === "disable") return "TLS off (sslmode=disable)";
   if (mode === "no-verify") return "TLS UNVERIFIED (sslmode=no-verify)";
-  if (WEAK_SSLMODES.includes(mode)) return `TLS verified (sslmode=${mode} pinned to verify-full)`;
-  return "TLS verified";
+  if (WEAK_SSLMODES.includes(mode)) return `TLS required (sslmode=${mode} pinned to verify-full)`;
+  return "TLS required";
 }
 
 /**

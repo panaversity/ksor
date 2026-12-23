@@ -7,7 +7,9 @@
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
+  rmdirSync,
   rmSync,
   statSync,
   unlinkSync,
@@ -50,8 +52,10 @@ import {
 import { exitCodes } from "../index.js";
 import { bundleDigest, planBundles, type Bundle } from "./bundles.js";
 import { gitFacts, ignoredGovernance, type GitFacts } from "./git.js";
-import { heldBackNotice } from "./held-back.js";
+import { countLine, heldBackNotice } from "./held-back.js";
+import { keptLock, lockText } from "./kept-lock.js";
 import { lifecycleNotice } from "./lifecycle-notice.js";
+import { narrowedNotice } from "./narrowed-notice.js";
 import { vanishedNotice } from "./vanished-notice.js";
 
 export interface BuildIo {
@@ -103,7 +107,8 @@ export const BUILD_USAGE = `Usage: ksor build [--instance <path>] [--as-of <inst
 Generates every knowledge/**/index.md in memory, runs the record checker, and
 on green writes the indexes whose bytes changed plus build.lock.json — the
 committed record of what was published, from which commit, with which
-toolchain. A refusal (exit 1, slug first on stderr) writes nothing.
+toolchain. Build, then commit both. The lock is left as it is when nothing in
+it but the time is new. A refusal (exit 1, slug first on stderr) writes nothing.
 
   --instance <path>   instance.md, or a directory at or below the record root
                       (default: the nearest ancestor instance.md of the cwd)
@@ -116,7 +121,7 @@ toolchain. A refusal (exit 1, slug first on stderr) writes nothing.
   --bundles           also write one OKF bundle per viewer under
                       .ksor/out/bundles/<viewer>/ — public, and [public, X]
                       for each registered audience X — holding only what that
-                      viewer's machine surfaces publish, with its indexes
+                      viewer's assistants are given, with its indexes
                       regenerated for that tree; any OKF consumer reads it
                       with no ksor in the loop. The lock beside them names
                       the build. The directory is replaced on every run.
@@ -191,8 +196,8 @@ function parseArgs(args: readonly string[]): Parsed | string {
 }
 
 /**
- * What this build can say about the commit it published from — the SAME
- * sentences `ksor ingest` prints, because it is the same missing fact.
+ * What this build can say about the commit it published from — and where
+ * it is missing, the SAME sentences `ksor ingest` prints: it is the same fact.
  *
  * Build used to say `(dirty)` and nothing else, and write `"source_commit":
  * null` into the lock without a word about why (first-hour walkthrough,
@@ -208,7 +213,9 @@ function parseArgs(args: readonly string[]): Parsed | string {
  */
 function provenanceLine(facts: GitFacts, root: string): string {
   if (facts.sourceCommit !== null) {
-    return facts.dirty ? dirtyNotice(facts.sourceCommit) : `source: ${facts.sourceCommit}`;
+    return facts.dirty
+      ? dirtyNotice(facts.sourceCommit)
+      : `source: ${facts.sourceCommit} (the last commit that changed the record)`;
   }
   if (!facts.repository) return provenanceNotice(provenanceGap(root), "build");
   return provenanceNotice(facts.born ? "no-input-commit" : "no-commit", "build");
@@ -454,7 +461,7 @@ export function runBuild(
     dirs: record.dirs,
     privateKeys: result.policy?.privateKeys ?? [],
   });
-  const lock = composeLock({
+  const next = composeLock({
     ksorVersion: options.version,
     sourceCommit: facts.sourceCommit,
     // The build's OWN writes count: an index this run regenerates is published
@@ -502,15 +509,20 @@ export function runBuild(
       files: b.files.size,
     })),
   });
-  const lockText = `${JSON.stringify(lock, null, 2)}\n`;
+  // An instant somebody asked for is always written.
+  const kept = parsed.asOf === null ? keptLock(lockOnDisk, next, result.concepts) : null;
+  const lock = kept ?? next;
 
   // Write only what changed, so a no-op build leaves git quiet.
   for (const rel of pendingIndexes) {
     writeFileSync(path.join(root, rel), result.indexes.get(rel)!);
   }
-  for (const rel of staleIndexes) unlinkSync(path.join(root, rel));
-  if (parsed.bundles) writeBundles(root, bundles, lockText);
-  writeFileSync(lockPath, lockText);
+  for (const rel of staleIndexes) {
+    unlinkSync(path.join(root, rel));
+    removeEmptied(root, path.dirname(rel));
+  }
+  if (parsed.bundles) writeBundles(root, bundles, lockText(lock));
+  if (kept === null) writeFileSync(lockPath, lockText(lock));
 
   const admitted = lock.documents.filter((d) => d.admitted.length > 0).length;
   // Why the count is what it is, and when it stops being true. A build that
@@ -529,27 +541,43 @@ export function runBuild(
   // A withdrawn document has no page either, so no date changes anything for it.
   const notice = lifecycleNotice(
     documents.filter((d) => !d.withdrawn),
-    Date.parse(lock.as_of),
+    asOf,
   );
   const starter = carriesStarterText(record.files.get("instance.md") ?? "") ? STARTER_NOTICE : "";
   const reviews = reviewNotice(result.concepts) + ownApprovalNotice(result.concepts);
-  // The COMMITTED lock where there is one: every build rewrites the file, so
-  // against the file the notice would be gone the second time somebody builds.
-  const before = parseLock(git(root, ["show", `HEAD:./${LOCK_NAME}`]) ?? lockOnDisk ?? "");
+  // The COMMITTED lock, and no other: every build rewrites the file, so against
+  // the file a notice would be gone the second time somebody builds, and what
+  // was never committed was never published. Outside git there is only the file,
+  // which holds what the build before this one published.
+  const last = parseLock(
+    (facts.repository ? git(root, ["show", `HEAD:./${LOCK_NAME}`]) : lockOnDisk) ?? "",
+  );
+  const before = last.ok ? last.lock.documents : [];
   const digests = new Map(lock.documents.map((d) => [d.path, d.sha256]));
   const back = withdrawnElsewhere(root, record.files, denials);
   const said = new Set(back.map((b) => `${b.was}.md`));
   const vanished =
     withdrawnLines(back) +
     vanishedNotice(
-      before.ok ? before.lock.documents.filter((d) => !said.has(`knowledge/${d.path}`)) : [],
+      before.filter((d) => !said.has(`knowledge/${d.path}`)),
       result.concepts.map((c) => ({
         id: c.id,
         sha256: digests.get(`${c.id}.md`) ?? "",
         movedFrom: c.movedFrom,
       })),
       denials,
+      facts.repository,
     );
+  const narrowed = narrowedNotice(
+    before,
+    result.concepts.map((c) => ({
+      id: c.id,
+      audience: c.audience,
+      movedFrom: c.movedFrom,
+      withdrawn: denies(denials, c.id),
+    })),
+    facts.repository,
+  );
   const provenance = provenanceLine({ ...facts, dirty: lock.dirty }, root);
   const bundleText = parsed.bundles
     ? bundlesReport(bundles, viewers)
@@ -566,7 +594,7 @@ export function runBuild(
     wrote: [
       ...pendingIndexes,
       ...(parsed.bundles ? bundles.map((b) => `${BUNDLES_DIR}/${b.viewer}/`) : []),
-      LOCK_NAME,
+      ...(kept === null ? [LOCK_NAME] : []),
     ],
     removed: staleIndexes,
     notices: [
@@ -575,6 +603,7 @@ export function runBuild(
       heldBack,
       notice,
       vanished,
+      narrowed,
       starter,
       reviews,
       bundleText,
@@ -583,7 +612,10 @@ export function runBuild(
       .filter((line) => line !== ""),
   });
   io.out(
-    `ksor build: ${lock.documents.length} document(s), ${admitted} admitted to a machine surface at ${lock.as_of}\n` +
+    `ksor build: ${countLine(
+      lock.documents.map((d) => d.admitted),
+      Object.keys(viewers),
+    )}${parsed.asOf === null ? "" : ` at ${lock.as_of}`}\n` +
       // The LOCK's dirty flag, not the one git reported a moment earlier: this
       // run's regenerated indexes are uncommitted output too, and the line has
       // to describe what was PUBLISHED.
@@ -592,13 +624,21 @@ export function runBuild(
       heldBack +
       notice +
       vanished +
+      narrowed +
       starter +
       reviews +
       `${pendingIndexes.map((w) => `  wrote ${w}\n`).join("")}${staleIndexes.map((r) => `  removed ${r} (its directory earns no index)\n`).join("")}` +
       bundleText +
-      `  wrote build.lock.json — build_id ${lock.build_id}\n`,
+      `  ${kept === null ? "wrote build.lock.json" : "build.lock.json has not changed"} — build_id ${lock.build_id}\n`,
   );
   return 0;
+}
+
+/** The folder a removed index leaves with nothing in it, and each one above it that is then empty. */
+function removeEmptied(root: string, dir: string): void {
+  if (dir === "knowledge" || readdirSync(path.join(root, dir)).length > 0) return;
+  rmdirSync(path.join(root, dir));
+  removeEmptied(root, path.dirname(dir));
 }
 
 /**
@@ -610,7 +650,7 @@ export function runBuild(
  * beside them the way it sits beside `knowledge/` (KSP-001 4.1.2), so the
  * output travels with the provenance that names it.
  */
-function writeBundles(root: string, bundles: readonly Bundle[], lockText: string): void {
+function writeBundles(root: string, bundles: readonly Bundle[], lock: string): void {
   const out = path.join(root, BUNDLES_DIR);
   rmSync(out, { recursive: true, force: true });
   for (const bundle of bundles) {
@@ -620,7 +660,7 @@ function writeBundles(root: string, bundles: readonly Bundle[], lockText: string
       writeFileSync(to, bytes);
     }
   }
-  writeFileSync(path.join(out, LOCK_NAME), lockText);
+  writeFileSync(path.join(out, LOCK_NAME), lock);
 }
 
 /**

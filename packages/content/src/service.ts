@@ -39,6 +39,7 @@ import {
   findDocument,
   MAX_OUTLINE_LIMIT,
   outline as outlineQuery,
+  UnknownSlug,
 } from "./lib/read.js";
 import { codePointLength, windowDocument, type DocumentChunk } from "./lib/windowing.js";
 import { EmptyQueryError as EmbedEmptyQueryError } from "./lib/query-embed.js";
@@ -918,7 +919,14 @@ export async function readDocument(
     ctx.pool,
     inst.tenantId,
     async (client) => {
-      const found = await findDocument(client, scope, slug);
+      // A version this caller may not read the page in, and one that did not
+      // have the page, are one answer: the page as it is now. Telling the two
+      // apart would say that something else was there.
+      const found = await findDocument(client, scope, slug).catch((error: unknown) => {
+        if (pinned === null || !(error instanceof UnknownSlug)) throw error;
+        refreshed = "refreshed (not in that version)";
+        return findDocument(client, { ...scope, pinnedGeneration: null }, slug);
+      });
       // Chunks pin to the generation the resolve saw — a mid-flip re-resolve
       // against active would find nothing (oracle rule, carried).
       const pinnedScope = { ...scope, pinnedGeneration: found.generation };
@@ -934,7 +942,7 @@ export async function readDocument(
     throw new Error(`document ${JSON.stringify(slug)} has no readable content`);
   }
   // An old address leads to the page as it is now, not as it was at the pin.
-  if (pinned !== null && node.generation !== pinned) refreshed = "refreshed (moved)";
+  if (pinned !== null && node.generation !== pinned) refreshed ??= "refreshed (moved)";
 
   // A continuation cursor carries its OWN scope (SCOPEcursor): the
   // window is a position in a SCOPED subset, and nothing else on the wire

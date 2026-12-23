@@ -83,7 +83,7 @@ beforeAll(() => {
 });
 
 describe("ksor build — acceptance 1: the conformant record", () => {
-  it("exits 0, leaves every index as generated, writes a lock; a second run differs only in as_of; --as-of repeated is byte-identical", () => {
+  it("exits 0, leaves every index as generated, writes a lock; a second run writes nothing; --as-of repeated is byte-identical", () => {
     const root = repo();
     const first = build(root);
     expect(first.status, first.stderr).toBe(0);
@@ -117,10 +117,14 @@ describe("ksor build — acceptance 1: the conformant record", () => {
       "2026-08-24T11:00:00Z-bbbbbb",
     ]);
 
+    // Nothing changed but the clock, so git has nothing to show.
+    const written = readFileSync(path.join(root, "build.lock.json"), "utf8");
     const second = build(root);
     expect(second.status, second.stderr).toBe(0);
-    const again = lockOf(root);
-    expect({ ...again, as_of: "" }).toEqual({ ...lock, as_of: "" });
+    expect(readFileSync(path.join(root, "build.lock.json"), "utf8")).toBe(written);
+    expect(second.stdout).toContain(`build.lock.json has not changed — build_id ${lock.build_id}`);
+    const said = JSON.parse(build(root, "--json").stdout);
+    expect(said).toMatchObject({ wrote: [], as_of: lock.as_of, build_id: lock.build_id });
 
     build(root, "--as-of", AS_OF);
     const pinned = readFileSync(path.join(root, "build.lock.json"), "utf8");
@@ -132,6 +136,15 @@ describe("ksor build — acceptance 1: the conformant record", () => {
 
 /** specs/ksor/moved-pages/spec.md §4, against the lock a build before the move committed. */
 describe("ksor build — an address that is gone", () => {
+  it("is not named while no build was ever committed: nothing had been published", () => {
+    const root = repo();
+    build(root);
+    rmSync(path.join(root, "knowledge/policies/board-pay.md"));
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).not.toContain("are gone");
+  });
+
   it("is named on every build until it is dealt with, and so is where its text went", () => {
     const root = repo();
     build(root);
@@ -155,6 +168,66 @@ describe("ksor build — an address that is gone", () => {
     const r = build(root);
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).not.toContain("are gone");
+  });
+});
+
+/** A project nobody put in git publishes too, and the lock on disk is the only account of what. */
+describe("ksor build — outside git", () => {
+  const published = (): string => {
+    const root = repo();
+    rmSync(path.join(root, ".git"), { recursive: true });
+    const doc = path.join(root, "knowledge/policies/board-pay.md");
+    const open = readFileSync(doc, "utf8").replace("audience: [internal]", "audience: [public]");
+    writeFileSync(doc, open);
+    expect(build(root).stdout).toContain("not in a git repository");
+    return root;
+  };
+
+  it("names a page that is gone since the last build", () => {
+    const root = published();
+    rmSync(path.join(root, "knowledge/policies/board-pay.md"));
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("are gone since the last build");
+    expect(r.stdout).toContain("knowledge/policies/board-pay");
+  });
+
+  it("names a page that is no longer public, and promises no copy in git", () => {
+    const root = published();
+    const doc = path.join(root, "knowledge/policies/board-pay.md");
+    const open = readFileSync(doc, "utf8");
+    writeFileSync(doc, open.replace("audience: [public]", "audience: [internal]"));
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("everyone could read at the last build");
+    expect(r.stdout).toContain("policies/board-pay.md — now for internal only");
+    expect(r.stdout).not.toContain("stay in git");
+  });
+});
+
+describe("ksor build — a page that was public and is not now", () => {
+  it("is named, with how long it can still be read; an uncommitted build published nothing", () => {
+    const root = repo();
+    const doc = path.join(root, "knowledge/policies/board-pay.md");
+    const restricted = readFileSync(doc, "utf8");
+    const open = restricted.replace("audience: [internal]", "audience: [public]");
+    expect(open).not.toBe(restricted);
+    const said = "policies/board-pay.md — now for internal only";
+    writeFileSync(doc, open);
+    build(root);
+    writeFileSync(doc, restricted);
+    expect(build(root).stdout).not.toContain(said);
+
+    writeFileSync(doc, open);
+    build(root);
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "published");
+    writeFileSync(doc, restricted);
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain(said);
+    expect(r.stdout).toContain("stays online until you publish the website again");
+    expect(JSON.parse(build(root, "--json").stdout).notices.join("\n")).toContain(said);
   });
 });
 
@@ -239,7 +312,10 @@ describe("ksor build — acceptance 1: the emitted starter", () => {
     expect(r.stdout).toContain("cannot be traced back to a reviewed commit");
     expect(r.stdout).toContain("instance.md still carries the starter text");
     expect(r.stdout, "the remedy, not just the fault").toContain(
-      "fix: commit the record (git add knowledge && git commit) and re-run",
+      "next: commit the record (git add -A && git commit)",
+    );
+    expect(r.stdout, "building before the first commit is the documented order").not.toMatch(
+      /fix:|are gone/,
     );
     // And --strict still says so, by name.
     const strict = build(root, "--as-of", AS_OF, "--strict");
@@ -320,6 +396,30 @@ describe("ksor build — what the public version leaves out", () => {
     expect(r.stdout, "an owner's own instance.md is not the starter's").not.toContain("starter");
     const { notices } = JSON.parse(build(root, "--json").stdout) as { notices: string[] };
     expect(notices.join("\n")).toContain("welcome.md — draft");
+  });
+});
+
+describe("ksor build — build, then commit, then leave git quiet", () => {
+  it("records the commit on the build after it, once", () => {
+    const root = repo();
+    const commit = (message: string): void => {
+      git(root, "add", "-A");
+      git(root, "commit", "-q", "-m", message);
+    };
+    const doc = path.join(root, "knowledge/welcome.md");
+    writeFileSync(doc, `${readFileSync(doc, "utf8")}\nOne more line.\n`);
+    build(root);
+    expect(lockOf(root).dirty).toBe(true);
+    commit("an edit and the build of it");
+    const edited = git(root, "rev-parse", "HEAD");
+
+    build(root);
+    expect(lockOf(root)).toMatchObject({ dirty: false, source_commit: edited });
+    commit("the lock that names it");
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(git(root, "status", "--porcelain")).toBe("");
+    expect(lockOf(root).source_commit).toBe(edited);
   });
 });
 
@@ -531,6 +631,18 @@ describe("ksor build — acceptance 3: refusals write nothing", () => {
     expect(r.stdout).toContain("knowledge/index.md");
   });
 
+  it("a folder whose last document is gone goes with its index page", () => {
+    const root = repo();
+    mkdirSync(path.join(root, "knowledge/surfaces/deep"), { recursive: true });
+    for (const rel of ["surfaces", "surfaces/deep"]) {
+      writeFileSync(path.join(root, "knowledge", rel, "index.md"), "# Surfaces\n");
+    }
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("removed knowledge/surfaces/index.md");
+    expect(existsSync(path.join(root, "knowledge/surfaces"))).toBe(false);
+  });
+
   it("a dirty input is refused only under --strict (ksor-build-dirty), and stamped otherwise", () => {
     const root = repo();
     writeFileSync(path.join(root, "knowledge/extra.md"), VALID.files["knowledge/welcome.md"]!);
@@ -541,12 +653,13 @@ describe("ksor build — acceptance 3: refusals write nothing", () => {
     const loose = build(root);
     expect(loose.status, loose.stderr).toBe(0);
     expect(lockOf(root).dirty).toBe(true);
-    // What the lock's `dirty: true` MEANS, said once, where the reader is.
-    // The stamp used to be the word `(dirty)` appended to the summary line,
-    // defined in no human-facing document (first-hour walkthrough, 2026-08-26).
-    expect(loose.stdout, loose.stdout).toContain(`source: ${lockOf(root).source_commit} (dirty)`);
-    expect(loose.stdout).toContain("does not contain the bytes this build published");
-    expect(loose.stdout).toContain("fix: commit the inputs");
+    // What the lock's `dirty: true` MEANS, where the reader is, and never as a
+    // fault: build, then commit, is the order the documents give.
+    expect(loose.stdout, loose.stdout).toContain(
+      `source: ${lockOf(root).source_commit} (the last commit that changed the record), plus changes that are not committed yet`,
+    );
+    expect(loose.stdout).toContain("next: commit them with build.lock.json");
+    expect(loose.stdout).not.toContain("fix:");
   });
 
   /**
@@ -1605,7 +1718,7 @@ describe("ksor build says what its own snapshot will stop being true", () => {
     expect(r.status).toBe(0);
     // The EARLIEST future instant in the fixture: effective_from before stale_after.
     expect(r.stdout, r.stdout).toContain("at 2026-09-01T00:00:00.000Z");
-    expect(r.stdout, r.stdout).toMatch(/cannot re-decide itself/);
+    expect(r.stdout, r.stdout).toContain("published files do not change by themselves");
   });
 
   it("reports a document already past its stale_after, and still exits 0", () => {

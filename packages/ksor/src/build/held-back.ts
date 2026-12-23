@@ -26,6 +26,24 @@ export function capped(lines: readonly string[]): string[] {
   return more <= 0 ? [...lines] : [...lines.slice(0, LISTED), `    … and ${more} more`];
 }
 
+/**
+ * How many documents each kind of reader gets, everyone first. One total used
+ * to count a restricted page beside the public ones, so restricting a page
+ * looked as if it had done nothing.
+ */
+export function countLine(
+  /** Per document, the readers it is published for (`documents[].admitted` in the lock). */
+  admitted: readonly (readonly string[])[],
+  viewers: readonly string[],
+): string {
+  const count = (viewer: string): number => admitted.filter((a) => a.includes(viewer)).length;
+  return [
+    `${admitted.length} document(s)`,
+    `${count("public")} approved and current for everyone`,
+    ...viewers.filter((v) => v !== "public").map((v) => `${count(v)} for ${v}`),
+  ].join(", ");
+}
+
 /** The strongest reason alone: a withdrawn draft is withdrawn. */
 function reason(doc: HeldBackDoc, drafts: Drafts): string | null {
   if (doc.withdrawn) return "withdrawn in .ksor/takedowns.yaml";

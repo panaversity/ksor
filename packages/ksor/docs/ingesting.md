@@ -24,7 +24,7 @@ Both, and they are not alternatives — one contains the other.
 |                | makes correct                                                                       | needs a database |
 | -------------- | ----------------------------------------------------------------------------------- | ---------------- |
 | `ksor build`   | the **site** — checks the record, regenerates the indexes, writes `build.lock.json` | no               |
-| `ksor ingest`  | the **agent door** — embeds, loads Postgres, flips a generation                     | yes              |
+| `ksor ingest`  | the **agent server** — stores the text and publishes it                             | yes              |
 | `pnpm refresh` | both, in order: `ksor build` → `ksor ingest --flip` → `ksor gc`                     | yes              |
 
 `pnpm refresh` is the scaffold's script and the one to reach for by hand — it
@@ -40,7 +40,7 @@ created for you.
 
 |                      | what                                                                                                                                                                                     | how                                                                                                                                     |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| **The corpus**       | `knowledge/` at your repo root — CommonMark `.md`, one document per file, in the KSoR Profile of OKF: `type`, `title`, `description`, `status` and `ksor.audience` in frontmatter        | `pnpm check` validates it and explains any violation; `ksor build` must have written a current `build.lock.json` before ingest will run |
+| **The corpus**       | `knowledge/` at your repo root — Markdown `.md`, one document per file, in the KSoR Profile of OKF: `type`, `title`, `description`, `status` and `ksor.audience` in frontmatter          | `pnpm check` validates it and explains any violation; `ksor build` must have written a current `build.lock.json` before ingest will run |
 | **The database**     | Postgres with **pgvector 0.8.0 or newer** — `CREATE EXTENSION vector;`                                                                                                                   | any managed host; the DDL below needs a role that can create tables                                                                     |
 | **The provider key** | `GEMINI_API_KEY` — the default embedding provider is `gemini-embedding-001`. Declaring `embedding.provider: openai` reads `OPENAI_API_KEY` instead: each provider names its own variable | [aistudio.google.com](https://aistudio.google.com/apikey); free tier — embedding input is free of charge                                |
 | **The DSN**          | `KSOR_DB_URL`, named by `instance.md`'s `database.dsn_env`                                                                                                                               | already named by `instance.md`'s `database:` block                                                                                      |
@@ -133,15 +133,17 @@ Three consequences worth knowing:
 - **An unchanged record costs nothing at all.** Ingest compares what it just
   read against the generation already serving and, when they are identical at
   the same commit, consumes no generation and writes no rows:
-  `unchanged — generation N already serves this corpus`.
+  `unchanged — nothing to publish: assistants already get exactly this (generation N)`.
 - **Reordering is free.** Changing `order:` frontmatter re-ingests with no
   embedding at all; only the ordering moved.
 
-A flip that would drop more than `KSOR_MAX_SHRINK` of the record (default
-`0.15`, i.e. 15%) **refuses**, and the previous generation keeps serving. When a
-large deletion is intended, say so for that one run:
-`KSOR_ALLOW_SHRINK=1 pnpm refresh`. Do not keep it in `.env`, where it would switch
-the check off for every later publish.
+**Publishing stops when more than 15% of the documents are gone, not counting the
+samples that came with the project; one deleted page never stops it unless it was
+most of the record.** Readers keep what they had. When you did mean to delete them,
+say so for that one run: `KSOR_ALLOW_SHRINK=1 pnpm refresh`. Do not keep that in
+`.env`, where it would switch the check off for every later publish. To choose
+another share, set `KSOR_MAX_SHRINK` (`0.15` is 15%). It is then kept to exactly, for
+one page too.
 
 ## Undoing a publish
 
@@ -150,7 +152,7 @@ without embedding anything:
 
 ```sh
 pnpm exec ksor rollback --instance instance.md                             # what readers would gain, lose, and get in an older version
-pnpm exec ksor rollback --instance instance.md --apply --actor human:<you>  # do it
+pnpm exec ksor rollback --instance instance.md --apply --actor human:<you>  # do it; .ksor/governance.yaml says who may
 ```
 
 The next request is answered from the older generation. Then **put the record
@@ -321,6 +323,10 @@ tables.
   agents get the new text while your website stays on its last good build. The
   `Full build` job in `validate.yml` finds this on a pull request; a push straight
   to `main` is not covered.
+- **It stops when many documents are gone at once**
+  ([why](#what-a-generation-is)). If you deleted them on purpose, open **Actions**, then
+  **Publish knowledge**, then **Run workflow**, and tick "Many documents were removed on
+  purpose". It holds for that run only.
 - **It publishes `main` as it is when it runs**, never another branch, and never
   an older commit when an old run is repeated.
 - **So the branch must be called `main`.** A project made before 0.0.76 may be on
@@ -426,20 +432,36 @@ questions are still embedded, so the embedding provider's own key
 (`GEMINI_API_KEY` or `OPENAI_API_KEY`, whichever `embedding.provider` names) is
 still required — only the question synthesis is skipped.
 
-Write your own in-corpus questions, one per line, and pass them:
+**With your own questions** it is better. Write two files, one question on a line. The
+first holds six to ten questions your record answers, in the words people would use:
 
-```sh
-pnpm exec ksor calibrate --instance instance.md --queries-file questions.txt
+```
+# questions.txt
+How many working days of leave do I get a year?
+Within how many days can a customer return an unused item?
 ```
 
-Six to ten real questions is enough. They should be things this record answers,
-in the words someone would actually ask — the floor is set by the WEAKEST of
-them, so a vague question drags it down and a question the record does not
-answer invalidates the measurement. The door is recorded beside the number
-(`door: queries-file`), because floors from the two doors are measured against
-different distributions and must never be compared as interchangeable.
+The second holds questions somebody might well ask you and your record does **not**
+answer. Close ones are worth the most:
 
-Either way it ends with a block to paste into **`instance.md`**'s frontmatter,
+```
+# outside.txt
+How long is parental leave after a birth?
+Do we deliver to Ireland on Saturdays?
+```
+
+```sh
+pnpm exec ksor calibrate --instance instance.md --queries-file questions.txt --ooc-file outside.txt
+```
+
+- **The weakest question in the first file sets the floor.** A vague one drags it down, and
+  one your record does not answer spoils the measurement.
+- **Without `--ooc-file`** it uses twenty questions of its own, about things like pizza and
+  the weather. Those cannot show whether it can tell a close question from one you answer.
+- **The number carries `door: queries-file`.** Never compare it with one measured the other
+  way.
+
+Either way it says first what it found, then gives a block to paste into **`instance.md`**'s frontmatter,
 exactly as printed — the floor, the measurement recorded beside it as a comment, and
 `floor_digest`, the digest of the retrieval predicate the floor was measured
 through. Paste it, commit, and restart `ksor serve`: the floor is read at boot.
@@ -469,7 +491,7 @@ two choices:
 **Never copy a floor from another corpus.** The number means nothing away from
 the corpus and embedding space it was measured in.
 
-To get a floor, read what it names underneath: it lists
+To get a floor, read what it names next: it lists
 the out-of-corpus probes that scored at or above your weakest in-corpus
 question. Usually one of them is a question your record actually answers, and it
 belongs on the in-corpus side — moving it separates the measurement. Sometimes
@@ -561,8 +583,7 @@ reply it got, or [send the search yourself](./deploying.md#verifying-a-deploymen
 
 3. **It has the document and still declines: look at the floor.** The reply shows
    both numbers, `gate.floor` and `top_cosine`. If the question is a fair one, add it
-   to a file of real questions and measure again with
-   `pnpm exec ksor calibrate --instance instance.md --queries-file questions.txt`.
+   to your [file of questions](#turning-the-abstention-gate-on) and measure again.
    Do not lower the number by hand: it is also what makes the server refuse a
    question your record does not answer.
 
@@ -574,12 +595,12 @@ reply it got, or [send the search yourself](./deploying.md#verifying-a-deploymen
 Withdrawing is for a text nobody may see any more, such as after a legal request.
 Three other things look like it and are not:
 
-| what you want                  | do this                                                                                                 |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| nobody may read it from now on | a takedown: this section                                                                                |
-| a newer document replaces it   | `status: deprecated` with `ksor.superseded_by`. People still find the page, marked; agents no longer do |
-| only some people may read it   | change `ksor.audience`, then publish and rebuild the site                                               |
-| the last publish was a mistake | [undo the publish](#undoing-a-publish)                                                                  |
+| what you want                  | do this                                                                                                                      |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| nobody may read it from now on | a takedown: this section                                                                                                     |
+| a newer document replaces it   | `status: deprecated` with `ksor.superseded_by`. People still find the page, marked; agents no longer do                      |
+| only some people may read it   | change `ksor.audience`, then `pnpm refresh`, and build and replace the website. Until then everybody can still open the page |
+| the last publish was a mistake | [undo the publish](#undoing-a-publish)                                                                                       |
 
 A takedown is a committed ledger entry FIRST and a database row second, written
 in one act — so it reaches the door immediately and the site at its next build,
@@ -590,8 +611,11 @@ pnpm exec ksor takedown --instance instance.md <stable-id> \
   --reason "legal request 2026-08" --actor human:j.smith
 ```
 
-**Then build the website and replace the old files with the new ones.** Files copied
-over the old ones leave the page online
+**No agent server yet? Add `--file-only`.** Without it the command stops when
+`KSOR_DB_URL` is not set, because a server you do have would go on giving the text out.
+
+**Then commit, run `pnpm refresh`, build the website and replace the old files with the new
+ones.** Files copied over the old ones leave the page online
 ([why](./deploying.md#the-website-on-any-static-host)). Open its old address: it must
 say "not found".
 

@@ -1,7 +1,7 @@
 /**
  * Naming the probes that held a calibration open.
  *
- * See overlap.ts for why this is not in `renderReport`: that function's output is
+ * See overlap.ts for why this is not in `math.ts`: what that renders is
  * pinned byte-exact to the Python oracle's, and operator guidance should not
  * require regenerating a captured fixture to improve.
  */
@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildReport } from "./math.js";
-import { overlapAdvice, overlappingProbes, plainResult } from "./overlap.js";
+import { calibrationText, overlapAdvice, overlappingProbes, plainResult } from "./overlap.js";
 
 const meta = {
   generation: 1,
@@ -45,7 +45,40 @@ describe("the plain result, printed first", () => {
       ["public"],
     );
     expect(clean).toMatch(/^result: a floor was found/);
+    expect(clean).toContain("0.680 or more");
+    expect(clean).toContain("0.400 or less");
     expect(clean).toContain("(public)");
+  });
+
+  // The two warnings that keep a flattering measurement from being pasted as it
+  // is stand before the block, in plain words.
+  it("says when the questions were not the owner's own", () => {
+    const made = { ...meta, door: "synthesized" as const, oocSource: "built-in" as const };
+    const at = new Date("2026-08-22T00:00:00Z");
+    const text = plainResult(buildReport(DETAIL, made, 0.95, at), ["public"]);
+    expect(text).toContain("--queries-file");
+    expect(text).toContain("--ooc-file");
+    expect(plainResult(reportOf(DETAIL), ["public"])).not.toContain("-file");
+  });
+});
+
+describe("the order of the whole output", () => {
+  const inOrder = (text: string, parts: readonly string[]): void => {
+    const at = parts.map((p) => text.indexOf(p));
+    expect(at, text).not.toContain(-1);
+    expect(at, text).toEqual([...at].sort((a, b) => a - b));
+  };
+
+  it("is the result, the block to paste, then the statistics", () => {
+    const clean = DETAIL.map((d) => (d.in_corpus ? d : { ...d, score: 0.4 }));
+    const text = calibrationText(reportOf(clean), ["public"], "8bfb07d0e6f5");
+    inOrder(text, ["result: a floor", "retrieval:", "floor_digest: 8bfb07d0e6f5\n\n", "AURC"]);
+  });
+
+  it("names the questions that overlap before what to do without a floor", () => {
+    const text = calibrationText(reportOf(DETAIL), ["public"], "8bfb07d0e6f5");
+    const parts = ["NO usable floor", "which vector database", "uncalibrated\n\n", "AURC"];
+    inOrder(text, parts);
   });
 });
 

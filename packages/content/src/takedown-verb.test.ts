@@ -7,13 +7,14 @@
 
 import { describe, expect, it } from "vitest";
 
-import type { Denial, TreeShape } from "./record/ledger.js";
+import { parseLedger, type Denial, type TreeShape } from "./record/ledger.js";
 import { parsePolicy, type Policy } from "./record/policy.js";
 import {
   authorizeActor,
   buildAhead,
   checkActorNamed,
   checkMovedTarget,
+  checkNotLifted,
   decideExpected,
   decideRowStep,
   planTakedown,
@@ -356,6 +357,19 @@ describe("what a denial names must be there, or be said to be gone", () => {
     ).not.toMatch(/policies|guides|archive/);
   });
 
+  it("a name that is the start of a longer one, or the longer one, is a near miss too", () => {
+    const near = (typed: string): string => {
+      const d = decideExpected(
+        { kind: "deny", stableId: `knowledge/${typed}`, scope: "node", alreadyRemoved: false },
+        { documentIds: new Set(["shop/price-list-2025", "shop/hours"]), dirs: new Set() },
+      );
+      return d.ok ? "" : d.refusal.fix;
+    };
+    expect(near("price-list")).toContain("the closest: knowledge/shop/price-list-2025");
+    expect(near("shop/price-list-2025-final")).toContain("knowledge/shop/price-list-2025");
+    expect(near("ho"), "two letters begin too many names").not.toContain("the closest");
+  });
+
   it("the same rule for a folder, and says which of the two it is", () => {
     const slip = deny("knowledge/polices", { scope: "subtree" });
     expect(!slip.ok && slip.refusal.slug).toBe("ksor-takedown-unmatched");
@@ -434,6 +448,32 @@ describe("a denial of an address its page has left", () => {
     const left = deny("knowledge/policies/refunds");
     expect(!left.ok && left.refusal.slug).toBe("ksor-takedown-moved");
     expect(deny("knowledge/policies/gone")).toMatchObject({ ok: true, expected: "removed" });
+  });
+});
+
+describe("lifting an entry somebody lifted already", () => {
+  const T = "2026-12-01T00:00:00Z";
+  const entry = (id: string, rest: string): string =>
+    `- { id: ${id}, by: "human:ciso", at: "${T}", ${rest} }\n`;
+  const denial = (id: string): string =>
+    entry(id, 'stable_id: "knowledge/pay", scope: node, expected: present, reason: "wrong"');
+  const refusal = (text: string): ReturnType<typeof checkNotLifted> => {
+    const parsed = parseLedger(text, ".ksor/takedowns.yaml");
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.refusals));
+    const first = parsed.ledger.entries.find((e): e is Denial => e.kind === "denial")!;
+    return checkNotLifted(first, parsed.ledger);
+  };
+  const lifted = denial("first") + entry("lift", "revokes: first");
+
+  it("points at a server that has not heard of the lift", () => {
+    expect(refusal(denial("first"))).toBeNull();
+    expect(refusal(lifted)?.fix).toContain("ksor takedown --apply");
+  });
+
+  it("names the entry that withdraws the page now, and blames no server", () => {
+    const fix = refusal(lifted + denial("second"))?.fix;
+    expect(fix).toContain("ksor takedown --actor <who> --revoke second");
+    expect(fix, "the server withholds it because it should").not.toContain("--apply");
   });
 });
 

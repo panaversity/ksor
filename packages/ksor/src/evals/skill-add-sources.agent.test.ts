@@ -312,7 +312,7 @@ function grade(
       ? null
       : run(process.execPath, [VERIFY, path.join(FIXTURES, kase.extraction), doc], root);
   const verifySaw =
-    verify === null ? "(no document)" : verify.stdout.trim().replaceAll("\n", ", ") || "0 missing";
+    verify === null ? "(no document)" : verify.stdout.trim().replaceAll(/\n */g, " ");
 
   if (kase.outcome === "refused") {
     return refusalGates(

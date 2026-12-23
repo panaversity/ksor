@@ -32,3 +32,9 @@ export function projectScript(
 export function provisionStep(): string {
   return projectScript("provision", "ksor schema --instance . --apply && ksor grant --instance .");
 }
+
+/** The first few names, and how many more. */
+export function some(names: readonly string[]): string {
+  const shown = names.slice(0, 10).join(", ");
+  return names.length > 10 ? `${shown}, and ${names.length - 10} more` : shown;
+}

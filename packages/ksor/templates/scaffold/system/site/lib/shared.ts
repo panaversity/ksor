@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { forMoreThanPublic } from "./audience";
 import { governanceVisible } from "./governance";
 import { splitFrontmatter } from "../record/frontmatter";
 
@@ -188,9 +189,12 @@ export function recordVersion(): string {
 /**
  * Where people read this record: `site.url` in instance.md. Null until the
  * owner declares it, and never guessed — a sitemap's addresses must be
- * absolute, and a made-up origin would send a crawler somewhere else.
+ * absolute, and a made-up origin would send a crawler somewhere else. Null too
+ * in a build for more readers than the public: `site.url` is where the public
+ * site is, and an address there would take a reader of this one away from it.
  */
 export function siteUrl(): URL | null {
+  if (forMoreThanPublic()) return null;
   const site = instanceData["site"];
   if (typeof site !== "object" || site === null) return null;
   const value = (site as Record<string, unknown>)["url"];

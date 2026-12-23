@@ -11,6 +11,8 @@
  */
 import { execFileSync } from "node:child_process";
 
+import { INPUTS } from "../record/git-ledger.js";
+
 /**
  * The commit the corpus was ingested from, resolved from git when the tree is
  * in a repository.
@@ -58,13 +60,13 @@ export const PROVENANCE_GAPS = [
 
 export type ProvenanceGap = (typeof PROVENANCE_GAPS)[number];
 
-export function provenanceGap(knowledgeDir: string | undefined): ProvenanceGap {
-  if (knowledgeDir === undefined) return "not-asked";
+export function provenanceGap(root: string | undefined): ProvenanceGap {
+  if (root === undefined) return "not-asked";
   const run = (args: readonly string[]): { ok: boolean; out: string } => {
     try {
       return {
         ok: true,
-        out: execFileSync("git", ["-C", knowledgeDir, ...args], {
+        out: execFileSync("git", ["-C", root, ...args], {
           encoding: "utf8",
           stdio: ["ignore", "pipe", "ignore"],
         }).trim(),
@@ -104,7 +106,7 @@ export function provenanceNotice(
     case "no-commit":
       return (
         `source: unspecified — knowledge/ is in a git repository with no commits yet, ${why}.\n` +
-        "  fix: commit the record (git add knowledge && git commit) and re-run"
+        `  next: commit the record (git add -A && git commit). The ${offersSourceCommit ? "publish" : "build"} after that records the commit.`
       );
     case "no-repo":
       // TWO causes, and only one of them is "you never made a repository".
@@ -146,50 +148,40 @@ export function provenanceNotice(
   }
 }
 
-export function detectSourceCommit(knowledgeDir: string | undefined): string {
-  if (knowledgeDir === undefined) return "unspecified";
-  try {
-    const head = execFileSync("git", ["-C", knowledgeDir, "rev-parse", "HEAD"], {
+export function detectSourceCommit(root: string): string {
+  const git = (...args: string[]): string =>
+    execFileSync("git", ["-C", root, ...args], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
+  try {
+    // HEAD, and not the last commit that touched the record, which is what the
+    // lock holds: a monitor compares this with the branch to see whether
+    // publishing has stopped (docs/deploying.md).
+    const head = git("rev-parse", "HEAD");
     if (!/^[0-9a-f]{40}$/.test(head)) return "unspecified";
     // A dirty tree did NOT produce that commit; say so rather than citing a
-    // commit whose bytes differ from what was just ingested.
-    // Path-scoped: a dirty file elsewhere in the repository says nothing about
-    // whether the RECORD that was ingested matches the commit (review of PR #43).
-    const dirty = execFileSync("git", ["-C", knowledgeDir, "status", "--porcelain", "--", "."], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    return dirty === "" ? head : `${head}-dirty`;
+    // commit whose bytes differ from what was just ingested. Only the record's
+    // own files count: one elsewhere in the repository says nothing about
+    // whether what was ingested matches the commit (review of PR #43).
+    const changed = git("status", "--porcelain", "--untracked-files=all", "--", ...INPUTS);
+    return changed === "" ? head : `${head}-dirty`;
   } catch {
     return "unspecified";
   }
 }
 
 /**
- * What a `dirty` stamp MEANS, for the reader who has one.
+ * What `dirty: true` in `build.lock.json` MEANS, said by `ksor build`.
  *
- * `build.lock.json` records `dirty: true` and the summary line used to append
- * the bare word `(dirty)` — which no document this project ships defines. The
- * commit IS named here, and that is exactly why the sentence is owed: a lock
- * naming a commit whose bytes are not what was published is the one shape of
- * this record that looks like provenance and is not.
+ * The commit is named, and that is why the rest is owed: a lock naming a commit
+ * that does not hold what was published looks like provenance and is not. It is
+ * no fault either, because build and then commit is the documented order, so it
+ * says what comes next and not what to fix.
  */
-export function dirtyNotice(commit: string, subject: "generation" | "build" = "build"): string {
-  // `--strict` is a `ksor build` flag, and this function takes the same
-  // `subject` its sibling does — so a `generation` caller would have printed an
-  // ingest reader a build command, or invited them to try `ksor ingest
-  // --strict` and get `error: bad-args`. Latent today (only `build` calls it),
-  // and named here rather than left for whoever adds the second caller: the
-  // same defect in `provenanceNotice` was NOT latent and reached a shipped
-  // message.
-  const strict =
-    subject === "build" ? "; `ksor build --strict` refuses this state instead of stamping it" : "";
+export function dirtyNotice(commit: string): string {
   return (
-    `source: ${commit} (dirty) — an input differs from that commit, so it does not contain ` +
-    `the bytes this ${subject} published.\n` +
-    `  fix: commit the inputs (git add -A && git commit) and re-run${strict}`
+    `source: ${commit} (the last commit that changed the record), plus changes that are not committed yet, so that commit does not hold everything this build published.\n` +
+    "  next: commit them with build.lock.json (git add -A && git commit). The build after that records the new commit."
   );
 }

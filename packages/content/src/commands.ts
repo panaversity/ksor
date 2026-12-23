@@ -22,7 +22,6 @@ import { connectionProblem, dsnProblem } from "@panaversity/ksor-postgres";
 
 import { contentPool, ContentStoreError, INGEST_ROLE, runAuditRead, runIngest } from "./db.js";
 import { assertGovernanceServable } from "./governance-gate.js";
-import { flip } from "./ingest/generation.js";
 import {
   parseInstance,
   InstanceParseError,
@@ -81,11 +80,12 @@ import { loadRecord, resolveInstanceDir, type LoadedRecord } from "./record/load
 import { movesIn } from "./record/moved.js";
 import { conceptIdOf } from "./record/profile.js";
 import type { Refusal } from "./record/refusal.js";
-import { parsePolicy } from "./record/policy.js";
+import { parsePolicy, type Policy } from "./record/policy.js";
 import {
   authorizeActor,
   buildAhead,
   checkActorNamed,
+  checkNotLifted,
   decideExpected,
   decideRowStep,
   planTakedown,
@@ -98,12 +98,11 @@ import {
   providerKeyEnv,
 } from "./lib/providers/registry.js";
 import { ProviderKeyRejectedError, type EmbeddingProvider } from "./lib/embedding.js";
-import { howToSet, provisionStep } from "./lib/next-command.js";
+import { howToSet, provisionStep, some } from "./lib/next-command.js";
 import { ManifestError } from "./ingest/manifest.js";
-import { buildGeneration, flipRefusal, RecordRefused, type BuildReport } from "./ingest/build.js";
+import { buildGeneration, publish, RecordRefused, type BuildReport } from "./ingest/build.js";
 import { checkEmbeddingSpace } from "./lib/space.js";
 import { parseQueriesFile, runCalibration } from "./calibrate/run.js";
-import { renderReport } from "./calibrate/math.js";
 import { quotaRemedy } from "./calibrate/quota.js";
 import {
   DRIFT_LIMIT,
@@ -114,12 +113,17 @@ import {
 } from "./calibrate/drift.js";
 import { GATE_PREDICATE_DIGEST } from "./lib/search.js";
 import { widestViewer } from "./lib/policy-row.js";
-import { overlapAdvice, plainResult } from "./calibrate/overlap.js";
+import { calibrationText } from "./calibrate/overlap.js";
 import { detectSourceCommit, provenanceGap, provenanceNotice } from "./lib/provenance.js";
 import { GeminiTextGenerator } from "./lib/providers/gemini.js";
 import { expireReaderLog } from "./ingest/expire-log.js";
 import { runGc } from "./ingest/gc.js";
-import { applyRollback, assertRollbackAllowed, planRollback } from "./ingest/rollback.js";
+import {
+  applyRollback,
+  assertRollbackAllowed,
+  checkRollbackActor,
+  planRollback,
+} from "./ingest/rollback.js";
 import { isIndividualActor } from "./record/actor.js";
 
 const REFUSED = 1;
@@ -182,8 +186,9 @@ Usage:
       searches and reads only, never who published or withdrew what.
   ksor rollback --instance PATH [--apply --actor ACTOR]
       Serve the previous generation again. Without --apply it prints what
-      readers would gain and lose, and changes nothing. Takedowns stay in
-      force. The record that was rolled back is held: ingest refuses to publish
+      readers would gain and lose, and changes nothing. ACTOR is somebody
+      .ksor/governance.yaml lets withdraw, or approve, any page. Takedowns stay
+      in force. The record that was rolled back is held: ingest refuses to publish
       it again unchanged, until it is edited or --republish says to.
 
 --instance PATH is an instance.md, or a directory at or below the record
@@ -580,12 +585,11 @@ async function ingestCommand(args: string[]): Promise<number> {
   // resolve the instance correctly and then take the record root from
   // `dirname(".")` — the record's PARENT, which reads as an empty record.
   const recordRoot = dirname(resolve(instancePathOf(values.instance!)));
-  const knowledgeDir = join(recordRoot, "knowledge");
   // Resolved once and REPORTED: this is the last link in the provenance chain
   // (answer -> passage -> document -> generation -> commit -> reviewed source).
   // Leaving it silent is how every adopter shipped "unspecified" without
   // noticing the chain terminated one link early.
-  const sourceCommit = values["source-commit"] ?? detectSourceCommit(knowledgeDir);
+  const sourceCommit = values["source-commit"] ?? detectSourceCommit(recordRoot);
   const dsn = resolveDsn(instance);
   if (typeof dsn === "number") return dsn;
   const provider = composeProvider(instance);
@@ -664,18 +668,15 @@ async function ingestCommand(args: string[]): Promise<number> {
     // generation consumed, nothing embedded. Re-running ingest is the ordinary
     // refresh loop, so an unedited record must cost nothing to re-ingest.
     process.stdout.write(
-      `ingest: unchanged — generation ${report.generation} already serves this corpus\n`,
+      `ingest: unchanged — nothing to publish: assistants already get exactly this (generation ${report.generation})\n`,
     );
     return 0;
   }
   process.stdout.write(
     sourceCommit === "unspecified"
-      ? provenanceNotice(provenanceGap(knowledgeDir)) + "\n"
-      : `source: ${sourceCommit}\n`,
-  );
-  process.stdout.write(
-    `ingest: generation ${report.generation} — ${report.nodes} nodes, ${report.chunks} chunks; ` +
-      `embedded ${report.embedded}, carried ${report.carried}, failed ${report.failed}\n`,
+      ? provenanceNotice(provenanceGap(recordRoot)) + "\n"
+      : `source: ${sourceCommit.replace("-dirty", "")} (the newest commit here)` +
+          `${sourceCommit.endsWith("-dirty") ? ", plus changes that are not committed yet" : ""}\n`,
   );
   // SAY what will not be found. A chunk classified as navigation is stored,
   // embedded and readable — and excluded from every retrieval arm. Since
@@ -736,44 +737,27 @@ async function ingestCommand(args: string[]): Promise<number> {
     );
   }
 
-  // Governance is clean, so activate — the act the caller asked for, performed
-  // only after everything that could refuse it has run.
-  //
-  // The shrink guard runs HERE, in the same transaction as the flip, because
-  // this command is now the only thing that flips. It used to live inside
-  // `buildGeneration`'s flip branch, and moving the flip out of the build to
-  // put the governance gate ahead of it silently retired the guard on this
-  // path: a record that lost 80% of its documents published without a word
-  // (found live 2026-08-21). One decision, `flipRefusal`, shared by both.
-  if (values.flip === true && !report.unchanged) {
-    const refusal = await withPool(dsn, (pool) =>
-      runIngest(pool, instance.tenantId, async (client) => {
-        const stop = await flipRefusal(client, {
-          tenantId: instance.tenantId,
-          corpusId: instance.corpusId,
-          newGeneration: report.generation,
-          force: false,
-          log: (line) => process.stdout.write(line + "\n"),
-        });
-        if (stop !== null) return stop;
-        await flip(client, {
-          tenantId: instance.tenantId,
-          corpusId: instance.corpusId,
-          toGeneration: report.generation,
-        });
-        return null;
-      }),
-    );
-    if (refusal !== null) return refuse("ksor-shrink-guard", refusal);
-    process.stdout.write(`FLIPPED active generation -> ${report.generation}\n`);
-  }
-  // Only the WITHHELD state still needs saying — the flip above narrates
-  // itself. `report.flipped` is always false now (the build never flips; this
-  // command does, after the governance gate), so the caller's intent is what
-  // decides, not the build's report.
+  // Everything that could refuse it has run, so give it to readers.
   if (values.flip !== true) {
-    process.stdout.write("ready; flip withheld (pass --flip to activate)\n");
+    process.stdout.write(
+      `generation ${report.generation} is ready and not published: readers keep what they had. ` +
+        "Add --flip to publish it\n",
+    );
+    return 0;
   }
+  const done = await withPool(dsn, (pool) =>
+    runIngest(pool, instance.tenantId, (client) =>
+      publish(client, {
+        tenantId: instance.tenantId,
+        corpusId: instance.corpusId,
+        newGeneration: report.generation,
+        force: false,
+        log: (line) => process.stdout.write(line + "\n"),
+      }),
+    ),
+  );
+  if ("refusal" in done) return refuse("ksor-shrink-guard", done.refusal);
+  process.stdout.write(done.published + "\n");
   return 0;
 }
 
@@ -880,10 +864,7 @@ async function calibrateCommand(args: string[]): Promise<number> {
       return { report: measured, viewer };
     }),
   );
-  process.stdout.write(plainResult(report, viewer));
-  process.stdout.write(renderReport(report, GATE_PREDICATE_DIGEST) + "\n");
-  const advice = overlapAdvice(report);
-  if (advice !== null) process.stdout.write(advice);
+  process.stdout.write(calibrationText(report, viewer, GATE_PREDICATE_DIGEST));
   return 0;
 }
 
@@ -1019,6 +1000,20 @@ function printLedger(rows: readonly LedgerRow[]): void {
  * so, because a ledger entry is the act and a row is its projection, and only
  * the row is what the door refuses on.
  */
+/** The record's policy, or the exit code of the refusal it earned. */
+function policyAt(root: string): Policy | number {
+  const file = join(root, ".ksor", "governance.yaml");
+  const parsed = parsePolicy(
+    existsSync(file) ? readFileSync(file, "utf8") : null,
+    ".ksor/governance.yaml",
+  );
+  if (parsed.ok) return parsed.policy;
+  return refuse(
+    parsed.refusals[0]!.slug,
+    parsed.refusals.map((r) => `${r.slug}: ${r.path}\n  why: ${r.why}\n  fix: ${r.fix}`).join("\n"),
+  );
+}
+
 function printDenials(rows: readonly TakedownRow[], label: string | null = null): void {
   if (rows.length === 0) {
     process.stdout.write("takedown: nothing is denied in this corpus\n");
@@ -1099,20 +1094,9 @@ async function takedownCommand(args: string[]): Promise<number> {
   if (writesLedger(mode)) {
     const unnamed = checkActorNamed(values.actor);
     if (unnamed !== null) return refuseVerb(unnamed);
-    const policyPath = join(root, ".ksor", "governance.yaml");
-    const parsed = parsePolicy(
-      existsSync(policyPath) ? readFileSync(policyPath, "utf8") : null,
-      ".ksor/governance.yaml",
-    );
-    if (!parsed.ok) {
-      return refuse(
-        parsed.refusals[0]!.slug,
-        parsed.refusals
-          .map((r) => `${r.slug}: ${r.path}\n  why: ${r.why}\n  fix: ${r.fix}`)
-          .join("\n"),
-      );
-    }
-    const denied = authorizeActor(values.actor, parsed.policy);
+    const policy = policyAt(root);
+    if (typeof policy === "number") return policy;
+    const denied = authorizeActor(values.actor, policy);
     if (denied !== null) return refuseVerb(denied);
   }
 
@@ -1241,7 +1225,10 @@ async function takedownCommand(args: string[]): Promise<number> {
     dsnEnv,
     fileOnly: values["file-only"],
   });
-  if (!step.ok) return refuseVerb(step.refusal);
+  if (!step.ok) {
+    const { slug, why, fix } = step.refusal;
+    return fail(ENVIRONMENT, `error: ${slug}\n${why}\n  fix: ${fix}`);
+  }
   // Before the entry is written: a value that cannot be a DSN is put right and
   // run again, not left as an act the server was never told about.
   const dsn = step.step === "entry-only" ? null : resolveDsn(instance!);
@@ -1300,6 +1287,8 @@ async function takedownCommand(args: string[]): Promise<number> {
             },
           };
         }
+        const lifted = mode.kind === "revoke" ? checkNotLifted(target, held.ledger) : null;
+        if (lifted !== null) return { kind: "refused", refusal: lifted };
         entry =
           mode.kind === "revoke"
             ? {
@@ -1515,14 +1504,14 @@ async function gcCommand(args: string[]): Promise<number> {
   const dryRun = values["dry-run"] ?? false;
   const report = await withPool(dsn, (pool) => runGc(pool, instance, { dryRun }));
   if (report.collectable.length === 0) {
-    process.stdout.write("gc: nothing collectable (active/rollback/grace all hold)\n");
+    process.stdout.write("gc: nothing to remove\n");
   } else if (report.dryRun) {
     process.stdout.write(
-      `gc (dry-run): would reap generations [${report.collectable.join(", ")}]\n`,
+      `gc (dry-run): would remove old generation(s) ${report.collectable.join(", ")}\n`,
     );
   }
   for (const generation of report.reaped) {
-    process.stdout.write(`gc: reaped generation ${generation}\n`);
+    process.stdout.write(`gc: removed old generation ${generation}\n`);
   }
 
   const days = instance.logRetentionDays;
@@ -1540,12 +1529,6 @@ async function gcCommand(args: string[]): Promise<number> {
   }
   process.stdout.write(`gc: deleted ${expired} reader history row(s) older than ${days} day(s)\n`);
   return 0;
-}
-
-/** The first few names, and how many more. */
-function some(ids: readonly string[]): string {
-  const shown = ids.slice(0, 10).join(", ");
-  return ids.length > 10 ? `${shown}, and ${ids.length - 10} more` : shown;
 }
 
 async function rollbackCommand(args: string[]): Promise<number> {
@@ -1566,6 +1549,13 @@ async function rollbackCommand(args: string[]): Promise<number> {
   }
   const instance = loadInstance(values.instance);
   if (typeof instance === "number") return instance;
+  const root = dirname(resolve(instancePathOf(values.instance!)));
+  if (values.apply === true) {
+    const policy = policyAt(root);
+    if (typeof policy === "number") return policy;
+    const denied = checkRollbackActor(values.actor!, policy);
+    if (denied !== null) return refuse(denied.slug, `${denied.why}\n  fix: ${denied.fix}`);
+  }
   const dsn = resolveDsn(instance);
   if (typeof dsn === "number") return dsn;
 
@@ -1582,7 +1572,6 @@ async function rollbackCommand(args: string[]): Promise<number> {
         `  hidden notes:      ${plan.noted.length} document(s) there hold notes their editors hid, which agents would be served`,
       );
     process.stdout.write(lines.join("\n") + "\n");
-    const root = dirname(resolve(instancePathOf(values.instance!)));
     const { files } = loadRecord(root);
     const moves = movesIn(files);
     await assertRollbackAllowed(pool, instance, plan, (id) =>

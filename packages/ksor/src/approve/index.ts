@@ -15,7 +15,6 @@ import {
   formatRefusal,
   loadRecord,
   normalizeText,
-  ownApprovalNotice,
   parseInstant,
   reviewNotice,
   splitFrontmatter,
@@ -225,14 +224,13 @@ export function runApprove(
 
   for (const rel of targets) writeFileSync(path.join(root, rel), files.get(rel) ?? "");
   const unread =
-    history.versions === null || !history.born
-      ? "  history: not read, so an edited text could not be told from an unedited one — pass --generated-by if the text changed\n"
+    parsed.generatedBy === null && (history.versions === null || !history.born)
+      ? "  git has no history to compare with, so ksor cannot see whether the text changed: if it did, add --generated-by and who wrote it\n"
       : "";
   const approved = checked.concepts.filter((c) => targets.includes(c.path));
   io.out(
     `ksor approve: ${targets.length} document(s) approved by ${parsed.by} at ${now}\n${lines.join("")}${unread}` +
       reviewNotice(approved) +
-      ownApprovalNotice(approved) +
       `  next: \`${command} build\`, then commit both\n`,
   );
   return 0;

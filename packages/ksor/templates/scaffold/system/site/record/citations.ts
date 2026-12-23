@@ -184,6 +184,23 @@ export function resolveLink(sourceId: string, target: string): string | null {
 }
 
 /**
+ * `resolveLink` backwards: the link to write in the document `sourceId` so that
+ * it opens `id`, in the form `old` had (from the top of the record when it began
+ * with `/`) and at the heading `old` named.
+ */
+export function linkTo(sourceId: string, id: string, old: string): string {
+  const heading = old.includes("#") ? old.slice(old.indexOf("#")) : "";
+  const to = `${id}.md`.replaceAll(" ", "%20").split("/");
+  if (old.startsWith("/")) return `/${to.join("/")}${heading}`;
+  const from = sourceId.replaceAll(" ", "%20").split("/").slice(0, -1);
+  while (from.length > 0 && from[0] === to[0]) {
+    from.shift();
+    to.shift();
+  }
+  return `${"../".repeat(from.length)}${to.join("/")}${heading}`;
+}
+
+/**
  * The column a line's first non-space character sits at, tabs advancing to the
  * next four-column stop. CommonMark measures block structure in COLUMNS, and a
  * tab-indented continuation paragraph is the same paragraph as a

@@ -115,6 +115,6 @@ describe("a repeated sslmode is read the way the DRIVER reads it — last wins",
     ).toContain("off");
     expect(
       tlsPosture("postgresql://u:p@db.example.com/x?sslmode=disable&sslmode=require"),
-    ).toContain("verified");
+    ).toContain("TLS required");
   });
 });

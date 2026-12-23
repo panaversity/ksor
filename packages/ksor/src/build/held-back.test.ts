@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { heldBackNotice, type HeldBackDoc } from "./held-back.js";
+import { countLine, heldBackNotice, type HeldBackDoc } from "./held-back.js";
 
 const doc = (path: string, extra: Partial<HeldBackDoc> = {}): HeldBackDoc => ({
   path,
@@ -8,6 +8,18 @@ const doc = (path: string, extra: Partial<HeldBackDoc> = {}): HeldBackDoc => ({
   audience: ["public"],
   withdrawn: false,
   ...extra,
+});
+
+describe("countLine", () => {
+  // One number for every reader counted a restricted page as published, so
+  // restricting one looked as if it had done nothing.
+  it("counts for everyone first, then once for each audience", () => {
+    const admitted = [["public", "management"], ["public", "management"], ["management"], []];
+    expect(countLine(admitted, ["management", "public"])).toBe(
+      "4 document(s), 2 approved and current for everyone, 3 for management",
+    );
+    expect(countLine([[]], ["public"])).toBe("1 document(s), 0 approved and current for everyone");
+  });
 });
 
 describe("heldBackNotice", () => {

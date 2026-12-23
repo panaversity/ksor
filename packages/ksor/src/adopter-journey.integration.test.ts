@@ -148,26 +148,26 @@ describe("the adopter's journey (README → Make the record yours)", () => {
     interviewRetiresPlaceholder(root, "human:owner");
     const r = ksor(root, "build");
     expect(r.status, r.out).toBe(0);
-    expect(r.out).toContain("5 document(s), 5 admitted");
+    expect(r.out).toContain("5 document(s), 5 approved and current for everyone");
   });
 
   it("step 2 — one document of the owner's own: a draft admits nothing, an approval admits it", () => {
     write(root, "knowledge/refund-policy.md", draft("human:owner"));
     let r = ksor(root, "build");
     expect(r.status, r.out).toBe(0);
-    expect(r.out).toContain("6 document(s), 5 admitted");
+    expect(r.out).toContain("6 document(s), 5 approved and current for everyone");
 
     write(root, "knowledge/refund-policy.md", approved("human:owner"));
     r = ksor(root, "build");
     expect(r.status, r.out).toBe(0);
-    expect(r.out).toContain("6 document(s), 6 admitted");
+    expect(r.out).toContain("6 document(s), 6 approved and current for everyone");
   });
 
   it("step 3 — the starters go, and the record is one document, still admitted", () => {
     deleteStarters(root);
     const r = ksor(root, "build");
     expect(r.status, r.out).toBe(0);
-    expect(r.out).toContain("1 document(s), 1 admitted");
+    expect(r.out).toContain("1 document(s), 1 approved and current for everyone");
   });
 
   it("step 4 — the starter actor leaves the policy, and nothing of the owner's was approved by a tool", () => {
@@ -176,7 +176,7 @@ describe("the adopter's journey (README → Make the record yours)", () => {
     expect(read(root, ".ksor/governance.yaml")).not.toMatch(new RegExp(`^\\s*-\\s*${actor}`, "m"));
     const r = ksor(root, "build");
     expect(r.status, r.out).toBe(0);
-    expect(r.out).toContain("1 document(s), 1 admitted");
+    expect(r.out).toContain("1 document(s), 1 approved and current for everyone");
   });
 });
 
@@ -203,7 +203,7 @@ describe("the two refusals on that path, and where each fires", () => {
       write(root, "knowledge/refund-policy.md", approved("human:you"));
       let r = ksor(root, "build");
       expect(r.status, r.out).toBe(0);
-      expect(r.out).toContain("6 document(s), 6 admitted");
+      expect(r.out).toContain("6 document(s), 6 approved and current for everyone");
 
       // The interview's write step, as it read before 1.6.0: the placeholder
       // leaves the policy and nothing else changes.
@@ -218,7 +218,7 @@ describe("the two refusals on that path, and where each fires", () => {
       write(root, "knowledge/refund-policy.md", approved("human:owner"));
       r = ksor(root, "build");
       expect(r.status, r.out).toBe(0);
-      expect(r.out).toContain("6 document(s), 6 admitted");
+      expect(r.out).toContain("6 document(s), 6 approved and current for everyone");
     } finally {
       rmSync(path.dirname(root), { recursive: true, force: true });
     }

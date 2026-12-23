@@ -12,6 +12,7 @@ instead of their training memory. The corpus grows with each implemented verb.
 | you want to…                             | open                                                    |
 | ---------------------------------------- | ------------------------------------------------------- |
 | go from an empty folder to a live record | [deploying.md](./deploying.md#zero-to-live)             |
+| put both on a Linux machine of your own  | [deploying.md](./deploying.md#your-own-server)          |
 | see the agent server work, with no key   | [serving.md](./serving.md#try-it-without-a-key)         |
 | connect an assistant                     | [serving.md](./serving.md#connecting-an-assistant)      |
 | find out why it said it does not know    | [ingesting.md](./ingesting.md#it-says-it-does-not-know) |
@@ -19,7 +20,7 @@ instead of their training memory. The corpus grows with each implemented verb.
 ## What exists in this build
 
 - **`ksor init <name>` works.** One command emits a complete governed
-  project: the record (`knowledge/`, CommonMark only), a working
+  project: the record (`knowledge/`, plain Markdown), a working
   documentation site (`system/site/`, Next.js + Fumadocs — static export,
   hot reload, static search, `llms.txt`), the agent kit (`AGENTS.md`,
   a `CLAUDE.md` pointer, skills under `.agents/skills/` with byte-identical
@@ -62,7 +63,7 @@ instead of their training memory. The corpus grows with each implemented verb.
     caller's context an answer costs. Includes the measurements.
   - **[building.md](./building.md)** — `ksor build`, and `--bundles`: one OKF
     bundle per viewer under `.ksor/out/bundles/`, holding only what that
-    viewer's machine surfaces publish, for handing the record to another
+    viewer's assistants are given, for handing the record to another
     system with no ksor in the loop. Includes how the lock records each one.
   - **[deploying.md](./deploying.md)** — getting both surfaces onto a host, as one
     numbered list, then each part in detail: which host, the container, Vercel,
@@ -92,7 +93,8 @@ instead of their training memory. The corpus grows with each implemented verb.
   `error: environment`, and for the served record: `error: ksor-dsn-missing`,
   `error: ksor-dsn-invalid`, `error: ksor-database-unreachable`,
   `error: ksor-database-missing`, `error: ksor-provider-key-missing`,
-  `error: ksor-provider-key-rejected`, `error: ksor-embedding-failed`).
+  `error: ksor-provider-key-rejected`, `error: ksor-embedding-failed`,
+  `error: ksor-takedown-dsn-missing`).
 - The package root exports the CLI contract: `exitCodes`, `verbs`, and
   `resolveCommand`.
 

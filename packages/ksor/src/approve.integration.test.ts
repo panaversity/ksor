@@ -168,18 +168,25 @@ describe("ksor approve", () => {
     expect(ksor(root, "build").stdout).toContain("changed after their latest review");
   });
 
-  it("says when the approver wrote the text, and so does the build; neither refuses", () => {
+  it("lets an author approve their own text; the build that follows says so, once", () => {
     const root = repo();
-    const other = ksor(root, "approve", DOC, "--by", "human:kim");
-    expect(other.stdout).not.toContain("who wrote them");
-
     const own = ksor(root, "approve", DOC, "--by", "human:kim", "--generated-by", "human:kim");
     expect(own.status, own.stderr).toBe(0);
-    expect(own.stdout).toContain("human:kim — approved 1\n");
+    expect(own.stdout).not.toContain("human:kim — approved 1");
     const built = JSON.parse(ksor(root, "build", "--json").stdout);
     expect(built).toMatchObject({ ok: true, admitted: 1 });
     expect(built.notices.join("\n")).toContain("human:kim — approved 1");
-    expect(ksor(root, "build").stdout).toContain("human:kim — approved 1\n");
+    expect(ksor(root, "build").stdout.match(/human:kim — approved 1\n/g)).toHaveLength(1);
+  });
+
+  it("where git has no history yet, asks who wrote an edited text, unless it was just told", () => {
+    const root = repo();
+    rmSync(path.join(root, ".git"), { recursive: true, force: true });
+    const asked = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(asked.stdout).toContain("add --generated-by");
+    const told = ksor(root, "approve", DOC, "--by", "human:kim", "--generated-by", "human:ada");
+    expect(told.status, told.stderr).toBe(0);
+    expect(told.stdout).not.toContain("--generated-by");
   });
 
   it("says whose name it kept when the text changed and nobody said who changed it", () => {

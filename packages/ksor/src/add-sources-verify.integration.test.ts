@@ -44,7 +44,9 @@ afterAll(() => {
 
 interface Result {
   readonly status: number | null;
+  /** The values it named, sorted: the order it prints them in is asserted on its own. */
   readonly missing: readonly string[];
+  readonly said: string;
 }
 
 let n = 0;
@@ -57,7 +59,8 @@ function verify(extraction: string, document: string): Result {
   const r = spawnSync(process.execPath, [VERIFY, ex, doc], { encoding: "utf8" });
   return {
     status: r.status,
-    missing: r.stdout.split("\n").filter((l) => l !== ""),
+    missing: [...r.stdout.matchAll(/^ {2}line [\d, ]+: (.+)$/gm)].map((m) => m[1] ?? "").sort(),
+    said: r.stdout,
   };
 }
 
@@ -184,9 +187,30 @@ describe("a changed or invented value fails, and is named", () => {
     expect(r.missing).toEqual(["10000"]);
   });
 
-  it("reports every miss, sorted, one per line — the agent works the list", () => {
+  it("reports every miss, one per line — the agent works the list", () => {
     const r = verify(SOURCE, DOC.replace("30 days", "45 days").replace("Jane Doe", "John Roe"));
     expect(r.missing).toEqual(["45", "John Roe"]);
+  });
+});
+
+// It printed bare values and nothing at all when it was content, so what the
+// list meant stood only in the skill, and a run that passed looked like one
+// that had not run (found by an AI agent in a trial of 0.0.76, 2026-12-23).
+describe("what it says can be read without the skill", () => {
+  it("says what the list is, and on which lines of the document each value stands", () => {
+    const document =
+      "---\ntitle: x\n---\n\n1. Pay 45 on\n   time.\n\n\n2. Ask [John Roe](./roe.md) for 45.\n";
+    const r = verify("Pay on time. Ask Jane.", document);
+    expect(r.said).toBe(
+      `not in the source, by line of ${path.join(dir, `doc-${n}.md`)}:\n` +
+        "  line 5, 9: 45\n" +
+        "  line 9: John Roe\n",
+    );
+    expect(r.status).toBe(1);
+  });
+
+  it("says so in one line when every value is there", () => {
+    expect(verify(SOURCE, DOC).said).toBe("ok: every number, date and name is in the source\n");
   });
 });
 
