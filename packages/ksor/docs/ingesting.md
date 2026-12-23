@@ -24,7 +24,7 @@ Both, and they are not alternatives — one contains the other.
 |                | makes correct                                                                       | needs a database |
 | -------------- | ----------------------------------------------------------------------------------- | ---------------- |
 | `ksor build`   | the **site** — checks the record, regenerates the indexes, writes `build.lock.json` | no               |
-| `ksor ingest`  | the **agent door** — embeds, loads Postgres, flips a generation                     | yes              |
+| `ksor ingest`  | the **agent server** — stores the text and publishes it                             | yes              |
 | `pnpm refresh` | both, in order: `ksor build` → `ksor ingest --flip` → `ksor gc`                     | yes              |
 
 `pnpm refresh` is the scaffold's script and the one to reach for by hand — it
@@ -40,7 +40,7 @@ created for you.
 
 |                      | what                                                                                                                                                                                     | how                                                                                                                                     |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| **The corpus**       | `knowledge/` at your repo root — CommonMark `.md`, one document per file, in the KSoR Profile of OKF: `type`, `title`, `description`, `status` and `ksor.audience` in frontmatter        | `pnpm check` validates it and explains any violation; `ksor build` must have written a current `build.lock.json` before ingest will run |
+| **The corpus**       | `knowledge/` at your repo root — Markdown `.md`, one document per file, in the KSoR Profile of OKF: `type`, `title`, `description`, `status` and `ksor.audience` in frontmatter          | `pnpm check` validates it and explains any violation; `ksor build` must have written a current `build.lock.json` before ingest will run |
 | **The database**     | Postgres with **pgvector 0.8.0 or newer** — `CREATE EXTENSION vector;`                                                                                                                   | any managed host; the DDL below needs a role that can create tables                                                                     |
 | **The provider key** | `GEMINI_API_KEY` — the default embedding provider is `gemini-embedding-001`. Declaring `embedding.provider: openai` reads `OPENAI_API_KEY` instead: each provider names its own variable | [aistudio.google.com](https://aistudio.google.com/apikey); free tier — embedding input is free of charge                                |
 | **The DSN**          | `KSOR_DB_URL`, named by `instance.md`'s `database.dsn_env`                                                                                                                               | already named by `instance.md`'s `database:` block                                                                                      |
@@ -145,7 +145,9 @@ record. When you mean a large deletion, say so for that one run:
 - **On your machine:** `KSOR_ALLOW_SHRINK=1 pnpm refresh`. Do not keep it in `.env`, where
   it would switch the check off for every later publish.
 - **On GitHub**, where the job stops for the same reason: open **Actions**, then
-  **Publish knowledge**, then **Run workflow**, and tick the box that allows it.
+  **Publish knowledge**, then **Run workflow**, and tick "Many documents were removed on
+  purpose". It holds for that run only. A `publish.yml` from before 0.0.78 has no such box:
+  [take the new file](#publishing-automatically).
 
 `KSOR_MAX_SHRINK` changes the limit. Its default is `0.15`.
 

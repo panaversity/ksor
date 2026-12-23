@@ -12,6 +12,7 @@ instead of their training memory. The corpus grows with each implemented verb.
 | you want to…                             | open                                                    |
 | ---------------------------------------- | ------------------------------------------------------- |
 | go from an empty folder to a live record | [deploying.md](./deploying.md#zero-to-live)             |
+| put both on a Linux machine of your own  | [deploying.md](./deploying.md#your-own-server)          |
 | see the agent server work, with no key   | [serving.md](./serving.md#try-it-without-a-key)         |
 | connect an assistant                     | [serving.md](./serving.md#connecting-an-assistant)      |
 | find out why it said it does not know    | [ingesting.md](./ingesting.md#it-says-it-does-not-know) |
@@ -19,7 +20,7 @@ instead of their training memory. The corpus grows with each implemented verb.
 ## What exists in this build
 
 - **`ksor init <name>` works.** One command emits a complete governed
-  project: the record (`knowledge/`, CommonMark only), a working
+  project: the record (`knowledge/`, plain Markdown), a working
   documentation site (`system/site/`, Next.js + Fumadocs — static export,
   hot reload, static search, `llms.txt`), the agent kit (`AGENTS.md`,
   a `CLAUDE.md` pointer, skills under `.agents/skills/` with byte-identical

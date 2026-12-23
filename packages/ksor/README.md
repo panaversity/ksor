@@ -38,8 +38,8 @@ ksor:
 A customer can return any unused item within 30 days for a full refund.
 ```
 
-It is on the site you are running at once, marked as a draft. Approve it, build, and
-commit:
+The site you started shows it at once, marked as a draft. Leave it running, and in a second
+terminal, in the same folder, approve the document, build, and commit:
 
 ```bash
 npx ksor build      # names refund-policy.md: a draft, held back
@@ -67,7 +67,8 @@ carries where it came from:
 "governance": { "status": "stable", "approval": { "by": "human:you" } }
 ```
 
-…and a question the record does not cover is declined rather than guessed at:
+…and once you have [measured where to stop](https://github.com/panaversity/ksor/blob/main/packages/ksor/docs/ingesting.md#turning-the-abstention-gate-on),
+a question the record does not cover is declined rather than guessed at:
 
 ```json
 { "ok": false, "abstained": true, "gate": { "floor": 0.622 } }
