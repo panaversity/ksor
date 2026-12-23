@@ -338,6 +338,9 @@ S=you@records.example.com
 ssh $S 'rm -r my-record/before'
 ```
 
+Open the page's old address: it must say "not found". When a build is refused, the new site
+is not sent, and the page is still online.
+
 ### The database on the same server
 
 Add a third service to `compose.yaml`, and its line under `volumes:`
