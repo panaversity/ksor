@@ -1516,4 +1516,14 @@ describe("the emitted README, in the first hour", () => {
     expect(attached.length).toBeGreaterThan(0);
     for (const file of attached) expect(page).toContain(path.basename(file));
   });
+
+  /** `init` always declares a database, so a website alone was refused `ksor-takedown-dsn-missing`. */
+  it("says how to withdraw a page with no agent server", () => {
+    const step = /^- \*\*A document must go\.\*\*[\s\S]*?(?=^- )/m.exec(page)?.[0];
+    expect(step).toContain("--file-only");
+    const section = /^## Withdrawing a document\n([\s\S]*?)\n\| to…/m.exec(
+      read("packages/ksor/docs/ingesting.md"),
+    )?.[1];
+    expect(section).toContain("--file-only");
+  });
 });

@@ -611,6 +611,9 @@ pnpm exec ksor takedown --instance instance.md <stable-id> \
   --reason "legal request 2026-08" --actor human:j.smith
 ```
 
+**No agent server yet? Add `--file-only`.** Without it the command stops when
+`KSOR_DB_URL` is not set, because a server you do have would go on giving the text out.
+
 **Then commit, run `pnpm refresh`, build the website and replace the old files with the new
 ones.** Files copied over the old ones leave the page online
 ([why](./deploying.md#the-website-on-any-static-host)). Open its old address: it must
