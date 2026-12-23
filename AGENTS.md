@@ -1822,6 +1822,64 @@ gateway` package, serve-by-spawn) is superseded._
     `specs/ksor/record/spec.md` §6. Reversed if browsers offer a way to serve
     one page of a site as another origin without a frame.
 
+42. **The site's search is our own index, split by word** (2026-12-23).
+    Fumadocs' engine has one shape: the browser downloads the whole index, then
+    searches. On a real 723-document record that was one file of 71 MB, which
+    Cloudflare Pages refuses and every reader paid for. The build now writes
+    small files by word and one per page, and a search fetches the few it
+    needs: about 90 KB compressed for a short first question there, against 11
+    MB. That grows slowly, because a common word is on every page: up to three
+    times as much on 14 copies of the same record.
+
+    **One path for every size of record, and no word dropped for being
+    common.** A small mode and a large mode would be two searches to keep true,
+    and a capped word loses pages with nothing going red. `/api/search` keeps
+    its address as the manifest, because `ksor migrate` does not delete files
+    and an upgraded project would otherwise go on building the old index.
+
+    **Not Pagefind, and not a service.** Pagefind adds a 13.5 MB program per
+    platform and does not run in `pnpm dev`; a service would send the record to
+    a third party.
+
+    Decision 20 stands: it covers the agent server, whose search and abstention
+    are Postgres. This is the box on the website, which has always run in the
+    browser and never abstains. Costs: about 500 lines of our own, comments
+    included; one more file per document; an adopter who changed the search box
+    must merge it; the box lists ten pages where the old one listed more; and
+    long questions made of common words can rank worse than before. Contract
+    and measurements: `specs/ksor/search/spec.md`. Reversed if ranking becomes
+    a burden to maintain, in which case Pagefind is the first thing to weigh
+    again.
+
+43. **Claude Code asks a person before it records a decision** (owner,
+    2026-12-23). Approving, withdrawing and rolling back are a person's acts
+    (decisions 21, 34, 37), and an assistant could run all three unasked. `ksor
+init` now emits `.claude/settings.json` with two lists and nothing else:
+    `ask`, for `ksor approve`, `ksor takedown` and `ksor rollback --apply`, and
+    `deny`, for reading `.env` and `.env.local`. `.claude/` was already in the
+    closed root set (decision 8).
+
+    **Few patterns, each ending in a flag the command does not act without:**
+    `--by`, `--actor`, `--apply`. `takedown` has two, because `--apply` brings
+    recorded entries into force and names no actor. So every runner is covered,
+    and a preview, a list, `build`, `check`, `refresh` and `serve` never ask.
+    Each is written for Bash and for PowerShell, because a Bash rule does not
+    reach the shell Claude Code uses on Windows.
+
+    **It is a question, not a lock.** Only Claude Code reads the file, only
+    when started in the project's own folder, and some cloud sessions ignore
+    it. An approval can still be typed into a document, so a refusal about an
+    approval names `ksor approve` and never the keys: an assistant that obeyed
+    the old wording typed the approval in and was not asked (found live). The
+    lock is review on GitHub (`docs/writing.md`), which a free private
+    repository cannot have.
+
+    `ksor migrate --write-site` adds the file where there is none and never
+    touches one that exists. Costs: `claude -p` cannot approve, and Claude
+    Code's file tools cannot write `.env`, so it adds a line from the shell.
+    Contract: `specs/ksor/init/spec.md`. Reversed if people answer yes without
+    reading, which would make it noise in front of the act it protects.
+
 **Open questions — decide independently when the work arrives:** ~~how
 retrieval and abstention are implemented for `serve`~~ — decided 2026-08-19,
 decision 11: the predecessor kernel converts (revision trail: recorded as

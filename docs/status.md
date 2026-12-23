@@ -457,6 +457,45 @@ used to report `unchanged`.
 comparing its text, and says how many documents in the older version hold
 notes. A page also edited is not caught.
 
+### Claude Code asks before it approves (after 0.0.74)
+
+A new project has `.claude/settings.json`. Claude Code asks a person before it
+runs `ksor approve`, `ksor takedown` (to record one, or with `--apply`) or
+`ksor rollback --apply`, and it cannot open `.env` or `.env.local`. Previews,
+lists, `build`, `check`, `refresh` and `serve` run as before. `ksor migrate
+--write-site` adds the file to an older project that has none and never touches
+one that exists. An older project must copy the newer `add-sources` skill by
+hand.
+
+A refusal about an approval now names `ksor approve` and the document, instead
+of the dates to change. The command AGENTS.md gives for adding a key to `.env`
+no longer joins it to a last line that has no newline.
+
+It is a question, not a lock: Claude Code only, started in the project's own
+folder, and an approval can still be typed in by hand. `docs/writing.md` has
+"Make approval hold on GitHub", with what a free private repository cannot do.
+
+Tried with Claude Code 2.1.357 on 2026-12-23: with `claude -p` in Bash, and in
+PowerShell 7 on Linux, the commands were refused and the harmless ones ran; in
+a terminal the question appeared. Asked to change an approved page and make the
+build pass, an assistant typed the approval in by hand in one of two runs
+before the new wording, and in none of three after it. Not tried on Windows,
+and the GitHub settings were not set up on a repository.
+
+### The site's search on a large record (after 0.0.74)
+
+**The site's search fetches a few small files** (`specs/ksor/search/spec.md`).
+The index is cut by word at build time, and the browser reads only the files a
+question needs. On a 723-document record the one 71.5 MB file became 789 files,
+the largest 102 KB, and a short first question fetches about 90 KB compressed
+instead of 11 MB; a whole sentence about 195 KB. The right page came first on
+46 of 60 short questions, against 21 before, by our own judgement of the right
+page. Long questions made of common words can do worse, and the box lists ten
+pages where the old one listed more. It works in every script, in `pnpm dev`
+and under `KSOR_BASE_PATH`, and says so when search cannot be reached. The
+build names any file over 20 MB. Not handled, as before: spelling mistakes and
+word endings.
+
 ### A record of 800 documents (after 0.0.73)
 
 Tried on a copy of a real book: 723 documents, 7,820 passages, the test embedder,

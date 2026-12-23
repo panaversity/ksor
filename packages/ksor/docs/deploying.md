@@ -442,8 +442,8 @@ stops the build before a byte is written; `--strict` also refuses an
 uncommitted input. One refusal reads git: a `stable` document whose body
 changed while its `generated.at` did not ADVANCE — left alone, or moved
 backward — is `ksor-generated-stale`, compared against every committed version
-of the file, so when you edit a published document, move the stamp forward and
-re-approve. A checkout without history cannot
+of the file, so when you edit a published document, approve it again:
+`ksor approve` moves the stamp. A checkout without history cannot
 read those versions; the build then prints `change-control: not checked` (or,
 on a shallow clone, how many versions it did read) beside the `source:` line
 instead of passing quietly. Takedowns reach the site through the committed ledger
@@ -474,6 +474,22 @@ The site refuses `ksor-lock-missing` or `ksor-lock-stale` when the committed
 lock does not describe the tree, so a deploy then fails until someone runs
 `ksor build` and commits the result. That is your file to change; ksor does not
 choose it for you.
+
+### What a large record needs from a host
+
+The build writes six files for each document, one of them for search, and more
+for folders and pictures: about eight a document on a real record of 723. A
+search fetches only the few files it needs, so it works on any host that takes
+the rest of the site.
+
+- **The number of files.** Some hosts have a limit. Cloudflare Pages takes
+  20,000 on its free plan and 100,000 on a paid one, so the free plan is enough
+  for about 2,500 documents like those.
+- **The size of one file.** Cloudflare Pages refuses a file over 25 MiB. The
+  build names every file over 20 MB when it finishes. The one to watch is
+  `llms-full.txt`, which holds the whole text of the record. If your host
+  refuses it, delete it from `system/site/out/` before you upload: agents still
+  have `llms.txt` and a Markdown copy of each document under `/md/`.
 
 ## Keeping people out of the site
 

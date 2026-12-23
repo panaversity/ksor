@@ -96,8 +96,8 @@ document history): a `stable` document whose body differs from a committed versi
 that was `stable`, without `generated.at` having advanced past that version's,
 is refused `ksor-generated-stale`, before anything is written. The stamp dates
 the text, so leaving it alone and moving it backward are refused alike.
-The fix is the one it prints — set `generated.at` to an instant after the edit,
-then re-approve, because `ksor.approval.at` may not precede it — and the check
+The fix is the one it prints — have the new text approved and run `ksor approve`,
+which moves `generated.at` and `ksor.approval.at` together — and the check
 reads every committed version of the file, so an edit committed without a bump
 is refused on a clean tree too.
 

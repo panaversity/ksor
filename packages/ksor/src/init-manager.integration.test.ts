@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 
 import { afterEach, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
@@ -436,6 +437,115 @@ describe("ksor init meets the invoking package manager", () => {
       const twin = path.join(claude, path.relative(skills, file));
       expect(readFileSync(file, "utf8"), twin).toBe(readFileSync(twin, "utf8"));
     }
+  });
+});
+
+/**
+ * Decision 48: Claude Code asks a person before the three commands that carry
+ * out a decision. Each pattern ends in a flag the command cannot act without:
+ * `approve` needs `--by`, `rollback` needs `--apply`, and `takedown` needs
+ * `--actor` to record an act or `--apply`, with no actor, to bring recorded
+ * ones into force on the server. What is not asked about only shows.
+ */
+describe("the approval guard", () => {
+  const settings = (root: string): string =>
+    readFileSync(path.join(root, ".claude", "settings.json"), "utf8");
+  const parsed = (): { permissions: { ask: string[]; deny: string[] } } =>
+    JSON.parse(settings(scaffold(AGENTS.pnpm).root)) as never;
+
+  /**
+   * Claude Code's own matching, as its permissions page gives it: `*` is any
+   * text and the rest is literal. A sample of the commands below was also given
+   * to Claude Code 2.1.357 itself (2026-12-23), and it decided the same.
+   */
+  const asks = (rules: readonly string[], tool: string, command: string): boolean =>
+    rules
+      .filter((rule) => rule.startsWith(`${tool}(`))
+      .map((rule) => rule.slice(tool.length + 1, -1).split("*"))
+      .some((parts) =>
+        new RegExp(
+          `^${parts.map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^]*")}$`,
+        ).test(command),
+      );
+
+  it("is one file for every manager, holding two short lists and nothing else", () => {
+    const text = settings(scaffold(AGENTS.pnpm).root);
+    expect(settings(scaffold(AGENTS.npm).root)).toBe(text);
+    expect(settings(scaffold(AGENTS.bun).root)).toBe(text);
+    // No `allow`, no mode, no hooks: what else may run is the owner's to say.
+    const file = JSON.parse(text) as { permissions: Record<string, string[]> };
+    expect(Object.keys(file)).toEqual(["permissions"]);
+    expect(Object.keys(file.permissions)).toEqual(["ask", "deny"]);
+    expect(file.permissions["deny"]).toEqual(["Read(.env)", "Read(.env.local)"]);
+  });
+
+  // PowerShell is what Claude Code runs commands with on Windows, and a Bash
+  // rule does not reach it.
+  it.each(["Bash", "PowerShell"])("asks for every way to run the three commands in %s", (tool) => {
+    const { ask } = parsed().permissions;
+    const acts = [
+      "approve knowledge/policies/refunds.md --by human:kim",
+      "approve --by human:kim knowledge/a.md knowledge/b.md",
+      "approve knowledge/a.md --by=human:kim",
+      'takedown policies/refunds --reason "legal request" --actor human:kim',
+      "takedown --revoke policies/refunds --actor human:kim",
+      "takedown --instance instance.md --apply",
+      'takedown --instance instance.md policies/refunds \\\n  --actor human:kim --reason "legal"',
+      "rollback --instance instance.md --apply --actor human:kim",
+      "rollback --actor human:kim --apply --instance instance.md",
+    ];
+    const runners = [
+      "ksor",
+      "pnpm exec ksor",
+      "pnpm dlx @panaversity/ksor@0.0.75",
+      "npx ksor",
+      "npx -y @panaversity/ksor@0.0.75",
+      "npm exec -- ksor",
+      "bunx ksor",
+      "./node_modules/.bin/ksor",
+      "git pull && pnpm exec ksor",
+    ];
+    for (const runner of runners) {
+      for (const act of acts) {
+        expect(asks(ask, tool, `${runner} ${act}`), `${runner} ${act}`).toBe(true);
+      }
+    }
+  });
+
+  it.each(["Bash", "PowerShell"])("stays out of the way of everything else in %s", (tool) => {
+    const { ask } = parsed().permissions;
+    for (const command of [
+      "pnpm exec ksor rollback --instance instance.md",
+      "pnpm exec ksor takedown --list",
+      "pnpm exec ksor takedown --instance instance.md --ledger",
+      "pnpm exec ksor approve --help",
+      "pnpm exec ksor build",
+      "npx ksor ingest --instance instance.md --flip",
+      "pnpm exec ksor schema --instance instance.md --apply",
+      "pnpm build",
+      "pnpm check",
+      "pnpm refresh",
+      "pnpm serve",
+      'git commit -m "Approve the refund policy in ksor"',
+      "cp .env.example .env",
+    ]) {
+      expect(asks(ask, tool, command), command).toBe(false);
+    }
+  });
+
+  it("adds a value to a `.env` nobody may read without touching the owner's last key", () => {
+    const { root } = scaffold(AGENTS.pnpm);
+    const command = /`([^`\n]*'KSOR_DB_URL=…' >> \.env)`/.exec(
+      readFileSync(path.join(root, "AGENTS.md"), "utf8"),
+    )?.[1];
+    // An editor that adds no newline at the end is common, and nobody can look.
+    writeFileSync(path.join(root, ".env"), "KSOR_DB_URL=old\nGEMINI_API_KEY=owner-key");
+    const r = spawnSync("sh", ["-c", command ?? "exit 9"], { cwd: root, encoding: "utf8" });
+    expect(r.status, r.stderr).toBe(0);
+    expect(parseEnv(readFileSync(path.join(root, ".env"), "utf8"))).toEqual({
+      KSOR_DB_URL: "…",
+      GEMINI_API_KEY: "owner-key",
+    });
   });
 });
 

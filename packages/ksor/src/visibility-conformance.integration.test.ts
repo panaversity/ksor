@@ -121,10 +121,20 @@ function walkFiles(dir: string): string[] {
   });
 }
 
-/** Files whose bytes contain the probe (works for text and binary). */
+/**
+ * Files whose bytes contain the probe (works for text and binary). A canary is
+ * looked for as its one made-up word in lower case, because the search files
+ * hold every word alone and so.
+ */
 function filesContaining(root: string, probe: string | Buffer): string[] {
-  const needle = typeof probe === "string" ? Buffer.from(probe) : probe;
-  return walkFiles(root).filter((file) => readFileSync(file).includes(needle));
+  if (typeof probe !== "string") {
+    return walkFiles(root).filter((file) => readFileSync(file).includes(probe));
+  }
+  const words = probe.toLowerCase();
+  const needle = Buffer.from(/\w*canary\w*/.exec(words)?.[0] ?? words).toString("latin1");
+  return walkFiles(root).filter((file) =>
+    readFileSync(file, "latin1").toLowerCase().includes(needle),
+  );
 }
 
 /** A stable, approved concept in the profile's shape (record spec §2). */

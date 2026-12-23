@@ -147,6 +147,9 @@ Nobody has approved it.
 > **Ask your agent:**
 > Why isn't my refund policy in `llms.txt`? Then approve it and build again.
 
+Claude Code stops here and asks you before it runs `ksor approve`: approving is
+your act, not its own. Other assistants may not ask.
+
 Read that answer against the build's own count rather than the dev server:
 `pnpm dev` serves `/llms.txt` from a static route it computes once per process
 (the static export requires that), so it keeps showing the pre-approval list

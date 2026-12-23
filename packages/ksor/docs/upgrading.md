@@ -68,6 +68,7 @@ easier to read when nothing else is uncommitted.
 | root `package.json` **scripts**                 | scripts a release broke — a removed flag, a step that now needs `ksor build` in front of it |
 | `build.lock.json`                               | DELETED when this ksor cannot read it — see below                                           |
 | `system/site/**`                                | **only with `--write-site`** — what ksor changed, merged into your files                    |
+| `.claude/settings.json`                         | **only with `--write-site`, and only if you have none** — see below                         |
 
 `--write-site` is the one to remember, because it is the only path by which a
 security bump reaches an existing project: the site's `package.json` is where
@@ -118,6 +119,23 @@ version from `system/site/lib/rules-version.ts`; if your site came from a
 different one, say which with `--site-from 0.0.60`. It will not write over
 uncommitted changes in `system/site`.
 
+### Claude Code asks before it approves
+
+`--write-site` also adds `.claude/settings.json` when your project has none.
+Claude Code then asks you before it runs `ksor approve`, `ksor takedown` or
+`ksor rollback --apply`, and cannot open `.env` or `.env.local`.
+
+- **If you already have that file, it is not touched.** Copy the `ask` and `deny`
+  lists into yours from a fresh `ksor init`.
+- **Copy the `add-sources` skill too**, in both `.agents/skills/` and
+  `.claude/skills/`. The older one tells an assistant to type the approval into the
+  document itself, and then nobody is asked.
+- **If a script of yours approves with `claude -p`**, that command is refused from
+  then on, because nobody is there to answer. Run `ksor approve` in the script
+  itself.
+- What this does not cover, and how to make approval hold on GitHub:
+  [writing.md](./writing.md#make-approval-hold-on-github).
+
 ## What `migrate` does not carry
 
 These are yours, and no release touches them. Diff them against a fresh
@@ -128,6 +146,7 @@ These are yours, and no release touches them. Diff them against a fresh
 - `.github/workflows/validate.yml` and `publish.yml`, and `.github/dependabot.yml`
 - `.env.example`
 - `README.md`, `AGENTS.md`, `CLAUDE.md` at the repository root
+- the skills in `.agents/skills/` and `.claude/skills/`, except `format-checker`
 - `pnpm-workspace.yaml` / `.npmrc` and any lockfile
 - `.gitattributes`
 

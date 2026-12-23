@@ -266,6 +266,38 @@ describe("updating a site its owner has changed", () => {
     );
   });
 
+  it("offers the approval guard to a project that has none, and leaves theirs alone", async () => {
+    const guard = ".claude/settings.json";
+    const shipped = readFileSync(path.join(SITE, "../..", guard), "utf8");
+    const bare = project(() => undefined);
+    const shown = await migrate(bare);
+    expect(shown.text).toContain(`+++ b/${guard}`);
+    expect(existsSync(path.join(bare, guard)), "a dry run writes nothing").toBe(false);
+    const r = await migrate(bare, "--write");
+    expect(r.code, r.text).toBe(0);
+    expect(r.text).toMatch(new RegExp(`added:\\n(?: {4}.*\\n)* {4}${guard}\\n`));
+    expect(readFileSync(path.join(bare, guard), "utf8")).toBe(shipped);
+
+    // Theirs, with none of ksor's rules in it: not merged, not mentioned.
+    const own = project(() => undefined);
+    const theirs = '{"permissions":{"allow":["Bash(make *)"]}}';
+    put(own, guard, theirs);
+    const kept = await migrate(own, "--write");
+    expect(kept.code, kept.text).toBe(0);
+    expect(kept.text).not.toContain(guard);
+    expect(readFileSync(path.join(own, guard), "utf8")).toBe(theirs);
+  });
+
+  it("offers it when nothing says which ksor the site came from, and only when absent", async () => {
+    const guard = ".claude/settings.json";
+    const root = project(() => undefined, null);
+    expect((await migrate(root)).text).toContain(`+++ b/${guard}`);
+    // From a ksor that already shipped it, its absence is the owner's doing.
+    expect((await migrate(root, "--site-from", NOW)).text).not.toContain(guard);
+    put(root, guard, "{}");
+    expect((await migrate(root)).text).not.toContain(guard);
+  });
+
   it("--site-from names the version when nothing in the project does", async () => {
     const root = project(() => undefined, null);
     const whole = await migrate(root);

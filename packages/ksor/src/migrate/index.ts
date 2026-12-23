@@ -101,7 +101,9 @@ name (ksor-migrate-underivable), and so is a denial it cannot attribute.
   --write-site        bring system/site up to this ksor, keeping your changes:
                       what ksor changed since your site's version is merged
                       into your files, and where both changed the same lines
-                      they are marked for you to settle (exit 1)
+                      they are marked for you to settle (exit 1). Also adds
+                      .claude/settings.json if you have none, so that Claude
+                      Code asks you before it approves
   --site-from <version>
                       the ksor version your system/site came from, when it is
                       not the one in system/site/lib/rules-version.ts

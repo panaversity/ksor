@@ -409,3 +409,56 @@ Nothing cross-checks them, deliberately: a person who leaves the authority list
 is still the recorded approver of everything they approved, and their name must
 keep rendering on those acts. A governance act is history; the policy is
 current state.
+
+## Make approval hold on GitHub
+
+In a new project, Claude Code stops and asks you before it runs `ksor approve`,
+`ksor takedown` or `ksor rollback --apply`. It also cannot open `.env` or
+`.env.local`, where your keys are. Both come from `.claude/settings.json`, and
+add to your own settings.
+
+That is a question at the right moment, not a lock:
+
+- It works in Claude Code only, started in the project's own folder. Started in a
+  folder inside it, such as `knowledge/`, Claude Code does not read the file.
+  Neither do other assistants, cloud threads of a Claude Project, or a cloud
+  session with several repositories.
+- An approval is a line of text in a document. An assistant can still write that
+  line without running the command.
+- A program that Claude Code starts can still read `.env`. `ksor` itself does.
+
+Where nobody is there to answer, as with `claude -p`, the command is refused.
+
+The lock is a review on GitHub before anything reaches `main`. In the
+repository's **Settings → Branches**, add a classic branch protection rule for
+`main` with:
+
+1. **Require a pull request before merging**. Under it, **Require approvals** (1),
+   **Dismiss stale pull request approvals when new commits are pushed**, and
+   **Require review from Code Owners**.
+2. **Require status checks to pass**: `Format checker` and `Full build`, by those
+   exact names. GitHub offers a check once it has passed in the last seven days,
+   so open one pull request first.
+3. **Do not allow bypassing the above settings.** Without it, administrators are
+   not held to the rule, and you are one.
+
+Then say who the code owners are, in `.github/CODEOWNERS`:
+
+```
+/.ksor/    @your-github-name
+/.github/  @your-github-name
+/.claude/  @your-github-name
+```
+
+Those three folders hold who may approve, what is checked, and what Claude Code
+asks about. Add `/knowledge/` if the same person must also see every document.
+
+**Nobody can approve their own pull request.** One your assistant opens with your
+login counts as yours, so give the assistant a GitHub account of its own. If you
+work alone with one login, leave out the approval and the code owners, keep the
+rest, and read each pull request yourself before you merge it.
+
+**A free private repository can do none of this.** GitHub offers branch
+protection, rulesets and code owners in public repositories on every plan, and in
+private ones only on Pro, Team and Enterprise (checked 2026-12-23). Without them
+the two checks still run and still turn red, but nothing stops the merge.

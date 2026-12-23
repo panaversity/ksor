@@ -43,7 +43,8 @@ instead of their training memory. The corpus grows with each implemented verb.
   honest notice and exits `2`.
   - **[writing.md](./writing.md)** — what a document can hold beyond prose:
     summaries, flashcards, quizzes, slides, tabs, callouts, diagrams, tables,
-    maths and embeds, and what each frontmatter key does on the page.
+    maths and embeds, what each frontmatter key does on the page, and how to make
+    approval hold on GitHub.
   - **[serving.md](./serving.md)** — standing the MCP server up for the first
     time: the database, the key, the three commands, and the abstention gate.
   - **[tool-surface.md](./tool-surface.md)** — shaping what agents see.

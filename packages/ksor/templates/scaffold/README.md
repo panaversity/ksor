@@ -230,7 +230,9 @@ tokens. This is a signup, not a bill.
 cp .env.example .env
 ```
 
-Then set `KSOR_DB_URL`, `GEMINI_API_KEY` and `KSOR_AUTH=disabled-local`.
+Then set `KSOR_DB_URL`, `GEMINI_API_KEY` and `KSOR_AUTH=disabled-local`. Claude
+Code can add a line to `.env` for you, but it cannot open the file: your keys are
+in it.
 
 **Point `KSOR_DB_URL` at a hosted Postgres now if you intend to deploy** — the
 same one your host will use. [Neon](https://neon.com) is what this project's own
@@ -463,6 +465,10 @@ writes it:
 ```sh
 pnpm exec ksor approve knowledge/policies/refunds.md --by human:you
 ```
+
+If Claude Code runs it for you, it stops and asks you first. That is a reminder,
+not a lock: the page `writing.md` in `node_modules/@panaversity/ksor/docs/` says
+how to make approval hold on GitHub.
 
 Run `pnpm check` before you commit. It runs the rules as a program, and every
 failure it reports says what is wrong, why the rule exists, and how to fix it.
@@ -731,6 +737,7 @@ different coding agent's way of finding the same working contract.
 | `CLAUDE.md`                      | one line, pointing at `AGENTS.md`. Claude Code looks for this filename, not that one.                                                                                                                   |
 | `.agents/skills/`                | the agent kit: `intake-interview` (define the record with you), `add-sources` (turn files, or what you know, into governed documents), `format-checker` (the rules, as a program).                          |
 | `.claude/skills/`                | byte-identical copies of the kit — Claude Code discovers skills only here. The checker enforces the mirror, so the two cannot drift.                                                                     |
+| `.claude/settings.json`          | makes Claude Code, started in this folder, ask you before it approves, withdraws or rolls back, and keeps it from opening `.env`. Other assistants do not read this file. |
 | `.gemini/settings.json`          | points Gemini CLI at `AGENTS.md`; Gemini does not read that filename on its own.                                                                                                                        |
 | `.github/workflows/validate.yml` | your CI: runs the same checker on every pull request and push to main, and builds the whole project on every pull request. |
 | `.github/workflows/publish.yml` | publishes merged knowledge to the agent server, once you add its secrets; does nothing before that. |
@@ -752,7 +759,7 @@ map rather than a substitute.
 
 | What you see                                                         | What it means                                                                                              | What to do                                                                             |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `pnpm check` refuses a document                                      | `status: stable` without both `generated` and `ksor.approval`, or an approval earlier than the text it approves | add both keys; approval cannot precede what it approves                                |
+| `pnpm check` refuses a document                                      | `status: stable` without both `generated` and `ksor.approval`, or an approval earlier than the text it approves | approve it: `pnpm exec ksor approve <file> --by human:<you> --generated-by <who wrote it>` writes both |
 | `start` — missing script                                             | there is none: the site is a static export, so nothing serves it at runtime                                | `pnpm preview`, or upload the folder                                                   |
 | `pnpm preview` exits `3`                                             | no `system/site/out/` yet, `PORT` is not a port number, the port is taken, or `KSOR_PREVIEW_HOST` cannot be bound — it says which | build first; or set a free `PORT` (`dev` uses 3000 too). `preview` binds loopback; set `KSOR_PREVIEW_HOST` to reach it from a container or another device |
 | `pnpm serve` refuses to boot                                         | it will not run unauthenticated by accident                                                                | `KSOR_AUTH=disabled-local` in `.env` for a loopback run                                |
@@ -762,9 +769,9 @@ map rather than a substitute.
 | the home page and `/llms.txt` are empty                              | every document is still a draft — correct, not broken                                                      | approve one and rebuild                                                                |
 | `/llms.txt` on the DEV server does not change after you approve            | `output: "export"` requires its route handler to be static, so `pnpm dev` computes it once per process — the document page beside it updates, that file does not | restart `pnpm dev`; the built site is always current, so this is a dev-server artefact only |
 | `ksor-record-empty`                                                  | every document was deleted — a record is never empty, so nothing was written                               | add one document of your own (or restore one from git) before deleting the last starter |
-| `ksor-approver-unauthorised`                                         | a document is approved by an actor `.ksor/governance.yaml` no longer names — usually `human:you` after the interview | re-attribute the approval to your handle, or restore the actor to `approval_authorities` |
-| `ksor-generated-stale` at `pnpm build` or `pnpm refresh`             | a `stable` document's body changed since a commit where it was stable, and `generated.at` was not advanced past that commit's (left alone, or moved backward) — the stamp dates the text, and `pnpm check` reads no document history, so it passed | set `generated.at` to an instant after the edit and re-approve (`ksor.approval.at` may not precede it) |
-| a new document never appears on the built site                       | drafts reach no built surface at all                                                                       | publish it — `status: stable` plus both governance keys                                |
+| `ksor-approver-unauthorised`                                         | a document is approved by an actor `.ksor/governance.yaml` no longer names — usually `human:you` after the interview | approve it again as yourself with `pnpm exec ksor approve`, or restore the actor to `approval_authorities` |
+| `ksor-generated-stale` at `pnpm build` or `pnpm refresh`             | a `stable` document's body changed since a commit where it was stable, and `generated.at` was not advanced past that commit's (left alone, or moved backward) — the stamp dates the text, and `pnpm check` reads no document history, so it passed | approve the new text with `pnpm exec ksor approve`, which moves both dates |
+| a new document never appears on the built site                       | drafts reach no built surface at all                                                                       | approve it with `pnpm exec ksor approve`, then rebuild                                 |
 | an expired document still shows on the site but not through the door | the static build evaluated `stale_after` at build time                                                     | rebuild and redeploy; schedule a rebuild if you use it                                 |
 | Vercel: `no services are declared`                                   | Root Directory was auto-filled with `system/site`                                                          | set it to `./`                                                                         |
 

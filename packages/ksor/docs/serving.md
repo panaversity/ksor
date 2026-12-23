@@ -74,7 +74,9 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
 3. **Copy `.env.example` to `.env`** and fill it in — `ksor` reads it
    automatically, so nothing needs exporting, and `.env` is already gitignored.
    A real environment variable still wins over the file, so CI and production
-   overrides behave normally.
+   overrides behave normally. Claude Code can add a line to `.env`, but
+   `.claude/settings.json` stops it from opening the file, because your keys are
+   in it.
 
    ```sh
    cp .env.example .env

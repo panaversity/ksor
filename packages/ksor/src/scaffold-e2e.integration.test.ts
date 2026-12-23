@@ -19,6 +19,7 @@ import { buildScaffold } from "./e2e-build.js";
 import { e2eSkipNote } from "./e2e-gate.js";
 import { cleanupLocalKsor, expectLocalKsorResolved, injectLocalKsor } from "./e2e-local-ksor.js";
 import { starterApprover } from "./e2e-starter.js";
+import { recordSearch } from "../templates/scaffold/system/site/lib/search-rule.js";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
@@ -544,6 +545,16 @@ ${body}
             `\ndev server said:\n${devLog.slice(-4000)}`,
         );
       }
+      // The preview's own search reads the same edit.
+      const asked = async (): Promise<string | undefined> => {
+        const search = recordSearch("/api/search", async (file) =>
+          (await fetch(`http://localhost:3217${file}`)).json(),
+        );
+        return (await search(marker)).rows[0]?.url;
+      };
+      await expect
+        .poll(() => asked().catch(String), { timeout: 60_000, interval: 2_000 })
+        .toBe("/docs/what-is-a-ksor");
       // Markdown here turns the adopter's own `pnpm check` red, and Next has
       // twice shipped a feature that writes some (16.3, 16.5).
       const site = path.join(project, "system", "site");
@@ -1083,8 +1094,6 @@ ${body}
       expect(twin, "code is the document's own words").toContain("`<!-- zzcodezz -->`");
       const page = readFileSync(path.join(outDir, "docs", "noted", "index.html"), "utf8");
       expect(page, "the address of a heading without its note").toContain('id="shipping-rates"');
-      const search = readFileSync(path.join(outDir, "api", "search"), "utf8");
-      expect(search, "a result shows the words, not the mark").not.toContain("<!-- -->");
     } finally {
       for (const file of [doc, summary, deck, sim]) rmSync(file, { force: true });
     }
@@ -1741,6 +1750,171 @@ questions:
   }, 600_000);
 
   /**
+   * Search as a reader meets it (specs/ksor/search/spec.md §5): the ranking is
+   * tested in search-rule.test.ts, and this holds what only a browser can. The
+   * site is built under a sub-path, which is where a wrong address shows.
+   */
+  it("finds a word in any script with a few small files, and says when it cannot", async () => {
+    const names = ["bay", "bay-old", "bay-ur", "bay-ar", "bay-zh"];
+    try {
+      const say = (name: string, title: string, body: string, status = "stable"): void =>
+        write(
+          name,
+          concept({
+            title,
+            description: "For the search test.",
+            body,
+            status,
+            ...(status === "deprecated"
+              ? { ksor: '  deprecated: { by: "human:ciso", at: 2026-08-10T00:00:00Z }\n' }
+              : {}),
+          }),
+        );
+      say("bay", "Loading bay", "First words.\n\n## Pallets\n\nZoë signs for the zanzibar crate.");
+      say("bay-old", "Old loading bay", "The quayside rule.", "deprecated");
+      say("bay-ur", "واپسی کی پالیسی", "رقم کی واپسی تیس دن میں ہوتی ہے۔");
+      say("bay-ar", "سياسة الشراء", "تَخْضَعُ المشترياتُ للموافقة.");
+      say("bay-zh", "付款规定", "付款须经复核后方可执行。");
+      const build = buildScaffold(project, { KSOR_BASE_PATH: "/kb" });
+      expect(build.status, (build.stdout + build.stderr).slice(-2000)).toBe(0);
+      const outDir = path.join(project, "system", "site", "out");
+
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch();
+      try {
+        const context = await browser.newContext();
+        const fetched: { path: string; bytes: number }[] = [];
+        const external: string[] = [];
+        const errors: string[] = [];
+        // "moved" is a host that has just been given a newer build.
+        let host: "well" | "moved" = "well";
+        await context.route("**/*", async (route) => {
+          const url = new URL(route.request().url());
+          if (url.host !== "ksor.test") {
+            external.push(url.href);
+            await route.abort();
+            return;
+          }
+          const file = decodeURIComponent(url.pathname).replace(/^\/kb(?=\/|$)/, "");
+          const target = path.resolve(outDir, `.${file}`);
+          const gone = host === "moved" && file.startsWith("/search-index/");
+          for (const candidate of gone ? [] : [target, path.join(target, "index.html")]) {
+            if (!candidate.startsWith(outDir + path.sep)) continue;
+            try {
+              const body = readFileSync(candidate);
+              if (/^\/(api\/search|search-index)/.test(file))
+                fetched.push({ path: file, bytes: body.length });
+              await route.fulfill({ body, contentType: mimeOf(candidate) });
+              return;
+            } catch {
+              // a directory, or absent: try the next candidate
+            }
+          }
+          if (gone) fetched.push({ path: file, bytes: 0 });
+          await route.fulfill({ status: 404, body: "not found" });
+        });
+        const tab = await context.newPage();
+        tab.on("pageerror", (err) => errors.push(err.message));
+        await tab.goto("http://ksor.test/kb/docs/bay/", { waitUntil: "networkidle" });
+        expect(fetched, "a page fetches nothing for search until it is asked").toEqual([]);
+
+        const box = tab.getByPlaceholder("Search");
+        const results = tab.getByRole("listbox", { name: "Search results" });
+        const first = results.getByRole("option").first();
+        const ask = async (words: string, title: string): Promise<void> => {
+          await box.fill(words);
+          await expect
+            .poll(() => first.innerText({ timeout: 1_000 }).catch(() => "nothing"), {
+              message: words,
+              timeout: 10_000,
+            })
+            .toContain(title);
+        };
+        await tab.keyboard.press("Control+k");
+        await box.waitFor();
+
+        await box.fill("z");
+        await tab.waitForTimeout(400);
+        expect(fetched, "one letter is not a question yet").toEqual([]);
+        expect(await tab.getByText("No results found").count()).toBe(0);
+
+        await ask("zanzibar", "Loading bay");
+        expect(fetched[0]?.path).toBe("/api/search");
+        const bytes = fetched.reduce((sum, file) => sum + file.bytes, 0);
+        expect(bytes, JSON.stringify(fetched)).toBeLessThan(100_000);
+        expect(await results.locator("span.underline").allInnerTexts()).toEqual(["zanzibar"]);
+
+        // Where a reader would meet each word, in the record's own scripts.
+        await ask("واپسی", "واپسی کی پالیسی");
+        await ask("المشتريات", "سياسة الشراء");
+        await ask("复核", "付款规定");
+        await ask("zoe", "Loading bay");
+        await ask("quayside", "Old loading bay");
+        expect(await first.getAttribute("data-ksor-status")).toBe("deprecated");
+
+        await box.fill("xyzzyquux");
+        await tab.getByRole("status").getByText("No results found").waitFor({ timeout: 10_000 });
+
+        // The files a manifest names are gone: it is read once more, and then
+        // the reader is told rather than shown an empty list.
+        host = "moved";
+        await tab.reload({ waitUntil: "networkidle" });
+        fetched.length = 0;
+        await tab.keyboard.press("Control+k");
+        await box.fill("zanzibar");
+        await tab.getByRole("status").getByText("Search is not available").waitFor({
+          timeout: 10_000,
+        });
+        expect(fetched.filter(({ path: file }) => file === "/api/search")).toHaveLength(2);
+        host = "well";
+        await ask("quayside", "Old loading bay");
+
+        // Named by the word it shows, so that speech can press it.
+        await tab.getByRole("button", { name: /^ESC/ }).click();
+        await box.waitFor({ state: "hidden" });
+        await tab.keyboard.press("Control+k");
+        await ask("zanzibar", "Loading bay");
+        await results.getByRole("option").nth(1).click();
+        await tab.waitForURL("http://ksor.test/kb/docs/bay/#pallets");
+
+        expect(external, external.join(" | ")).toEqual([]);
+        expect(errors, errors.join(" | ")).toEqual([]);
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      for (const name of names)
+        rmSync(path.join(project, "knowledge", `${name}.md`), { force: true });
+    }
+  }, 600_000);
+
+  it("puts no editor's comment in a search file", () => {
+    try {
+      write(
+        "noted",
+        concept({
+          title: "Noted",
+          description: "A comment inside a paragraph.",
+          body: "Shown before <!-- UNSHOWNREMARK --> and SHOWNAFTER.",
+        }),
+      );
+      const build = buildScaffold(project);
+      expect(build.status, (build.stdout + build.stderr).slice(-2000)).toBe(0);
+      const out = path.join(project, "system", "site", "out");
+      // Lower case, which is how the word files hold every word.
+      const holding = (word: string): string[] =>
+        walkOut(path.join(out, "search-index")).filter((file) =>
+          readFileSync(file, "utf8").toLowerCase().includes(word),
+        );
+      expect(holding("shownafter"), "control: the paragraph is indexed").toHaveLength(2);
+      expect(holding("unshownremark")).toEqual([]);
+      expect(holding("<!--"), "a result shows the words, not the mark").toEqual([]);
+    } finally {
+      rmSync(path.join(project, "knowledge", "noted.md"), { force: true });
+    }
+  }, 300_000);
+
+  /**
    * The trail is DERIVED, and this is what proves it.
    *
    * A breadcrumb that reads correctly on the record it was written against
@@ -2295,8 +2469,11 @@ questions:
       // the only form of "anywhere" that cannot be gamed by checking three
       // files.
       const out = path.join(project, "system", "site", "out");
-      for (const canary of ["ACCDRAFTTITLE", "ACCDRAFTDESC", "ACCDRAFTBODY"]) {
-        const hits = walkOut(out).filter((f) => readFileSync(f).includes(Buffer.from(canary)));
+      // Lower case on both sides, because the search files hold every word so.
+      for (const canary of ["accdrafttitle", "accdraftdesc", "accdraftbody"]) {
+        const hits = walkOut(out).filter((f) =>
+          readFileSync(f, "latin1").toLowerCase().includes(canary),
+        );
         expect(hits, `the draft canary "${canary}" reached: ${hits.join(", ")}`).toEqual([]);
       }
       expect(existsSync(path.join(out, "docs", "acc-draft"))).toBe(false);
