@@ -677,7 +677,8 @@ can look like theft, and the provider ends the reader's sign-in. Set it at the
 provider before you turn this on. A provider that never replaces a refresh token is
 fine as it is.
 
-Name the route `route.server.ts`, so that a build without sign-in leaves it out:
+Name the route `route.server.ts`, so that a build without sign-in leaves it out, and
+keep it under `app/api/`, where no cache may store what it answers:
 
 ```ts
 // system/site/app/api/scores/route.server.ts

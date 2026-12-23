@@ -114,9 +114,10 @@ something still serves every page; `/auth/*` and `/api/me` answer 503
    session a request still fits what Node.js accepts. One more cookie is readable: it
    says only that a session exists, so a signed-out reader's page asks nothing.
 10. **Everything `/auth/` and `/api/me/` answer is `no-store`**, redirects and errors
-    included. No answer that may be stored sets a cookie. One redirect is not ours:
-    Next.js adds a missing last slash before any header can be set. It holds the
-    address it was asked for, and a code in it works once, in one browser.
+    included, and so is what a project's own route under `/api/` answers. No answer
+    that may be stored sets a cookie. One redirect is not ours: Next.js adds a missing
+    last slash before any header can be set. It holds the address it was asked for,
+    and a code in it works once, in one browser.
 11. **Reading works without sign-in**, and while the provider or `/auth` does not.
 12. **A preview address** (another host than the configured one) sends the reader to
     the configured site to sign in, because that is where the provider returns them.

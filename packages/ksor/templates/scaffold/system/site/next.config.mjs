@@ -113,9 +113,10 @@ const serverSite = (siteUrl) => ({
       source: "/((?!_next/static/).*)",
       headers: [{ key: "cache-control", value: "public, max-age=0, must-revalidate" }],
     },
-    // Said here as well as by the routes, for what Next.js answers by itself:
-    // a method nobody handles.
-    ...["/auth/:path*", "/api/me/:path*"].map((source) => ({
+    // What is about one reader: ours, and a route of the owner's own under
+    // `app/api/`. Said here as well as by our routes, for what Next.js answers
+    // by itself: a method nobody handles. The search index is the same for all.
+    ...["/auth/:path*", "/api/((?!search).*)"].map((source) => ({
       source,
       headers: [{ key: "cache-control", value: "no-store" }],
     })),

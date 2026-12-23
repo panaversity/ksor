@@ -277,6 +277,9 @@ export async function POST(): Promise<Response> {
     expect(await cache("/auth/nothing/")).toMatch(/^404 .*no-store/);
     expect(await cache("/api/me/")).toBe("200 no-store");
     expect(await cache("/api/me/", { method: "POST" })).toBe("405 no-store");
+    // The owner's own route says nothing about caching, and answers about one reader.
+    expect(await cache("/api/scores/", { method: "POST" })).toBe("401 no-store");
+    expect(await cache("/api/search/")).toBe(`200 ${PAGE}`);
 
     // Next.js adds the last slash by itself, before any header of ours. What it
     // sends back holds the address it was asked for, and nothing else.
