@@ -10,6 +10,6 @@
 - **What still works:** asking for a document by its short name, while only one has it. When several do, the refusal lists up to twenty full ids and counts the rest.
 - **What it costs:** on that book, about 1,000 more characters in a search with ten results (some 250 tokens), and about 10,000 in a full outline page of 200 rows (some 2,500 tokens).
 
-**Searches just after a first publish are quick on a large record too.** Until Postgres had gathered its own statistics about the new rows, which can take a minute or more, each search could run into the 15 second limit. `ksor ingest` now asks for them before it publishes. If its database login may not, it publishes anyway and prints who can. After restoring a database from a backup, run `ANALYZE chunks, content_nodes, sources;` once: `docs/ingesting.md`.
+**Searches just after a first publish are quick on a large record too.** Until Postgres had gathered its own statistics about the new rows, which can take a minute or more, each search could run into the 15 second limit. `ksor ingest` now asks for them before it publishes. If its database login may not, or the tables are busy, it publishes anyway and says so. After restoring a database from a backup, run `ANALYZE chunks, content_nodes, sources;` once: `docs/ingesting.md`.
 
 **When a read fails, the server's own log says why**: the database's error code, and never a question, a value or a connection string. The caller still gets the same general message.
