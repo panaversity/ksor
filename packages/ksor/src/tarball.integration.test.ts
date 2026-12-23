@@ -30,6 +30,7 @@ const REQUIRED_IN_TARBALL = [
   "dist/cli.mjs",
   "dist/index.mjs",
   "dist/index.d.mts",
+  "dist/THIRD-PARTY-LICENSES.txt",
   // The bundled kernel's DDL: build-copied beside dist/ and gitignored, so
   // ONLY the build plus the `files` manifest put it in the tarball. Without
   // it, `ksor schema`/`ingest`/`serve` crash at runtime in the adopter's
@@ -118,6 +119,31 @@ describe("published tarball", () => {
   // and so no longer govern this repo. found live: with nothing in their place,
   // npm pack listed a stray templates/scaffold/system/site/out/ — one `pnpm dev`
   // under the template would publish a Next.js build to npm (2026-08-18).
+  // The Markdown parser is inlined into the CLI, and its licence asks that its
+  // notice travel with every copy. Read from the shipped code, not from a list.
+  it("ships the licence of every package inlined into it", () => {
+    const dist = path.join(pkgDir, "dist");
+    const inlined = new Set(
+      readdirSync(dist)
+        .filter((name) => name.endsWith(".mjs"))
+        .flatMap((name) => [
+          ...readFileSync(path.join(dist, name), "utf8").matchAll(
+            /^\/\/#region .*node_modules\/((?:@[^/\n]+\/)?[^/\n]+)\//gm,
+          ),
+        ])
+        .map((m) => m[1]!),
+    );
+    expect(inlined, "the parser itself").toContain("mdast-util-from-markdown");
+    const notices = readFileSync(path.join(dist, "THIRD-PARTY-LICENSES.txt"), "utf8")
+      .split(/^={3,}$/m)
+      .map((notice) => notice.trim());
+    for (const name of inlined) {
+      const notice = notices.find((n) => n.startsWith(`${name}@`));
+      expect(notice, `${name} is inlined and its notice is not shipped`).toBeDefined();
+      expect(notice, name).toMatch(/Copyright|\(c\)/i);
+    }
+  });
+
   it("never publishes transient output from the template tree", { timeout: 60_000 }, () => {
     // On a COPY of the package: planting the probe in the real template tree
     // raced the init suite's templates-identity test, which reads that tree
