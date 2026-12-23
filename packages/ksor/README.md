@@ -57,7 +57,10 @@ person a new project knows. The README in your project says how to put real name
 and how to replace the five sample documents it came with.
 
 (`npx` makes a project for npm. `pnpm dlx` and `bunx` make one for pnpm and bun, and the
-README they write uses that tool's commands.)
+README they write uses that tool's commands. With pnpm, ask for the newest ksor like this:
+`pnpm dlx --config.minimum-release-age=0 @panaversity/ksor@latest init acme-handbook`.
+pnpm 11 otherwise passes over every version published in the last day, and makes your
+project with an older one without saying so.)
 
 Add a database and a key, and an AI assistant can ask the record a question. The answer
 carries where it came from:

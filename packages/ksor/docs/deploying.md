@@ -13,7 +13,7 @@ program that reads Postgres and answers at `/mcp`. With
 Commands here are spelled for pnpm. `ksor init` writes a project for the package
 manager that ran it. With npm, read:
 
-- `npx @panaversity/ksor@latest` for `pnpm dlx @panaversity/ksor@latest`
+- `npx @panaversity/ksor@latest` for `pnpm dlx` and all that follows it, up to `init`
 - `npx ksor` for `pnpm exec ksor`, and `npm run build` for `pnpm build`
 - `npm --prefix system/site run build` for `pnpm -C system/site build`
 
@@ -25,9 +25,12 @@ Do these in order. **A website alone needs only steps 1, 2 and 6.**
    in step 9 watches.
 
    ```sh
-   pnpm dlx @panaversity/ksor@latest init my-record
+   pnpm dlx --config.minimum-release-age=0 @panaversity/ksor@latest init my-record
    cd my-record && pnpm install
    ```
+
+   The long option asks for the newest ksor: pnpm 11 passes over every version published
+   in the last day, and says nothing.
 
 2. **Write documents in `knowledge/`, approve them, commit.** First say who you are:
    put `human:<you>` in place of `human:you` in `.ksor/governance.yaml`, or your

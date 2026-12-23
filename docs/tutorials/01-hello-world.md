@@ -30,7 +30,9 @@ cd handbook
 
 **Run this yourself rather than asking your agent**, for a reason worth knowing:
 `init` reads which package manager invoked it and emits that manager's project.
-`npx` gives you an npm project, `pnpm dlx` a pnpm one, `bunx` a bun one. The run
+`npx` gives you an npm project, `pnpm dlx` a pnpm one, `bunx` a bun one. (With pnpm 11, type
+`pnpm dlx --config.minimum-release-age=0 @panaversity/ksor@latest init handbook`, or it
+passes over a ksor published in the last day.) The run
 that scaffolds is the run that knows your toolchain — so the choice should be
 yours, not whatever your agent's shell reached for.
 

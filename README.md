@@ -92,9 +92,12 @@ cd my-knowledge-sor && npm install && npm run dev
 **pnpm**
 
 ```bash
-pnpm dlx @panaversity/ksor@latest init my-knowledge-sor
+pnpm dlx --config.minimum-release-age=0 @panaversity/ksor@latest init my-knowledge-sor
 cd my-knowledge-sor && pnpm install && pnpm dev
 ```
+
+The long option asks for the newest ksor. Without it pnpm 11 passes over every version
+published in the last day, and makes your project with an older one without saying so.
 
 **bun**
 
