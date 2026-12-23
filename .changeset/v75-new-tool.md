@@ -24,3 +24,5 @@
 **A publish that failed at the embedding step no longer decides your embedding model.** After one try with a wrong key, a different provider was refused and the only way on was a new database. A run that stored no embedding now leaves nothing behind.
 
 **The `ksor rollback` preview lists the documents whose text goes back** to an older version, not only those that come and go, and says "nothing has been applied yet".
+
+**`ksor build` says what the public version leaves out**: each document held back, and why (a draft, withdrawn, deprecated, or for named readers only), twenty at most and the rest counted. It also says so while `instance.md` still describes ksor and not your record.

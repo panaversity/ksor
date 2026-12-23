@@ -70,6 +70,18 @@ describe("lifecycleNotice", () => {
     expect(text).toBe("");
   });
 
+  it("stops at twenty and counts the rest", () => {
+    const text = lifecycleNotice(
+      Array.from({ length: 23 }, (_, i) =>
+        doc(`d${i}.md`, { staleAfter: Date.parse("2020-01-01T00:00:00Z") }),
+      ),
+      AT,
+    );
+    expect(text).toMatch(/^ {2}23 document/);
+    expect(text.match(/past stale_after/g)).toHaveLength(20);
+    expect(text).toContain("and 3 more");
+  });
+
   it("never refuses — it is a notice, and a stale document is a governed state", () => {
     const text = lifecycleNotice(
       [doc("handbook.md", { staleAfter: Date.parse("2020-01-01T00:00:00Z") })],
