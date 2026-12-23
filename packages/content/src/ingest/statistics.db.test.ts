@@ -96,10 +96,15 @@ describe.runIf(adminDsn !== "")("a published generation comes with statistics", 
 
   it("they exist for every table a search joins, before the generation is served", async () => {
     expect(await analyzed(), "the premise: nobody has looked yet").toEqual([]);
-    const { r, said } = await load(pool, false);
-    expect(r.ready).toBe(true);
-    expect(r.flipped, "nothing is served yet").toBe(false);
+    const { r, said } = await load(pool, true);
+    expect(r.flipped, String(r.refusal)).toBe(true);
     expect(await analyzed()).toEqual(TABLES);
+    const late = await pool.query(
+      `SELECT s.relname FROM pg_stat_user_tables s, corpora c
+        WHERE s.relname = ANY($1) AND s.last_analyze > c.updated_at`,
+      [TABLES],
+    );
+    expect(late.rows, "analyzed after the generation was already being served").toEqual([]);
     expect(said, "nothing to say when it worked").not.toContain("ANALYZE");
   }, 60_000);
 
@@ -121,21 +126,18 @@ describe.runIf(adminDsn !== "")("a published generation comes with statistics", 
     }
   }, 60_000);
 
-  it("nor does a database that cannot refresh them just now stop a publish", async () => {
-    // Somebody is running VACUUM: it lets the rows in and keeps ANALYZE out.
+  it("nor does somebody else's long VACUUM hold a publish up", async () => {
+    // It lets the rows in and keeps ANALYZE out for as long as it runs, which
+    // on a large table can be hours.
     const busy = new pg.Client({ connectionString: url.toString() });
     await busy.connect();
-    const impatient = new URL(url);
-    impatient.searchParams.set("options", "-c lock_timeout=200ms");
-    const using = contentPool(impatient.toString(), 2);
     try {
       await busy.query("BEGIN; LOCK TABLE chunks IN SHARE UPDATE EXCLUSIVE MODE");
-      const { r, said } = await load(using, true);
+      const { r, said } = await load(pool, true);
       expect(r.flipped, String(r.refusal)).toBe(true);
       expect(said).toContain("statistics: not refreshed");
     } finally {
-      await using.end();
       await busy.end();
     }
-  }, 60_000);
+  }, 30_000);
 });
