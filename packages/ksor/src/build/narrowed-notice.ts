@@ -20,9 +20,10 @@ export interface NarrowedDoc {
 }
 
 export function narrowedNotice(
-  /** What the last committed build published. */
+  /** What the last committed build published; outside git, the last build. */
   before: readonly LockDocument[],
   now: readonly NarrowedDoc[],
+  inGit = true,
 ): string {
   const wasPublic = new Set(
     before
@@ -35,9 +36,9 @@ export function narrowedNotice(
     .map((d) => `    ${d.id}.md — now for ${d.audience.join(", ")} only`);
   if (lines.length === 0) return "";
   return (
-    `  ${lines.length} page(s) that everyone could read at the last committed build are now for fewer readers:\n` +
+    `  ${lines.length} page(s) that everyone could read at the last ${inGit ? "committed " : ""}build are now for fewer readers:\n` +
     `${capped(lines).join("\n")}\n` +
     "    What was public stays online until you publish the website again. If you run a server for\n" +
-    `    assistants, they get it until the next \`${projectScript("refresh", "ksor ingest --flip")}\`. Earlier copies stay in git.\n`
+    `    assistants, they get it until the next \`${projectScript("refresh", "ksor ingest --flip")}\`.${inGit ? " Earlier copies stay in git." : ""}\n`
   );
 }

@@ -547,9 +547,12 @@ export function runBuild(
   const reviews = reviewNotice(result.concepts) + ownApprovalNotice(result.concepts);
   // The COMMITTED lock, and no other: every build rewrites the file, so against
   // the file a notice would be gone the second time somebody builds, and what
-  // was never committed was never published.
-  const committed = parseLock(git(root, ["show", `HEAD:./${LOCK_NAME}`]) ?? "");
-  const before = committed.ok ? committed.lock.documents : [];
+  // was never committed was never published. Outside git there is only the file,
+  // which holds what the build before this one published.
+  const last = parseLock(
+    (facts.repository ? git(root, ["show", `HEAD:./${LOCK_NAME}`]) : lockOnDisk) ?? "",
+  );
+  const before = last.ok ? last.lock.documents : [];
   const digests = new Map(lock.documents.map((d) => [d.path, d.sha256]));
   const back = withdrawnElsewhere(root, record.files, denials);
   const said = new Set(back.map((b) => `${b.was}.md`));
@@ -563,6 +566,7 @@ export function runBuild(
         movedFrom: c.movedFrom,
       })),
       denials,
+      facts.repository,
     );
   const narrowed = narrowedNotice(
     before,
@@ -572,6 +576,7 @@ export function runBuild(
       movedFrom: c.movedFrom,
       withdrawn: denies(denials, c.id),
     })),
+    facts.repository,
   );
   const provenance = provenanceLine({ ...facts, dirty: lock.dirty }, root);
   const bundleText = parsed.bundles

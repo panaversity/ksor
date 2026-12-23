@@ -67,7 +67,8 @@ folder it was in is as public as the document**.
 
 ## 4. `ksor build` says what is gone
 
-It compares with the last committed `build.lock.json` and names every address
+It compares with the last committed `build.lock.json` (outside a git repository,
+with the one the last build left) and names every address
 that was published and is not there now, unless a document claims it. Where the
 text is the same, it names the new address and the line to add. A notice, never
 a refusal.

@@ -171,6 +171,40 @@ describe("ksor build — an address that is gone", () => {
   });
 });
 
+/** A project nobody put in git publishes too, and the lock on disk is the only account of what. */
+describe("ksor build — outside git", () => {
+  const published = (): string => {
+    const root = repo();
+    rmSync(path.join(root, ".git"), { recursive: true });
+    const doc = path.join(root, "knowledge/policies/board-pay.md");
+    const open = readFileSync(doc, "utf8").replace("audience: [internal]", "audience: [public]");
+    writeFileSync(doc, open);
+    expect(build(root).stdout).toContain("not in a git repository");
+    return root;
+  };
+
+  it("names a page that is gone since the last build", () => {
+    const root = published();
+    rmSync(path.join(root, "knowledge/policies/board-pay.md"));
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("are gone since the last build");
+    expect(r.stdout).toContain("knowledge/policies/board-pay");
+  });
+
+  it("names a page that is no longer public, and promises no copy in git", () => {
+    const root = published();
+    const doc = path.join(root, "knowledge/policies/board-pay.md");
+    const open = readFileSync(doc, "utf8");
+    writeFileSync(doc, open.replace("audience: [public]", "audience: [internal]"));
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("everyone could read at the last build");
+    expect(r.stdout).toContain("policies/board-pay.md — now for internal only");
+    expect(r.stdout).not.toContain("stay in git");
+  });
+});
+
 describe("ksor build — a page that was public and is not now", () => {
   it("is named, with how long it can still be read; an uncommitted build published nothing", () => {
     const root = repo();

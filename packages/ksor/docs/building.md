@@ -161,7 +161,8 @@ is already written in.
 If the last committed build had a page for everyone and this one does not, the
 build names it. Changing `ksor.audience` changes files, not what is already out:
 the page stays online until you publish the website again, a server for assistants
-gives it out until the next `refresh`, and earlier copies stay in git.
+gives it out until the next `refresh`, and earlier copies stay in git. A project that
+is not in git is compared with its last build, so it is told once.
 
 ## When a review is older than the text
 
