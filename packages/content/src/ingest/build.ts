@@ -35,21 +35,21 @@ import {
   vlit,
   type EmbeddingProvider,
 } from "../lib/embedding.js";
+import { projectScript, some } from "../lib/next-command.js";
 import { chunkText, cleanBody, CHUNK_POLICY, headingPathText } from "./chunking.js";
 import {
-  addedSlugs,
   allocateRun,
   carrySources,
   carryForward,
   flip,
-  flipDelta,
+  publishDelta,
+  publishedSentence,
+  toleratedLoss,
+  tooMuchGone,
   generationHealth,
   generationReady,
   materializeCentroids,
   reap,
-  removedSlugs,
-  shrinkFraction,
-  shrinkUnsafe,
   type GenerationHealth,
 } from "./generation.js";
 import { manifestToJson, sourceId, topological, type Manifest } from "./manifest.js";
@@ -75,7 +75,6 @@ import type { Refusal } from "../record/refusal.js";
 import { reviewNotice } from "../record/review-age.js";
 import { rolledBackBuild, RollbackRefused } from "./rollback.js";
 import {
-  BATCH,
   buildPendingSql,
   drain,
   FAIL_SQL,
@@ -724,20 +723,13 @@ async function sameCommit(
 }
 
 /**
- * May this generation be ACTIVATED? Returns the refusal, or null.
- *
- * Extracted so there is exactly ONE answer to that question. It used to live
- * inside `buildGeneration`'s flip branch, which made it unreachable the moment
- * a caller flipped separately — and `ksor ingest --flip` does, deliberately: the
- * governance gate has to run against the new generation BEFORE it becomes the
- * active one. That change silently retired this guard on the CLI path, so a
- * record that lost 80% of its documents published without a word, while the
- * library test that covers the guard stayed green because it drives
- * `buildGeneration` directly (found live 2026-08-21, auditing 0.0.10).
- *
- * A pre-flip check that only one of two flip paths performs is not a guard.
+ * Give readers this generation, or refuse because too much of the record is
+ * gone. One function for the only act there is: the check once sat beside one
+ * of two ways to do it, and `ksor ingest --flip`, which publishes only after the
+ * governance gate, published a record that had lost 80% of its documents
+ * (found live 2026-08-21).
  */
-export async function flipRefusal(
+export async function publish(
   client: pg.PoolClient,
   options: {
     readonly tenantId: string;
@@ -746,44 +738,35 @@ export async function flipRefusal(
     readonly force: boolean;
     readonly log: (line: string) => void;
   },
-): Promise<string | null> {
-  const { log } = options;
-  const delta = await flipDelta(client, {
-    tenantId: options.tenantId,
-    corpusId: options.corpusId,
-    newGeneration: options.newGeneration,
-  });
-  const added = addedSlugs(delta);
-  const removed = removedSlugs(delta);
-  log(
-    `pre-flip delta vs gen ${delta.priorGeneration}: ` +
-      `${delta.priorSlugs.size} -> ${delta.newSlugs.size} nodes (+${added.length} / -${removed.length})`,
-  );
-  if (removed.length > 0) log(`  removed: ${JSON.stringify(removed.slice(0, 20))}`);
-  if (added.length > 0) log(`  added:   ${JSON.stringify(added.slice(0, 20))}`);
-  // oracle env names: SOR_MAX_SHRINK / SOR_ALLOW_SHRINK. KSOR_MAX_SHRINK is a
-  // FRACTION in [0,1]. A value above 1 — "15" meant as a percentage — would
-  // silently DISABLE this catastrophic-drop guard (shrinkFraction is always
-  // <= 1, so a threshold > 1 never fires), flipping a build that lost every
-  // node straight to production. Reject it and keep the safe default rather
-  // than un-guard the flip (review 2026-08-19).
-  const configuredShrink = envFloat("KSOR_MAX_SHRINK", 0.15, 0.0);
-  const maxShrink = configuredShrink <= 1 ? configuredShrink : 0.15;
-  if (configuredShrink > 1) {
-    log(
-      `KSOR_MAX_SHRINK=${configuredShrink} is not a fraction in [0,1]; using ${maxShrink} ` +
-        `(did you mean ${configuredShrink / 100}?)`,
+): Promise<{ readonly published: string } | { readonly refusal: string }> {
+  const { tenantId, corpusId, newGeneration } = options;
+  const delta = await publishDelta(client, { tenantId, corpusId, newGeneration });
+  // KSOR_MAX_SHRINK is a FRACTION in [0,1]. A value above 1 — "15" meant as a
+  // percentage — would silently disable this check, because nothing can lose
+  // more than all of itself. Reject it and keep the default (review 2026-08-19).
+  const own = [...delta.before.values()].filter((d) => !d.sample).length;
+  const configured = envFloat("KSOR_MAX_SHRINK", toleratedLoss(own), 0.0);
+  const tolerated = configured <= 1 ? configured : toleratedLoss(own);
+  if (configured > 1) {
+    options.log(
+      `KSOR_MAX_SHRINK=${configured} is not a fraction in [0,1]; using the default ` +
+        `(did you mean ${configured / 100}?)`,
     );
   }
-  const allowed = options.force || process.env["KSOR_ALLOW_SHRINK"] === "1";
-  if (!shrinkUnsafe(delta.priorSlugs.size, delta.newSlugs.size, maxShrink) || allowed) return null;
-  const fraction = shrinkFraction(delta.priorSlugs.size, delta.newSlugs.size);
-  return (
-    `REFUSING FLIP: corpus shrank ${pct(fraction)} vs gen ${delta.priorGeneration} ` +
-    `(> KSOR_MAX_SHRINK=${pct(maxShrink)}); ${removed.length} node(s) vanished. ` +
-    `Generation ${options.newGeneration} is READY but NOT served — the old generation keeps serving. ` +
-    "If the drop is intended, re-run with KSOR_ALLOW_SHRINK=1; otherwise fix the corpus and re-ingest."
-  );
+  const loss = tooMuchGone(delta, tolerated);
+  if (loss !== null && !options.force && process.env["KSOR_ALLOW_SHRINK"] !== "1") {
+    const again = projectScript("refresh", "ksor ingest --instance instance.md --flip");
+    return {
+      refusal:
+        `${loss.gone.length} of ${loss.of} document(s) are gone since generation ${delta.from}, so nothing was published: ` +
+        `${some(loss.gone.map((id) => `${id}.md`))}\n` +
+        "  why: a record that was not copied whole looks like this too. Readers keep what they had\n" +
+        `  fix: if you meant to delete them, run this once: KSOR_ALLOW_SHRINK=1 ${again}\n` +
+        "       if you did not, put them back and publish again",
+    };
+  }
+  await flip(client, { tenantId, corpusId, toGeneration: newGeneration });
+  return { published: publishedSentence(delta, newGeneration) };
 }
 
 /** Thrown inside the build transaction to roll it back when nothing changed. */
@@ -955,7 +938,7 @@ export async function buildGeneration(
     return applyLedger(c, instance, ledger, movesIn(record.files), treeShapeOf(record).documentIds);
   });
   if (applied.changed > 0)
-    log(`ledger: ${applied.changed} denial row(s) applied from .ksor/takedowns.yaml`);
+    log(`withdrawals: ${applied.changed} change(s) taken from .ksor/takedowns.yaml, in force now`);
   const ids = new Set(check.concepts.map((c) => `knowledge/${c.id}`));
   for (const row of applied.oldAddresses.filter((r) => ids.has(r.stableId))) {
     (options.onReport ?? log)(
@@ -1086,11 +1069,8 @@ export async function buildGeneration(
   }
   const { runId, generation, stats } = structure;
   log(
-    `run ${runId}: building generation ${generation} (embed ${provider.providerId}:${provider.recipe})`,
-  );
-  log(
-    `structure: ${stats.nodes} nodes, ${stats.sources} sources, ${stats.chunks} chunks; ` +
-      `carried ${stats.carried}, pending ${stats.pending}`,
+    `building generation ${generation}: ${stats.sources} document(s) in ${stats.chunks} passage(s)` +
+      (stats.carried === 0 ? "" : `, ${stats.carried} of them unchanged`),
   );
 
   // ---- embed queue (no build txn held; short txns per batch write)
@@ -1107,7 +1087,11 @@ export async function buildGeneration(
     return res.rows as unknown as (readonly [string, string, string, string])[];
   });
   const pending = rowsToInputs(pendingRows);
-  log(`embedding ${pending.length} pending chunks (batch ${BATCH}) ...`);
+  if (pending.length > 0) {
+    log(
+      `embedding ${pending.length} passage(s) with ${provider.providerId}:${provider.recipe} ...`,
+    );
+  }
 
   // One database holds one embedding model, and a run's rows name theirs. A run
   // that stored no vector has nothing to keep, so it must not be what decides
@@ -1158,10 +1142,9 @@ export async function buildGeneration(
     if (error !== refused || error instanceof ProviderKeyRejectedError) throw error;
     throw new EmbeddingStopped(provider.providerId, error);
   });
-  log(
-    `embedded ${embedded}, failed ${failed}` +
-      (firstError === null ? "" : ` — the first error: ${firstError}`),
-  );
+  if (firstError !== null) {
+    log(`${failed} passage(s) could not be embedded — the first error: ${firstError}`);
+  }
   await refreshStatistics(pool, options.onReport ?? log);
 
   // ---- finalize (+ optional flip), ONE transaction
@@ -1178,16 +1161,15 @@ export async function buildGeneration(
       };
     }
     if (!options.flip) return { ready, centroids, health, flipped: false, refusal: null };
-    const refusal = await flipRefusal(c, {
+    const done = await publish(c, {
       tenantId: tenant,
       corpusId: instance.corpusId,
       newGeneration: generation,
       force: options.force === true,
       log,
     });
-    if (refusal !== null) return { ready, centroids, health, flipped: false, refusal };
-    await flip(c, { tenantId: tenant, corpusId: instance.corpusId, toGeneration: generation });
-    log(`FLIPPED active generation -> ${generation}`);
+    if ("refusal" in done) return { ready, centroids, health, flipped: false, ...done };
+    log(done.published);
     return { ready, centroids, health, flipped: true, refusal: null };
   });
   if (!fin.ready) await clearIfEmpty();
@@ -1243,9 +1225,4 @@ function notReady(health: GenerationHealth, firstError: string | null): string {
     "  fix: put right what the provider says, then run this again. Passages that are already\n" +
     "       published and have not changed are not sent to the provider again."
   );
-}
-
-/** Python f"{x:.0%}" analogue. */
-function pct(fraction: number): string {
-  return `${(fraction * 100).toFixed(0)}%`;
 }

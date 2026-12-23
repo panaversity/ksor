@@ -145,7 +145,7 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
    A refresh on an unchanged record costs **nothing at all**: ingest compares
    the corpus it just read against the generation already serving and, when
    they are identical at the same commit, consumes no generation and writes no
-   rows ("unchanged — generation N already serves this corpus"). Edit a
+   rows ("unchanged — nothing to publish: assistants already get exactly this"). Edit a
    document and the next refresh builds a generation for it, re-embedding only
    what changed and carrying the rest forward by content hash — so an ordinary
    edit makes a handful of provider calls, not a corpus-worth.

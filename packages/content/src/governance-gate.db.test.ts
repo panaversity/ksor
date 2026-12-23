@@ -193,7 +193,7 @@ describe.runIf(adminDsn !== "")("the governance boot gate (db)", () => {
     const ingest = src.slice(src.indexOf("buildGeneration(pool, instance, {"));
     const build = ingest.indexOf("flip: false,");
     const gate = ingest.indexOf("assertGovernanceServable(pool, instance, report.generation");
-    const doFlip = ingest.indexOf("flip(client, {");
+    const doFlip = ingest.indexOf("publish(client, {");
     expect(build, "the build must not flip").toBeGreaterThan(-1);
     expect(gate, "the gate must run").toBeGreaterThan(-1);
     expect(doFlip, "the command must flip itself").toBeGreaterThan(-1);

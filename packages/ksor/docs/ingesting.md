@@ -133,7 +133,7 @@ Three consequences worth knowing:
 - **An unchanged record costs nothing at all.** Ingest compares what it just
   read against the generation already serving and, when they are identical at
   the same commit, consumes no generation and writes no rows:
-  `unchanged — generation N already serves this corpus`.
+  `unchanged — nothing to publish: assistants already get exactly this (generation N)`.
 - **Reordering is free.** Changing `order:` frontmatter re-ingests with no
   embedding at all; only the ordering moved.
 
@@ -463,7 +463,7 @@ pnpm exec ksor calibrate --instance instance.md --queries-file questions.txt --o
 - **The number carries `door: queries-file`.** Never compare it with one measured the other
   way.
 
-Either way it ends with a block to paste into **`instance.md`**'s frontmatter,
+Either way it says first what it found, then gives a block to paste into **`instance.md`**'s frontmatter,
 exactly as printed — the floor, the measurement recorded beside it as a comment, and
 `floor_digest`, the digest of the retrieval predicate the floor was measured
 through. Paste it, commit, and restart `ksor serve`: the floor is read at boot.
@@ -493,7 +493,7 @@ two choices:
 **Never copy a floor from another corpus.** The number means nothing away from
 the corpus and embedding space it was measured in.
 
-To get a floor, read what it names underneath: it lists
+To get a floor, read what it names next: it lists
 the out-of-corpus probes that scored at or above your weakest in-corpus
 question. Usually one of them is a question your record actually answers, and it
 belongs on the in-corpus side — moving it separates the measurement. Sometimes
