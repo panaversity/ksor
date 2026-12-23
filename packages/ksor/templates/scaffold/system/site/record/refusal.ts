@@ -55,6 +55,7 @@ export const REFUSAL_SLUGS = [
   "ksor-name-collides",
   "ksor-file-type",
   "ksor-asset-corrupt",
+  "ksor-asset-active",
   "ksor-attachment-near-miss",
   "ksor-link-dead",
   "ksor-link-escapes",

@@ -6,7 +6,7 @@
  * announced as part of it — which is the one thing an embed must never do
  * without an author asking for it in the document.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   EMBED_CASES,
@@ -129,10 +129,24 @@ describe("a sim carried in the record", () => {
       "loop-engineering/goal-loop.html",
     );
     expect(publicSimPath("goal-loop" + SIM_SUFFIX)).toBe("goal-loop.html");
-    expect(servedSimUrl("loop-engineering", "goal-loop" + SIM_SUFFIX)).toBe(
+    expect(servedSimUrl("loop-engineering", "goal-loop" + SIM_SUFFIX, "")).toBe(
       "/sims/loop-engineering/goal-loop.html",
     );
-    expect(servedSimUrl("", "goal-loop" + SIM_SUFFIX)).toBe("/sims/goal-loop.html");
+    expect(servedSimUrl("", "goal-loop" + SIM_SUFFIX, "")).toBe("/sims/goal-loop.html");
+  });
+
+  it("is served under the site's own sub-path, when it has one", () => {
+    expect(servedSimUrl("", "goal-loop" + SIM_SUFFIX, "/repo")).toBe("/repo/sims/goal-loop.html");
+
+    vi.stubEnv("KSOR_BASE_PATH", "/repo");
+    const root = tree([paragraph([link("goal-loop" + SIM_SUFFIX, "Play it", "embed")])]);
+    rehypeEmbeds()(root as never, { path: "/r/knowledge/loops/index.md" });
+    vi.unstubAllEnvs();
+
+    const node = (root.children as { attributes: { name: string; value: string }[] }[])[0]!;
+    expect(node.attributes.find((a) => a.name === "url")?.value).toBe(
+      "/repo/sims/loops/goal-loop.html",
+    );
   });
 
   it("finds the document's place under BOTH record roots", () => {

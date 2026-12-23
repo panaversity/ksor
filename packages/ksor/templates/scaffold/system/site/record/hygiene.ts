@@ -10,6 +10,7 @@
 import { ATTACHMENT_SUFFIXES, nearMissOf } from "../lib/attachment-rule";
 import { isSim, SIM_SUFFIX } from "../lib/sim-rule";
 import type { Refusal } from "./refusal";
+import { activePartOf } from "./svg";
 
 const KNOWLEDGE = "knowledge/";
 const ASSET_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"]);
@@ -169,6 +170,16 @@ export function checkHygiene(tree: HygieneTree): Refusal[] {
           path,
           why: `corrupt PNG (${broken}) — a corrupt image can take the whole site down at build time with an error that never names this file (found live: one bad CRC 500'd every page)`,
           fix: "re-export or re-download the image; the bytes on disk are damaged",
+        });
+      }
+    } else if (bytes !== null && ext === ".svg") {
+      const active = activePartOf(bytes);
+      if (active !== null) {
+        refusals.push({
+          slug: "ksor-asset-active",
+          path,
+          why: `this SVG holds ${active}, which can run code — the site serves the file at an address of its own, where code in it would act as the reader; a picture needs none`,
+          fix: "export it again as a plain picture (in draw.io or Mermaid, turn HTML labels off), remove that part, or use a PNG",
         });
       }
     }

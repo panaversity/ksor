@@ -190,13 +190,17 @@ export function recordDirOf(filePath: string | undefined): string {
   return "";
 }
 
-/** The served url for a sim linked from a document in `dir`. */
-export function servedSimUrl(dir: string, target: string): string {
+/**
+ * The served url for a sim linked from a document in `dir`. `base` is the
+ * site's sub-path (`KSOR_BASE_PATH`): Next prefixes its own links with it, and
+ * never the address a frame is given.
+ */
+export function servedSimUrl(dir: string, target: string, base: string): string {
   const joined = dir === "" ? target : `${dir}/${target}`;
-  return "/sims/" + publicSimPath(joined);
+  return `${base}/sims/${publicSimPath(joined)}`;
 }
 
-function embedFor(node: EmbedNode, dir: string): EmbedNode | null {
+function embedFor(node: EmbedNode, dir: string, base: string): EmbedNode | null {
   if (node.type !== "element" || node.tagName !== "p") return null;
 
   // ALONE in its paragraph. hast keeps the source's whitespace between inline
@@ -218,7 +222,7 @@ function embedFor(node: EmbedNode, dir: string): EmbedNode | null {
   // A sim is written as a link to the file BESIDE the document, exactly like
   // a figure. The url it is served at is derived here rather than authored,
   // so the record never contains a path into the site's own build output.
-  const url = href.endsWith(SIM_SUFFIX) ? servedSimUrl(dir, href) : match.url;
+  const url = href.endsWith(SIM_SUFFIX) ? servedSimUrl(dir, href, base) : match.url;
 
   return {
     type: "mdxJsxFlowElement",
@@ -235,21 +239,21 @@ function embedFor(node: EmbedNode, dir: string): EmbedNode | null {
   };
 }
 
-function convertEmbeds(node: EmbedNode, dir: string): void {
+function convertEmbeds(node: EmbedNode, dir: string, base: string): void {
   const children = node.children;
   if (!children) return;
 
   for (let i = 0; i < children.length; i++) {
     const child = children[i];
     if (!child) continue;
-    convertEmbeds(child, dir);
-    const embed = embedFor(child, dir);
+    convertEmbeds(child, dir, base);
+    const embed = embedFor(child, dir, base);
     if (embed) children[i] = embed;
   }
 }
 
 export function rehypeEmbeds(): (tree: EmbedNode, file?: { path?: string }) => void {
   return (tree: EmbedNode, file?: { path?: string }): void => {
-    convertEmbeds(tree, recordDirOf(file?.path));
+    convertEmbeds(tree, recordDirOf(file?.path), process.env.KSOR_BASE_PATH ?? "");
   };
 }

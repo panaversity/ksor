@@ -21,9 +21,9 @@ system/site/.staged-knowledge.json
 # and the lock that keeps one evaluation of a build staging at a time; it only
 # outlives a build that was killed mid-stage, and the next build clears it
 system/site/.staged-knowledge.lock
-# where this build SERVES the sims it published — copied out of the staged
-# record, so it holds one viewer's sims and the next build prunes the rest;
-# the record owns the sim, this is only the copy that gets a url
+# where this build SERVES the sims it published — made from the staged record,
+# so it holds one viewer's sims and the next build prunes the rest; the record
+# owns the sim, this is only the page that gets a url
 system/site/public/sims/
 *.tsbuildinfo
 

@@ -1237,6 +1237,28 @@ describe("a carried sim inherits its document's governance", () => {
     expect(readFileSync(path.join(publicSims, "pubsim.html"), "utf8")).toContain("PUBSIMBODY");
   });
 
+  it("and published apart from the site: the author's page is data, not the page itself", () => {
+    const published = path.join(publicSims, "pubsim.html");
+    expect(readFileSync(published, "utf8")).not.toContain("<!doctype html><title>PUBSIMBODY");
+
+    // An earlier version left the author's page here as it was written. Nothing
+    // about its size or its date may keep it.
+    const raw = "<!doctype html><title>LEFTBEHIND</title>\n";
+    const { size } = statSync(published);
+    writeFileSync(published, raw.padEnd(size, " "));
+    utimesSync(published, new Date(), new Date(Date.now() + 3_600_000));
+    expect(statSync(published).size).toBe(size);
+    const r = stage(fixture);
+    expect(r.status, r.stderr).toBe(0);
+    expect(readFileSync(published, "utf8")).not.toContain("LEFTBEHIND");
+    expect(readFileSync(published, "utf8")).toContain("PUBSIMBODY");
+
+    // The same page again is left alone, so a build does not touch what did not change.
+    const { mtimeMs } = statSync(published);
+    expect(stage(fixture).status).toBe(0);
+    expect(statSync(published).mtimeMs).toBe(mtimeMs);
+  });
+
   it("an internal document's sim reaches no public build, bytes or name", () => {
     const r = stage(fixture);
     expect(r.status, r.stderr).toBe(0);

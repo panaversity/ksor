@@ -1,9 +1,9 @@
 /**
  * What a gated browser suite tells the reader when it does not run.
  *
- * Three suites gate on `KSOR_E2E=1` because they launch a real browser and
+ * Some suites gate on `KSOR_E2E=1` because they launch a real browser and most
  * build a real scaffold, which the ordinary integration run must not pay for.
- * Gated, a run reports them as thirty-one skipped tests and nothing else — and
+ * Gated, a run reports them as skipped tests and nothing else — and
  * "skipped" with no reason is what let a green local run hide the browser
  * suites entirely. The note carries BOTH commands, in order, because the
  * second fails without the first: playwright is a devDependency of
@@ -19,6 +19,6 @@ export function e2eSkipNote(file: string): string {
   return (
     `KSOR_E2E is unset — this suite drives a real browser. Run \`${E2E_INSTALL}\` once, then ` +
     `\`KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts ${file}\` ` +
-    "(or `pnpm test:e2e` for all three browser suites)"
+    "(or `pnpm test:e2e` for every browser suite)"
   );
 }

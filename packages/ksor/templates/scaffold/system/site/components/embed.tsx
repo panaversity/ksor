@@ -35,8 +35,9 @@ import { Button } from "@/components/ui/button";
  * The call still does its real job inside the frame; only the part that moved
  * the host is undone, in the same task, so nothing is painted in between.
  *
- * Same-origin only, which is all it can be: a cross-origin frame's prototypes
- * are not reachable, and it cannot scroll us either.
+ * Reaches a page of this site only. One the record carries runs apart from the
+ * site and keeps its own scrolling to itself (lib/sim-page.ts); one on another
+ * host is out of reach, and some browsers do let it move this page.
  */
 function containScrolling(doc: Document | null): void {
   const view = doc?.defaultView;
@@ -107,8 +108,9 @@ export function Embed({
    * built for, each returned the same height at a 300px frame and a 1400px
    * one.
    *
-   * Possible at all only because a carried page is SAME-ORIGIN. A cross-origin
-   * frame refuses `contentDocument`, so it keeps the ratio box and this
+   * What is measured is this site's own page around a carried one, which is
+   * made as tall as the page inside says it is (lib/sim-page.ts). A frame on
+   * another host refuses `contentDocument`, so it keeps the ratio box and this
    * returns without touching anything.
    */
   const fit = useCallback((): void => {
@@ -237,8 +239,12 @@ export function Embed({
             referrerPolicy="no-referrer"
             // Scripts, because the point of the page is that it runs. Not
             // top-navigation, and not forms: a framed page may not steer the
-            // reader out of the record or collect anything from inside it.
-            sandbox="allow-scripts allow-same-origin allow-popups"
+            // reader out of the record or collect anything from inside it. A
+            // tab it opens is an ordinary one, or the site there would not work.
+            //
+            // `allow-same-origin` gives a carried page nothing: what is framed
+            // is this site's page around it, which sets it apart.
+            sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
             loading="lazy"
             // Absolute only while the box owns the height, which is the ratio
             // case. With a measured height the frame owns it and lays out in
@@ -252,7 +258,7 @@ export function Embed({
             <Button onClick={() => setLoaded(true)}>{label}</Button>
             <p className="max-w-sm text-xs text-fd-muted-foreground">
               {isOwned
-                ? "Part of this record, served from this site. Nothing leaves your browser."
+                ? "Part of this record, served from this site."
                 : `Runs on ${host}, and is not part of this record. Nothing is requested from there until you load it.`}
             </p>
           </div>

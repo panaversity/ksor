@@ -1,15 +1,10 @@
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
   lstatSync,
   readdirSync,
   rmSync,
-  // `statSync` is here for ONE caller, `publishSims`, and only because it walks
-  // the STAGE — a tree this file wrote, which holds no symlink for stat to
-  // follow. Everything that touches the RECORD uses `lstatSync` for the reason
-  // recorded at `assetTarget`, and that rule is unchanged.
   statSync,
   watch,
   writeFileSync,
@@ -17,6 +12,7 @@ import {
 import path from "node:path";
 
 import { ATTACHMENT_SUFFIXES, isAttachment } from "./attachment-rule";
+import { simPage } from "./sim-page";
 import { publicSimPath, SIM_SUFFIX } from "./sim-rule";
 import { refuse, viewer } from "./audience";
 import { overlaps } from "./audience-rule";
@@ -856,18 +852,14 @@ function publishSims(sourceDir: string): void {
       if (!entry.name.endsWith(SIM_SUFFIX)) continue;
       const to = path.join(target, publicSimPath(next));
       published.add(path.resolve(to));
-      // Same size AND same mtime is this file's own definition of unchanged
-      // (see `stageHolds`). Skipping the write is what keeps the common
-      // build from touching the tree at all.
-      try {
-        const source = statSync(from);
-        const published = statSync(to);
-        if (published.size === source.size && published.mtimeMs >= source.mtimeMs) continue;
-      } catch {
-        // Not published yet, which is the ordinary first-build case.
-      }
+      // Never the author's file itself, which would be a page of this site
+      // (lib/sim-page.ts). Compared by CONTENT, so a file an older version
+      // copied here whole is replaced whatever its size and date; one that is
+      // already right is left alone, and the common build touches nothing.
+      const page = simPage(readFileSync(from, "utf8"));
+      if (existsSync(to) && readFileSync(to, "utf8") === page) continue;
       mkdirSync(path.dirname(to), { recursive: true });
-      copyFileSync(from, to);
+      writeFileSync(to, page);
     }
   };
 
