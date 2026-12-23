@@ -29,6 +29,9 @@
   "dependencies": {
     "@panaversity/ksor-postgres": "workspace:*",
     "@types/pg": "^8.21.0",
+    "mdast-util-from-markdown": "catalog:",
+    "mdast-util-gfm": "catalog:",
+    "micromark-extension-gfm": "catalog:",
     "pg": "^8.23.0",
     "yaml": "catalog:",
     "zod": "catalog:"

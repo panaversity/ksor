@@ -210,8 +210,9 @@ the same seam, taken from the LIVE node row rather than a pinned one — a
 snapshot exists so a citation keeps resolving to the same bytes, never so the
 record's position on those bytes is frozen too.
 
-**`read` returns the concept's frontmatter byte-exact** — the author's bytes
-from `sources.frontmatter`, never a re-serialisation of the parsed columns:
+**`read` returns the concept's frontmatter as published** — the author's bytes
+from `sources.frontmatter`, less the YAML comments and the private keys (record
+spec §4), never a re-serialisation of the parsed columns:
 the profile preserves unknown keys, so a re-rendered block would hand an agent
 a document the record does not contain. It is UNTRUSTED corpus text, and it
 sits beside `governance`, which is not: the frontmatter is what the author

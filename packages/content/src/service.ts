@@ -769,9 +769,9 @@ export interface ReadResult {
   readonly text: string;
   readonly sections: string[];
   /**
-   * The document's frontmatter block, byte-exact as its author wrote it —
-   * comments and keys no ksor reader knows included (OKF §11) — or null when
-   * the file carried none.
+   * The document's frontmatter block as its author wrote it — keys no ksor
+   * reader knows included (OKF §11), notes and private keys left out at ingest
+   * — or null when the file carried none.
    *
    * The bytes, never a re-serialisation of the parsed columns: a record whose
    * `read` handed back a re-rendered block would be handing an agent a

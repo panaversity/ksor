@@ -157,7 +157,7 @@ WHERE c.tenant_id = $1 AND s.node_id = $4 AND s.modality = 'prose'
 ORDER BY c.source_id, c.ordinal`;
 
 /**
- * The document's frontmatter, byte-exact as its author wrote it.
+ * The document's frontmatter, byte-exact as it was published.
  *
  * Its own statement rather than a column on DOCUMENT_CHUNKS_SQL: that query
  * returns one row per chunk, and a document with a hundred chunks would carry

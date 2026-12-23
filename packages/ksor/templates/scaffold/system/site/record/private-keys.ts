@@ -1,6 +1,7 @@
 /**
- * The frontmatter keys a record keeps to itself (record spec §4,
- * `private_keys`): taken out of a document before any surface holds it.
+ * What a record keeps to itself (record spec §4): the notes in a document, and
+ * the frontmatter keys its policy names in `private_keys`. Both are taken out
+ * before any surface holds the document.
  *
  * Every surface serves a document's frontmatter whole, because §2.7 preserves
  * the keys the profile does not know — so an internal key such as `editors:`
@@ -10,33 +11,22 @@
  * the bundles, and ingest. After those three nothing downstream holds the
  * value, so no route and no query has to remember to hide it.
  */
+import { isDeepStrictEqual } from "node:util";
+
 import { parseDocument, stringify, isMap, isScalar } from "yaml";
 
 import { splitFrontmatter } from "./frontmatter";
-
-const NOTICE = "# withheld by .ksor/governance.yaml: ";
+import { WITHHELD, bodyWithoutNotes, yamlWithoutNotes } from "./notes";
 
 /** The line left in place, so a reader of the document knows something was withheld. */
 function notice(keys: readonly string[]): string {
-  return `${NOTICE}${keys.join(", ")}`;
+  return `${WITHHELD}${keys.join(", ")}`;
 }
 
 /** The keys a published block says it is without. */
 export function withheldKeys(block: string): string[] {
-  const line = block.split("\n").find((l) => l.startsWith(NOTICE));
-  return line === undefined ? [] : line.slice(NOTICE.length).split(", ");
-}
-
-/** Deep equality over plain YAML data, blind to key order. */
-function same(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const left = Object.entries(a);
-  return (
-    left.length === Object.keys(b).length &&
-    left.every(([key, value]) => key in b && same(value, (b as Record<string, unknown>)[key]))
-  );
+  const line = block.split("\n").find((l) => l.startsWith(WITHHELD));
+  return line === undefined ? [] : line.slice(WITHHELD.length).split(", ");
 }
 
 function read(block: string): Record<string, unknown> | null {
@@ -45,9 +35,7 @@ function read(block: string): Record<string, unknown> | null {
 }
 
 /**
- * The block without `keys`, every other byte the author's own. A comment
- * touching a withheld key goes with it, on either side: it may well say the
- * thing the key says, and a lost comment is the cheaper mistake.
+ * The block without `keys`, every other byte the author's own.
  *
  * The cut is CHECKED — what remains must parse to exactly the other keys and
  * values. A shape it cannot cut (a mapping written on one line, an anchor
@@ -74,11 +62,10 @@ function withoutKeys(
       if (!keys.includes(key)) return;
       const end = starts[index + 1]?.line ?? lines.length;
       for (let i = line; i < end; i += 1) cut.add(i);
-      for (let i = line - 1; i >= 0 && /^\s*#/.test(lines[i] ?? ""); i -= 1) cut.add(i);
     });
     const text = lines.filter((_, i) => !cut.has(i)).join("\n");
     const again = read(text);
-    if (again !== null && same(again, kept)) return text;
+    if (again !== null && isDeepStrictEqual(again, kept)) return text;
   }
   return Object.keys(kept).length === 0 ? "" : stringify(kept).trimEnd();
 }
@@ -98,14 +85,16 @@ export function publishedBlock(block: string, privateKeys: readonly string[]): s
 }
 
 /**
- * A whole document as a publication carries it: the same bytes, less the
- * private keys. The body is never touched — a value also written in the prose
- * is the author's to remove.
+ * A whole document as a publication carries it: the author's bytes, less the
+ * notes and the private keys. Returned untouched when it holds neither. A
+ * private value also written in the prose is the author's to remove.
  */
 export function publishedText(text: string, privateKeys: readonly string[]): string {
-  if (privateKeys.length === 0) return text;
   const split = splitFrontmatter(text, "(published)");
-  if (!split.ok || split.frontmatter === null) return text;
-  const block = publishedBlock(split.block, privateKeys);
-  return block === split.block ? text : `---\n${block}\n---\n${split.body}`;
+  if (!split.ok) return text;
+  const body = bodyWithoutNotes(split.body);
+  if (split.frontmatter === null) return body === split.body ? text : body;
+  const block = publishedBlock(yamlWithoutNotes(split.block), privateKeys);
+  if (block === split.block && body === split.body) return text;
+  return `---\n${block}\n---\n${body}`;
 }

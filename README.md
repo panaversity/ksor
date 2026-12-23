@@ -1916,7 +1916,7 @@ publish, their companions and referenced assets, and every `index.md`
 regenerated for that filtered tree. No byte of a concept excluded for AUDIENCE
 reaches a bundle — the checker refuses an audience-widening link before one is
 planned — while a lifecycle or ledger exclusion leaves its path in a held
-body's link, verbatim and reported. Any OKF consumer reads a bundle with no
+body's link, and is reported. Any OKF consumer reads a bundle with no
 ksor in the loop (`packages/ksor/docs/building.md`).
 
 ### `ksor approve` — implemented

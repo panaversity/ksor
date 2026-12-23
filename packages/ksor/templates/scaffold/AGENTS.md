@@ -126,6 +126,8 @@ say how to fix it.
   team only (`editors:`) goes in `private_keys:` in `.ksor/governance.yaml`;
   never put a secret in one. `id`, `name`, `visibility`, `owner` and `sor_id` at
   the top level are refused by name.
+- **Notes to the team are not published:** `<!-- … -->` in the text and `# …` in
+  the frontmatter. Anyone who can clone the repository still reads them.
 
 ### Structuring the record
 

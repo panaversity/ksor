@@ -43,8 +43,9 @@ const RECORD_FILES: readonly string[] = readdirSync(path.join(KERNEL, "record"))
   .sort();
 
 /**
- * Pinned exactly: the record module reads YAML with `yaml` and validates with
- * `zod`, in the site and in the kernel alike. TWO deps, not one — `zod` was
+ * Pinned exactly: the record module reads YAML with `yaml`, finds the notes in
+ * a body with the Markdown parser the page is built on, and validates with
+ * `zod`, in the site and in the kernel alike. Every one is listed — `zod` was
  * unpinned and unasserted here while `instance.ts`, `ledger.ts`, `lock.ts`,
  * `policy.ts` and `profile.ts` all import it, so the catalog's `^4.4.3` and
  * the site's exact `4.4.3` would have split on the first 4.5.0 release: two
@@ -52,6 +53,9 @@ const RECORD_FILES: readonly string[] = readdirSync(path.join(KERNEL, "record"))
  * validators, with nothing red.
  */
 const PINNED: readonly (readonly [string, string])[] = [
+  ["mdast-util-from-markdown", "2.0.3"],
+  ["mdast-util-gfm", "3.1.0"],
+  ["micromark-extension-gfm", "3.0.0"],
   ["yaml", "2.9.0"],
   ["zod", "4.6.7"],
 ];

@@ -179,7 +179,13 @@ function project(root: string, options: { documents: number; audience: string })
     'export const RULES_VERSION: string = "0.1.0";\n',
   );
   mkdirSync(path.join(site, "node_modules"), { recursive: true });
-  for (const dep of ["yaml", "zod"]) {
+  for (const dep of [
+    "mdast-util-from-markdown",
+    "mdast-util-gfm",
+    "micromark-extension-gfm",
+    "yaml",
+    "zod",
+  ]) {
     const link = path.join(site, "node_modules", dep);
     if (!existsSync(link)) symlinkSync(path.join(KSOR_NODE_MODULES, dep), link, "dir");
   }

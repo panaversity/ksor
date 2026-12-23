@@ -79,13 +79,14 @@ version(s) this shallow clone holds`) beside the provenance line, and the
    audience X, an OKF bundle at `.ksor/out/bundles/<X>/` built for the viewer
    list `[public, X]` exactly: the admitted concepts (§2), companions beside
    their parents, indexes generated for the filtered tree, `okf_version` at
-   the root, frontmatter intact. No byte of a concept excluded for AUDIENCE —
+   the root, each file as published: the author's bytes less the notes and the
+   private keys (record spec §4). No byte of a concept excluded for AUDIENCE —
    not a title, path, description, link target or asset (R5); the checker is
    what makes that byte-complete, because it refuses upstream any link,
    supersession pointer or companion body reaching a narrower audience
-   (`ksor-link-widens`), so a verbatim body cannot name one. An exclusion for
+   (`ksor-link-widens`), so a body cannot name one. An exclusion for
    a LIFECYCLE or LEDGER reason is not byte-complete and is not meant to be:
-   the body stays verbatim, so the excluded concept's path ships as a
+   the body is not rewritten to hide it, so the excluded concept's path ships as a
    dangling link target, reported per bundle (below). Only an asset a held
    body references travels, or an image nothing published mentions would ship
    into every bundle. The admission is the lock's own `admitted` set
@@ -103,7 +104,7 @@ version(s) this shallow clone holds`) beside the provenance line, and the
    not, because §2's `bundles[]` is written either way and a digest for a
    directory the tool refuses to write is provenance for something that cannot
    exist. A link from a held body to a concept the bundle excludes for a
-   lifecycle or ledger reason dangles — the body is verbatim, not rewritten —
+   lifecycle or ledger reason dangles — the body is not rewritten —
    and stdout names it; a link that would widen audience never reaches here,
    because the checker refuses it (`ksor-link-widens`).
 

@@ -968,6 +968,66 @@ ${body}
     }
   }, 300_000);
 
+  /** Every file of the export that holds `text`: the promise is about all of them. */
+  const exportHolding = (text: string): string[] => {
+    const holding: string[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (readFileSync(full).includes(text)) holding.push(full);
+      }
+    };
+    walk(path.join(project, "system", "site", "out"));
+    return holding;
+  };
+
+  it("publishes an editor's note on no surface at all, and builds with one in a heading", () => {
+    const outDir = path.join(project, "system", "site", "out");
+    const knowledge = path.join(project, "knowledge");
+    const doc = path.join(knowledge, "noted.md");
+    const summary = path.join(knowledge, "noted.summary.md");
+    const deck = path.join(knowledge, "noted.flashcards.yaml");
+    const sim = path.join(knowledge, "noted-old.sim.html");
+    try {
+      writeFileSync(sim, "<!doctype html><title>zzsimzz</title>");
+      writeFileSync(
+        doc,
+        concept({
+          title: "Noted",
+          description: "Carries a note in every place an editor leaves one.",
+          extra: "# zznotezz\ncampus: north # zznotezz\n",
+          body: [
+            "## Shipping <!-- zznotezz --> rates",
+            "One <!-- zznotezz --> two.",
+            "<!--\nzznotezz [the old one](noted-old.sim.html)\n-->",
+            "[//]: # (zznotezz)",
+            "| a |\n| - |\n| 1 <!-- zznotezz --> |",
+            "Write `<!-- zzcodezz -->` to hide a word.",
+          ].join("\n\n"),
+        }),
+      );
+      writeFileSync(summary, "---\ntype: Summary\n---\n\nShort. <!-- zznotezz -->\n");
+      writeFileSync(
+        deck,
+        "# zznotezz\ndeck:\n  title: Noted\ncards:\n  - front: What is it? # zznotezz\n    back: A page.\n",
+      );
+      const built = buildScaffold(project);
+      expect(built.status, `build with notes\n${built.stderr}`).toBe(0);
+
+      expect(exportHolding("zznotezz")).toEqual([]);
+      expect(exportHolding("zzsimzz"), "a file only a note names").toEqual([]);
+      const twin = readFileSync(path.join(outDir, "md", "noted.md"), "utf8");
+      expect(twin).toContain("campus: north\n");
+      expect(twin).toContain("## Shipping rates\n\nOne <!-- --> two.\n\n<!-- -->\n");
+      expect(twin, "code is the document's own words").toContain("`<!-- zzcodezz -->`");
+      const page = readFileSync(path.join(outDir, "docs", "noted", "index.html"), "utf8");
+      expect(page, "the address of a heading without its note").toContain('id="shipping-rates"');
+    } finally {
+      for (const file of [doc, summary, deck, sim]) rmSync(file, { force: true });
+    }
+  }, 300_000);
+
   it("publishes a private key on no surface at all, and says it was withheld", () => {
     const outDir = path.join(project, "system", "site", "out");
     const doc = path.join(project, "knowledge", "private-host.md");
@@ -990,18 +1050,7 @@ ${body}
       expect(twin).toContain("campus: zzpubliczz");
       expect(twin).toContain("# withheld by .ksor/governance.yaml: editors");
 
-      // EVERY file of the export, not the surfaces this test can name: the
-      // promise is that the value is nowhere.
-      const holding: string[] = [];
-      const walk = (dir: string): void => {
-        for (const entry of readdirSync(dir, { withFileTypes: true })) {
-          const full = path.join(dir, entry.name);
-          if (entry.isDirectory()) walk(full);
-          else if (readFileSync(full).includes("zzprivatezz")) holding.push(full);
-        }
-      };
-      walk(outDir);
-      expect(holding).toEqual([]);
+      expect(exportHolding("zzprivatezz")).toEqual([]);
     } finally {
       rmSync(doc, { force: true });
       writeFileSync(policy, policyBefore);

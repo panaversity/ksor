@@ -340,15 +340,37 @@ served an internal key such as `editors:` with the rest. Rules:
   block, or one the build writes is `ksor-policy-invalid`: a document whose
   status, sources or approval a reader cannot see is not governed. So is a
   dotted name, which would match nothing.
-- The key, its value, and any comment touching it are withheld at the three
-  places a publication is made — site staging, `ksor build --bundles`, ingest —
-  so no page, twin, `llms-full.txt`, bundle or database row holds them. Every
-  other byte stays the author's own.
+- The key and its value are withheld at the three places a publication is
+  made — site staging, `ksor build --bundles`, ingest — so no page, twin,
+  `llms-full.txt`, bundle or database row holds them.
 - The document says so in place, as a YAML comment:
   `# withheld by .ksor/governance.yaml: editors`.
 - It is publication, not secrecy. Anyone who can clone the repository reads
   the key; `build.lock.json` still hashes the whole file; and a generation
   ingested before the key was named keeps its value until `ksor gc` collects it.
+
+**A note is never published, and needs no key.** A note is what an editor
+leaves beside the words and the page does not show: `<!-- … -->` or an unused
+`[//]: # (…)` in a body, `# …` in frontmatter or in a YAML companion. It is
+withheld at the same three places. Rules:
+
+- In a body the note is EMPTIED and its mark stays: `<!-- -->`, `[//]: # ()`.
+  A mark does work, such as keeping two lists apart, so the page shows exactly
+  what it showed before. In a heading the comment goes whole, because any
+  comment there stops the site build.
+- In YAML the comment goes, with its line when it has one to itself. ksor's own
+  `# withheld by …` line stays.
+- Notes are found by the parsers that read the page and the frontmatter. What a
+  reader of the page can see is not a note, and stays: a comment inside code or
+  inside a YAML value, one opened in a sentence and never closed, one written in
+  an image's text.
+- A file that only a note names is not published, and a bundle does not report
+  its link.
+- It is publication, not secrecy, as above. The body `build.lock.json` hashes
+  and change control compares is the file as written, so editing a note in a
+  `stable` document is an edit like any other.
+- `instance.md` is not a document. Its body is the agent server's instructions
+  and is sent whole, notes included.
 
 Both control files are read with the frontmatter reader's posture (§2.6): one
 document, unique keys, a mapping at the root, and **plain data throughout**.

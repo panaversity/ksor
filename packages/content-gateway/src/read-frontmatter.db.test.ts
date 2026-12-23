@@ -1,9 +1,10 @@
 /**
- * `read` returns the concept's frontmatter INTACT.
+ * `read` returns the concept's frontmatter as its author wrote it, less the
+ * notes: the YAML comments, which the page never showed either.
  *
- * Intact means the bytes the author wrote, not a re-serialisation of what the
+ * As written means the author's bytes, not a re-serialisation of what the
  * kernel understood. The profile preserves unknown keys (OKF §11), so a record
- * that carried `sources:` entries, a team's own key, a comment or an unusual
+ * that carried `sources:` entries, a team's own key or an unusual
  * quoting style must get all of it back — a round-trip through a parser would
  * hand the agent a DIFFERENT document and call it the record.
  *
@@ -44,9 +45,8 @@ const KSOR_CLI = path.resolve(
 );
 
 /**
- * The frontmatter block, byte for byte, as the author wrote it — including a
- * key no ksor reader knows, a comment, and a quoting style a serializer would
- * not choose.
+ * The frontmatter block as the author wrote it — including a key no ksor
+ * reader knows, a comment, and a quoting style a serializer would not choose.
  */
 const FRONTMATTER = `type: Document
 title: "Expenses"
@@ -69,7 +69,7 @@ A meal over fifty is reimbursed only with a receipt attached to the claim. [^fin
 [^fin-2024]: Finance handbook 2024, §3.
 `;
 
-describe.runIf(adminDsn !== "")("`read` returns the frontmatter intact (db)", () => {
+describe.runIf(adminDsn !== "")("`read` returns the frontmatter less its comments (db)", () => {
   let admin: pg.Pool;
   let pool: pg.Pool;
   let dbName: string;
@@ -155,9 +155,12 @@ describe.runIf(adminDsn !== "")("`read` returns the frontmatter intact (db)", ()
     };
   };
 
-  it("hands back the author's own bytes, unknown keys and comments included", async () => {
+  it("hands back the author's own bytes, unknown keys included and comments left out", async () => {
     const body = await read();
-    expect(body.frontmatter).toBe(FRONTMATTER);
+    expect(body.frontmatter).toBe(
+      FRONTMATTER.replace(" # a key the profile has never heard of", ""),
+    );
+    expect(FRONTMATTER).toContain(" # a key the profile has never heard of");
   });
 
   it("raises the injection advisory for a directive carried in the FRONTMATTER", async () => {

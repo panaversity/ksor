@@ -12,7 +12,7 @@ const dataOf = (text: string): unknown => {
 };
 
 describe("publishedText", () => {
-  it("removes a private key and its nested value, keeps every other byte, and says so", () => {
+  it("removes a private key, its nested value and every note, keeps the rest, and says so", () => {
     const text = doc(
       [
         "type: Document",
@@ -29,7 +29,7 @@ describe("publishedText", () => {
       doc(
         [
           "type: Document",
-          'title: "Refunds"   # the author\'s own spacing',
+          'title: "Refunds"',
           "status: stable",
           "campus: north",
           "# withheld by .ksor/governance.yaml: editors",
@@ -43,6 +43,17 @@ describe("publishedText", () => {
     expect(publishedText(text, ["editors"])).toBe(text);
     expect(publishedText(text, [])).toBe(text);
     expect(publishedText("No frontmatter\n", ["editors"])).toBe("No frontmatter\n");
+  });
+
+  it("empties the notes of a record that keeps no key private", () => {
+    const text = doc("# SECRET\ntype: Document").replace("The body.", "The <!-- SECRET --> body.");
+    expect(publishedText(text, [])).toBe(
+      doc("type: Document").replace("The body.", "The <!-- --> body."),
+    );
+  });
+
+  it("empties the notes of a file with no frontmatter", () => {
+    expect(publishedText("One <!-- SECRET --> two.\n", [])).toBe("One <!-- --> two.\n");
   });
 
   // Every way a value can be written that a line-based cut would get wrong.

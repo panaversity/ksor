@@ -319,7 +319,7 @@ enforces that whatever this record does. Check before you rely on one.
   draft, a deprecated document, and one whose `stale_after` had passed **when
   the build ran**, are not entries at all, so an agent is never handed a
   withdrawn document as plain prose. `llms-full.txt` serves each document's own
-  frontmatter intact, plus the derived `trust_tier` and this build's stamps —
+  frontmatter without its comments, plus the derived `trust_tier` and this build's stamps —
   so what an agent reads carries the same governance a reader sees on the page.
 - **Those files are a SNAPSHOT, and keeping them true is yours.** A build
   decides admission ONCE, at its own instant, and writes the answer into files;
