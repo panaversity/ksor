@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { countLine } from "./build/held-back.js";
 import { releaseNote } from "./release-note.js";
 
 import { verbs } from "./index.js";
@@ -1490,3 +1491,29 @@ it.each(readdirSync(path.join(repoRoot, "packages/ksor/docs")).filter((f) => f.e
     expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   },
 );
+
+/** An agent told to expect a line the build no longer prints takes a working build for a broken one. */
+it("the emitted AGENTS.md quotes what a build of drafts prints", () => {
+  const printed = countLine([[]], ["public"]).split(", ")[1]!;
+  expect(printed).toMatch(/^0 /);
+  expect(read(`${SCAFFOLD}/AGENTS.md`)).toContain(`\`${printed}\``);
+});
+
+/** A new owner's first hour, walked from the packed 0.0.78 (2026-12-23). */
+describe("the emitted README, in the first hour", () => {
+  const page = read(`${SCAFFOLD}/README.md`);
+
+  it("says how to open the preview from another device", () => {
+    expect(page).toContain("KSOR_DEV_HOST=0.0.0.0 pnpm dev");
+  });
+
+  /** Five samples are six files: without its page, the summary refuses the build. */
+  it("names every file that stays behind when the samples are deleted", () => {
+    const attached = readdirSync(path.join(repoRoot, SCAFFOLD, "knowledge"), {
+      recursive: true,
+      encoding: "utf8",
+    }).filter((f) => /\.(summary\.md|yaml)$/.test(f));
+    expect(attached.length).toBeGreaterThan(0);
+    for (const file of attached) expect(page).toContain(path.basename(file));
+  });
+});

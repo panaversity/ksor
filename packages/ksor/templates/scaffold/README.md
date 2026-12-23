@@ -38,7 +38,9 @@ pnpm install
 pnpm dev        # your record, at http://localhost:3000
 ```
 
-Port 3000 is taken? `PORT=3001 pnpm dev`.
+Port 3000 is taken? `PORT=3001 pnpm dev`. The preview shows drafts, so it opens on this
+computer only. To look at it from a phone on the same network, start it with
+`KSOR_DEV_HOST=0.0.0.0 pnpm dev`.
 
 <!-- ksor:pm pnpm -->
 
@@ -142,8 +144,9 @@ order:
 
 2. **Write and approve one document of your own**, as below. A record is never
    empty: delete all five samples first and the build refuses `ksor-record-empty`.
-3. **Delete each sample** as your own knowledge arrives. Do not turn one into yours:
-   the tool's approval would stay on a text nobody reviewed.
+3. **Delete each sample** as your own knowledge arrives. `what-is-a-ksor.md` has a summary
+   beside it, `what-is-a-ksor.summary.md`: delete the two together. Do not turn a sample
+   into yours: the tool's approval would stay on a text nobody reviewed.
 4. **When the last one is gone, delete `ksor-starter/KSOR-STAMP-VERSION`** from
    `approval_authorities` in `.ksor/governance.yaml`. Nothing of yours should be
    approved by a tool.

@@ -164,7 +164,7 @@ say how to fix it.
 
 **A draft reaches no built surface** — not the page, the sidebar, search or
 `llms.txt`. A build of a record whose documents are all drafts reports
-`0 admitted to a machine surface` and is working correctly. `pnpm dev` shows
+`0 approved and current for everyone` and is working correctly. `pnpm dev` shows
 drafts; that is the preview. `KSOR_DRAFTS=show pnpm build` makes a `noindex`
 review copy for people, never a way to ship.
 
