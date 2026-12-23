@@ -8,7 +8,7 @@
  */
 import { createHash } from "node:crypto";
 
-import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
+import { createRemoteJWKSet, customFetch, jwtVerify, type JWTPayload } from "jose";
 
 import { registered, safeAddress, type SignInSettings } from "../site-env.mjs";
 import type { Tokens } from "./session";
@@ -67,13 +67,32 @@ const ALGORITHMS = [
 const documents = new Map<string, { readonly at: number; readonly provider: Provider }>();
 const keySets = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
+/**
+ * What went wrong, for the log. `fetch` says only "fetch failed": whether it was
+ * the name, a proxy in the way or a certificate is in the error's cause.
+ */
+function reason(error: unknown): string {
+  const at = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+  if (!(at instanceof Error)) return String(at);
+  const { code } = at as { readonly code?: unknown };
+  return [typeof code === "string" ? code : at.name, at.message].filter(Boolean).join(": ");
+}
+
 async function ask(url: string, init: RequestInit, timeout = TIMEOUT_MS): Promise<Response> {
   try {
     return await fetch(url, { cache: "no-store", ...init, signal: AbortSignal.timeout(timeout) });
   } catch (error) {
-    const why = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-    throw new ProviderError(`${new URL(url).origin} did not answer (${why})`, "down");
+    throw new ProviderError(`${new URL(url).origin} did not answer (${reason(error)})`, "down");
   }
+}
+
+/** The provider's keys. Not getting them says nothing about the reader's token. */
+async function askForKeys(url: string, init: RequestInit): Promise<Response> {
+  const response = await ask(url, init);
+  if (response.status !== 200) {
+    throw new ProviderError(`${url} answered ${response.status}`, "down");
+  }
+  return response;
 }
 
 async function jsonOf(response: Response): Promise<Record<string, unknown>> {
@@ -251,7 +270,7 @@ async function verify(
   const { issuer, jwks_uri } = await discover(settings);
   let keys = keySets.get(jwks_uri);
   if (keys === undefined) {
-    keys = createRemoteJWKSet(new URL(jwks_uri), { timeoutDuration: TIMEOUT_MS });
+    keys = createRemoteJWKSet(new URL(jwks_uri), { [customFetch]: askForKeys });
     keySets.set(jwks_uri, keys);
   }
   let claims: JWTPayload;
@@ -264,6 +283,7 @@ async function verify(
       requiredClaims: ["sub", "iat", "exp"],
     }));
   } catch (error) {
+    if (error instanceof ProviderError) throw error;
     const why = error instanceof Error ? error.message : String(error);
     throw new ProviderError(`the ID token was refused: ${why}`, "refused");
   }

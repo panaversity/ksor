@@ -435,6 +435,10 @@ then a running server can go on giving out a page that was withdrawn.
   the build.
 - **On your own machine**, set `KSOR_SITE_ORIGIN=http://localhost:3000`, and register
   `http://localhost:3000/auth/callback` and `http://localhost:3000/` as well.
+- **A server that reaches the internet only through a proxy** needs
+  `NODE_USE_ENV_PROXY=1` beside `HTTPS_PROXY`, and `NODE_EXTRA_CA_CERTS=/path/to/ca.crt`
+  when the proxy has a certificate authority of its own. Set them where `pnpm start`
+  runs, not in `.env`. Node.js takes no notice of `HTTPS_PROXY` alone.
 - **A service manager** that signals only the program it started should run
   `node next-no-telemetry.mjs start` in `system/site`: package managers do not pass a
   stop signal on.
@@ -454,23 +458,26 @@ for at sign-out. Nothing is kept on the server, and no access token at all.
 
 - **One person cannot be signed out from the server.** Changing
   `KSOR_SITE_SESSION_SECRET` signs everyone out.
-- **Somebody you remove at the provider** keeps their name on the page until the cookie
-  ends. That is fine while a sign-in opens nothing. Do not build a private page on it.
+- **Somebody you remove at the provider** keeps their name on the page for as long as they
+  go on visiting, because the days start again at each visit. A copy of the cookie works
+  as long. That is fine while a sign-in opens nothing. Do not build a private page on it.
 - **The cookie also goes to the agent server** when both share one address. It opens
   nothing there.
 
 Signing out ends it here and at the provider. If your provider offers no way to do that,
-the reader is told they may still be signed in there.
+the reader is told they may still be signed in there. The last page is often the
+provider's, with a link back to your site. And some providers keep a reader who presses
+Cancel on an error page of their own: your site is as they left it.
 
 ### When something is missing
 
-| what you see                                   | why, and what to do                                                                                                                             |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| the build stops with `ksor-sign-in-incomplete` | the provider or the site's address is missing. It names which                                                                                   |
-| signing in answers `ksor-sign-in-unavailable`  | the running server has no usable setting. The pages still work, and the log names it                                                            |
-| `pnpm start` stops with `ksor-site-changed`    | `pnpm dev` left a draft's sim in the folder the server hands out. Build again, and do not run `pnpm dev` where the real site runs               |
-| signing out answers "You were not signed out"  | a proxy sends `Referrer-Policy: no-referrer`, which hides the site a form came from. Send `same-origin` instead: it tells other sites as little |
-| your provider is down                          | reading works and nobody is signed out. Only new sign-ins fail                                                                                  |
+| what you see                                   | why, and what to do                                                                                                                                                                                              |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the build stops with `ksor-sign-in-incomplete` | the provider or the site's address is missing. It names which                                                                                                                                                    |
+| signing in answers `ksor-sign-in-unavailable`  | the running server has no usable setting. The pages still work, and the log names it                                                                                                                             |
+| `pnpm start` stops with `ksor-site-changed`    | `pnpm dev` left a draft's sim in the folder the server hands out. Build again, and do not run `pnpm dev` where the real site runs                                                                                |
+| signing out answers "You were not signed out"  | a proxy sends `Referrer-Policy: no-referrer`, which hides the site a form came from. Send `same-origin` instead: it tells other sites as little                                                                  |
+| "The sign-in service did not answer"           | your provider is down, or this server cannot reach it. Reading works and nobody is signed out. The log gives the reason: a name that is not found, or a certificate error, often means [a proxy](#turning-it-on) |
 
 ### Calling your provider's services
 
@@ -481,7 +488,12 @@ and refresh tokens then stay in the sealed cookie and are renewed.
 **One condition: your provider must accept the same refresh token twice within ten
 seconds or more**, or never replace one. Providers call this a reuse interval, a
 rotation overlap or leeway. Without it, two renewals at the same moment can look like
-theft, and the provider ends the reader's sign-in. Set it before you turn this on.
+theft, and the provider ends the reader's sign-in. Set it before you turn this on: both
+providers we tried had it off.
+
+Signing out ends the refresh token only if your provider's document names a
+`revocation_endpoint`. Without one, a copy of the cookie goes on getting new access tokens
+for as long as your provider allows.
 
 Name the route `route.server.ts`, so that a build without sign-in leaves it out, and
 keep it under `app/api/`, where no cache may store what it answers:

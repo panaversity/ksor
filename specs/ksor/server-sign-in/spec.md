@@ -22,8 +22,9 @@ its provider's habits are not.
 
 **It makes no page private.** Every published page stays open to anyone with its
 address, and the build says so. Thirty days is acceptable **only because no page is
-private**: somebody the provider has removed keeps their name on the page until the
-cookie ends, and a copied cookie works that long. The private-pages spec must set
+private**: the days start again at each visit and the provider is not asked, so somebody
+it has removed keeps their name on the page for as long as they go on visiting, and a
+copied cookie works as long. The private-pages spec must set
 its own, shorter rule and cannot rest on this one.
 
 ## One source, two builds
@@ -94,15 +95,16 @@ something still serves every page; `/auth/*` and `/api/me` answer 503
    servers renewing at once can end a reader's sign-in. A provider that sends no
    refresh token is allowed: the sign-in ends with the access token and the log says so.
 5. **Only the provider saying a token is dead signs a reader out.** One that is slow
-   or down does not.
+   or down does not. A sign-in that fails because the provider could not be reached says
+   so, its keys included, and the log gives the reason.
 6. **A reader always returns to this site**, under its own sub-path. The address is
    resolved as a browser resolves it, checked again when they come back, and anything
    else becomes the front page.
 7. **Sign out is a POST from one of this site's own pages.** `Origin` must be the
    site's; `null` and an absent one with nothing in its place are refused. It revokes
-   the refresh token if there is one, clears the cookie, and ends the provider's
-   session. When the provider offers no way to do that, the reader is told they may
-   still be signed in there.
+   the refresh token if there is one and the provider names an address for that, clears
+   the cookie, and ends the provider's session. When the provider offers no way to do
+   that, the reader is told they may still be signed in there.
 8. **Two tabs signing in do not disturb each other.** A sign-in is good for ten
    minutes, once, in the browser that began it.
 9. **Cookies** are `HttpOnly`, `Secure` (but for http on this computer),
@@ -141,7 +143,10 @@ while the provider cannot be reached. Key on `id`: names and emails change hands
 ## Limits, said where the owner will read them
 
 - Nothing is kept on the server, so one session cannot be ended from it. A copied
-  cookie works until it expires. Changing `KSOR_SITE_SESSION_SECRET` ends them all.
+  cookie works until nobody has used it for the days it lasts. Changing
+  `KSOR_SITE_SESSION_SECRET` ends them all.
+  With tokens kept, a copy made before sign-out ends when its access token does, if the
+  provider has a revocation address; without one it goes on renewing.
 - The cookie also goes to the MCP server when both share a domain. It opens nothing
   there.
 - A script in `system/site` runs as the site and can ask `/api/me` as the reader's
