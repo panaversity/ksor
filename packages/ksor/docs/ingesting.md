@@ -140,8 +140,10 @@ Three consequences worth knowing:
 **Publishing stops when more than 15% of the documents are gone, not counting the
 samples that came with the project; one deleted page never stops it unless it was
 most of the record.** Readers keep what they had. When you did mean to delete them,
-say so for that one run: `KSOR_ALLOW_SHRINK=1 pnpm refresh`. Do not keep that in
-`.env`, where it would switch the check off for every later publish. To choose
+say so for that one run: `KSOR_ALLOW_SHRINK=1 pnpm refresh`. On GitHub: Actions,
+"Publish knowledge", "Run workflow", and tick "Many documents were removed on
+purpose". Do not keep the setting in `.env`, where it would switch the check off for
+every later publish. To choose
 another share, set `KSOR_MAX_SHRINK` (`0.15` is 15%). It is then kept to exactly, for
 one page too.
 

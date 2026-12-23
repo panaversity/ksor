@@ -271,8 +271,9 @@ give a directory with no admitted concept no entry in its parent; exclude
 no `llms.txt` line, no twin except the record-root `/md/index.md`); read
 denials from `.ksor/takedowns.yaml` in ledger order. Human and machine
 surfaces admit by the record spec's §2.5 table; `KSOR_DRAFTS=show` admits
-drafts to human surfaces only, and a `shown` build carries
-`<meta name="robots" content="noindex">`. Every page whose twin exists
+drafts to human surfaces only. A `shown` build, and a build for more readers than
+`public`, carry `<meta name="robots" content="noindex">`; the second also has
+`Disallow: /` in `robots.txt` and an empty sitemap. Every page whose twin exists
 carries `rel="alternate" type="text/markdown"`; every page carries
 `rel="describedby"`. `llms.txt`, `llms-full.txt`, every twin and
 `/.well-known/mcp/server.json` carry `build_id`, `source_commit` (with

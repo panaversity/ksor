@@ -1499,6 +1499,11 @@ and `main`) and `Full build` (pull requests) fetch the whole history.
 Vercel does not wait for them, so a project that needs that makes them
 required before a merge._
 
+_Revision 2026-12-23 (0.0.78): the first of the two costs is gone. `ksor build`
+leaves `build.lock.json` alone when only the time is new and no date has changed
+the badge of a page since. The first build after a commit still records that
+commit, once. A build given `--as-of` writes what it was told._
+
 ## 30. The shipped DEFAULT stays `gemini-embedding-001` at 1536 dimensions
 
 **The shipped DEFAULT stays `gemini-embedding-001` at 1536 dimensions**
@@ -1873,6 +1878,10 @@ not proof (decision 21). When the text changed and `--generated-by` was not
 given, `ksor approve` says whose name it kept. Reversed to a rule an owner
 can switch on if a record needs a second person enforced and its repository
 host cannot do it.
+
+_Revision 2026-12-23 (0.0.78): only `ksor build` prints it. In one ordinary
+publish the same sentence came from three commands, and a sentence read three
+times is read as a fault._
 
 ## 43. A document that moved keeps its old addresses; its id is still the path
 

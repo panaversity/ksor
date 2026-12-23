@@ -376,8 +376,8 @@ that nobody but the owner may reverse it.
 - **41.** An `x.sim.html` runs in a frame that belongs to no site, and that
   isolation is in the published page itself, never only in the component around
   it. An SVG in the record must be only a picture (`ksor-asset-active`).
-- **42.** An author may approve their own text. `ksor build`, `ksor ingest` and
-  `ksor approve` say so, one line per actor, and never refuse for it.
+- **42.** An author may approve their own text. `ksor build` says so, one line per
+  actor, and never refuses for it.
 - **43.** `ksor.moved_from` lists the addresses a document had; they lead to it
   and are never its id. To whoever may not read the document, an old address
   answers as if it never existed, and one that is in use, claimed twice or
@@ -465,7 +465,8 @@ that slice:
   the body byte-exact.
 - **Reproducibility is a testable claim.** The same corpus tree, toolchain and
   `as_of` give the same `build_id`. Test it by building twice with the same
-  `--as-of` and comparing `build.lock.json`: the two are byte-identical. Moving
+  `--as-of` and comparing `build.lock.json`: the two are byte-identical. Without
+  it, a second build of an unchanged record leaves the file alone. Moving
   `as_of` across an `effective_from` or a `stale_after` changes what is published,
   so it must change the id.
 

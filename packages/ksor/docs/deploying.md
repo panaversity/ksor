@@ -586,7 +586,8 @@ see. The rest is not hidden in it, it is not there.
   engines to stay away. That is not a lock.
 - **To look at a restricted page while you write it**:
   `KSOR_AUDIENCE=public,internal pnpm dev`. A plain `pnpm dev` shows the public
-  site, so the page is a `404` there.
+  site, so the page is a `404` there. `pnpm dev` opens on your own computer only;
+  `KSOR_DEV_HOST=0.0.0.0` in front of it opens it to everybody on your network.
 - **On Vercel**, make a second project from the same repository, add
   `KSOR_AUDIENCE=public,internal` to its environment variables, and turn on
   Deployment Protection. Not tried by us.

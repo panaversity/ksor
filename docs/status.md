@@ -135,7 +135,7 @@ script is `ksor build` then the site build, `export-denylist` gone. **The
 starter PUBLISHES on the first build** (owner, 2026-08-25): all five ship
 `status: stable` with `ksor.approval` naming `ksor-starter/<cli version>`, a
 PRODUCER actor the emitted policy authorises, so `ksor init` then `ksor build`
-reports `5 admitted to a machine surface` instead of `0`. This replaces
+publishes 5 documents instead of none. This replaces
 decision 27's day-one cost, whose real price was the whole first surface — an
 empty `llms.txt`, empty `/md/` twins and a door that answered nothing. The new
 cost is that a non-human actor holds approval authority in the adopter's own
@@ -583,9 +583,9 @@ ingest` refuse a link whose `#heading` is not on the page it opens
   site's own words keep theirs. A label only: nothing is translated, documents
   are not linked to translations, and agent search in those languages is
   unchanged.
-- **Own-approval notice.** `ksor build`, `ksor ingest` and `ksor approve` print
-  one line per actor who approved, or was the only reviewer of, `stable` text
-  the record says they wrote. Nothing is refused. A new project prints it on
+- **Own-approval notice.** `ksor build` prints one line per actor who approved,
+  or was the only reviewer of, `stable` text the record says they wrote. (Until
+  0.0.78 `ksor ingest` and `ksor approve` printed it too.) Nothing is refused. A new project prints it on
   every build for its starter samples, until they are deleted.
 
 ### Light pictures (after 0.0.75)
