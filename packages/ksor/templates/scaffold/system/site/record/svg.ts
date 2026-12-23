@@ -16,6 +16,10 @@
 const TOKEN =
   /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?([\s\S]*?)\?>|<!([A-Z]+)((?:[^"'<>[]|"[^"]*"|'[^']*')*)|<([^\s"'<>/!?=]+)((?:[^"'<>]|"[^"]*"|'[^']*')*)/g;
 const ATTRIBUTE = /([^\s"'=/]+)\s*=\s*("[^"]*"|'[^']*')/g;
+/** A handler, or a page written inside an attribute. */
+const HANDLER = /^(?:on[a-z]+|srcdoc)$/i;
+/** What a browser follows as a link, and what an animation can set one to. Any other value is text. */
+const LINK = /^(?:[^:]*:)?(?:href|src|action|formaction|data|to|from|by|values)$/i;
 const REFERENCE = /&(?:#(\d+)|#x([\da-f]+)|([^\s&;#]+));/gi;
 const NAMED: Readonly<Record<string, string>> = {
   amp: "&",
@@ -49,29 +53,28 @@ export function activePartOf(bytes: Uint8Array): string | null {
       for (const [, attribute = "", value = ""] of declared.matchAll(
         /([^\s"']+)\s+[^\s"']+\s+(?:#FIXED\s+)?("[^"]*"|'[^']*')/g,
       )) {
-        if (isActive(attribute, resolve(value.slice(1, -1), entities))) return "`<!ATTLIST>`";
+        const given = resolve(value.slice(1, -1), entities);
+        if (HANDLER.test(attribute) || isScript(given)) return "`<!ATTLIST>`";
       }
     } else if (name !== undefined) {
       if (/^(?:script|foreignobject)$/i.test(name.slice(name.indexOf(":") + 1))) {
         return `\`<${name}>\``;
       }
       for (const [, attribute = "", value = ""] of attributes.matchAll(ATTRIBUTE)) {
-        if (isActive(attribute, resolve(value.slice(1, -1), entities))) return `\`${attribute}\``;
+        const linked = LINK.test(attribute) && isScript(resolve(value.slice(1, -1), entities));
+        if (HANDLER.test(attribute) || linked) return `\`${attribute}\``;
       }
     }
   }
   return null;
 }
 
-/** A handler, a page written inside an attribute, or a link that is a script. */
-function isActive(attribute: string, value: string): boolean {
-  return (
-    /^(?:on[a-z]+|srcdoc)$/i.test(attribute) ||
-    // A browser drops these characters from a link before it reads the scheme;
-    // `;` separates the values of an animation.
-    // eslint-disable-next-line no-control-regex -- the point is the range
-    /(?:^|;)javascript:/i.test(value.replace(/[\x00-\x20]/g, ""))
-  );
+/** A link that is a script. */
+function isScript(value: string): boolean {
+  // A browser drops these characters from a link before it reads the scheme;
+  // `;` separates the values of an animation.
+  // eslint-disable-next-line no-control-regex -- the point is the range
+  return /(?:^|;)javascript:/i.test(value.replace(/[\x00-\x20]/g, ""));
 }
 
 function resolve(value: string, entities: ReadonlyMap<string, string>): string {
