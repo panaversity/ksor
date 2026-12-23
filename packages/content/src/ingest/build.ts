@@ -784,8 +784,11 @@ class UnchangedCorpus extends Error {
  * passages the plan Postgres then picks ran every search into its time limit.
  *
  * The login asks, not the ingest role: only a table's owner may, and the role
- * owns none. It never fails a publish. The record is right without it, and
- * Postgres does it by itself some time later.
+ * owns none. It never fails a publish and never holds one up: the record is
+ * right without it, and Postgres does it by itself some time later. Hence the
+ * limit on waiting, since a VACUUM or an index build keeps ANALYZE out for as
+ * long as it runs. One string, so the limit ends with the transaction Postgres
+ * wraps it in.
  */
 async function refreshStatistics(pool: pg.Pool, report: (line: string) => void): Promise<void> {
   let refused = false;
@@ -797,7 +800,10 @@ async function refreshStatistics(pool: pg.Pool, report: (line: string) => void):
     await withGuardedClient(pool, async (client) => {
       client.on("notice", onNotice);
       try {
-        await client.query("ANALYZE public.chunks, public.content_nodes, public.sources");
+        await client.query(
+          "SET LOCAL lock_timeout = '5s'; " +
+            "ANALYZE public.chunks, public.content_nodes, public.sources",
+        );
       } finally {
         client.removeListener("notice", onNotice);
       }

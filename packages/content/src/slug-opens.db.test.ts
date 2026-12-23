@@ -3,7 +3,7 @@
  *
  * `search` and `outline` used to hand back the last part of the path. In a
  * record where every folder keeps its prose in `overview.md`, that is one name
- * for many documents, and opening it was refused: 45 of 100 search results on a
+ * for many documents, and opening it was refused: 44 of 100 search results on a
  * copy of a 723-document book (2026-12-23). No record in this repository
  * repeated a name, so no test could see it. This one does nothing else.
  */
