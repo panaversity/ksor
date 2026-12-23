@@ -274,7 +274,17 @@ export type RowDecision =
  * door serving a document the repository says is withdrawn until someone
  * remembers `--apply`.
  */
+/** What an unwritten row would leave readers with, by the act that has none. */
+const WITHOUT_THE_ROW = {
+  deny: "the door would keep serving this document until someone remembered to apply the entry",
+  revoke:
+    "the door would keep it withdrawn from agents, and the website would show it again, until someone remembered to apply the entry",
+  removed:
+    "nothing changes for readers, and the database would not say that it is gone until someone remembered to apply the entry",
+} as const;
+
 export function decideRowStep(opts: {
+  readonly kind: keyof typeof WITHOUT_THE_ROW;
   readonly declaresDatabase: boolean;
   readonly dsnPresent: boolean;
   readonly dsnEnv: string;
@@ -299,7 +309,7 @@ export function decideRowStep(opts: {
       ok: false,
       refusal: {
         slug: "ksor-takedown-dsn-missing",
-        why: `instance.md declares a database (named by database.dsn_env) and ${opts.dsnEnv} is unset — the door would keep serving this document until someone remembered to apply the entry`,
+        why: `instance.md declares a database (named by database.dsn_env) and ${opts.dsnEnv} is unset — ${WITHOUT_THE_ROW[opts.kind]}`,
         fix: `${howToSet(opts.dsnEnv, "postgresql://...")}, or pass --file-only to record the entry now and \`ksor takedown --apply\` where the database is reachable`,
       },
     };

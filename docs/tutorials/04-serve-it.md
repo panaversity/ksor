@@ -617,6 +617,7 @@ environment reads like a person and is whatever the shell happened to be.
 ```
 takedown: knowledge/finance/late-claims denied (scope: node, expected: present)
   recorded as `2026-12-23T19:36:10.829Z-3b9769` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger
+  to undo it: ksor takedown --revoke 2026-12-23T19:36:10.829Z-3b9769 --actor <who> --instance instance.md
   the row is written — no agent is served it from this request on, and the website drops it at its next build
 ```
 

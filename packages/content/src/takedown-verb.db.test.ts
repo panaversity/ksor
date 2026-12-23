@@ -244,6 +244,9 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
       ),
     ).toBe(0);
     expect(await rows(), "no row yet").toEqual([]);
+    expect(out.join(""), "undone the way it was done").toMatch(
+      /^ {2}to undo it: ksor takedown --revoke \S+ --actor <who> --file-only --instance /m,
+    );
     // --apply needs no actor: every entry carries its own
     expect(await run(root, "--apply"), out.join("") + err.join("")).toBe(0);
     expect(await rows()).toHaveLength(1);
@@ -307,9 +310,12 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     expect(out.join(""), "each surface by its own clock").toMatch(
       /no agent is served it from this request on, and the website drops it at its next build/,
     );
+    const undo = /^ {2}to undo it: ksor takedown (.+)$/m.exec(out.join(""))?.[1] ?? "";
+    expect(undo).toBe(`--revoke ${denialId} --actor <who> --instance ${join(root, "instance.md")}`);
 
     expect(await run(root, "--actor", ACTOR, "--revoke", denialId, "--reason", "cleared")).toBe(0);
     expect(out.join(""), "a lift says what a lift does").toContain("can be served again");
+    expect(out.join(""), "and is not itself offered for undoing").not.toContain("to undo it");
     expect(out.join("")).not.toContain("no agent is served");
     const lifted = await rows();
     expect(lifted, "the row is MARKED, never deleted — the ledger holds the history").toHaveLength(

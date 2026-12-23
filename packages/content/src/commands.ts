@@ -1221,6 +1221,7 @@ async function takedownCommand(args: string[]): Promise<number> {
 
   const dsnEnv = instance?.dsnEnv ?? "the DSN variable";
   const step = decideRowStep({
+    kind: mode.kind,
     declaresDatabase,
     dsnPresent: instance !== null && (process.env[instance.dsnEnv] ?? "") !== "",
     dsnEnv,
@@ -1328,6 +1329,15 @@ async function takedownCommand(args: string[]): Promise<number> {
   process.stdout.write(
     `takedown: ${describe(entry)}\n  recorded as \`${entry.id}\` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger\n`,
   );
+  if (entry.kind === "denial") {
+    const how = [
+      ...(values["file-only"] ? ["--file-only"] : []),
+      ...(values.instance === undefined ? [] : [`--instance ${values.instance}`]),
+    ];
+    process.stdout.write(
+      `  to undo it: ${["ksor takedown", `--revoke ${entry.id}`, "--actor <who>", ...how].join(" ")}\n`,
+    );
+  }
   const standing = reparsed.ok ? inForce(reparsed.ledger) : [];
   const about = entry.kind === "denial" ? entry.id : mode.kind === "deny" ? "" : mode.target;
   const target = (reparsed.ok ? reparsed.ledger.entries : []).find(

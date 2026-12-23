@@ -416,6 +416,7 @@ entry". With both:
 ```
 takedown: knowledge/finance/late-claims denied (scope: node, expected: present)
   recorded as `2026-12-23T19:34:17.769Z-28248d` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger
+  to undo it: ksor takedown --revoke 2026-12-23T19:34:17.769Z-28248d --actor <who> --file-only
   --file-only: the entry is written and the row is not — apply it with `ksor takedown --apply` where the database is reachable
 ```
 

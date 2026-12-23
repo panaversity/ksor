@@ -494,7 +494,10 @@ written and `--apply` (idempotent: apply every unapplied entry under its
 recorded actor, no `--actor` needed — ingest's step, on demand) as the fix;
 `database:` and no DSN → refused (`ksor-takedown-dsn-missing`, exit `3`) unless
 `--file-only`; a DSN that cannot be one → refused before the entry is written
-(`ksor-dsn-invalid`, exit `3`). `--reason` is REQUIRED on a denial: `takedown_denylist.reason`
+(`ksor-dsn-invalid`, exit `3`). The refusal says what the server would do without the
+row, which is the opposite for a lift: it would keep the document withdrawn. A
+recorded denial prints the command that undoes it, with its entry id and its own
+flags, and leaves the actor to whoever undoes it. `--reason` is REQUIRED on a denial: `takedown_denylist.reason`
 is `NOT NULL`, and the entry is the only place the withdrawal is ever
 explained. `--scope subtree` appends the `#section` anchor when the operator
 named the bare directory, and refuses one at the default scope. It refuses the

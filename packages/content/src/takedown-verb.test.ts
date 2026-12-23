@@ -293,7 +293,7 @@ describe("who may perform the act", () => {
 });
 
 describe("the entry, and whether a row follows it (record spec §5)", () => {
-  const base = { dsnEnv: "KSOR_DSN", fileOnly: false };
+  const base = { kind: "deny", dsnEnv: "KSOR_DSN", fileOnly: false } as const;
 
   it("no database: the entry is the whole act", () => {
     const d = decideRowStep({ ...base, declaresDatabase: false, dsnPresent: false });
@@ -313,6 +313,16 @@ describe("the entry, and whether a row follows it (record spec §5)", () => {
       expect(d.refusal.fix, "both ways out are named").toContain("--file-only");
       expect(d.refusal.fix).toContain("KSOR_DSN");
     }
+  });
+
+  it.each([
+    ["deny", "keep serving"],
+    ["revoke", "keep it withdrawn"],
+    ["removed", "nothing changes for readers"],
+  ] as const)("says what the server would do without the row: %s", (kind, said) => {
+    const d = decideRowStep({ ...base, kind, declaresDatabase: true, dsnPresent: false });
+    expect(!d.ok && d.refusal.why).toContain(said);
+    if (kind !== "deny") expect(!d.ok && d.refusal.why).not.toContain("keep serving");
   });
 
   it("--file-only takes the entry-only branch deliberately, DSN or not", () => {
