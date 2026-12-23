@@ -176,6 +176,20 @@ export async function POST(): Promise<Response> {
 }
 `,
     );
+    // Another, whose name begins as the search index's does.
+    mkdirSync(path.join(site, "app", "api", "search-history"));
+    writeFileSync(
+      path.join(site, "app", "api", "search-history", "route.server.ts"),
+      `import { currentReader } from "@/lib/server/reader";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(): Promise<Response> {
+  const reader = await currentReader();
+  return reader === null ? new Response(null, { status: 401 }) : Response.json([reader.id]);
+}
+`,
+    );
     // And a published document with a sim, which is a file of its own in `public/`.
     const parent = path.join(project, "knowledge", "surfaces", "for-agents");
     writeFileSync(`${parent}.sim.html`, ASKS_AS_THE_READER);
@@ -358,6 +372,7 @@ ${body}
     expect(await cache("/api/me/", { method: "POST" })).toBe("405 no-store");
     // The owner's own route says nothing about caching, and answers about one reader.
     expect(await cache("/api/scores/", { method: "POST" })).toBe("401 no-store");
+    expect(await cache("/api/search-history/")).toBe("401 no-store");
     expect(await cache("/api/search/")).toBe(`200 ${PAGE}`);
     const search = (await (await fetch(`${origin}/api/search/`)).json()) as { files: string };
     expect(await cache(`${search.files}/words/0.json`)).toBe(`200 ${PAGE}`);
