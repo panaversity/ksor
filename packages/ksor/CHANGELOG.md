@@ -1,5 +1,183 @@
 # @panaversity/ksor
 
+## 0.0.76
+
+### Patch Changes
+
+- 59a6da4: **The site is now checked against WCAG 2.2 AA, for keyboard, screen reader and touch.** What it found and this release fixes:
+
+  - **Flashcards** give a screen reader their question, announce the answer when the card turns, and have a copy button of their own. Every button in the deck now works from the keyboard: Space and Enter used to turn the card whichever button you were on.
+  - **Slides**: each dot is 24 pixels to press. A deck of more than 12 slides shows its position (`7 / 60`) with Back and Next instead.
+  - **Code** has new colours, light and dark, so comments and keywords are readable on the grey block. A tab with a name the site has no colour for, such as `npm`, had an invisible label while selected in the light theme; it now uses the site's accent.
+  - **Every document** has a "Skip to the document" link, reached by the first Tab. Task-list boxes, the quiz's progress bar, the "On this page" list and the 404 page have the names and landmarks they lacked, and the 404 page links back to the record.
+  - **On a touch screen** the menu, search, theme, home, Export and the slides' Back and Next answer across 44 pixels, and look the same.
+  - **Small labels**: a document's state beside its name in the menu, and a folder's count on the home page, are dark enough to read.
+
+  Still open: the white labels on the Claude Code and OpenCode tabs are too faint for those colours. The check is a program and a keyboard in one browser; nobody has yet tried the site with a screen reader.
+
+  A new project has all of this. An existing one gets it from `ksor migrate --write-site --write`.
+
+  **If you restyled the flashcards, the line under a document's title (status, trust, Export) or the slide deck, expect conflict markers there**: `flashcards.tsx`, `governance.tsx` and `deck-viewer.tsx` changed the most. **If you gave a tool its own tab colour** in `app/global.css`, add a `--ksor-tool-ink` beside it, the colour of the label on it.
+
+- 59a6da4: **Claude Code now asks you before it approves, withdraws or rolls back.** A new project has a `.claude/settings.json` that makes Claude Code stop and ask before it runs `ksor approve`, `ksor takedown` or `ksor rollback --apply`, whether pnpm, npx or bunx starts it. Everything else runs as before: a rollback preview, a list of what is withdrawn, `ksor build`, `pnpm check`, `pnpm refresh`. The same file keeps Claude Code from opening `.env` and `.env.local`, where your keys are. It can still add a line to `.env` for you.
+
+  **An error about an approval now names the command.** `ksor build` and `pnpm check` used to say which dates to change, and an assistant that followed them typed the approval in by itself. They now say to have the text approved and run `ksor approve`, which sets both dates.
+
+  **This is a question, not a lock.** It works in Claude Code only, started in the project's own folder, and an assistant can still write an approval into a document by hand. "Make approval hold on GitHub" in `docs/writing.md` says how to require a person's review before anything reaches `main`, and what a free private repository cannot do.
+
+  **What to do in an existing project:** `ksor migrate --write-site --write` adds the file if you have none, and never touches one you have. Copy the `add-sources` skill from a fresh `ksor init` as well: the older one tells an assistant to type the approval in. If a script of yours approves with `claude -p`, that command is refused once the file is there, because nobody is present to answer: run `ksor approve` in the script itself.
+
+- 59a6da4: **A document you move keeps its old address.** Write the old one on the document, as `ksor.moved_from: [policies/refunds]`. On the website the old address then opens the page where it is now, and a reader's quiz answers and flashcard progress go with it. Agents that read the old id get the document under its current one. For anybody who may not read the document, the old address answers as if nothing had ever been there. Takedowns count for old addresses too.
+
+  **What you need to do:**
+
+  - Nothing, if you do not use the new line.
+  - To use it, **upgrade the project first** (`ksor migrate --write-site --write`, as `docs/upgrading.md` describes), and ksor everywhere the record is built or served. An older checker, site or server refuses a record that has the line.
+  - Remember that old addresses are published with the document, so an old folder name becomes as public as the document is.
+
+  **`ksor build` names published addresses that are gone** since the last committed `build.lock.json`, and says where the text is now when it did not change.
+
+  **`ksor takedown` by an address a document has left is now refused**, and names where the document is. It used to record an entry that withdrew nothing. Withdrawing a folder names each document that had left it, which it does not reach.
+
+  **`ksor rollback` follows a moved document** by that line, so it no longer brings back the older, wider copy of one that was moved, rewritten and given fewer readers. It also refuses to bring back a moved copy of a document that was withdrawn since, and the older copy of one that was given fewer readers when another document has its old address now.
+
+  **A dead link to a moved document** is refused with the new address in the message.
+
+- 59a6da4: **The Cloudflare Worker page now works from start to finish.** It left out the provider key, so a Worker set up exactly as written answered `503` to everything. `docs/deploying-workers.md` now has every step with its command: connect the database, two files, try it on your machine, two secrets, deploy, check, go back.
+
+  **"Verifying a deployment" in `docs/deploying.md` asks one real question.** A server with a wrong provider key looks healthy until somebody searches. The page says what each reply means and what to do about it.
+
+  **`docs/deploying.md` opens with one numbered list, from an empty folder to a live record.** It puts measuring the floor before building the agent server, because the server carries its own copy of `instance.md`. The page is more than a third shorter. It now says where to name the person who approves, before the first approval, lists what stops a container from answering, gives an nginx setup that serves both surfaces, and shows how to publish a public and a staff site from one repository. Its way out of a Vercel import that serves nothing now uses a build command that works there: Vercel fetches ten commits, and `pnpm build` refuses a history that short. A quotation about Vercel that is not in Vercel's guide is gone.
+
+  **New answers in the packaged docs.** `docs/ingesting.md` lists what to check when the record says it does not know and you think it should, and how to choose between withdrawing, replacing and restricting a document. `docs/serving.md` shows how to try the agent server with no provider key, and how to connect an assistant in each of three cases. After `ksor calibrate`, a container or a Worker has to be built and deployed again: the pages used to say "restart", which changes nothing there.
+
+  **New projects get a README more than a third shorter, and an `AGENTS.md` that points at sections.** The README holds one whole example document, a list of the words it uses, four deployment settings instead of three, and the way to preview a restricted page (`KSOR_AUDIENCE=public,<audience>`). `AGENTS.md` gives an approve command that works on a new draft, and says what an agent must ask its owner before doing. An existing project keeps its own copies: `ksor init` in an empty folder shows you the new ones.
+
+  **The upgrade page goes all the way to a live record.** `docs/upgrading.md` gives the steps for npm and for pnpm, says when to commit, and adds what was missing: the database, the publish, the redeploy, and that the running server goes on answering meanwhile. The command it gave for the database was refused as written. It now lists every file `migrate` leaves to you, and names an exact version for the project you compare with, because pnpm's `@latest` can be a day old. This package's own README now says how to upgrade and how to deploy.
+
+- 59a6da4: **`ksor migrate --write-site` tells you what it leaves to you.** An owner who came from 0.0.41 found eleven kinds of file that ksor had changed and the upgrade had not mentioned. It now names each file outside the website that changed since your project's version, and says whether you have it and whether you ever changed it. It ends with the next steps, in your own package manager's words: install, build, check, commit.
+
+  It also does more of the work itself:
+
+  - It adds `.ksor/people.yaml`, `.gemini/settings.json` and the program that checks a converted document, if your project never had them. A file you deleted stays deleted.
+  - It lets git see `.ksor/people.yaml` in a project whose `.gitignore` hid it. `ksor build` refuses that state.
+  - With the website, it gives your root `package.json` the `preview` script, and in an npm or bun project the `overrides` the new site needs. An entry of yours stays as it is.
+  - It asks for `--actor` only when what it would write needs a name.
+
+  **A website build says what it made**: how many documents, which readers they are for, how many were left out and why, and the folder they are in. If `KSOR_AUDIENCE` stands in your `.env`, it says that the website was still built for everyone: that file is for the agent server. To build for other readers, put it on the command: `KSOR_AUDIENCE=public,staff npm run build`.
+
+  **`pnpm dev` names a page that was withdrawn**, and how to bring it back. It already named the restricted ones.
+
+  **A picture written as `![alt][name]`, with its file named further down, now shows on the website.** It was left out of the page, and its address stopped `pnpm dev`. The build also checks that the file exists, as it does for `![alt](file.png)`.
+
+  **`ksor build` now checks a link or a picture wherever Markdown lets its address stand**: in a quote, in a list, or on the line below the name. It read only an address on a line of its own, so a link to a missing page, or to one its readers may not open, could pass unseen. **What you need to do:** if the build now refuses such a link or picture, correct its address, add the file, or remove it.
+
+  **A slide with two bullets no longer runs into the slide's footer on a phone.**
+
+  The tutorials and both READMEs show what the commands print today, and `docs/index.md` lists the first lines of a refused start.
+
+- 59a6da4: **Pictures open much faster, above all on a phone.** The site now sends readers a light WebP copy of each PNG and JPEG, at most 1344 pixels wide, made while it builds. On 51 real pictures that is 5 MB in place of 61 MB. Your own files are still published, and agents still get your Markdown and its links unchanged. Pages also stop loading a list of every picture in the record.
+
+  **What you need to do:** update the site with `ksor migrate --write-site --write`, then install and commit the lockfile, because the site now names `sharp` in its `package.json`. With pnpm, a host that installs with `--frozen-lockfile` refuses to build while the lockfile is behind.
+
+  The first build of a record with many pictures takes longer. Later builds reuse the copies when your host keeps `system/site/.next/cache`.
+
+  If your project replaced `img` in `system/site/components/mdx.tsx`, your version stays and shows the full-size files, until you use `Picture` from `components/picture.tsx`.
+
+- 59a6da4: **A link to a heading that is not there now stops the build.** `[late fees](returns.md#late-fees)` used to pass whether or not `returns.md` had that heading, and the reader landed at the top of the page. `pnpm check`, `ksor build` and `ksor ingest` now refuse it (`ksor-link-heading-missing`) and name the closest headings. A link that works is never refused, in any language.
+
+  **What you need to do:** run `pnpm exec ksor build` after updating. It lists every dead heading link, and your record stops publishing until they are fixed. (`pnpm check` knows the rule once `ksor migrate --write` has updated your project's own checker.) Fixing one edits the document, so a `stable` one must be approved again (`ksor approve <document> --by <actor>`).
+
+  **A document can say what language it is in.** `language: ur` in a document, or in `instance.md` for the whole record, tells the browser and a screen reader, and Urdu, Arabic, Persian or Hebrew text reads from right to left: the page, its summary, quiz, flashcards and slides. Code, formulas, diagrams and the site's own buttons stay as they were. It is a label: nothing is translated. Without the key, nothing changes.
+
+  **What you need to do:** nothing, unless your record already has a `language:` key. It must now be a short code (`ur`, not `Urdu`), or be renamed. Before you add the key to `instance.md`, make sure everyone who builds the record has this version, because an older one refuses it.
+
+  **You are told when an author approved their own text.** `ksor build`, `ksor approve` and `ksor ingest` print one line per actor who approved, or was the only reviewer of, documents the record says they wrote. Nothing is refused, and there is no new setting. If no AI may approve in your record, list only `human:` actors in `.ksor/governance.yaml`. And when a text changed, `ksor approve` now says whose name it kept as the author, so you can correct it with `--generated-by`.
+
+- 59a6da4: **The site's search no longer downloads the whole record.** The browser now fetches a few small files for each question instead of one file holding every document. On a book with 723 documents that one file was 71 MB, which some hosts refuse to serve. A first question there now fetches about 90 KB, and the largest search file is 102 KB. It works in every script, from the first character in Chinese and Japanese and from the second in others.
+
+  **The right page is first more often.** On 60 short questions put to that book, the page that answers came first 46 times, against 21 before. Order will change on your site too, and a long question made of common words can do worse than it did (`specs/ksor/search/spec.md` has the figures).
+
+  **Two accessibility faults in the search box are fixed**: the results are announced as a list of choices, and the close button is named by the word it shows, ESC. If search cannot be reached, the box now says so instead of showing nothing.
+
+  **The build names any file over 20 MB**, because some hosts refuse one. `docs/deploying.md` says what to do about it.
+
+  What to do: run `ksor migrate --write-site --write` as for any update, then build. **If you changed `components/search-dialog.tsx`, settle that file before you deploy**: the old search box cannot read the new files, and would find nothing.
+
+- 59a6da4: A title or description in a right-to-left language now reads in its own order
+  everywhere the site lists documents: the front page, a folder's list, the cards
+  to the next and previous page, and the page left at an old address. Before, a
+  title that mixed scripts, such as Urdu with a Latin name in it, had its words in
+  the wrong order there. A screen reader now says the site's own button names in
+  English when they stand inside a document in another language.
+- 59a6da4: **`ksor takedown` says "no agent is served it" only when that is so.** When a page had moved between what is published and your files, and nothing recorded the move, the command withdrew one address and reported success while agents still read the text at the other. It now looks at what is being served and names the other address, with the command that withdraws it there. It also says when your own entry will stop the next `ksor build`, and what to run then.
+
+  **A document stays withdrawn when an older lift is applied.** If a document was withdrawn, lifted and withdrawn again on a branch, publishing from another branch could serve it again. The newest withdrawal now stays until it is lifted itself.
+
+  **A lift names what still holds the page back.** An older entry on an address the page had before stops the build, and the lift now prints how to lift that one too.
+
+  **`ksor rollback` refuses two more cases** in which readers would get back what they had lost: a text that was withdrawn, replaced, and its withdrawal then lifted; and a page that moved twice, where `ksor.moved_from` names only the first address. `ksor takedown` covers the middle address of such a page as well. And when a withdrawn page is not in the older version at all, the refusal now says why that matters and how to go on.
+
+  **`ksor build` says when a withdrawn text is published again at another address**, on every build, also when the move was taken back with `git revert`. Before, it could publish the text and say nothing.
+
+  **`ksor-takedown-readded` no longer leads to publishing the text.** When a withdrawn page is back and must stay withdrawn, the message now says to withdraw it as it stands first and lift the old entry after that.
+
+- 59a6da4: **The files a new project is given now carry it further.** Two people and an AI agent who had never seen ksor each started a project and wrote down where they got stuck. These are the parts that were in the project's own files. A project you already have keeps its own copies; the end of this note says which ones to change.
+
+  **The website keeps deploying on Vercel after the tenth commit.** Vercel copies only the last ten commits, and `ksor build` refuses a history it cannot read. The emitted `vercel.json` now tells it to go on, with `ksor build --allow-unverifiable-ledger`. A withdrawal deleted from the ledger is still refused there, by comparing with `build.lock.json` and with the ten commits, and the two GitHub workflows still check the whole history. On any short clone, `ksor build` with that flag, `check` and the website now read the commits that are there, where they read none.
+
+  **`verify.mjs`, which `add-sources` runs after turning a file into a document, compares whole values.** It accepted a wrong number, date or name when it was a piece of a longer one in the source, and it did not look at the month of a date (1 July for 1 January) or the letters of a code (FIN-14 for HR-14). If you converted documents with it, run it on them again.
+
+  **The website:**
+
+  - `KSOR_BASE_PATH` may be `repo`, `/repo` or `/repo/`. Anything that is not a path is refused in one line.
+  - `preview` serves a site built for a sub-path under that sub-path, and prints the full address.
+  - The export contains `.nojekyll`, which GitHub Pages needs to publish the `_next` folder.
+  - Pages print a person's name from `.ksor/people.yaml` alone (`Bashir Aziz`, not `Human: Bashir Aziz`), and so do the front page and the folder pages, which printed the identifier. Beside `unverified` a page now says `not independently reviewed`: it is a fact about review, not a fault.
+  - `dev` says which documents its reader may not see and how to see them, and why a document you just saved is not shown when it breaks a rule. Both were silent.
+
+  **The container** installs exactly the versions in the lock file you commit, with npm, pnpm or bun, follows your project's own rule about install scripts, and runs as an ordinary user instead of root. Docker lets that user listen on port 80. If your host does not, the server stops and says so: set `PORT=8080` there.
+
+  **The skills** record an approval with `ksor approve` and never by hand, run `ksor build` before the check, use your package manager's own command, and have a new step for an owner who corrects a document. The starter page about governance now states what a document really needs.
+
+  **Git now ignores** `.dev.vars` and `.wrangler/`, where Cloudflare's tool keeps local secrets, and `system/site/next-env.d.ts`, which every build writes again.
+
+  **In a project you already have:**
+
+  1. In `vercel.json`, if you deploy there, change the site's `buildCommand` to `pnpm exec ksor build --allow-unverifiable-ledger && pnpm -C system/site build`. With npm: `npx ksor build --allow-unverifiable-ledger && npm --prefix system/site run build`. With bun: `bunx ksor build --allow-unverifiable-ledger && cd system/site && bun run build`.
+  2. `ksor migrate --write-site --write` brings the website's changes. It also names the files below that you have an older copy of.
+  3. Run this release's `ksor init` in an empty folder with the same package manager, and copy what you want from it. Name the exact version, `@panaversity/ksor@<version>`: for `@latest`, pnpm may give you an older one. Take `Dockerfile` and `.dockerignore` together, `.gitignore`, and the skills in both `.agents/skills/` and `.claude/skills/`. If you use Cloudflare Workers, take the `.gitignore` lines first.
+  4. `git rm --cached system/site/next-env.d.ts`, once git ignores it.
+
+- 59a6da4: **`ksor takedown` refuses a name that is not in the record.** Before, a slip such as `knowledge/refund` for `knowledge/refunds`, or the file name with `.md` on the end, was recorded and reported as "denied", and the page stayed on the website and in every answer. Now the command names the closest pages, writes nothing and exits 1. A trailing `.md` or a leading `./` is taken off for you.
+
+  - **Please check your record once.** Run `ksor takedown --ledger` and look at each name. If one is not the page you meant, withdraw the right one now. Look first at the entries with `expected: removed`.
+  - **If the page was deleted earlier** and must stay withdrawn, add `--already-removed`. Pages with a name like it that are still published are listed.
+
+  **It also says what each surface does.** A denied page leaves the answers at once and the website at its next build; before, the message said that every surface had dropped it. A lift is reported as a lift, not in a denial's words. When `KSOR_DB_URL` holds a value that cannot work, the command stops before it writes anything.
+
+  **`ksor init` starts the project on a branch called `main`**, whatever your git calls a first branch. The publishing job runs on `main`, so a project that began on `master` never published. A repository that already exists is not touched. In a project you made before: `git branch -m main` before the first push.
+
+  **An embedding failure is named.** `ksor ingest` and `ksor calibrate` stop at the first refusal of a wrong key with `ksor-provider-key-rejected` (exit 3), the provider's own sentence and the variable to correct. Any other failure that stops a publish is `ksor-embedding-failed`. Before, a wrong key ended as `ksor-shrink-guard`, which sent you to a setting that had nothing to do with it. A run that stored no embedding now leaves nothing behind, so one try with a wrong key no longer ties the database to that provider.
+
+  **A command that cannot use its database says why, and what to do**: no TLS, nothing listening, a refused password, a database that does not exist, quotation marks round `KSOR_DB_URL`. `ksor serve` says it at the first failed connection, not after half a minute. New first lines to match on: `ksor-dsn-missing`, `ksor-dsn-invalid`, `ksor-database-unreachable` (exit 3) and `ksor-database-missing` (exit 1). Advice to `export` a variable now says to put it in `.env`, the sign-in message names all three variables, and a missing embedding key also tells you how to try ksor without one.
+
+  **A running server shows when its embedding key is refused.** Searches went on with word matching only and nothing told the operator. Now the log says it once, and `/health` has a new `embedding_provider` line.
+
+  **`/live` and `/ready` answer to any Host**, so a platform that checks an instance by its address no longer gets 421 when `KSOR_ALLOWED_HOSTS` is set. `/health` and everything else still check it.
+
+  **The start report has less noise and two new warnings**: `instance.md` still carries the starter text, and a secret in `KSOR_SNAPSHOT_KEYS` is shorter than 32 characters. **Replace a short one**: `openssl rand -hex 32`. The server still starts.
+
+  **`ksor rollback` lists the documents whose text goes back** to an older version, not only those that come and go.
+
+  **`ksor build` lists what the public version leaves out**, and why. It also says so while `instance.md` still describes ksor and not your record.
+
+  **`ksor migrate` keeps your package manager's commands.** In an npm or bun project it offered to change the format checker's instructions to `pnpm`. And it no longer stops, saying the database cannot be reached, when `KSOR_DB_URL` names a new database that `ksor schema` has not prepared yet.
+
+  **`ksor calibrate` leads with its result in one sentence.** When it finds no floor it no longer advises adding questions, which cannot help; it says what can, and that you may leave `retrieval:` out.
+
+  **Refusals are easier to act on.** A frontmatter key in the wrong shape is refused with the right one, ready to copy. An approved text that was edited is put right with one command, `ksor approve`. And a refusal that names a `ksor` command ends with how to type it in your project: `npx ksor`, `pnpm exec ksor` or `bunx ksor`.
+
 ## 0.0.75
 
 ### Patch Changes

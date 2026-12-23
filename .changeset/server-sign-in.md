@@ -25,3 +25,5 @@ any host.
   route who the reader is and a fresh access token.
 - `ksor migrate --write-site` now removes a site file ksor no longer ships, if you
   never changed it. One you changed is kept and named.
+  It also adds `start` to your root `package.json`, and a build with sign-in on ends by
+  saying that `start` runs the site.
