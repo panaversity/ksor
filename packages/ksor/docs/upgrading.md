@@ -45,6 +45,10 @@ git add -A && git commit -m "Upgrade ksor"                # 6. keep it
 - **Step 5 can stop at a file that an older ksor accepted**, and it names each one:
   [a link to a heading that is gone](#links-to-a-heading-that-is-gone), or
   [an SVG that can run code](./writing.md#pictures).
+- **Step 5 can also stop at `ksor-approval-outdated`**: at some time an approved page got
+  a new title, a new description or more readers, and nobody approved it again. Read what
+  the message says changed, and if it is right, run the one command it gives:
+  `npx ksor approve <files> --by human:<you>`.
 - **Why npm and bun delete first**: they can keep an old copy of a package for the
   packages that depend on it. The site then has two versions of Next.js and fails its
   type check.
@@ -231,7 +235,7 @@ compare with.
 ### Pull requests are built: copy `.github`
 
 If your `validate.yml` has no `Full build` job, a pull request is checked only by
-the format checker. It does not notice an approved text edited without a new
+the format checker. It does not notice an approved page changed without a new
 approval, or a quiz, deck or formula the site refuses, so those stop your website
 after the merge. The new file also builds the project on every pull request. Copy
 it from a `fresh` made by your own package manager, as above:
@@ -246,7 +250,7 @@ These commands overwrite. If you have changed your `validate.yml`, copy only its
 
 - **An edit to an approved page now needs its new approval inside the pull
   request.** If you approve after merging, or a workflow does it for you, those
-  pull requests will fail with `ksor-generated-stale`. Run
+  pull requests will fail with `ksor-generated-stale` or `ksor-approval-outdated`. Run
   `pnpm exec ksor approve <file> --by human:<your-id>` on the branch and commit it.
 - **It takes minutes, not seconds**: one to two for a small record, and more for a
   large one. It needs no secrets. The `Format checker` job is unchanged, so a

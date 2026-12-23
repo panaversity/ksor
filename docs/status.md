@@ -121,7 +121,8 @@ therefore refused on every build too, whether it is not a path segment
 in the emitted `check.mjs`, which stays the format gate: a `stable` body that differs from any committed version
 stable under a `generated.at` the tree has not ADVANCED past — the same
 instant, or one moved backward — is `ksor-generated-stale`, read from every
-committed version of the path through a few `rev-parse` probes, one
+committed version of the path (with it, a new title, a new description or more readers under an old
+approval is `ksor-approval-outdated`, below) through a few `rev-parse` probes, one
 `git log`, and one `git cat-file --batch` per 256 objects; where history is
 unreadable each program prints
 `change-control: not checked` beside its verdict rather than passing.
@@ -428,7 +429,7 @@ upgraded and rebuilt.
 
 `ksor init` emits a second job in `validate.yml`, `Full build`: on every pull
 request it installs and runs the project's own build, for pnpm, npm and bun. It
-refuses an approved page edited without a new approval, and a quiz, deck or
+refuses an approved page changed without a new approval, and a quiz, deck or
 formula the site refuses; the format checker passes all of these. It needs no
 secrets and builds the public site only, so a quiz on a draft or a restricted
 page is not read. `ksor init` also emits `.github/dependabot.yml`: actions
@@ -460,6 +461,23 @@ used to report `unchanged`.
 narrowed or withdrawn, also when another page has its old address now. It knows
 the page by its text, so one that was also edited is not caught. It says how
 many documents in the older version hold notes.
+
+### An approval covers the title, the description and the readers (after 0.0.78)
+
+Decision 49. `ksor build` and `ksor ingest` refuse an approved page whose title or
+description changed, or that more people may read, until it is approved again
+(`ksor-approval-outdated`). Fewer readers need no approval. One refusal for a page says
+what changed, from what to what, and several pages end with one `ksor approve` command
+for all of them. `ksor approve` prints what the new approval covers and leaves the
+text's date alone. An approval or a text dated in the future no longer makes a page
+impossible to approve.
+
+A version whose text was read already is not read again, so the check costs less than
+before: `ksor build` on a copy of a 724-page book with 5,724 commits took 38 to 47 seconds before
+and 27 to 33 after, on the same shared machine, and no page was refused.
+
+Not covered: the summary, flashcards, quiz, slides and pictures beside a page, the dates
+it is valid between, and what else changed in the step that moved a page.
 
 ### What three trial runs stumbled over (after 0.0.77)
 
@@ -625,8 +643,8 @@ Walked on 2026-12-23 with the built CLI, a real Postgres and a site built from
 a packed tarball in a browser, using the fake embedding provider.
 
 Not built: a `ksor move` command, redirect rules for hosts, and following an
-old path through history in the change check, so `ksor-generated-stale` does
-not see an edit made in the same change as a move. A rollback cannot recognise
+old path through history in the change check, so neither `ksor-generated-stale` nor
+`ksor-approval-outdated` sees an edit made in the same change as a move. A rollback cannot recognise
 a page that was moved without `moved_from`, given fewer readers and edited.
 
 ### What a command says when something is wrong (after 0.0.75)

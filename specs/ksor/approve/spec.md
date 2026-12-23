@@ -18,7 +18,9 @@ ksor approve <document>... --by <actor> [--generated-by <actor>] [--instance <pa
 
 For each document: `ksor.approval` becomes `{ by, at: now }`; `draft` becomes
 `stable`; `generated.at` moves to now when the body differs from a committed
-version whose stamp is not older, or when `--generated-by` names who wrote it.
+version whose stamp is not older, or when `--generated-by` names who wrote it. A
+new title, a new description or new readers are not a new text, so they leave
+`generated` alone.
 
 - **`--by` is required and never guessed** (`ksor-approve-unattributed`,
   decision 21).
@@ -30,6 +32,10 @@ version whose stamp is not older, or when `--generated-by` names who wrote it.
   when the record does (record spec §2.3). When the text changed and `--generated-by` was not
   given, it keeps the author already named and says whose name that is. It does not
   refuse: nobody but the caller knows who made the edit.
+- **It prints what the approval now covers**: a title, a description or readers that
+  changed since the one it replaces (decision 49), from what to what.
+- `now` has whole seconds, unless a commit already holds an act of that second on
+  one of these documents: a later act must have a later instant.
 - **All or none.** One refused document leaves every file as it was.
 - Only the approval's own bytes change. The edit is read back, and refused if
   the frontmatter does not then say exactly what was meant.

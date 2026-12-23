@@ -405,6 +405,11 @@ that nobody but the owner may reverse it.
   refresh token is kept unless `KSOR_SITE_KEEP_TOKENS=1`. It makes no page
   private, and private pages may not rest on its thirty-day session. A server
   answers only for what its build published.
+- **49.** An approval covers a page's title, its description and who may read it, as
+  well as its text. A change to one of them needs a newer approval, against all of the
+  page's history, and more readers do too; fewer readers need none, so that anybody can
+  close a page at once. The files beside a page, its pictures and its dates are not
+  covered, and the documents say so.
 
 **Not decided yet.** Two answers are needed before a second record exists: which
 half of `schema.sql` is governance that every record shares (issue #17), and what

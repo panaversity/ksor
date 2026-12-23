@@ -2097,6 +2097,42 @@ all of them, by changing the secret. Contract:
 `specs/ksor/server-sign-in/spec.md`. Reversed if owners turn out to need
 sign-in on static hosts more than they need the token kept off the page.
 
+## 49. An approval covers what readers are told a page is, and who may read it
+
+**An approval covers what readers are told a page is, and who may read it**
+(owner, 2026-12-23). Until now only the text was
+compared with git, so an approved page could be renamed, described as something
+else or opened to everyone, and still say who had approved it. An approved page
+now needs a new approval when its title or its description changes, or when more
+readers may read it (`ksor-approval-outdated`, at `ksor build` and
+`ksor ingest`).
+
+**Fewer readers need no approval.** Closing a page is urgent, takes nothing from
+what was approved, and must not wait for somebody who is asleep. Opening it again
+is a decision, so it needs one, also when the page was open before.
+
+**All of history counts, as it does for the text.** An approval is compared with
+every approved version of the page, so a change that was committed, or an old
+title that came back, is seen as well. `generated.at` does not move: it dates the
+text, and `ksor approve` says what else the approval now covers.
+
+**An act cannot be later than the commit that holds it.** An approval dated in
+the future counts from its commit, for the text too. Otherwise nothing approved
+today could follow it, and the refusal would name a command that cannot settle it.
+
+**What it does not cover**, and the documents say so: the summary, flashcards,
+quiz and slides beside a page; its pictures; the dates it is valid between; every
+other key; a page that was moved, whose earlier versions are at another address; and
+who belongs to a group, which ksor does not know. A group that gets a new name
+counts as more readers. It is still permission and not proof of identity
+(decision 21).
+
+Costs: an old project can stop at a change nobody approved long ago, and settles it
+with one command for all of its pages. On a 724-page book with 5,724 commits, no
+page is stopped, and the build did not get slower (2026-12-23). Contract:
+`specs/ksor/record/spec.md` §2.2. Reversed if owners approve titles without
+reading them, which would make it noise in front of the approvals that matter.
+
 ## Open questions
 
 **Open questions — decide independently when the work arrives:** ~~how

@@ -114,10 +114,10 @@ say how to fix it.
   audience: if somebody must not, use a second repository.**
 - **`stable`** also carries `generated: { by, at }` and
   `ksor.approval: { by, at }` by an actor the policy authorises. `generated.at`
-  dates the TEXT, and is no later than the approval: edit a stable document's
-  body and `ksor build` and `ksor ingest` refuse `ksor-generated-stale` until the
-  owner approves it again (`ksor approve`, below, moves both dates). A changed
-  title, description or readers (`ksor.audience`) is not refused: ask first.
+  dates the TEXT, and is no later than the approval. Change its text
+  (`ksor-generated-stale`), title or description, or let more people read it
+  (`ksor-approval-outdated`), and `ksor build` and `ksor ingest` refuse it until
+  the owner approves it again: `ksor approve`, below. Fewer readers need none.
 - **`deprecated`** carries `ksor.deprecated: { by, at }` and usually
   `ksor.superseded_by: <id>`, a stable document every reader of this one may
   read. A replaced document is deprecated, never deleted.

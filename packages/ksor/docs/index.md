@@ -105,7 +105,9 @@ Knowledge lives in `knowledge/` and never inside the site. A document is an
 OKF concept in the KSoR Profile: `type`, `title`, `description`, `status`
 (`draft | stable | deprecated`) and `ksor.audience` are required, and a
 `stable` one additionally carries `generated` and a `ksor.approval` by an
-actor the Governance Policy authorises. Keys the profile does not know are
+actor the Governance Policy authorises. That approval covers the text, the title, the
+description and who may read the page: after a change to one of them the document needs a
+new one, unless fewer people may read it (`writing.md`, "What an approval covers"). Keys the profile does not know are
 PRESERVED rather than refused; the pre-profile ones (`visibility`, `owner`,
 `provenance`, `effective`, `superseded`, `sor_id`) are refused by name, each
 naming its replacement. `pnpm check` explains any violation and how to fix it.

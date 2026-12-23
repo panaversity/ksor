@@ -512,7 +512,9 @@ ksor build: 1 problem(s) — nothing written:
 An approval is of a text; change the text and the record refuses until someone
 approves again, or the document goes back to `draft`. An edit that leaves
 `generated.at` where it was is refused too, `ksor-generated-stale`: the build
-compares the text with git's history. Who approved is checked against the policy
+compares the text with git's history. It compares the title, the description and
+the readers as well (`ksor-approval-outdated`); only fewer readers need no new
+approval. Who approved is checked against the policy
 alone, which is why every governance block the door serves says `checked: policy`.
 
 **A ledger line, deleted.**

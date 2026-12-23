@@ -152,7 +152,8 @@ source, and it is named like any other:
 
 3. `verify.mjs` compares with the old file, so it now also lists the corrected
    values and the date of the correction. Nothing else may be new.
-4. An approved document whose text changed needs approving again: finish below.
+4. An approved document needs approving again when its text, title or description
+   changed, or when more people may read it: finish below.
 
 A rule that is replaced as a whole is a new document, and the old one is
 `deprecated` and points at it (`AGENTS.md`).

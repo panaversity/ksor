@@ -854,8 +854,8 @@ export async function buildGeneration(
       ? []
       : [{ source: LOCK_PATH, entries: lockLedgerEntries(lockText), accepted: true }];
   const check = checkRecord(record, { mode: "build", ledgerBaselines: lockBaseline });
-  // KSP R23 beside the checker, as `ksor build` runs it: a stable body that
-  // changed under an unmoved `generated.at` never reaches the door. It reads
+  // Change control beside the checker, as `ksor build` runs it: a stable page
+  // that changed under an old approval never reaches the door. It reads
   // git, and the containerised ingest above has none — so where history is
   // unreadable it REPORTS that rather than refusing (the ledger's posture, for
   // the ledger's reason: no flag here could answer it) and never passes in

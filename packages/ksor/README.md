@@ -49,10 +49,9 @@ git add -A && git commit -m "Refunds"
 ```
 
 **A draft is on no built page, in no search and in no answer until a person approves it**,
-and when somebody changes the text of an approved document, the build refuses it until it
-is approved again. A new title, description or list of readers is not refused, so look for
-those when you review a change. That is the whole product, and so far it needs no database,
-no API key and no account.
+and when somebody changes the text, the title or the description of an approved document,
+or lets more people read it, the build refuses it until it is approved again. That is the
+whole product, and so far it needs no database, no API key and no account.
 
 `--by` is who approves, and `--generated-by` is who wrote the text. `human:you` is the one
 person a new project knows. The README in your project says how to put real names there,

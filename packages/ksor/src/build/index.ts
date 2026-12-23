@@ -392,8 +392,8 @@ export function runBuild(
 
   const record = loadRecord(root);
   const result = checkRecord(record, { mode: "build", ledgerBaselines: baselines });
-  // KSP R23 runs BESIDE the checker, not inside it: it is the one rule that
-  // reads git, and `checkRecord` also judges staged trees and fixtures that
+  // Change control runs BESIDE the checker, not inside it: its two rules are the
+  // ones that read git, and `checkRecord` also judges staged trees and fixtures that
   // have no checkout. Where history cannot be read the check SAYS so on the
   // success path below — the `source: unspecified` posture, never a pass.
   const change = checkChangeControl(root, result.concepts, record.files);

@@ -59,13 +59,17 @@ the contract and performs nothing. `--json` is `specs/ksor/approve/spec.md` §2.
    record's own map, and anyone with the repository has the files.
 2. **Check.** Runs the record checker (record spec §6) against the tree with
    the fresh indexes, and beside it the change-control check against git
-   history (record spec §2.2, `ksor-generated-stale`): a `stable` body that
+   history (record spec §2.2, `ksor-generated-stale` and
+   `ksor-approval-outdated`): a `stable` body that
    differs from a committed version stable under a `generated.at` this tree
    has not advanced past — the same instant, or one moved backward —
    refuses here as it does at ingest (the emitted `check.mjs` does not run
-   it — it is the format gate, and reads no document history). Any refusal exits
+   it — it is the format gate, and reads no document history). So does a new
+   title, a new description or more readers under an approval no later than the
+   one that covered the old ones. Any refusal exits
    `1` with the slug on the first stderr line; nothing is written, so a red
-   build leaves the tree as it found it. Where history cannot be read —
+   build leaves the tree as it found it. When two or more pages need nothing but
+   an approval, stderr ends with one `ksor approve` command for all of them. Where history cannot be read —
    outside a repository, before the first commit, or on a shallow clone
    admitted by `--allow-unverifiable-ledger` — stdout carries
    `change-control: not checked — …` (or `checked against the N committed
@@ -341,8 +345,10 @@ links do not bypass document, companion, audience, or path-containment rules.
    or BACKDATED `generated.at` is `ksor-generated-stale` — uncommitted, or
    committed without a bump and built on a clean tree — naming the commit
    whose body differs and the stamp, with a bump alone then refused
-   `ksor-generated-after-approval` and bump plus re-approval building; a
-   frontmatter-only edit, a concept stable for the first time and a renamed
+   `ksor-generated-after-approval` and bump plus re-approval building; a new title, a new description or more readers under the old
+   approval is `ksor-approval-outdated`, uncommitted or committed, a revert to
+   the old title included, and a new approval alone builds; fewer readers,
+   another frontmatter key, a concept stable for the first time and a renamed
    one are not refused; a body committed only in a hand-resolved MERGE — in
    neither parent — is compared too, and the merge is the commit named; a record below its repository root is read at its
    own path; a repository with no commit builds and prints `change-control:

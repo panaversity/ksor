@@ -210,9 +210,12 @@ pnpm build
   You need it the first time only.
 - **The build lists each document it left out**, and why.
 - **Commit after the build**, so that the index pages it writes are in the same commit.
-- **Changed the text of an approved document? Approve it again.** The build refuses
-  `ksor-generated-stale` until you do. A new title, description or list of readers
-  (`ksor.audience`) is not refused, so look for those when you review a change.
+- **Changed an approved document? Approve it again.** An approval covers the text, the
+  title, the description and who may read the page. When one of them changed, the build
+  refuses the page, says what changed, and gives you the command. If **fewer** people may
+  read it, it needs no approval, so anybody can close a page at once.
+- **The approval does not cover the summary, flashcards, quiz and slides beside a page**,
+  or its pictures. Look for those yourself when you review a change.
 - **Moving a document changes every page that links to it**, so each of those needs
   approving again too: [`docs/writing.md`][writing], "Moving a document".
 
@@ -254,9 +257,10 @@ KSOR_AUDIENCE=public,staff pnpm build
 public and a staff site from this one repository: [`docs/deploying.md`][deploying],
 "Keeping people out of the site".
 
-**Was the document public until now?** Changing its audience is not enough. Approve it
-again, build the public site, and put the new files **in place of** the old ones: copied
-over them, the old page stays online. Then `pnpm refresh`, for the agent server.
+**Was the document public until now?** You need no approval to close it, but changing its
+audience is not enough. Build the public site, and put the new files **in place of** the
+old ones: copied over them, the old page stays online. Then `pnpm refresh`, for the agent
+server. To open it again later, approve it again.
 
 **Anyone who can clone the repository reads every document** whatever
 its audience: if somebody must not, use a second repository.
@@ -548,6 +552,7 @@ A refusal here is usually a rule doing its job, and it names its own fix.
 | `ksor-record-empty` | every document was deleted, and a record is never empty | add one of your own before you delete the last sample |
 | `ksor-approver-unauthorised` | a document was approved by somebody `.ksor/governance.yaml` no longer names, usually `human:you` | approve it again as yourself, or put the name back |
 | `ksor-generated-stale` | an approved text changed and nobody approved the change. `pnpm check` does not look at history, so only a build says it | approve it again |
+| `ksor-approval-outdated` | an approved document has a new title, a new description or more readers, and nobody approved that. Only a build says it, and it says what changed | approve it again. If the change is wrong, correct it first |
 | `ksor-shrink-guard` | many documents are gone at once, so the publish stopped and changed nothing | put them back, or [say it was meant](#after-it-is-live) |
 | `ksor-site-is-static` at `pnpm start` | the site was built without sign-in, so it is files and there is nothing to start | `pnpm preview`, or upload the folder |
 | `ksor-sign-in-unavailable` on the website | sign-in is on and the running server is missing a setting. The pages still work | its log names the setting, usually `KSOR_SITE_SESSION_SECRET` |

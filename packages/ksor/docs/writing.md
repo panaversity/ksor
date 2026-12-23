@@ -383,6 +383,38 @@ option for a reason worth knowing: many hosts send `X-Frame-Options:
 SAMEORIGIN`, which forbids any other site from framing them, and a browser
 enforces that whatever this record does. Check before you rely on one.
 
+## What an approval covers
+
+What a reader is told, and who that reader may be:
+
+| You change, on an approved page                       | Does it need a new approval?         |
+| ----------------------------------------------------- | ------------------------------------ |
+| the text                                              | yes (`ksor-generated-stale`)         |
+| the title or the description                          | yes (`ksor-approval-outdated`)       |
+| `ksor.audience`, so that **more** people may read it  | yes (`ksor-approval-outdated`)       |
+| `ksor.audience`, so that **fewer** people may read it | no: anybody can close a page at once |
+| any other key, such as `order` or `verified`          | no                                   |
+
+`ksor build` and `ksor ingest` compare the page with every approved version in git.
+When something changed without an approval, they name it, from what to what, and give
+you the command:
+
+```sh
+pnpm exec ksor approve knowledge/returns.md --by human:<you>
+```
+
+- **Read the change first.** If it is wrong, correct the page, then run the command.
+- **All of its history counts.** A page that was closed, and is opened again, needs an
+  approval. So does a page whose old title came back after a newer one was approved.
+- **`public` means everybody**, so adding a group beside it changes nothing.
+  `[staff]` to `[staff, board]` is more readers, and so is `[staff]` to `[board]`.
+- **Closing a page does not take the old one off the internet.** Build and publish the
+  website again, then `pnpm refresh`.
+
+**An approval does not cover** the summary, flashcards, quiz and slides beside the page,
+its pictures, or the dates it is valid between (`ksor.effective_from`, `stale_after`).
+They are published with it and nobody is asked, so look for them when you review a change.
+
 ## Moving a document
 
 A document's address is its path, so moving the file changes the address. Write
@@ -401,6 +433,9 @@ add the next old address to the list and keep the first.
 that is not there (`ksor-link-dead`). A corrected link changes the text of that page, so an
 approved page needs a new approval too. Look for the links before you move a document that
 many others name.
+
+**Change nothing else on the page in the same step.** `ksor build` compares a page with the
+versions at its own address, so after a move it cannot see what else you changed.
 
 - **On the website**, the old address opens the page where it is now. Quiz
   answers and flashcard progress go with it.
