@@ -114,6 +114,17 @@ const shared = {
  */
 const staticSite = { ...shared, output: "export" };
 
+/** The same question as `forMoreThanPublic` in lib/audience.ts, which this file cannot import. */
+const readersBesidesThePublic = (process.env.KSOR_AUDIENCE ?? "")
+  .split(",")
+  .some((id) => !["", "public"].includes(id.trim()));
+
+/** What its pages say to a search engine, for the addresses that are not pages. */
+const STAY_OUT = {
+  source: "/:path*",
+  headers: [{ key: "x-robots-tag", value: "noindex, nofollow" }],
+};
+
 /**
  * Sign-in on: the same pages, built the same way, and a server for the
  * addresses under `/auth/` and `/api/me/`. Those files end in `.server.ts`, an
@@ -129,6 +140,7 @@ const serverSite = (siteUrl) => ({
   // Written into the build, because a running server may not have instance.md.
   env: { SITE_URL_AT_BUILD: siteUrl, SITE_BASE_PATH_AT_BUILD: basePath },
   headers: async () => [
+    ...(readersBesidesThePublic ? [STAY_OUT] : []),
     {
       // Next.js would let a shared cache keep a page for a year, and a
       // withdrawn document with it. Files under /_next/static are named by

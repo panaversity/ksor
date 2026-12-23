@@ -42,6 +42,8 @@ A server build:
 - sends pages with `cache-control: public, max-age=0, must-revalidate`. Next.js
   alone sends `s-maxage=31536000`, which lets a shared cache keep a withdrawn
   document for a year. Files under `/_next/static/` are named by content and stay;
+- sends `x-robots-tag: noindex, nofollow` from every address when it was built for
+  more readers than the public (`specs/ksor/visibility/spec.md`);
 - starts only with the sims it published (`ksor-site-changed`). A server hands out
   `public/` as it finds it, and `pnpm dev` puts drafts' sims there.
 
@@ -64,7 +66,7 @@ Nothing else in that file reaches the site.
 | `KSOR_SITE_SESSION_DAYS`   | Days a sign-in lasts after the last visit: 1 to 400. Default 30                                                            |
 | `KSOR_SITE_KEEP_TOKENS`    | `1` keeps the reader's access and refresh tokens in the cookie and renews them, for a project's own routes. Default off    |
 | `KSOR_SITE_SIGN_OUT_URL`   | Where to sign out, when the provider's document names no usable address. `{return}` in it stands for where to come back to |
-| `KSOR_SITE_ORIGIN`         | Where the site is, when that is not `site.url` in `instance.md`: a laptop                                                  |
+| `KSOR_SITE_ORIGIN`         | Where the site is, when that is not `site.url` in `instance.md`: a laptop, or a second site for staff                      |
 
 Registered with the provider: `<site>/auth/callback`, and `<site>/` for the return
 from sign-out. Both come from settings, never from a request, and the build prints
