@@ -211,7 +211,7 @@ export function GovernanceMeta({
   // not: `draft` and `deprecated` are both words, and printing either twice
   // reads as two facts about one document.
   const alsoBadge = badgeAddsToStatus(badge, status) ? badge : null;
-  const trust = trustSignal(governance.verified);
+  const trust = trustSignal(governance.verified, governance.generated);
   // …and where the badge carries the date, the fact beside it would repeat it.
   const showEffective = effectiveFrom !== null && alsoBadge !== "effective-from";
 
@@ -264,6 +264,9 @@ export function GovernanceMeta({
                 {trust.at === null ? null : <> · {day(trust.at)}</>}
               </span>
             )}
+            {/* In words, beside the date it qualifies: the review is real, and
+              it was of an earlier text. */}
+            {trust.outdated ? <span>before the latest edit</span> : null}
           </span>
         </Fact>
         {/* Actions ride tier ONE: a reader who wants the bytes wants them

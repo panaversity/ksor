@@ -238,6 +238,19 @@ describe("hitGovernance", () => {
     });
   });
 
+  it("names the human review, never a machine check that ran after the edit", () => {
+    // Agents compare `verified.at` with `generated.at`; the machine's date
+    // would tell them the human review covers this text (issue #280).
+    const { verified } = hitGovernance({
+      ...base,
+      verified: [
+        { by: "human:kim", at: "2026-08-19T09:00:00Z" },
+        { by: "process:nightly", at: "2026-08-25T09:00:00Z" },
+      ],
+    });
+    expect(verified).toEqual({ by: "human:kim", at: "2026-08-19T09:00:00Z" });
+  });
+
   it("reads a NULL tier as unverified, the way the SQL predicate does", () => {
     // NULL is a pre-2.5 carried row, and such a generation is refused at boot;
     // what this prevents is a `null` on a wire whose schema says "a tier".

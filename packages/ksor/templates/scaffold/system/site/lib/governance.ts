@@ -48,6 +48,8 @@ export interface DocumentGovernance {
   readonly supersededBy: string | null;
   readonly approval: Act | null;
   readonly deprecated: Act | null;
+  /** What wrote the document's current text, and when. */
+  readonly generated: Act | null;
   readonly verified: readonly Act[];
 }
 
@@ -141,6 +143,7 @@ export function readGovernance(data: unknown, where: string): DocumentGovernance
     supersededBy,
     approval: act(ksor["approval"]),
     deprecated: act(ksor["deprecated"]),
+    generated: act(record["generated"]),
     verified,
   };
 }
@@ -160,6 +163,8 @@ export interface TrustSignal {
   /** Null at `unverified`, where by definition nobody has said anything. */
   readonly by: string | null;
   readonly at: string | null;
+  /** The text changed after that verification, so it vouches for an earlier one. */
+  readonly outdated: boolean;
 }
 
 /**
@@ -172,10 +177,13 @@ export interface TrustSignal {
  * A tier is never inferred from anything but `verified`, and `unverified` is
  * the honest state a stable, approved, unreviewed concept sits at — reported,
  * not hidden (research/okf-native.md §1.1).
+ *
+ * `outdated` is the rule `record/review-age.ts` states for `ksor build`. The
+ * tier stands either way (OKF §5.2); the reader is told what it covers.
  */
-export function trustSignal(verified: readonly Act[]): TrustSignal {
+export function trustSignal(verified: readonly Act[], generated: Act | null): TrustSignal {
   const tier = trustTierOf(verified);
-  if (tier === "unverified") return { tier, by: null, at: null };
+  if (tier === "unverified") return { tier, by: null, at: null, outdated: false };
   const deciding =
     tier === "human-reviewed" ? verified.filter((v) => v.by.startsWith("human:")) : verified;
   // Latest by instant; an unparsable `at` (which the checker refuses) keeps
@@ -186,7 +194,8 @@ export function trustSignal(verified: readonly Act[]): TrustSignal {
     const b = Date.parse(latest.at);
     if (!Number.isNaN(a) && (Number.isNaN(b) || a >= b)) latest = entry;
   }
-  return { tier, by: latest.by, at: latest.at };
+  const outdated = generated !== null && Date.parse(latest.at) < Date.parse(generated.at);
+  return { tier, by: latest.by, at: latest.at, outdated };
 }
 
 /** One document as the loader reports it: its source path, and its route. */
@@ -462,10 +471,11 @@ export function stampLines(stamps: Stamps): string[] {
  * describing itself in a grammar it forbids (found while implementing build
  * spec §3's twin clause).
  *
- * Two keys are ADDED rather than copied, and both are the build speaking about
- * the document rather than the document speaking about itself: `trust_tier`,
- * which record spec §2.3 derives from `verified` and no reader should have to
- * re-derive, and the stamps, which are what connect these bytes to one
+ * What is ADDED rather than copied is the build speaking about the document
+ * rather than the document speaking about itself: `trust_tier`, which record
+ * spec §2.3 derives from `verified` and no reader should have to re-derive;
+ * `review_outdated: true` beside it when the text changed after the review
+ * that set it, and nothing otherwise; and the stamps, which are what connect these bytes to one
  * publication.
  */
 export function agentFrontmatter(
@@ -475,7 +485,10 @@ export function agentFrontmatter(
 ): string {
   const own = raw.replace(/\s+$/, "");
   const lines = own === "" ? [] : [own];
-  lines.push(`trust_tier: ${trustTierOf(governance.verified)}`, ...stampLines(stamps));
+  const { tier, outdated } = trustSignal(governance.verified, governance.generated);
+  lines.push(`trust_tier: ${tier}`);
+  if (outdated) lines.push("review_outdated: true");
+  lines.push(...stampLines(stamps));
   return `---\n${lines.join("\n")}\n---\n`;
 }
 

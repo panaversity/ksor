@@ -39,6 +39,13 @@ rm -rf node_modules system/site/node_modules package-lock.json bun.lock
 npm install         # or: bun install
 ```
 
+**On pnpm**, the lockfile keeps older copies of packages nothing pins. If
+`pnpm audit` names one, update it by name:
+
+```sh
+pnpm update -r --depth Infinity source-map-js
+```
+
 `--actor` is required for step 3 whenever the migration touches governance, and
 the tool will not guess one: a ledger entry that names a person who was never
 there is worse than no entry (decision 21). Use the identifier your

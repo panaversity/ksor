@@ -22,17 +22,17 @@ numbers are exact for every record:
 
 |                                | chars  | ~tokens |                     |
 | ------------------------------ | ------ | ------- | ------------------- |
-| all three, as transmitted      | 18,092 | 4,523   | **always resident** |
-| `search` alone                 | 8,520  | 2,130   | always resident     |
+| all three, as transmitted      | 18,126 | 4,532   | **always resident** |
+| `search` alone                 | 8,537  | 2,134   | always resident     |
 | `outline` alone                | 3,533  | 883     | always resident     |
-| `read` alone                   | 6,035  | 1,509   | always resident     |
-| `outline` + `read`, if deleted | 9,568  | 2,392   | the saving below    |
+| `read` alone                   | 6,052  | 1,513   | always resident     |
+| `outline` + `read`, if deleted | 9,585  | 2,396   | the saving below    |
 
 **Two measurements, so read the first row apart from the rest.** Each tool's
 row is the JSON of that tool's own object; the first row is the JSON of the
 whole `tools` array, which carries four characters no tool's row does — its
 two brackets and the two separators between three tools. So the three tools
-sum to **18,088** and the array is **18,092**. Deleting a tool saves that
+sum to **18,122** and the array is **18,126**. Deleting a tool saves that
 tool's own row, not a share of the total.
 
 They grew, three times, and each rise is priced rather than absorbed. `search` was
@@ -79,7 +79,7 @@ doing any work.
 ### 1. Delete a tool nothing calls
 
 The biggest win, and the easiest — delete its `registerTool` block. Dropping
-`outline` and `read` takes **9,568 chars (~2,392 tokens)** off every session,
+`outline` and `read` takes **9,585 chars (~2,396 tokens)** off every session,
 whether or not the agent would ever have called them.
 
 ### 2. Say what the record covers

@@ -176,7 +176,7 @@ export interface HitGovernance {
   readonly status: string | null;
   /** `unverified` · `machine-confirmed` · `human-reviewed`, derived from `verified`, never authored. */
   readonly trust_tier: TrustTier;
-  /** The LATEST verification act, or null when nobody has reviewed this — a real state, not a missing one. */
+  /** The LATEST verification of the kind that set `trust_tier`, or null when nobody has reviewed this — a real state, not a missing one. */
   readonly verified: { readonly by: string; readonly at: string } | null;
   readonly effective_from: string | null;
   readonly stale_after: string | null;
@@ -250,7 +250,11 @@ export function latestAct(acts: readonly HitAct[] | null): HitAct | null {
  * whose schema says the field is a tier.
  */
 export function hitGovernance(node: NodeGovernance): HitGovernance {
-  const verified = latestAct(node.verified);
+  // Of the kind that set the tier: agents are told to compare it with
+  // `generated.at`, and a machine check since the edit would hide that the
+  // human review the tier names is older than the text (issue #280).
+  const human = node.verified?.filter((a) => a.by.startsWith("human:")) ?? [];
+  const verified = latestAct(human.length > 0 ? human : node.verified);
   return {
     status: node.docStatus,
     trust_tier: TRUST_TIERS[node.trustTier ?? 0] ?? "unverified",

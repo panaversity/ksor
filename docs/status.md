@@ -2,7 +2,7 @@
 
 **This document is the only authority on what is implemented.** The README is
 the concept; the released package version and this page are the facts. Last
-updated: 2026-09-02.
+updated: 2026-12-23.
 
 ## Published package
 
@@ -367,6 +367,15 @@ marker served as text, with the markdown twin asserted in the same test because
 that is the clause that fails if the conversion moves to remark. Proved it can
 fail by disabling one rule and watching it go red.
 
+### A review older than the text is named (after 0.0.71)
+
+`ksor build`, `ksor ingest` and `ksor approve` name each `stable` document
+edited since the review that set its trust tier (issue #280). The page says
+"before the latest edit" beside the review, the twins and `llms-full.txt` carry
+`review_outdated: true`, and the door's `verified` is now the act that set the
+tier rather than a later machine check. The tier itself, and what
+`min_trust_tier` admits, are unchanged.
+
 ### Diagrams, tables and quizzes on the site (after 0.0.69)
 
 A `mermaid` fence is drawn at build time, once per theme, so no drawing library
@@ -464,9 +473,9 @@ window, so the record's owner decides what it says. Re-measured 2026-10-27
 after `generated` joined the per-hit governance block (#279); it was 17,394 /
 ~4,349 on 2026-08-25, after the trust floor, the per-hit governance and the
 trust-tier provenance sentences landed. The definitions are
-**18,092 chars / ~4,523 tokens** as transmitted — exact, they depend on the
-code alone — which is `search` 8,520 + `outline` 3,533 + `read` 6,035 =
-**18,088**, plus the four characters the `tools` array itself carries;
+**18,126 chars / ~4,532 tokens** as transmitted — exact, they depend on the
+code alone — which is `search` 8,537 + `outline` 3,533 + `read` 6,052 =
+**18,122**, plus the four characters the `tools` array itself carries;
 the per-call figures were NOT re-measured against that record, and
 `packages/ksor/docs/tool-surface.md` derives them from the 2026-08-23
 measurement plus the governance block's exactly-measured 333 chars a hit

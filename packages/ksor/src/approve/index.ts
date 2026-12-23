@@ -16,6 +16,7 @@ import {
   loadRecord,
   normalizeText,
   parseInstant,
+  reviewNotice,
   splitFrontmatter,
   type CommittedVersion,
 } from "@panaversity/ksor-content/record";
@@ -43,6 +44,9 @@ document is refused, none is written.
                          moves \`generated.at\` to this instant
   --instance <path>      instance.md, or a directory at or below the record root
                          (default: the nearest ancestor instance.md of the cwd)
+
+It says so when the text changed after its latest review: an approval is not a
+review, and the trust tier keeps the old one.
 
 Needs no database. Run \`ksor build\` afterwards to publish it.
 Exit codes: 1 refused
@@ -219,6 +223,7 @@ export function runApprove(args: readonly string[], cwd: string, io: BuildIo): n
       : "";
   io.out(
     `ksor approve: ${targets.length} document(s) approved by ${parsed.by} at ${now}\n${lines.join("")}${unread}` +
+      reviewNotice(checked.concepts.filter((c) => targets.includes(c.path))) +
       "  next: `ksor build`, then commit both\n",
   );
   return 0;

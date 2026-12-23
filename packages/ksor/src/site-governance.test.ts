@@ -9,7 +9,7 @@
 // Vocabulary: the profile's (record spec §2) — `draft | stable | deprecated`,
 // `ksor.owner`, `sources`, `ksor.superseded_by` as a concept id.
 import { parseConcept } from "@panaversity/ksor-content/record";
-import { TRUST_CASES } from "../../content/src/lib/trust-conformance.js";
+import { REVIEW_AGE_CASES, TRUST_CASES } from "../../content/src/lib/trust-conformance.js";
 import { describe, expect, it } from "vitest";
 import { parseDocument } from "yaml";
 
@@ -91,6 +91,7 @@ describe("readGovernance", () => {
       supersededBy: "policies/refund-policy-v5",
       approval: { by: "human:cfo", at: "2026-08-22T10:00:00Z" },
       deprecated: null,
+      generated: null,
       verified: [{ by: "human:kim", at: "2026-08-21T14:00:00Z" }],
     });
   });
@@ -107,6 +108,7 @@ describe("readGovernance", () => {
       supersededBy: null,
       approval: null,
       deprecated: null,
+      generated: null,
       verified: [],
     });
     // The negative promise, asserted as a value and not as an absence: an
@@ -353,14 +355,20 @@ describe("the status chip — the record's own word, on every page", () => {
 
 describe("trustSignal — the tier, and who put it there (record spec §2.3)", () => {
   it("names no verifier for the unverified tier", () => {
-    expect(trustSignal([])).toEqual({ tier: "unverified", by: null, at: null });
+    expect(trustSignal([], null)).toEqual({
+      tier: "unverified",
+      by: null,
+      at: null,
+      outdated: false,
+    });
   });
 
   it("names the machine that confirmed it", () => {
-    expect(trustSignal([{ by: "process:nightly", at: "2026-08-20T00:00:00Z" }])).toEqual({
+    expect(trustSignal([{ by: "process:nightly", at: "2026-08-20T00:00:00Z" }], null)).toEqual({
       tier: "machine-confirmed",
       by: "process:nightly",
       at: "2026-08-20T00:00:00Z",
+      outdated: false,
     });
   });
 
@@ -369,27 +377,48 @@ describe("trustSignal — the tier, and who put it there (record spec §2.3)", (
     // be the one that SET the tier — a later machine pass would otherwise
     // credit a human-reviewed document to a cron job.
     expect(
-      trustSignal([
-        { by: "human:kim", at: "2026-08-21T14:00:00Z" },
-        { by: "process:nightly", at: "2026-08-22T00:00:00Z" },
-      ]),
-    ).toEqual({ tier: "human-reviewed", by: "human:kim", at: "2026-08-21T14:00:00Z" });
+      trustSignal(
+        [
+          { by: "human:kim", at: "2026-08-21T14:00:00Z" },
+          { by: "process:nightly", at: "2026-08-22T00:00:00Z" },
+        ],
+        null,
+      ),
+    ).toEqual({
+      tier: "human-reviewed",
+      by: "human:kim",
+      at: "2026-08-21T14:00:00Z",
+      outdated: false,
+    });
   });
 
   it("takes the LATEST verification of the tier's own kind", () => {
     expect(
-      trustSignal([
-        { by: "human:kim", at: "2026-08-21T14:00:00Z" },
-        { by: "human:sam", at: "2026-09-02T09:00:00Z" },
-      ]),
+      trustSignal(
+        [
+          { by: "human:kim", at: "2026-08-21T14:00:00Z" },
+          { by: "human:sam", at: "2026-09-02T09:00:00Z" },
+        ],
+        null,
+      ),
     ).toMatchObject({ by: "human:sam", at: "2026-09-02T09:00:00Z" });
   });
 
   it("falls back to declaration order when an instant is unparsable", () => {
     // The checker refuses a non-instant (`ksor-instant-form`); the page still
     // has to render something rather than crash on the record it was handed.
-    expect(trustSignal([{ by: "human:kim", at: "whenever" }])).toMatchObject({ by: "human:kim" });
+    expect(trustSignal([{ by: "human:kim", at: "whenever" }], null)).toMatchObject({
+      by: "human:kim",
+    });
   });
+
+  // The site half of the review-age table; the kernel's is review-age.test.ts.
+  for (const c of REVIEW_AGE_CASES) {
+    it(`review age: ${c.name}`, () => {
+      const generated = c.text === null ? null : { by: "human:ada", at: c.text };
+      expect(trustSignal(c.verified, generated).outdated).toBe(c.outdated);
+    });
+  }
 });
 
 describe("agentFrontmatter — the twin's and llms-full.txt's frontmatter", () => {
@@ -403,6 +432,7 @@ describe("agentFrontmatter — the twin's and llms-full.txt's frontmatter", () =
     supersededBy: null,
     approval: { by: "human:cfo", at: "2026-08-22T10:00:00Z" },
     deprecated: null,
+    generated: { by: "claude-code/1.0", at: "2026-08-20T09:00:00Z" },
     verified: [],
   };
 
@@ -440,6 +470,15 @@ describe("agentFrontmatter — the twin's and llms-full.txt's frontmatter", () =
         "",
       ].join("\n"),
     );
+  });
+
+  it("says so when the text changed after the review that set the tier", () => {
+    const reviewed = (at: string): string =>
+      agentFrontmatter(RAW, { ...STABLE, verified: [{ by: "human:kim", at }] }, STAMPED);
+    expect(reviewed("2026-08-19T00:00:00Z")).toContain(
+      "\ntrust_tier: human-reviewed\nreview_outdated: true\nbuild_id:",
+    );
+    expect(reviewed("2026-08-21T00:00:00Z")).not.toContain("review_outdated");
   });
 
   /**

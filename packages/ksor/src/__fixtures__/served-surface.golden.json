@@ -164,7 +164,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "The most recent verification act, or null when there has been none."
+                    "description": "The latest verification of the kind that set trust_tier, or null when there is none."
                   }
                 },
                 "required": [
@@ -560,7 +560,7 @@
                   "type": "null"
                 }
               ],
-              "description": "The most recent verification act, or null when there has been none."
+              "description": "The latest verification of the kind that set trust_tier, or null when there is none."
             }
           },
           "required": [

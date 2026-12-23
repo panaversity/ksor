@@ -418,14 +418,14 @@ governance block every hit now carries:
 
 |                                  |                                |
 | -------------------------------- | ------------------------------ |
-| all three tool definitions       | ~4,523 tokens, always resident |
+| all three tool definitions       | ~4,532 tokens, always resident |
 | one `search` at `k=10` (default) | ~4,374 tokens per call         |
 | one `search` at `k=5`            | ~2,419 tokens per call         |
 
 Three edits pay for themselves:
 
 - **Delete a tool nothing calls.** Removing `outline` and `read` gives back
-  ~2,392 tokens for the whole session.
+  ~2,396 tokens for the whole session.
 - **Say what this record covers**, above `FLOOR.search`. It is how an agent with
   several records attached picks yours; name the subject AND the boundary.
 - **Set `k`** in the input schema — it is the lever on reply size.
@@ -642,7 +642,9 @@ CI — and a first deploy without it serves an empty record. Full walkthrough:
   → human-reviewed; unlike `ksor.approval`, the policy does not gate WHO may
   appear here — it has no verification family — so a `verified` entry is a
   claim the document makes about itself and the pull request that adds it is
-  the only thing standing behind it), `stale_after`, `ksor.effective_from`. Actors are
+  the only thing standing behind it. An edit after the review keeps the tier,
+  and `ksor build` names the document: have it read again, or remove the entry.
+  Never add a `human:` entry for someone who did not read it), `stale_after`, `ksor.effective_from`. Actors are
   `human:<id>`, `process:<id>` or `<producer>/<version>` in `verified`,
   `generated`, `ksor.approval` and `ksor.deprecated` — anything else there is
   refused. `ksor.owner` is not checked for its shape: write an actor or
