@@ -311,3 +311,14 @@ describe("ksor init meets the invoking package manager", () => {
     }
   });
 });
+
+/** The site parses HTML with parse5; every 7.x and 8.0 carries a published advisory. */
+describe("the shipped pnpm lockfile", () => {
+  it("holds no parse5 before 8.1.1", () => {
+    const lock = parseYaml(
+      readFileSync(path.join(scaffold(AGENTS.pnpm).root, "pnpm-lock.yaml"), "utf8"),
+    ) as { packages: Record<string, unknown> };
+    const held = Object.keys(lock.packages).filter((name) => name.startsWith("parse5@"));
+    expect(held).toEqual(["parse5@8.1.1"]);
+  });
+});

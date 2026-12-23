@@ -167,15 +167,19 @@ export async function applyRollback(
  */
 export async function rolledBackBuild(
   client: pg.PoolClient,
-  opts: { tenantId: string; corpusId: string; buildId: string },
+  opts: { tenantId: string; corpusId: string; buildId: string; sourceCommit: string },
 ): Promise<number | null> {
+  // The commit as well as the build: a `stale_after` passing overnight moves
+  // `build_id` with nobody having touched the record.
+  const commit = /^[0-9a-f]{40}$/.test(opts.sourceCommit) ? opts.sourceCommit : null;
   const r = await client.query(
     "SELECT r.generation FROM ingestion_runs r JOIN corpora c" +
       "   ON c.tenant_id = r.tenant_id AND c.corpus_id = r.corpus_id" +
-      " WHERE r.tenant_id = $1 AND r.corpus_id = $2 AND r.build_id = $3" +
+      " WHERE r.tenant_id = $1 AND r.corpus_id = $2" +
+      "   AND (r.build_id = $3 OR r.source_commit = $4)" +
       "   AND r.state = 'retired' AND r.generation > c.active_generation" +
       " ORDER BY r.generation DESC LIMIT 1",
-    [opts.tenantId, opts.corpusId, opts.buildId],
+    [opts.tenantId, opts.corpusId, opts.buildId, commit],
   );
   return r.rows.length === 0 ? null : Number(r.rows[0].generation);
 }

@@ -292,8 +292,8 @@ parse made every lifecycle comparison false (fail-open on both sides), and a
 stamped verbatim into every machine artefact. The site
 refuses `ksor-site-outdated` when the lock's `ksor_version` is newer than
 the site's stamped rule-module version — the adopter-owned site is upgraded
-by `ksor migrate --write-site`, which offers the byte-copied rule modules as
-diffs (decision 4).
+by `ksor migrate --write-site`, which merges what ksor changed into it
+(decision 4).
 
 Asset staging resolves relative and bundle-absolute links through the record
 checker's resolver, including percent-encoded paths and fragments. Encoded

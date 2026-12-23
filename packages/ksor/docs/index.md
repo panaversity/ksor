@@ -34,7 +34,8 @@ instead of their training memory. The corpus grows with each implemented verb.
   a generation), `ksor takedown` (withdraw a document from EVERY
   surface — the committed ledger first, the denylist row second, so a record
   with no database can withdraw one), `ksor calibrate` (measure the
-  abstention floor) and `ksor gc` (reap retired generations). `ksor build`
+  abstention floor), `ksor gc` (reap retired generations, and reader history past
+  its retention) and `ksor rollback` (serve the previous generation again). `ksor build`
   (check the record, generate its indexes, write `build.lock.json`),
   `ksor approve` (write a named actor's approval into a document) and
   `ksor migrate` (rewrite a pre-profile record into the KSoR Profile — a diff
@@ -62,7 +63,8 @@ instead of their training memory. The corpus grows with each implemented verb.
   - **[ingesting.md](./ingesting.md)** — publishing the record and keeping it
     current. Serving does not publish, so a first deploy with no ingest serves
     an empty record; this is the page that explains why, where ingest belongs
-    (never inside the container), and how the abstention gate gets turned on.
+    (never inside the container), how to undo a publish, how to publish without
+    GitHub, and how the abstention gate gets turned on.
   - **[upgrading.md](./upgrading.md)** — moving an existing record onto a newer
     ksor. `ksor migrate` offers a diff and changes nothing without `--write`;
     `--write-site` is the one flag to remember, because it is the only path by

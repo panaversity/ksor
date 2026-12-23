@@ -412,14 +412,15 @@ export function Provenance({
                 label={note.words}
               />
               {note.backlinks.map((back, index) => (
-                // ↑, not GFM's ↩, which macOS draws as an emoji.
+                // ↑, not GFM's ↩, which macOS draws as an emoji. Numbered, the
+                // first included, once there is more than one to tell apart.
                 <a
                   key={back.href}
                   href={back.href}
                   aria-label={back.label}
                   className="ms-1.5 transition-colors hover:text-fd-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"
                 >
-                  ↑{index === 0 ? null : <sup>{index + 1}</sup>}
+                  ↑{note.backlinks.length === 1 ? null : <sup>{index + 1}</sup>}
                 </a>
               ))}
             </li>

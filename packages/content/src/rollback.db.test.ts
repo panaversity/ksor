@@ -165,6 +165,16 @@ describe.runIf(adminDsn !== "")("rolling back, and forgetting readers (db)", () 
     expect(await active()).toBe(1);
   });
 
+  it("holds the same COMMIT too, when only the date moved its build_id", async () => {
+    const commit = "a".repeat(40);
+    await pool.query("UPDATE ingestion_runs SET source_commit = $1 WHERE generation = 2", [commit]);
+    const later = record(bad);
+    const r = await run("ingest", "--instance", later, "--flip", "--source-commit", commit);
+    expect(r.code, r.text).toBe(1);
+    expect(r.text).toContain("ksor-rolled-back");
+    expect(await active()).toBe(1);
+  });
+
   it("publishes a corrected record without being asked twice", async () => {
     const fixed = record({ ...bad, "refunds.md": doc("Refunds", "Refunds take thirty days.") });
     const r = await run("ingest", "--instance", fixed, "--flip");

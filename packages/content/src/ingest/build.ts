@@ -844,7 +844,12 @@ export async function buildGeneration(
   if (options.republish !== true) {
     const buildId = lock.lock.buildId;
     const held = await runIngest(pool, tenant, (c) =>
-      rolledBackBuild(c, { tenantId: tenant, corpusId: instance.corpusId, buildId }),
+      rolledBackBuild(c, {
+        tenantId: tenant,
+        corpusId: instance.corpusId,
+        buildId,
+        sourceCommit: options.sourceCommit,
+      }),
     );
     if (held !== null) {
       throw new RollbackRefused(

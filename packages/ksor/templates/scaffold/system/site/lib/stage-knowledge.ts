@@ -948,7 +948,15 @@ export function knowledgeSourceDir(): string {
     );
   }
   const development = process.env.NODE_ENV === "development";
+  // A build loads this config up to three times in one process, and each load is
+  // a fresh copy of this module. One build publishes one stage, so the first
+  // success is remembered where every copy can see it, for the same directory
+  // and the same viewer. Development stages each time: there, the record moves.
+  const done = globalThis as { ksorStaged?: string };
+  const what = JSON.stringify([stageDir, process.env.KSOR_AUDIENCE, process.env.KSOR_DRAFTS]);
+  if (!development && done.ksorStaged === what && existsSync(stageDir)) return STAGE_DIR;
   fillStage(recordDir, stageDir, development);
+  done.ksorStaged = what;
   watchRecord(recordDir, stageDir);
   return STAGE_DIR;
 }

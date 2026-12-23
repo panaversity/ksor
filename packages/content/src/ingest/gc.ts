@@ -7,9 +7,9 @@
  * it can also run by hand. The §5 algebra (`collectableGenerations`)
  * guarantees the active + rollback generations and any generation a live
  * snapshot token could still pin are NEVER collected, and ≥2 complete
- * generations always remain. Reap never touches retrieval_log or
+ * generations always remain. Reaping never touches retrieval_log or
  * takedown_denylist — the ledger and denylist outlive the content they
- * governed.
+ * governed. Reader history expires on its own schedule (`expire-log.ts`).
  */
 
 import type pg from "pg";

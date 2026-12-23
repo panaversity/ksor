@@ -64,6 +64,8 @@ const expected = walk(record);
 const rounds = Number(process.argv[2] ?? 1);
 
 for (let i = 0; i < rounds; i += 1) {
+  // Each round stands for another process, so what this one remembers goes.
+  delete globalThis.ksorStaged;
   const dir = path.resolve(knowledgeSourceDir());
   // Every record file, plus the ONE regenerated index (a flat record has one).
   const got = walk(dir);
@@ -299,5 +301,38 @@ describe("staging under a build that evaluates its config more than once", () =>
     ).toBe(false);
     expect(existsSync(path.join(fresh.stage, "index.md"))).toBe(true);
     expect(existsSync(fresh.lock)).toBe(false);
+  }, 30_000);
+
+  /**
+   * A build loads the config up to three times in ONE process, and each load
+   * planned and checked the whole record again. Seen here by taking a file out
+   * of the stage: a second staging would put it back.
+   */
+  it("stages once per build process, and again for a different viewer", async () => {
+    const once = project(path.join(work, "once"), { documents: 3, audience: "public" });
+    writeFileSync(
+      path.join(once.site, "stage-once.mjs"),
+      `import { existsSync, rmSync } from "node:fs";
+const copy = async (n) => (await import("./lib/stage-knowledge.ts?" + n)).knowledgeSourceDir();
+const doc = ".staged-knowledge/doc-0.md";
+await copy(1);
+rmSync(doc);
+await copy(2);
+const second = existsSync(doc);
+process.env.KSOR_AUDIENCE = "public,internal";
+await copy(3);
+const other = existsSync(doc);
+rmSync(doc);
+process.env.NODE_ENV = "development";
+await copy(4);
+console.log(JSON.stringify({ second, other, development: existsSync(doc) }));
+process.exit(0);
+`,
+    );
+    const run = await stage(once.site, 1);
+    expect(run.code, run.out).toBe(0);
+    expect(run.out.trim().split("\n").pop()).toBe(
+      JSON.stringify({ second: false, other: true, development: true }),
+    );
   }, 30_000);
 });
