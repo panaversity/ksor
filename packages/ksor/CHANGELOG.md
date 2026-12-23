@@ -1,5 +1,87 @@
 # @panaversity/ksor
 
+## 0.0.78
+
+### Patch Changes
+
+- 6c8eba4: **The agent server no longer shows a page's older text to somebody who could not read it then.** `search` gives an assistant a token that keeps its answers on one version of the record for up to 30 minutes. `read` with such a token asked only who may read the page today. So when a page for staff, or a draft, was rewritten and published for everybody, an assistant that already held a token could still read the text from before. Now both versions must allow it. Otherwise `read` gives the page as it is now and says `refreshed (not in that version)`.
+
+  Upgrade if your record has pages for some readers only and its agent server is open to others. Nothing else changes, and no page needs to be published again.
+
+- 6c8eba4: The documents now take you all the way on a server of your own.
+
+  - **Your own server**, new in `deploying.md`: the website and the agent server on one Linux machine, with https, back by themselves after a restart, with the commands to update both and to go back. It also shows a staff site behind a password, and says what one password does not give you.
+  - **The first page on npm** shows the whole first document and the command that approves it, in npm's commands. It says that readers will see the name you give your record, so choose it before you publish.
+  - **Measuring when to say "I don't know"** has example files for your own questions, and shows how to try it without a key.
+  - **After you withdraw a page or give it fewer readers**, the pages say what is still online and what to run.
+  - `writing.md` says what a page shows when it is approved and not yet reviewed.
+
+  There is nothing you must do. If you keep an older copy of your website to go back to, delete the ones from before a withdrawal.
+
+- 6c8eba4: **The commands now say what happened in plain words, and stop calling ordinary work a
+  problem.** You do not have to do anything, unless a script of yours reads the text they
+  print, or the exit code of `ksor takedown` without a database (below).
+
+  **Build**
+
+  - The first line counts who gets what: `ksor build: 4 document(s), 2 approved and current
+for everyone, 3 for management`. It used to count a page for managers as if everyone got it.
+  - When a page that everyone could read is now for fewer readers, the build names it. It
+    stays online until you publish the website again and, if you run a server for
+    assistants, until the next refresh.
+  - `build.lock.json` is left alone when nothing in it but the time is new. The first build
+    after you commit an edit still records that commit; building again after that leaves git
+    clean.
+  - Build first and commit after is the order we document, so uncommitted changes are
+    now a next step and no longer something to fix.
+  - A folder whose last page you deleted is no longer published as an empty section.
+  - A page that was never committed no longer brings a warning about a lost address.
+
+  **Publishing**
+
+  - `pnpm refresh` ends with one sentence: `published generation 2: 1 changed
+(knowledge/returns.md). Assistants get this from now on.`
+  - **You can delete the samples without being stopped.** Publishing stops when more than
+    15% of the documents are gone, not counting the samples; one deleted page never stops
+    it unless it was most of the record. If it stops, it prints the whole command to go on
+    with. A `KSOR_MAX_SHRINK` you set yourself is kept to exactly.
+
+  **Approving, withdrawing, going back**
+
+  - `ksor rollback --apply` refuses a name that `.ksor/governance.yaml` does not give this
+    right to. It used to accept any name.
+  - `ksor takedown --revoke` refuses a withdrawal that is already lifted, and the server no
+    longer says at start-up that a lifted one is in force.
+  - An address that `ksor takedown` cannot find now comes with the closest ones that exist.
+  - **Without a database address, `ksor takedown` ends with exit code 3**, as every other
+    command does. It was 1.
+  - `ksor approve` no longer asks for `--generated-by` when you gave it, and says once, at
+    the build, which pages were approved by the person who wrote them.
+
+  **Checking**
+
+  - A link to a page that moved comes with the address to write in its place, as it has to
+    be written in that page.
+  - An index page that is out of date is a note, not a problem of your documents. The
+    check still ends with exit code 1 until you run `ksor build`.
+  - `ksor calibrate` prints the result and the block to paste first, and the statistics after.
+  - The start-up line about the database says that TLS is required. It said "verified"
+    before any connection was made.
+  - `/health` and `llms.txt` can name two different commits for the same record.
+    `docs/deploying.md` now says what each one means and how to compare them.
+
+- 8f485ea: Nothing to do, and nothing works differently. ksor's own list of decisions moved to `docs/decisions.md` in its repository, and the licence note that comes with the project templates now points there. The `AGENTS.md` in your project is not affected.
+- 6c8eba4: **The website and the starter project: fewer surprises for a new owner.**
+
+  - **`dev` opens on your computer only.** It shows drafts, and until now anybody on the same network could open it. To look from a phone, start it with `KSOR_DEV_HOST=0.0.0.0` in front; search and the theme button now work there too.
+  - **A site built for more readers than the public asks search engines to stay out**: `noindex` on every page, `Disallow: /` in `robots.txt`, an empty sitemap, and no link to the address of your public site. This is a request to search engines. Keep something in front of such a site that lets only its readers in.
+  - **The check of converted documents (`verify.mjs`) says what it found and on which line**, and `ok` when every value is in the source.
+  - **The publishing job can allow one large removal.** It stops when many documents have gone at once. If you removed them on purpose: Actions, "Publish knowledge", "Run workflow", and tick the box. It counts for that run only.
+  - **With pnpm 11, make a new project with `pnpm dlx --config.minimum-release-age=0 @panaversity/ksor@latest init <name>`.** Without the long option pnpm passes over every version published in the last day, and makes the project with an older ksor without saying so.
+  - **The README in a new project** also says how to delete the samples completely, and how to withdraw a page when you have no agent server.
+  - **A new project's README links each page it names**, says that the record's `name` is public and hard to change after the first publish, and explains "approved" and "unverified".
+  - **A search result no longer shows a footnote's mark** (`[^rate-card]`). What the footnote says can still be found.
+
 ## 0.0.77
 
 ### Patch Changes
