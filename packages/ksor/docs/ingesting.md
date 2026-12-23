@@ -164,10 +164,32 @@ pnpm exec ksor rollback --instance instance.md --apply --actor human:<you>  # do
 ```
 
 The next request is answered from the older generation. Then **put the record
-right in git**: `git revert` or edit the document, run `ksor approve` on it, merge,
-and refresh. A revert needs the new approval too: it brings the old approval back with
-the old page, and the build refuses that (`ksor-generated-stale`, or
-`ksor-approval-outdated` when the text is the same). Two things a rollback does not do:
+right in git**. Either edit the document, approve it, build, commit and refresh, as for
+any change. Or take the whole commit back, with these lines in this order:
+
+```sh
+git restore build.lock.json                      # the refresh wrote a new time in it
+git revert --no-commit <commit>                  # HEAD for the last one; `git log --oneline` lists them
+git restore --staged --worktree build.lock.json
+pnpm exec ksor approve <document> --by human:<you>
+pnpm exec ksor build
+git add -A && git commit -m "Take back a wrong text"
+pnpm refresh
+```
+
+- **`CONFLICT` and `could not revert` in the second line** are normal for a commit that is
+  not the last one. Go on when git names only `build.lock.json` or an `index.md`: the
+  third line and the build write those again. When it names your document, open it first.
+  Keep the text that is right, and delete the lines that begin with `<<<<<<<`, `=======`
+  and `>>>>>>>`.
+- **The approval is needed for a text you had before, too.** The revert brings its old
+  approval back with it, and the build refuses that (`ksor-generated-stale`, or
+  `ksor-approval-outdated` when only the title, the description or the readers changed).
+- **The commit had added the document?** Then the revert deletes it. Leave the approve
+  line out.
+- **You merge through pull requests?** Do this on a branch, and refresh after the merge.
+
+Two things a rollback does not do:
 
 - **It does not change the website**, which is built from git. That changes when
   you revert and rebuild.
