@@ -367,6 +367,15 @@ marker served as text, with the markdown twin asserted in the same test because
 that is the clause that fails if the conversion moves to remark. Proved it can
 fail by disabling one rule and watching it go red.
 
+### Publishing on merge, and one page for choosing a host (after 0.0.71)
+
+`ksor init` emits `.github/workflows/publish.yml` (decision 36): `refresh` after
+a merge to `main`, daily, and by hand, for pnpm, npm and bun. It skips until the
+owner adds `KSOR_DB_URL` and a provider key as secrets; `KSOR_SITE_DEPLOY_HOOK`
+also rebuilds the website daily. `migrate` does not add it to existing projects.
+`docs/deploying.md` opens with a table for choosing a host. **Not run on GitHub
+itself**: its steps were run by hand against Postgres.
+
 ### A review older than the text is named (after 0.0.71)
 
 `ksor build`, `ksor ingest` and `ksor approve` name each `stable` document

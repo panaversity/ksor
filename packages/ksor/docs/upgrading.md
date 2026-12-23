@@ -103,7 +103,7 @@ These are yours, and no release touches them. Diff them against a fresh
 
 - `Dockerfile` and `.dockerignore`
 - `vercel.json` (or whatever your host reads)
-- `.github/workflows/validate.yml`
+- `.github/workflows/validate.yml` and `publish.yml`
 - `.env.example`
 - `README.md`, `AGENTS.md`, `CLAUDE.md` at the repository root
 - `pnpm-workspace.yaml` / `.npmrc` and any lockfile

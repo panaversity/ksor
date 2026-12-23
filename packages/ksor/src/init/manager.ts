@@ -169,7 +169,8 @@ function spellings(manager: Exclude<PackageManager, "pnpm">): readonly [string, 
 }
 
 /**
- * Manager-conditional blocks in markdown templates:
+ * Manager-conditional blocks in markdown templates, and in YAML ones with `#`
+ * in place of the comment brackets:
  *
  *   <!-- ksor:pm pnpm npm -->
  *   ...lines kept only for those managers...
@@ -178,8 +179,8 @@ function spellings(manager: Exclude<PackageManager, "pnpm">): readonly [string, 
  * The marker lines themselves never survive into any scaffold, so the pnpm
  * output stays exactly what an adopter always got.
  */
-const BLOCK_OPEN = /^[ \t]*<!-- ksor:pm ([a-z ]+?) -->[ \t]*$/;
-const BLOCK_CLOSE = /^[ \t]*<!-- \/ksor:pm -->[ \t]*$/;
+const BLOCK_OPEN = /^[ \t]*(?:<!--|#) ksor:pm ([a-z ]+?)(?: -->)?[ \t]*$/;
+const BLOCK_CLOSE = /^[ \t]*(?:<!--|#) \/ksor:pm(?: -->)?[ \t]*$/;
 
 export function applyProse(text: string, manager: PackageManager): string {
   const lines = text.split("\n");

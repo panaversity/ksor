@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 
 /**
  * Issue #28: the scaffold meets the adopter's package manager instead of
@@ -235,6 +236,56 @@ describe("ksor init meets the invoking package manager", () => {
       hasFix,
       `fumadocs-core ${core} has the fix: drop the bound in manager.ts and its README paragraph`,
     ).toBe(false);
+  });
+
+  /**
+   * The publishing job (decision 36). It holds the database credential, so what
+   * is asserted is who can start it, what it publishes, and that a project with
+   * no database gets a green run saying nothing happened.
+   */
+  it.each([
+    ["pnpm", ["npm install --global", "pnpm install --no-frozen-lockfile"], "pnpm refresh"],
+    ["npm", ["npm install"], "npm run refresh"],
+    ["bun", ["bun install"], "bun run refresh"],
+  ] as const)("emits a publishing job a %s project can run", (manager, install, refresh) => {
+    const { root } = scaffold(AGENTS[manager]);
+    const text = readFileSync(path.join(root, ".github/workflows/publish.yml"), "utf8");
+    expect(text).not.toContain("ksor:pm");
+    const wf = parseYaml(text);
+    expect(Object.keys(wf.on).sort()).toEqual(["push", "schedule", "workflow_dispatch"]);
+    expect(wf.on.push.branches).toEqual(["main"]);
+    expect(wf.permissions).toEqual({ contents: "read" });
+    expect(wf.concurrency["cancel-in-progress"]).toBe(false);
+
+    const { agents, website } = wf.jobs;
+    for (const job of [agents, website]) expect(job.if).toContain("refs/heads/main");
+    const steps: {
+      id?: string;
+      name?: string;
+      if?: string;
+      uses?: string;
+      run?: string;
+      with?: Record<string, unknown>;
+      env?: Record<string, string>;
+    }[] = agents.steps;
+    // Re-running an old job publishes main as it is now, not as it was then.
+    expect(steps.find((s) => s.uses?.startsWith("actions/checkout"))?.with).toEqual({
+      ref: "main",
+      "persist-credentials": false,
+      "fetch-depth": 0,
+    });
+    for (const s of steps) if (s.uses !== undefined) expect(s.uses).toMatch(/@[0-9a-f]{40}$/);
+    expect(steps.some((s) => s.uses?.startsWith("oven-sh/setup-bun"))).toBe(manager === "bun");
+
+    // No database configured: every step after the check is skipped.
+    expect(steps[0]?.id).toBe("secrets");
+    for (const s of steps.slice(1)) expect(s.if).toBe("steps.secrets.outputs.ready == 'true'");
+    // Installing third-party packages never sees a credential.
+    const installing = steps.find((s) => s.name === "Install");
+    expect(installing?.env).toBeUndefined();
+    for (const line of install) expect(installing?.run).toContain(line);
+    expect(steps.at(-1)?.run).toBe(refresh);
+    expect(manifest(root).scripts["refresh"]).toBeDefined();
   });
 
   it("is deterministic per manager: two npm scaffolds are byte-identical", () => {
