@@ -44,6 +44,8 @@ export interface StageStamps {
 
 export interface StageManifest {
   readonly format: 1;
+  /** A digest of what the stage was made from, for the next evaluation. Null when that is not certain. */
+  readonly madeFrom: string | null;
   readonly name: string;
   readonly title: string;
   readonly description: string | null;

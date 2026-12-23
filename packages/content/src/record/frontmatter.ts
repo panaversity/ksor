@@ -8,15 +8,16 @@ import { parseAllDocuments, YAMLParseError } from "yaml";
 import type { Refusal } from "./refusal.js";
 import { firstNonPlain, isPlainMapping } from "./yaml-file.js";
 
-export type Split =
-  | {
-      readonly ok: true;
-      readonly frontmatter: Readonly<Record<string, unknown>> | null;
-      /** The YAML between the fences, byte-exact and comments intact — what `ksor migrate` rewrites. */
-      readonly block: string;
-      readonly body: string;
-    }
-  | { readonly ok: false; readonly refusal: Refusal };
+/** A document taken apart. */
+export interface Page {
+  readonly ok: true;
+  readonly frontmatter: Readonly<Record<string, unknown>> | null;
+  /** The YAML between the fences, byte-exact and comments intact — what `ksor migrate` rewrites. */
+  readonly block: string;
+  readonly body: string;
+}
+
+export type Split = Page | { readonly ok: false; readonly refusal: Refusal };
 
 const SLUG = "ksor-frontmatter-invalid";
 /** A fence line: three dashes, trailing blanks tolerated, on the opening and the closing line alike. */

@@ -1896,6 +1896,125 @@ describe("the stage lock refuses rather than waiting forever", () => {
 });
 
 /**
+ * A dev server and a build load the config in several processes at once, and
+ * each staged the whole record in turn: on a record of 724 pages that was a
+ * minute of waiting before the first page. Seen here by taking a file out of
+ * the stage while the evaluation waits: a second staging would put it back.
+ */
+describe("an evaluation that waited takes the stage it waited for", () => {
+  let work: string;
+  let fixture: Fixture;
+  const DOC = "public-policy.md";
+
+  beforeAll(async () => {
+    work = realpathSync(mkdtempSync(path.join(tmpdir(), "ksor-stage-waited-")));
+    fixture = writeRecord(path.join(work, "record"));
+    writeLock(fixture.root);
+    writeFileSync(
+      path.join(fixture.site, "waiter.mjs"),
+      `import { knowledgeSourceDir } from "./lib/stage-knowledge.ts";
+console.log("ready");
+try {
+  knowledgeSourceDir();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}
+`,
+    );
+    // A file changed a moment ago is never taken as unchanged.
+    await new Promise((resolve) => setTimeout(resolve, 2_200));
+  });
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+  /** Stage; then let a second evaluation wait while `meanwhile` happens. */
+  const waited = async (
+    env: Record<string, string>,
+    meanwhile: () => void,
+  ): Promise<{ status: number | null; stderr: string }> => {
+    const first = stage(fixture, { KSOR_AUDIENCE: "public", ...env });
+    expect(first.status, first.stderr).toBe(0);
+    writeFileSync(`${fixture.stage}.lock`, String(process.pid));
+    const child = spawn(process.execPath, ["waiter.mjs"], {
+      cwd: fixture.site,
+      env: { ...process.env, KSOR_AUDIENCE: "public", ...env },
+    });
+    let stderr = "";
+    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+    const exited = new Promise<number | null>((resolve) => child.on("close", resolve));
+    await new Promise((resolve) => child.stdout.once("data", resolve));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    meanwhile();
+    rmSync(`${fixture.stage}.lock`, { force: true });
+    return { status: await exited, stderr };
+  };
+  const mark = (): void => rmSync(path.join(fixture.stage, DOC));
+  const isMarked = (): boolean => !existsSync(path.join(fixture.stage, DOC));
+  // One of the processes a dev server starts, and not the one that speaks.
+  const WORKER = { NODE_ENV: "development", KSOR_DEV_VOICE: "1" };
+
+  it.each([
+    ["a build", { NODE_ENV: "production" }],
+    ["development", WORKER],
+  ])("%s: nothing changed, so the record is not staged again", async (_name, env) => {
+    const run = await waited(env, mark);
+    expect(run.status, run.stderr).toBe(0);
+    expect(isMarked(), "the record was staged a second time").toBe(true);
+  });
+
+  it("a document changed meanwhile, to the same length and the same date, is staged again", async () => {
+    const file = path.join(fixture.root, "knowledge", DOC);
+    const [original, { atime, mtime }] = [readFileSync(file, "utf8"), statSync(file)];
+    const run = await waited(WORKER, () => {
+      writeFileSync(file, original.replace("Body of", "Text of"));
+      utimesSync(file, atime, mtime);
+    });
+    const staged = readFileSync(path.join(fixture.stage, DOC), "utf8");
+    writeFileSync(file, original);
+    utimesSync(file, atime, mtime);
+    expect(run.status, run.stderr).toBe(0);
+    expect(staged).toContain("Text of");
+  });
+
+  it("and a build refuses it, as it would have without the wait", async () => {
+    await new Promise((resolve) => setTimeout(resolve, 2_200));
+    const file = path.join(fixture.root, "knowledge", DOC);
+    const original = readFileSync(file, "utf8");
+    const run = await waited({ NODE_ENV: "production" }, () =>
+      writeFileSync(file, original.replace("Body of", "Text of")),
+    );
+    writeFileSync(file, original);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("ksor-lock-stale");
+    expect(existsSync(fixture.stage), "a refused build left its stage on disk").toBe(false);
+  });
+
+  it("another viewer's stage is never taken", async () => {
+    await new Promise((resolve) => setTimeout(resolve, 2_200));
+    const wide = stage(fixture, { KSOR_AUDIENCE: "public,internal" });
+    expect(wide.status, wide.stderr).toBe(0);
+    expect(walkFiles(fixture.stage)).toContain("secret/plan.md");
+    writeFileSync(`${fixture.stage}.lock`, String(process.pid));
+    const child = spawn(process.execPath, ["waiter.mjs"], {
+      cwd: fixture.site,
+      env: { ...process.env, KSOR_AUDIENCE: "public", NODE_ENV: "production" },
+    });
+    const exited = new Promise<number | null>((resolve) => child.on("close", resolve));
+    await new Promise((resolve) => child.stdout.once("data", resolve));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    rmSync(`${fixture.stage}.lock`, { force: true });
+    expect(await exited).toBe(0);
+    expect(walkFiles(fixture.stage)).not.toContain("secret/plan.md");
+  });
+
+  it("the process that speaks for a dev server still names what is left out", async () => {
+    const run = await waited({ NODE_ENV: "development" }, () => undefined);
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stderr).toContain("knowledge/secret/plan.md (for internal)");
+  });
+});
+
+/**
  * The lock's freshness claim has to cover the INDEXES, which are the one thing
  * under `knowledge/` the build writes rather than reads — and the one thing the
  * site never copies, because it regenerates its own per-viewer set. So nothing
