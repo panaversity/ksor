@@ -13,7 +13,7 @@
 - `KSOR_BASE_PATH` may be `repo`, `/repo` or `/repo/`. Anything that is not a path is refused in one line.
 - `preview` serves a site built for a sub-path under that sub-path, and prints the full address.
 - The export contains `.nojekyll`, which GitHub Pages needs to publish the `_next` folder.
-- The front page and folder pages print an owner's name from `.ksor/people.yaml`, as the document's page did.
+- Pages print a person's name from `.ksor/people.yaml` alone (`Bashir Aziz`, not `Human: Bashir Aziz`), and so do the front page and the folder pages, which printed the identifier. Beside `unverified` a page now says `not independently reviewed`: it is a fact about review, not a fault.
 - `dev` says which documents its reader may not see and how to see them, and why a document you just saved is not shown when it breaks a rule. Both were silent.
 
 **The container** installs exactly the versions in the lock file you commit, with npm, pnpm or bun, follows your project's own rule about install scripts, and runs as an ordinary user instead of root.

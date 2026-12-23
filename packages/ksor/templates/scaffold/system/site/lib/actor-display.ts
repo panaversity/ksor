@@ -8,10 +8,11 @@
  * with a slug. This module bridges the two.
  *
  * ONE-WAY RULE. If `.ksor/people.yaml` maps this exact identifier to a name, we
- * print `Human: Bashir Aziz`. If it does not, we print the identifier unchanged
- * (`human:bashiraziz`, `ksor-starter/0.0.47`). No convention-based splitting,
- * no camelCase / kebab-case guessing, and no derivation of a handle from a
- * name: an owner is the only source of a display name.
+ * print it: `Bashir Aziz` for a person, `Team: Legal Operations` for anything
+ * else, so a name alone always means a person. If it does not, we print the
+ * identifier unchanged (`human:bashiraziz`, `ksor-starter/0.0.47`). No
+ * convention-based splitting, no camelCase / kebab-case guessing, and no
+ * derivation of a handle from a name: an owner is the only source of one.
  *
  * A producer actor (`<producer>/<version>`) has no `<kind>:` prefix and no
  * natural name to look up, so it passes through unchanged — which is correct:
@@ -22,9 +23,8 @@
  * record on disk — and so nothing pulls a filesystem read in behind it.
  */
 
-/** The prefixes KSoR's actor grammar defines, in the case the site prints. */
+/** The prefixes KSoR's actor grammar defines, in the case the site prints. A person needs none. */
 const KIND_LABELS: Record<string, string> = {
-  human: "Human",
   process: "Process",
   team: "Team",
 };
@@ -48,6 +48,7 @@ export function displayActor(actor: string, people: ReadonlyMap<string, string>)
   const name = people.get(actor) ?? null;
   if (name === null) return actor;
   const kind = actor.slice(0, colonAt);
+  if (kind === "human") return name;
   const kindLabel = KIND_LABELS[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
   return `${kindLabel}: ${name}`;
 }

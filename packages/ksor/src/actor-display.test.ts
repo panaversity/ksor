@@ -23,8 +23,11 @@ const book = new Map([
 ]);
 
 describe("an actor the record has named", () => {
-  it("prints the name under its kind", () => {
-    expect(displayActor("human:bashiraziz", book)).toBe("Human: Bashir Aziz");
+  it("prints a person's name alone", () => {
+    expect(displayActor("human:bashiraziz", book)).toBe("Bashir Aziz");
+  });
+
+  it("says so when the name is not a person's", () => {
     expect(displayActor("team:legal-ops", book)).toBe("Team: Legal Operations");
   });
 
@@ -32,7 +35,7 @@ describe("an actor the record has named", () => {
     // The point of a map. `ciso` is a role, not a squashed name, and the
     // list-plus-derivation shape this replaced could not express it at all —
     // nor `human:mjs`, `human:audit-lead`, or most handles in a real record.
-    expect(displayActor("human:ciso", book)).toBe("Human: Ayesha Khan");
+    expect(displayActor("human:ciso", book)).toBe("Ayesha Khan");
   });
 });
 
