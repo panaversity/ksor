@@ -1689,8 +1689,9 @@ deck:
 `,
       "long-talk.md": concept({
         title: "A long talk",
-        description: "More slides than fit as dots.",
+        description: "More slides than fit as dots, and not in force yet.",
         order: 40,
+        ksor: "  effective_from: 2030-01-01T00:00:00Z\n",
         body: "Text.",
       }),
       "long-talk.slides.yaml": `slides:\n  title: Thirteen slides\ndeck:\n${Array.from(
@@ -1763,7 +1764,8 @@ deck:
 
             await tab.getByRole("button", { name: "Which copy governs a dispute?" }).click();
             await tab.getByRole("button", { name: "An approver" }).click();
-            await check("document, card turned and question answered");
+            await tab.getByRole("tab", { name: "OpenCode" }).click();
+            await check("document, card turned, question answered, other tool chosen");
 
             await tab.keyboard.press("Control+k");
             await tab.getByRole("dialog").getByRole("textbox").fill("record");
@@ -1775,6 +1777,9 @@ deck:
               await openMenu(tab);
               await check("menu");
             }
+
+            await go("/docs/long-talk/");
+            await check("document not in force yet");
             await context.close();
           }
         }
@@ -1840,6 +1845,17 @@ deck:
         expect(await dots.count(), "dots for thirteen slides").toBe(0);
         await tab.getByRole("button", { name: "Next" }).click();
         expect(await tab.getByText("2 / 13", { exact: true }).count()).toBeGreaterThan(1);
+
+        // axe cannot judge words over the cover's gradient. The cards behind the
+        // first are faded, so a count on one is written in the card's full ink.
+        await go("/");
+        const [card, count] = await tab
+          .locator('main a[style*="opacity"]', { hasText: /\d docs?$/ })
+          .first()
+          .evaluate((el) =>
+            [el, el.querySelector(".tabular-nums")!].map((at) => getComputedStyle(at).color),
+          );
+        expect(count, "a folder's count on the home page").toBe(card);
         await context.close();
 
         // Touch. No button is under 24px; those that stand alone reach 44px
@@ -1873,7 +1889,9 @@ deck:
         const crowded = () =>
           phone.tab.evaluate(() => {
             const wrong: string[] = [];
-            for (const el of document.querySelectorAll("#nd-page :is(a, button), header button")) {
+            for (const el of document.querySelectorAll(
+              "#nd-page :is(a, button), header button, [data-toc-popover] button",
+            )) {
               if (el.getClientRects().length === 0 || el.closest("[hidden]") !== null) continue;
               el.scrollIntoView({ block: "center" });
               const box = el.getClientRects()[0]!;
@@ -1902,6 +1920,14 @@ deck:
         await reach("/", "search", "#nd-nav [data-search]");
         await reach("/", "menu", '#nd-nav [aria-label="Toggle Menu"]');
         await phone.go("/docs/everything/");
+        // Skipping lands clear of the two bars a phone keeps at the top.
+        await phone.tab.keyboard.press("Tab");
+        await phone.tab.keyboard.press("Enter");
+        const titleInSight = await phone.tab.locator("#nd-page h1").evaluate((el) => {
+          const { x, y, height } = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(x + 8, y + height / 2));
+        });
+        expect(titleInSight, "the title, after skipping to the document").toBe(true);
         expect(await crowded()).toEqual([]);
         await reach("the document", "search", "#nd-subnav [data-search]");
         await reach("the document", "menu", '#nd-subnav [aria-label="Open Sidebar"]');
@@ -1914,6 +1940,28 @@ deck:
         await openMenu(phone.tab);
         await reach("the menu", "theme", "#nd-sidebar-mobile [data-theme-toggle]");
         await reach("the menu", "close", '#nd-sidebar-mobile [aria-label="Close Sidebar"]');
+
+        // The shell's other theme switch is one option away in the owner's own
+        // layout: three buttons in a box, where an edge on the box covers them.
+        const covered = await phone.tab.evaluate(() => {
+          const box = document.createElement("div");
+          box.dataset["themeToggle"] = "";
+          box.style.cssText = "position: fixed; inset: 200px auto auto 100px; z-index: 999";
+          const buttons = ["Light", "Dark", "System"].map((name) => {
+            const button = document.createElement("button");
+            button.textContent = name;
+            return button;
+          });
+          box.append(...buttons);
+          document.body.append(box);
+          return buttons
+            .filter((button) => {
+              const { x, y, width, height } = button.getBoundingClientRect();
+              return document.elementFromPoint(x + width / 2, y + height / 2) !== button;
+            })
+            .map((button) => button.textContent);
+        });
+        expect(covered, "theme buttons that cannot be pressed").toEqual([]);
         await phone.context.close();
       } finally {
         await browser.close();

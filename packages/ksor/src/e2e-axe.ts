@@ -48,11 +48,20 @@ const KNOWN: readonly { rule: string; element: RegExp; because: string }[] = [
     element: /data-tab-value="Claude Code"/,
     because: "white on that vendor's own colour, 3.1:1; the colour is the adopter's to change",
   },
+  {
+    rule: "color-contrast",
+    element: /data-tab-value="OpenCode"/,
+    because: "white on that vendor's own colour, 4.46:1; the colour is the adopter's to change",
+  },
 ];
 
 const source = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 
-/** Every failure on the page as it stands, open dialogs and all. */
+/**
+ * Every failure on the page as it stands, open dialogs and all. What axe cannot
+ * decide is not in the list: words over a gradient, such as the home page's
+ * cover, are measured by hand.
+ */
 export async function audit(page: Page, where: string): Promise<readonly Failure[]> {
   await page.evaluate(source);
   const found = await page.evaluate(

@@ -1148,12 +1148,13 @@ html > body[data-scroll-locked] {
    ONLY controls that stand alone. The rows of a list, tabs and the two buttons
    on a code block sit against each other, so a grown edge there would lie over
    the neighbour and open the wrong one. Where two do stand side by side —
-   search and the menu, Back and Next — each grows away from the other. */
+   search and the menu, Back and Next — each grows away from the other. The
+   theme switch is one button; set to three ways it is a box of them, left be. */
 @media (pointer: coarse) {
   :is(#nd-nav, #nd-subnav) [data-search],
   #nd-nav [data-search] + div > button,
   [aria-controls="nd-sidebar-mobile"],
-  [data-theme-toggle],
+  button[data-theme-toggle],
   .ksor-breadcrumb-home,
   .ksor-export,
   .ksor-deck-back,
@@ -1166,7 +1167,7 @@ html > body[data-scroll-locked] {
   :is(#nd-nav, #nd-subnav) [data-search]::after,
   #nd-nav [data-search] + div > button::after,
   [aria-controls="nd-sidebar-mobile"]::after,
-  [data-theme-toggle]::after,
+  button[data-theme-toggle]::after,
   .ksor-breadcrumb-home::after,
   .ksor-export::after,
   .ksor-deck-back::after,
