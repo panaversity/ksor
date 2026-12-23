@@ -6,7 +6,7 @@ claim: the site is the human surface of a governed record, and a reader who cann
 
 # Study attachments — summaries and flashcard decks
 
-> **Corrected in part, 2026-08-25 (AGENTS.md decision 27).** The guarantee is
+> **Corrected in part, 2026-08-25 (decision 27).** The guarantee is
 > unchanged — an attachment is part of its parent and has no identity of its
 > own — and three clauses that state it are now wrong in their details. `C12`:
 > there is no audience TIER and no `default_visibility`; an attachment

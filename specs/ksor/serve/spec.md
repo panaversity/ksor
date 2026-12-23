@@ -9,7 +9,7 @@ evidence: research/kernel-conversion.md · sor-agentfactory @ b554f91 (productio
 
 The MCP surface over a built record: governed evidence with citations and
 honest abstention, converted whole from the production kernel
-(`research/kernel-conversion.md`, AGENTS.md decision 11). Serve is the rung
+(`research/kernel-conversion.md`, `docs/decisions.md` 11). Serve is the rung
 an adopter climbs to — `ksor init` and `pnpm dev` never require it, a
 database, or a provider key.
 
@@ -157,7 +157,7 @@ public caller would re-serve that generation to an internal one, and back — th
 one route where a value the CALLER holds could widen or narrow what they are
 shown. Proved from the door with two servers differing only in `KSOR_AUDIENCE`.
 
-**Visibility.** _Corrected 2026-08-25 (AGENTS.md decision 27): this clause
+**Visibility.** _Corrected 2026-08-25 (decision 27): this clause
 described an architecture serve has never had, and named a model that no longer
 exists. It read "serve reads the staged tier of the audience it is built for …
 nothing outside the tier is on disk". Serve reads POSTGRES; there is no staged

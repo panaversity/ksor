@@ -19,7 +19,7 @@ marked thin. **Where this document and the code disagree, the code wins.**
 
 - npm `@panaversity/ksor` 0.0.0 — published, public, Apache-2.0.
 - PyPI `ksor` — unclaimed, freely claimable by anyone (deliberately; see
-  AGENTS.md → Decisions, open questions).
+  `docs/decisions.md`, open questions).
 - PyPI `vsor` 0.1.4 — live, CI green. npm `vsor` — not ours (unrelated
   serialization package).
 - Predecessor CI green ×3 (gate · surface · hosting); working product: `init`,
@@ -29,7 +29,7 @@ marked thin. **Where this document and the code disagree, the code wins.**
 
 ## Settled decisions
 
-The independently-endorsed ones are recorded in AGENTS.md → Decisions;
+The independently-endorsed ones are recorded in `docs/decisions.md`;
 inherited items this repo has not re-validated (the Python kernel split, the
 PyPI stance) are held there as open questions — this repository treats the
 predecessor as reference material, not authority.
@@ -61,14 +61,14 @@ commands.
   — still not granted. Read and cite freely; do not move code until it is."
   The JS half was granted 2026-08-13 and shipped.
   _Resolved 2026-08-18: the owner granted the whole body of predecessor work
-  for conversion to TypeScript — recorded as AGENTS.md decision 6. This item
+  for conversion to TypeScript — recorded as decision 6. This item
   is kept for the record; it no longer blocks anything._
 - **Part A, upstream — tell them today.** Five PRs in flight in
   sor-agentfactory make sor-content embedding-provider-agnostic so it could
   cross into a _Python_ framework. The destination changed; their value drops
   to "good hygiene upstream", and PR 2's blast radius includes the nightly
   eval-before-flip gate. They should hear this before they finish.
-- **PyPI name deliberately not claimed** — AGENTS.md → Decisions, open questions.
+- **PyPI name deliberately not claimed** — `docs/decisions.md`, open questions.
 
 ## Four defects that cost days
 
@@ -90,7 +90,7 @@ message print the value it actually saw.
 
 ## Two mistakes from the handover session
 
-Recorded in AGENTS.md → Decisions (decision 2 and the PyPI open question) and here: a registry 404 does not
+Recorded in `docs/decisions.md` (decision 2 and the PyPI open question) and here: a registry 404 does not
 mean a name is publishable (`ksor` was rejected with E403 by npm's
 publish-time similarity gate), and a PyPI pending publisher reserves nothing.
 
@@ -100,7 +100,8 @@ publish-time similarity gate), and a PyPI pending publisher reserves nothing.
    `research/primitives-proposal.md` (eve and next.js studied in
    `research/base-environment.md`; better-auth, shadcn/ui, the predecessor
    scaffold, and the docs-framework risk studied for the proposal).
-2. Decision record — **done** (consolidated into AGENTS.md → Decisions).
+2. Decision record — **done** (consolidated into AGENTS.md; in
+   `docs/decisions.md` since 2026-12-23).
 3. `docs/status.md` — **done**.
 4. Changelog with a 0.0.0 entry — **done** (`packages/ksor/CHANGELOG.md`, the changesets-owned location).
 5. Make panaversity/ksor public — **already public** (verified 2026-08-18).

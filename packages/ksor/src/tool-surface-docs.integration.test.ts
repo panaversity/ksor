@@ -85,7 +85,7 @@ describe("the documented tool-definition sizes", () => {
       "packages/ksor/docs/tool-surface.md",
       "specs/ksor/gateway/spec.md",
       "docs/status.md",
-      "AGENTS.md",
+      "docs/decisions.md",
       // Two more that quote the figure in prose rather than in a table. They
       // were the last places the array measure was still attributed to "the
       // three definitions", which is the misreading the whole exercise is about.
