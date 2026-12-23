@@ -73,6 +73,12 @@ export function isFatal(exc: unknown): boolean {
   return exc instanceof OpenAiHttpError && exc.kind === PERMANENT_QUOTA;
 }
 
+/** The KEY was refused, so every other passage will be too. */
+export function isKeyRejected(exc: unknown): boolean {
+  const status = httpStatusOf(exc);
+  return status === 401 || status === 403;
+}
+
 export function isRetryableQuery(exc: unknown): boolean {
   if (isTransportBlip(exc)) return true;
   const status = httpStatusOf(exc);
@@ -154,5 +160,9 @@ export class OpenAiEmbeddingProvider implements EmbeddingProvider {
 
   isFatal(exc: unknown): boolean {
     return isFatal(exc);
+  }
+
+  isKeyRejected(exc: unknown): boolean {
+    return isKeyRejected(exc);
   }
 }

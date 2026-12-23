@@ -23,7 +23,7 @@
  *   keeps its drop-never-close contract regardless.
  */
 
-import { geminiRestEmbedClient, geminiRestTextClient } from "./gemini-rest.js";
+import { GeminiHttpError, geminiRestEmbedClient, geminiRestTextClient } from "./gemini-rest.js";
 import type { EmbeddingProvider, Intent, TextGenerator } from "../embedding.js";
 
 // The genai client SLICE the adapter touches, typed structurally so tests
@@ -100,6 +100,20 @@ export function isRetryableQuery(exc: unknown): boolean {
   if (isTransportBlip(exc)) return true;
   const status = httpStatusOf(exc);
   return status !== undefined && status >= 500 && status <= 599;
+}
+
+/**
+ * The KEY was refused, so every other passage will be too. An unknown key is
+ * answered `400`, exactly like a passage the model will not take, and only the
+ * vendor's `reason` tells the two apart (live, 2026-12-23).
+ */
+export function isKeyRejected(exc: unknown): boolean {
+  const status = httpStatusOf(exc);
+  return (
+    status === 401 ||
+    status === 403 ||
+    (exc instanceof GeminiHttpError && exc.reason === "API_KEY_INVALID")
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -185,6 +199,10 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
   isRetryableQuery(exc: unknown): boolean {
     return isRetryableQuery(exc);
   }
+
+  isKeyRejected(exc: unknown): boolean {
+    return isKeyRejected(exc);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -211,6 +229,7 @@ export interface GeminiTextGeneratorOptions {
  * thinking budget 0 (quarried: budget goes to TEXT).
  */
 export class GeminiTextGenerator implements TextGenerator {
+  readonly providerId: string = "gemini";
   readonly model: string;
   private readonly clientFactory: () => GeminiTextClient;
   private client: GeminiTextClient | null = null;
@@ -245,5 +264,9 @@ export class GeminiTextGenerator implements TextGenerator {
 
   isRetryable(exc: unknown): boolean {
     return isRetryable(exc);
+  }
+
+  isKeyRejected(exc: unknown): boolean {
+    return isKeyRejected(exc);
   }
 }

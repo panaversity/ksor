@@ -64,12 +64,15 @@ export interface EmbeddingProvider {
   isRetryableQuery(exc: unknown): boolean;
   /**
    * OPTIONAL third answer: a failure of the ACCOUNT rather than of the passage
-   * — a spent balance, a revoked key. The ingest drain aborts on it with the
+   * — a spent balance. The ingest drain aborts on it with the
    * queue left pending, because the alternative is quarantining chunks for a
    * reason that has nothing to do with them. A provider that cannot tell omits
    * this and keeps the two-kind behaviour.
    */
   isFatal?(exc: unknown): boolean;
+  /** OPTIONAL: the vendor refused the KEY. The doors below turn it into
+   * `ProviderKeyRejectedError` at the first answer, on every plane. */
+  isKeyRejected?(exc: unknown): boolean;
   /** DROP the stale client reference so the next call builds a fresh one. NEVER
    * close an in-flight client: concurrent callers keep their references and finish. */
   reset(): void;
@@ -84,8 +87,11 @@ export interface EmbeddingProvider {
  * framework stays vendor-blind without duck probing.
  */
 export interface TextGenerator {
+  /** The registry name, as on `EmbeddingProvider`. */
+  readonly providerId: string;
   generate(prompt: string, opts?: { maxOutputTokens?: number }): Promise<string>;
   isRetryable(exc: unknown): boolean;
+  isKeyRejected?(exc: unknown): boolean;
   reset(): void;
 }
 
@@ -190,18 +196,36 @@ function expJitterS(policy: RetryPolicy, attemptIndex: number): number {
   return Math.min(policy.initialS * 2 ** attemptIndex + Math.random(), policy.maxS);
 }
 
+/** The stable slug for a key the provider refuses. Exit 3: it is the operator's environment. */
+export const PROVIDER_KEY_REJECTED = "ksor-provider-key-rejected" as const;
+
+/** The provider answered, and what it refused was the KEY. Carries the vendor's own sentence. */
+export class ProviderKeyRejectedError extends Error {
+  override readonly name: string = "ProviderKeyRejectedError";
+  readonly slug: typeof PROVIDER_KEY_REJECTED = PROVIDER_KEY_REJECTED;
+  readonly providerId: string;
+
+  constructor(providerId: string, cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.providerId = providerId;
+  }
+}
+
 async function withRetry<T>(
   policy: RetryPolicy,
+  vendor: { readonly providerId: string; isKeyRejected?(exc: unknown): boolean; reset(): void },
   isRetryable: (exc: unknown) => boolean,
-  reset: () => void,
   attempt: () => Promise<T>,
 ): Promise<T> {
   for (let n = 0; ; n++) {
     try {
       return await attempt();
     } catch (exc) {
+      if (vendor.isKeyRejected?.(exc) === true) {
+        throw new ProviderKeyRejectedError(vendor.providerId, exc);
+      }
       if (n + 1 >= policy.attempts || !isRetryable(exc)) throw exc; // reraise the ORIGINAL error
-      reset(); // before-sleep: drop the stale client so the next attempt rebuilds
+      vendor.reset(); // before-sleep: drop the stale client so the next attempt rebuilds
       await sleepS(expJitterS(policy, n));
     }
   }
@@ -225,8 +249,8 @@ export async function embedIntent(
   const { provider, intent } = opts;
   const raw = await withRetry(
     INGEST_RETRY,
+    provider,
     (exc) => provider.isRetryable(exc),
-    () => provider.reset(),
     () => provider.embed(texts, { intent }),
   );
   return contract(texts, raw, provider.dim);
@@ -246,8 +270,8 @@ export async function aembedIntent(
   const { provider, intent } = opts;
   const raw = await withRetry(
     QUERY_RETRY,
+    provider,
     (exc) => provider.isRetryableQuery(exc),
-    () => provider.reset(),
     () => provider.embed(texts, { intent }),
   );
   return contract(texts, raw, provider.dim);
@@ -267,8 +291,8 @@ export async function generateText(
   const { generator, maxOutputTokens = 64 } = opts;
   return withRetry(
     INGEST_RETRY,
+    generator,
     (exc) => generator.isRetryable(exc),
-    () => generator.reset(),
     () => generator.generate(prompt, { maxOutputTokens }),
   );
 }

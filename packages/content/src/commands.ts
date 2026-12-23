@@ -74,7 +74,7 @@ import {
   MissingProviderKeyError,
   providerKeyEnv,
 } from "./lib/providers/registry.js";
-import type { EmbeddingProvider } from "./lib/embedding.js";
+import { ProviderKeyRejectedError, type EmbeddingProvider } from "./lib/embedding.js";
 import { ManifestError } from "./ingest/manifest.js";
 import { buildGeneration, flipRefusal, RecordRefused, type BuildReport } from "./ingest/build.js";
 import { checkEmbeddingSpace } from "./lib/space.js";
@@ -670,7 +670,14 @@ async function ingestCommand(args: string[]): Promise<number> {
       );
     }
   }
-  if (report.refusal !== null) return refuse("ksor-shrink-guard", report.refusal);
+  // The build was asked not to flip, so all it can refuse here is a generation
+  // that is not whole. The shrink check runs further down, on one that is.
+  if (report.refusal !== null) {
+    return refuse(
+      report.failed > 0 ? "ksor-embedding-failed" : "ksor-nothing-to-publish",
+      report.refusal,
+    );
+  }
 
   // The act that CREATES the record must refuse where serving it would.
   // `ingest --flip` exited 0 on a generation `ksor serve` then refused to boot
@@ -1481,6 +1488,16 @@ export async function runContentCli(argv: readonly string[]): Promise<number> {
       return refuse(
         "bad-args",
         `${exc instanceof Error ? exc.message : String(exc)}\n  see: ksor ${command} --help`,
+      );
+    }
+    if (exc instanceof ProviderKeyRejectedError) {
+      const key = providerKeyEnv(exc.providerId) ?? "the provider's key";
+      return fail(
+        ENVIRONMENT,
+        `error: ${exc.slug}\n` +
+          `the embedding provider ${JSON.stringify(exc.providerId)} did not accept the key in ${key}\n` +
+          `  it said: ${exc.message}\n` +
+          `  fix: put a working key in ${key} and run this again. Nothing changed for readers.`,
       );
     }
     // A database nobody provisioned. The driver's own words name a table and
