@@ -22,6 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 
 import { countLine } from "./build/held-back.js";
 import { releaseNote } from "./release-note.js";
@@ -1363,6 +1364,19 @@ describe("the Worker page sets everything the Worker refuses without", () => {
 
   it.each(["wrangler dev", "/ready", "wrangler rollback"])("shows how to use `%s`", (step) => {
     expect(page).toContain(step);
+  });
+
+  /**
+   * `pnpm add -D wrangler` is refused in every project `ksor init` writes, because it
+   * is a workspace. With `-w`, pnpm then stopped until somebody decided about
+   * `workerd`'s install script (both on 2026-12-23).
+   */
+  it("installs wrangler in a pnpm project, where the install script is already decided", () => {
+    expect([...page.matchAll(/pnpm add ([^`\n]*)wrangler/g)].map((m) => m[1])).toEqual(["-w -D "]);
+    const { allowBuilds } = parseYaml(read(`${SCAFFOLD}/pnpm-workspace.yaml`)) as {
+      allowBuilds: Record<string, unknown>;
+    };
+    expect(allowBuilds).toHaveProperty("workerd", false);
   });
 });
 

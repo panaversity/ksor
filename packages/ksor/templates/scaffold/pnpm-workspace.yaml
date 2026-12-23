@@ -19,9 +19,11 @@ minimumReleaseAgeExclude:
 # Dependency install scripts are denied by default. Flip an entry to true
 # only with a comment naming what breaks without it. pnpm 11 exits 1 on every
 # install until each build script is explicitly decided (found live:
-# fresh-scaffold pnpm dev, 2026-08-18). Both below are reviewed and stay denied:
-#   esbuild, sharp — prebuilt platform binaries ship as optionalDependencies,
-#     so their install scripts are download fallbacks the site never needs.
+# fresh-scaffold pnpm dev, 2026-08-18). All below are reviewed and stay denied:
+#   esbuild, sharp, workerd — prebuilt platform binaries ship as
+#     optionalDependencies, so their install scripts are download fallbacks
+#     that nothing here needs. workerd is not installed until you add
+#     Cloudflare's `wrangler`, and `wrangler dev` runs without its script.
 #
 # `@google/genai` and `protobufjs` were listed here too, as deps of the serve
 # tool. The embedding provider now speaks the vendor's REST API directly, so
@@ -29,3 +31,4 @@ minimumReleaseAgeExclude:
 allowBuilds:
   esbuild: false
   sharp: false
+  workerd: false
