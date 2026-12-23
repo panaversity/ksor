@@ -110,23 +110,20 @@ what it climbs is the trust tiers (product principle 7).
 
 ## Repository layout
 
-| Path                                                       | What it is                                                                                          |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `packages/ksor/`                                           | the published package: CLI, SDK and, bundled in, the kernel                                         |
-| `packages/{postgres,content,gateway-kit,content-gateway}/` | the kernel: Postgres access, the content store with retrieval and abstention, sign-in, the MCP door |
-| `packages/ksor/docs/`                                      | user docs, shipped inside the npm tarball                                                           |
-| `workbench/example-corpus/`                                | living KSoR fixture: dev target, test + eval surface                                                |
-| `docs/status.md`                                           | the only authority on what is implemented (npm links it)                                            |
-| `docs/decisions.md`                                        | every decision in full: reasons, measurements, revisions                                            |
-| `research/`                                                | plans and records; frontmatter is guard-enforced                                                    |
-| `specs/`                                                   | one-page feature contracts; frontmatter is guard-enforced                                           |
-| `.agents/skills/`                                          | repo-maintenance skills (`.claude/skills` symlinks here)                                            |
-| `scripts/`                                                 | guards, corpus checks, boundary tests — plain node/vitest                                           |
-| `tsconfig.base.json`                                       | the shared strict base — extend, don't fork                                                         |
-| `.githooks/`                                               | committed pre-commit hook (`pnpm prepare` sets hooksPath)                                           |
-
-The four kernel packages are bundled into the published CLI and are never
-published themselves (decision 12).
+| Path                                                       | What it is                                                                                                                          |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/ksor/`                                           | the published package: CLI, SDK and, bundled in, the kernel                                                                         |
+| `packages/{postgres,content,gateway-kit,content-gateway}/` | the kernel, never published by itself (12): Postgres access, the content store with retrieval and abstention, sign-in, the MCP door |
+| `packages/ksor/docs/`                                      | user docs, shipped inside the npm tarball                                                                                           |
+| `workbench/example-corpus/`                                | living KSoR fixture: dev target, test + eval surface                                                                                |
+| `docs/status.md`                                           | the only authority on what is implemented (npm links it)                                                                            |
+| `docs/decisions.md`                                        | every decision in full: reasons, measurements, revisions                                                                            |
+| `research/`                                                | plans and records; frontmatter is guard-enforced                                                                                    |
+| `specs/`                                                   | one-page feature contracts; frontmatter is guard-enforced                                                                           |
+| `.agents/skills/`                                          | repo-maintenance skills (`.claude/skills` symlinks here)                                                                            |
+| `scripts/`                                                 | guards, corpus checks, boundary tests — plain node/vitest                                                                           |
+| `tsconfig.base.json`                                       | the shared strict base — extend, don't fork                                                                                         |
+| `.githooks/`                                               | committed pre-commit hook (`pnpm prepare` sets hooksPath)                                                                           |
 
 ### How a package is named
 
@@ -187,7 +184,7 @@ that nobody but the owner may reverse it.
 - **1.** TypeScript and npm are the front door: Node is the only runtime an
   adopter has to install.
 - **2.** The package is `@panaversity/ksor` and the command is `ksor`. Not
-  reversible.
+  reversible. The name `ksor` on PyPI is left unclaimed on purpose.
 - **3.** The whole repository is Apache-2.0, except the scaffold templates (10).
   Owner only.
 - **4.** The adopter owns every file `ksor init` writes. `ksor migrate` shows its
@@ -217,11 +214,12 @@ that nobody but the owner may reverse it.
   `specs/ksor/init/spec.md`, and the `Dockerfile` names no host and does not run
   as root.
 - **9.** The scaffold's site is Next.js, Fumadocs and shadcn, and `ksor init`
-  offers no other. Whatever the shell, it renders the record, writes `llms.txt`
-  and a Markdown copy of each page, and holds no authored content. It is a static
-  export while sign-in is off, which is the default, and a Next.js server with
-  sign-in on (48); showing each reader different pages is not decided (issue
-  #130).
+  offers no other. Whatever the shell, it keeps the surface contract in
+  `specs/ksor/init/spec.md`: it renders the record, writes `llms.txt` and a
+  Markdown copy of each page, publishes no document outside its audience, and
+  holds no authored content. It is a static export while sign-in is off, which is
+  the default, and a Next.js server with sign-in on (48); showing each reader
+  different pages is not decided (issue #130).
 - **10.** What `ksor init` writes is MIT-0, and it never writes a LICENSE file.
   What is bundled into the emitted `check.mjs` keeps its own licence notices.
 - **11.** Serving agents over MCP is part of every KSoR, so `ksor init` pins
@@ -233,20 +231,23 @@ that nobody but the owner may reverse it.
 - **12.** One package is published, with the kernel bundled in; the kernel
   packages stay private for ever, and `dist/THIRD-PARTY-LICENSES.txt` carries the
   licence of everything inlined. A runtime dependency needs a recorded decision
-  and a place in guard rule 5. Queries are raw `pg`, `schema.sql` is the only
-  source of the schema, an embedding provider sits behind a seam and is called
-  with `fetch`, and an ingest that stored no vector is removed as it stops.
+  and a place in guard rule 5, and install scripts stay denied
+  (`pnpm-workspace.yaml`). Queries are raw `pg`, `schema.sql` is the only source
+  of the schema, an embedding provider sits behind a seam and is called with
+  `fetch`, not with its SDK, and an ingest that stored no vector is removed as it
+  stops.
 - **13.** The MCP door runs on the SDK's own Web-standard handler behind Hono,
   never on an HTTP layer of ours. The SDK is pinned to one exact version, so that
   the door we test is the door we ship.
 - **14.** A takedown covers one document by default (owner only). A folder needs
   an explicit `subtree`, worked out while serving by walking `parent_id`, so that
-  it also covers what is added later. Every read goes through `lib/takedown.ts`,
-  and a denial is an entry in `.ksor/takedowns.yaml` first and a database row
-  second.
+  it also covers what is added later. Every read goes through
+  `packages/content/src/lib/takedown.ts`, and a denial is an entry in
+  `.ksor/takedowns.yaml` first and a database row second.
 - **15.** A guarantee about a document is a column in the database plus one
-  serving check that every read goes through (`lib/admit.ts`), never a filter in
-  one surface's build. Owner only.
+  serving check that every read goes through
+  (`packages/content/src/lib/admit.ts`), never a filter in one surface's build.
+  Owner only. A floor measured under an older check counts as not measured.
 - **16.** A database moves forward by migrations, each named by the version it
   starts from and the one it reaches, each in one transaction; never drop and
   recreate. `schema.sql` is what a new database gets.
@@ -281,34 +282,42 @@ that nobody but the owner may reverse it.
   text stay in the package. The server inspects what it serves as it starts: a
   missing floor refuses (`ksor-gateway-floor-missing`), a missing optional
   parameter is only reported, so its default and its enforcement live in the
-  handler. Owner only.
+  handler. An adopter may rename a tool or add one, and ksor makes no provenance
+  claim for an added one. `@panaversity/ksor/gateway` is a public API. Owner only.
 - **24.** A summary, flashcards, a quiz or slides are part of their document. They
   have no id, route, search entry or MCP node of their own (owner only) and take
-  its audience and its takedown. One exclusion, on the collection `source` is
-  built from, does that for every surface; an attachment without its document is
-  refused, and only a summary has frontmatter, exactly `type: Summary`.
+  its audience and its takedown. An attachment without its document is refused,
+  and only a summary has frontmatter, exactly `type: Summary`. The kinds are one
+  list, `packages/content/src/lib/attachment-rule.ts`, copied to the site. A new
+  kind is one more suffix there and no new pattern: on the site one exclusion, on
+  the collection `source` is built from, covers every list, map and index.
 - **25.** `ksor init` writes the scaffold for the package manager that ran it:
   npm, pnpm or bun, and pnpm when it cannot tell. There is no flag. What npm and
   bun cannot protect against is said in the scaffold (owner only).
 - **26.** The record's YAML is read by one parser, `yaml`, pinned exactly, in
   `packages/content/src/record/`, and never by a line scanner.
 - **27.** The record is Markdown in the KSoR Profile of OKF, and its contracts are
-  `specs/ksor/record/spec.md` and `specs/ksor/build/spec.md`. In force: - Every
-  document has `type`, `title`, `description`, `status` and `ksor.audience`, and
-  the policy names who may approve and who may take down. - An audience is a list
-  and is matched by overlap; leaving it out is refused, never defaulted (owner
-  only). - The path is the id, and `sor_id` is refused (owner only). - `stable`
-  needs an approval, not a review. A draft reaches the preview only;
-  `KSOR_DRAFTS=show` adds it to pages for people and never to machines. -
-  `index.md` is generated and committed, and each projection makes its own again:
-  a copied one would publish internal titles. - Takedowns are an append-only
-  ledger in git, and a lift is an entry too. A ledger that shrank, or that names a
-  document that is gone, refuses the build; so does the command when nothing in
-  the record matches, unless `--already-removed`. A withdrawn text published at
-  another address is a notice; making it a refusal is the owner's decision. -
-  Every time is ISO 8601 with an offset. `build_id` and `generation` are two
-  things and are never mixed. - The emitted samples are approved by
-  `ksor-starter/<version>`, a program: never write that a person approved them.
+  `specs/ksor/record/spec.md` and `specs/ksor/build/spec.md`. In force:
+  - Every document has `type`, `title`, `description`, `status` and
+    `ksor.audience`, and the policy names who may approve and who may take down.
+  - An audience is a list and is matched by overlap. Leaving it out is refused,
+    never defaulted (owner only).
+  - The path is the id, and `sor_id` is refused (owner only).
+  - `stable` needs an approval, not a review. A draft reaches the preview only;
+    `KSOR_DRAFTS=show` adds it to pages for people and never to machines.
+  - `index.md` is generated and committed, and nothing is written in it by hand.
+    Each projection makes its own again: a copied one would publish internal
+    titles.
+  - Takedowns are an append-only ledger in git, and a lift is an entry too. A
+    ledger that shrank refuses the build, and so does one that names a document
+    that is gone, unless the entry says it was removed. `ksor takedown` refuses an
+    id that matches nothing in the record, unless `--already-removed`. A withdrawn
+    text published at another address is a notice; making it a refusal is the
+    owner's decision.
+  - Every time is ISO 8601 with an offset. `build_id` and `generation` are two
+    things and are never mixed.
+  - The emitted samples are approved by `ksor-starter/<version>`, a program: never
+    write that a person approved them.
 - **28.** Until 1.0 a retired surface is removed, never deprecated. The old name
   is refused with the fix, and a migration carries the record and the adopter's
   own tooling; with no migration, stop and ask a person. A broken guarantee
@@ -330,12 +339,13 @@ that nobody but the owner may reverse it.
   never with an API key.
 - **32.** The door has two hosts over one set of checks and handlers: Node, which
   is the default and the only one `ksor init` writes, and a Cloudflare Worker,
-  which an adopter opts into. Keep the Node listener out of what the Worker
-  bundles. A Worker does not start without `KSOR_SNAPSHOT_KEYS` and uses a
-  connection once.
+  which an adopter opts into through the public API `@panaversity/ksor/worker`.
+  Keep the Node listener out of what the Worker bundles. A Worker does not start
+  without `KSOR_SNAPSHOT_KEYS` and uses a connection once.
 - **33.** A key listed under `private_keys` in `.ksor/governance.yaml` is taken
   out where a publication is made (staging, bundles, ingest), and a comment in its
-  place says so. Only a key the profile does not know can be listed.
+  place says so. Only a key the profile does not know can be listed. It is
+  publication and not secrecy: a clone still holds the key.
 - **34.** `ksor approve` writes down an approval somebody gave: `--by` is
   required, the record checker judges the result, and one refused document means
   nothing is written. It never approves on a merge, on a schedule or again after
@@ -361,7 +371,8 @@ that nobody but the owner may reverse it.
 - **40.** An editor's note is not published: body comments, unused `[//]: #` lines
   and `#` comments in frontmatter are emptied where a publication is made. The
   parsers that read the page find them, never a pattern, so a comment in a code
-  sample stays. The body of `instance.md` is sent to agents as written.
+  sample stays. A clone still holds every note. The body of `instance.md` is sent
+  to agents as written.
 - **41.** An `x.sim.html` runs in a frame that belongs to no site, and that
   isolation is in the published page itself, never only in the component around
   it. An SVG in the record must be only a picture (`ksor-asset-active`).
@@ -389,16 +400,18 @@ that nobody but the owner may reverse it.
   not a lock, so a refusal about an approval names `ksor approve`, never the keys
   to type.
 - **48.** Sign-in on the website runs on the site's own server, with any OpenID
-  provider that has a discovery document; a static host cannot offer it, and the
-  old browser settings are refused by name. No access or refresh token is kept
-  unless `KSOR_SITE_KEEP_TOKENS=1`. It makes no page private, and private pages
-  may not rest on its thirty-day session. A server answers only for what its build
-  published.
+  provider that has a discovery document, and never in the browser: a static host
+  cannot offer it, and the old browser settings are refused by name. No access or
+  refresh token is kept unless `KSOR_SITE_KEEP_TOKENS=1`. It makes no page
+  private, and private pages may not rest on its thirty-day session. A server
+  answers only for what its build published.
 
-**Not decided yet**, and both needed before a second record exists: which half of
-`schema.sql` is governance that every record shares (issue #17), and what the
-published package bundles once there are two (issue #18). See
-[`docs/decisions.md`](docs/decisions.md) → Open questions.
+**Not decided yet.** Two answers are needed before a second record exists: which
+half of `schema.sql` is governance that every record shares (issue #17), and what
+the published package bundles then, because bundling everything is no longer one
+of the choices (issue #18). See [`docs/decisions.md`](docs/decisions.md) → Open
+questions. Whether `ksor init` should write the second server in `.mcp.json`, one
+of ours, is a question for the owner (8).
 
 ## Product principles
 
@@ -634,11 +647,10 @@ ready.
 
 1. **The code beats every document.** Where they disagree, correct the
    document in the same commit.
-2. **This file** is authoritative on vocabulary, decisions, invariants, and
-   process.
-3. **`docs/decisions.md`** is the authority on what each decision says in full,
-   why it was made and what would reverse it. Where a line here disagrees with it,
-   the newest revision there holds, and the line is corrected.
+2. **This file** is authoritative on vocabulary, invariants, and process.
+3. **`docs/decisions.md`** is authoritative on the decisions. Where a line here
+   disagrees with its entry, the newest revision there holds, and the line is
+   corrected.
 4. **`docs/status.md`** is the only authority on what is actually built.
 5. **Superseded documents live in git history, not the working tree.**
 
@@ -651,9 +663,8 @@ review findings were fixed or recorded, never quietly dropped.
 - Do not weaken provenance, citation, abstention, or governance to make a test
   pass.
 - Do not add runtime dependencies without a recorded decision (guard rule 5).
-- Do not author `id:`/`name:` fields where the path is the identity — they are
-  refused by name in a concept (`ksor-legacy-key`). `instance.md`'s `name` is
-  the one exception, because a record has no path to derive one from.
+- Do not author `id:` or `name:` in a concept: the path is the identity (product
+  principle 3).
 - Do not edit ALLOWED import graphs without review.
 - Do not commit `.only` or skipped tests (guard rule 7 rejects them).
 - Do not carry a predecessor mechanism across without asking what it was for,

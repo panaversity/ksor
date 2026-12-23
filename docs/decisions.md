@@ -128,6 +128,12 @@ corrected here and in the three docs that had copied it (both READMEs and
 the scaffold's AGENTS.md), which were telling adopters a local `serve` would
 come up without the flag it requires._
 
+_Revision 2026-12-23: this entry never recorded the second value of
+`KSOR_AUTH`. `disabled-public` serves the whole record to anyone who can reach
+the port, and `disabled-local` is refused on any address but this machine's own
+(`packages/gateway-kit/src/auth.ts`, `specs/ksor/serve/spec.md`). The rule is
+the same: a server is open only because somebody wrote that it should be._
+
 ## 8. Scaffold structure: root workspace + system roof
 
 **Scaffold structure: root workspace + system roof** (owner, 2026-08-18).
