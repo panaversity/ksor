@@ -30,3 +30,5 @@
 **`ksor migrate` keeps your package manager's commands.** In an npm or bun project it offered to change the format checker's instructions to `pnpm`.
 
 **`ksor calibrate` leads with its result in one sentence**, and says which readers it measured for. When it finds no floor it no longer advises adding questions, which cannot help; it says what can, and that you may leave `retrieval:` out instead of making the server refuse everything.
+
+**A frontmatter key in the wrong shape is refused with the right one**, ready to copy: `sources: [{ id, title, resource }]`. Messages no longer point at a specification that is not in the package. An approved text that was edited is put right with one command, `ksor approve`, and the refusal now says so.

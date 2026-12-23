@@ -114,8 +114,8 @@ edit (a `verified` entry, a re-approval) is not a change to the text the stamp
 dates. Every committed version is read, not HEAD's alone: an edit committed
 without a bump matches HEAD and it is the version behind it that tells — and
 a body committed under a stamp and then reverted still refuses, because that
-stamp now names two texts; the printed remedy (move the stamp, re-approve)
-clears it, and rewriting history is never asked for. A path
+stamp now names two texts; the printed remedy (`ksor approve`, which dates
+the text now and approves it again) clears it, and rewriting history is never asked for. A path
 with no committed stable version passes — stable for the first time, or
 renamed, since path is identity. The check is run beside the checker by the
 two publishing verbs — `ksor build` and `ksor ingest` — and never by the

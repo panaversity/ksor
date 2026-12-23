@@ -787,7 +787,9 @@ describe("ksor build — change control (KSP R23): a stable body may not change 
     expect(r.stderr).toContain(STAMP);
     expect(r.stderr).toContain("fix: ");
     expect(r.stderr).toContain("`generated.at`");
-    expect(r.stderr).toContain("`ksor.approval.at`");
+    expect(r.stderr, "one command dates the text and approves it again").toContain(
+      "`ksor approve ",
+    );
     expect(existsSync(path.join(root, "build.lock.json"))).toBe(false);
   });
 

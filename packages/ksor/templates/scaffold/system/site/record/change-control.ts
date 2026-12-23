@@ -259,8 +259,8 @@ export function checkGeneratedStale(
           "the text, so an edit to a stable concept must advance it, or the approval that ratified the old " +
           "text reads as ratifying the new one (KSP R23)",
         fix:
-          "set `generated.at` to an instant after this edit, then re-approve: `ksor.approval.at` must not " +
-          "precede the new `generated.at` (`ksor-generated-after-approval`)",
+          `once somebody who may approve it has read the new text, run \`ksor approve ${concept.path} ` +
+          "--by human:<you>`: it dates the text now and approves it again",
       });
       break;
     }
