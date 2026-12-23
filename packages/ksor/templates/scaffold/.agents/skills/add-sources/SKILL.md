@@ -2,7 +2,7 @@
 name: add-sources
 description: Turn what the owner has into governed knowledge in knowledge/ — a document, a page, pasted text, notes, or something nobody ever wrote down that they tell you. Use when the owner shares material to add, says "add this to the knowledge base", asks how to get existing content in, or wants to write down what they know from memory with no source to hand. Not for editing the site.
 metadata:
-  version: "2.0.2"
+  version: "2.1.0"
 ---
 
 # Add sources
@@ -77,12 +77,14 @@ the PDF never mentions. So the person step runs EVERY time, after the file:
    ```
 
    It lists every load-bearing token in the document's body — numbers, dates,
-   thresholds, codes, capitalised names — that does not appear in the
-   extraction. Each one is either a value you changed (fix it, verbatim) or a
-   value you introduced (delete it, or turn it into an `Open question:` line
-   for the owner). A value that passes was in the source; nothing more is
-   claimed. Frontmatter is exempt, because its title and description are your
-   words by design.
+   thresholds, codes, capitalised names — that the extraction does not hold as
+   a whole value. Each one is a value you changed (fix it, verbatim), one you
+   wrote another way (`9:30` for `09:30`: write it as the source does), one the
+   owner gave you (see "When the owner corrects a document"), or one you
+   introduced (delete it, or turn it into an `Open question:` line for the
+   owner). A value that passes was in the source; nothing more is claimed.
+   Frontmatter is exempt, because its title and description are your words by
+   design.
 
 ## When the source is a person
 
@@ -119,19 +121,63 @@ the PDF never mentions. So the person step runs EVERY time, after the file:
    disagreement flagged to the owner. Which one becomes `stable` is an
    approval, not an edit.
 
+## When the owner corrects a document
+
+"Actually, parental leave is 20 weeks." That is a decision, not a second source
+that disagrees, so do not leave both numbers standing. Their word is the new
+source, and it is named like any other:
+
+1. Ask what you do not know: since when, and is there a document that says so?
+   If someone else decides this, that person confirms it first.
+2. Change the value everywhere the record states it (search `knowledge/` for
+   the old one), and cite the new one. The old source stays for the claims it
+   still supports:
+
+   ```md
+   sources:
+
+   - id: leave-policy-2026
+     title: Leave policy, 2026 edition
+     resource: "Leave policy 2026.pdf"
+   - id: correction-2026-12-23
+     title: Correction by J. Smith, Head of HR
+     resource: "human:jsmith (Head of HR), 2026-12-23T10:00:00Z: parental leave is 20 weeks, not 16"
+
+   ---
+
+   Parental leave is 20 weeks.[^correction-2026-12-23]
+
+   [^correction-2026-12-23]: J. Smith, Head of HR, 2026-12-23.
+   ```
+
+3. `verify.mjs` compares with the old file, so it now lists the corrected
+   values. Those, and no others.
+4. An approved document whose text changed needs approving again: finish below.
+
+A rule that is replaced as a whole is a new document, and the old one is
+`deprecated` and points at it (`AGENTS.md`).
+
 ## Finish — every batch, either kind
 
-- `pnpm check`, and obey what it prints.
-- `pnpm exec ksor build`: it regenerates every folder's `index.md` and writes the lock.
+- `pnpm exec ksor build`: it regenerates every folder's `index.md` and writes
+  the lock. Then `pnpm check`, which refuses a new document until its folder's
+  index lists it. Obey what they print.
 - **Read it back on the site.** `pnpm dev` renders the real page, drafts
   marked; that page is what the owner confirms against, not a message in a
   terminal. "Their words, tightened — never your invention" is the standard,
   and it is theirs to say whether you met it.
-- **Then ask them to approve it — and write down what they said.** A draft
-  reaches no machine surface: no `llms.txt`, no `/md/` twin, nothing for an
-  agent to cite. When the owner says "approved", run
-  `pnpm exec ksor approve <file> --by <their handle>`: it writes
-  `status: stable` and the approval, and until then the record publishes
-  nothing of theirs. Never record an approval nobody gave, and never type
-  `ksor.approval` in yourself.
+- **Then ask them to approve it.** A draft reaches no machine surface: no
+  `llms.txt`, no `/md/` twin, nothing for an agent to cite. When the owner says
+  "approved", record it with the command, never by hand, and build again:
+
+  ```sh
+  pnpm exec ksor approve knowledge/<path>.md --by human:<their handle> --generated-by <who wrote the text>
+  pnpm exec ksor build
+  ```
+
+  It sets `status: stable`, the approval and both times. `--generated-by` is
+  you, as `<tool>/<version>`, or `human:<handle>` when a person wrote the text.
+  Never record an approval nobody gave, and never type `ksor.approval` in
+  yourself.
+
 - Commit the documents, the indexes and the lock together.

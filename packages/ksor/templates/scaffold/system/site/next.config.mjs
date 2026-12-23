@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { basePathFrom } from "./lib/base-path.mjs";
 import { publicEnvFrom, signInNotice } from "./lib/public-env.mjs";
 
 const withMDX = createMDX();
@@ -39,6 +40,14 @@ if (notice !== null && process.env.KSOR_SIGN_IN_SAID === undefined) {
   console.warn(notice);
 }
 
+// Written back, so the pages that print addresses read the same path.
+try {
+  process.env.KSOR_BASE_PATH = basePathFrom(process.env.KSOR_BASE_PATH);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+
 /** @type {import('next').NextConfig} */
 const config = {
   reactStrictMode: true,
@@ -50,8 +59,8 @@ const config = {
   trailingSlash: true,
   images: { unoptimized: true },
   // Hosting under a sub-path (e.g. a GitHub Pages project site):
-  //   KSOR_BASE_PATH="/my-repo" pnpm build
-  basePath: process.env.KSOR_BASE_PATH ?? "",
+  //   KSOR_BASE_PATH=/my-repo pnpm build
+  basePath: process.env.KSOR_BASE_PATH,
   // Next >= 16.3 writes AGENTS.md and CLAUDE.md into the Next project root
   // whenever `next dev` detects a coding agent (`agentRules`, default true).
   // Here that root is system/site, and a markdown file there is refused by the

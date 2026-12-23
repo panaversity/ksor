@@ -796,6 +796,36 @@ describe("ksor init — scaffold contents (spec: emitted-tree contract)", () => 
     }
   });
 
+  // Reported by someone deploying it (2026-12-23): the image ignored the lock
+  // file and the install-script rule beside it, and ran as root. The build
+  // itself is proven by scripts/container-acceptance.mjs.
+  it("the image installs from the project's lock file and does not run as root", () => {
+    const dir = workDir();
+    runInit(["my-sor"], dir);
+    const root = path.join(dir, "my-sor");
+    const dockerfile = readFileSync(path.join(root, "Dockerfile"), "utf8");
+    const allowed = readFileSync(path.join(root, ".dockerignore"), "utf8").split("\n");
+
+    const copied = /^COPY (package\.json .*) \.\/$/m.exec(dockerfile)?.[1]?.split(" ") ?? [];
+    expect(copied.map((f) => f.replace(/\*$/, "")).toSorted()).toEqual([
+      ".npmrc",
+      "bun.lock",
+      "package-lock.json",
+      "package.json",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+    ]);
+    for (const file of copied) expect(allowed, file).toContain(`!${file.replace(/\*$/, "")}`);
+    for (const frozen of [
+      "npm ci --omit=dev",
+      "pnpm install --prod --frozen-lockfile",
+      "bun install --production --frozen-lockfile",
+    ]) {
+      expect(dockerfile).toContain(frozen);
+    }
+    expect(dockerfile.indexOf("\nUSER node\n")).toBeGreaterThan(dockerfile.lastIndexOf("\nRUN "));
+  });
+
   it("CLAUDE.md is a one-line pointer file, never a symlink", () => {
     const dir = workDir();
     runInit(["my-sor"], dir);
@@ -827,6 +857,24 @@ describe("ksor init — scaffold contents (spec: emitted-tree contract)", () => 
       ignored("system/site/.staged-knowledge.json"),
       "the stage manifest carries the viewer's page list",
     ).toBe(true);
+  });
+
+  it("gitignores the Worker host's local secrets, and the types file every build rewrites", () => {
+    const dir = workDir();
+    runInit(["my-sor"], dir);
+    const root = path.join(dir, "my-sor");
+    for (const rel of [
+      ".dev.vars",
+      ".dev.vars.staging",
+      ".wrangler/state/v3/x.sqlite",
+      "system/site/next-env.d.ts",
+    ]) {
+      const r = spawnSync("git", ["check-ignore", "-q", "--no-index", rel], { cwd: root });
+      expect(r.status, rel).toBe(0);
+    }
+    const example = ["check-ignore", "-q", "--no-index", ".dev.vars.example"];
+    expect(spawnSync("git", example, { cwd: root }).status, "an example is committed").toBe(1);
+    expect(existsSync(path.join(root, "system/site/next-env.d.ts"))).toBe(false);
   });
 
   // Absent is EMPTY, not missing: a record with no takedown yet has no ledger

@@ -143,6 +143,8 @@ describe.runIf(enabled)("scaffold e2e — the site, in a real browser", () => {
     cleanupLocalKsor(localKsor);
   }, 300_000);
 
+  // A whole project with its packages: the default 10 seconds is not enough on
+  // a busy machine.
   afterAll(() => {
     if (work) rmSync(work, { recursive: true, force: true });
   }, 120_000);

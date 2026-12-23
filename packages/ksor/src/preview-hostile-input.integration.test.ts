@@ -75,10 +75,19 @@ interface Fixture {
   readonly child: ChildProcess;
   /** Everything the child has written to stderr so far. */
   readonly errText: () => string;
+  /** What it said when it started. */
+  readonly said: string;
 }
 
-/** A preview server over an export built to order. `index` false omits `out/index.html`. */
-async function preview(opts: { index: boolean; locked?: boolean }): Promise<Fixture> {
+/**
+ * A preview server over an export built to order. `index` false omits
+ * `out/index.html`; `under` is the sub-path the export was built for.
+ */
+async function preview(opts: {
+  index: boolean;
+  locked?: boolean;
+  under?: string;
+}): Promise<Fixture> {
   const root = mkdtempSync(path.join(tmpdir(), "ksor-preview-"));
   roots.push(root);
   // `preview.mjs` resolves its ROOT as `out/` beside ITSELF, so the copy and the
@@ -87,7 +96,10 @@ async function preview(opts: { index: boolean; locked?: boolean }): Promise<Fixt
   const out = path.join(root, "out");
   mkdirSync(out, { recursive: true });
   writeFileSync(path.join(out, "marker.txt"), "inside-the-export\n");
-  if (opts.index) writeFileSync(path.join(out, "index.html"), "<!doctype html><title>ok</title>\n");
+  if (opts.index) {
+    const script = `<script src="${opts.under ?? ""}/_next/static/app.js"></script>`;
+    writeFileSync(path.join(out, "index.html"), `<!doctype html><title>ok</title>${script}\n`);
+  }
   if (opts.locked === true) {
     writeFileSync(path.join(out, "locked.txt"), "unreadable\n");
     chmodSync(path.join(out, "locked.txt"), 0o000);
@@ -106,12 +118,12 @@ async function preview(opts: { index: boolean; locked?: boolean }): Promise<Fixt
   // assert the server EXPLAINED itself rather than merely surviving.
   let errText = "";
   child.stderr?.on("data", (b: Buffer) => (errText += b.toString()));
-  await new Promise<void>((resolve, reject) => {
+  const said = await new Promise<string>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`preview did not start: ${errText}`)), 15_000);
     child.stdout?.on("data", (b: Buffer) => {
       if (b.toString().includes("serving")) {
         clearTimeout(timer);
-        resolve();
+        resolve(b.toString());
       }
     });
     child.on("exit", (code) => {
@@ -119,7 +131,7 @@ async function preview(opts: { index: boolean; locked?: boolean }): Promise<Fixt
       reject(new Error(`preview exited before it served (${String(code)}): ${errText}`));
     });
   });
-  return { base: `http://127.0.0.1:${port}`, child, errText: () => errText };
+  return { base: `http://127.0.0.1:${port}`, child, errText: () => errText, said };
 }
 
 /** The status, or null when the connection failed — which is what a dead server looks like. */
@@ -205,6 +217,22 @@ describe("the preview server survives what a browser and a scanner send it", () 
     expect(raw.split("\r\n")[0], `raw traversal: ${JSON.stringify(raw.slice(0, 120))}`).toContain(
       "404",
     );
+  }, 60_000);
+
+  // Reported by a new deployer (2026-12-23): a site built for /repo opened here
+  // without styles, because every address in it starts with /repo.
+  it("serves a site built for a sub-path under that path, and prints the address", async () => {
+    const { base, said } = await preview({ index: true, under: "/repo" });
+    expect(said).toContain(`${base.replace("127.0.0.1", "localhost")}/repo/`);
+    expect(await status(base, "/repo/")).toBe(200);
+    expect(await status(base, "/repo")).toBe(200);
+    expect(await status(base, "/repo/marker.txt?x=1")).toBe(200);
+    // Where the host does not serve it, neither does this.
+    expect(await status(base, "/marker.txt")).toBe(404);
+    expect(await status(base, "/repository/marker.txt")).toBe(404);
+    expect(await status(base, "/repo/%")).toBe(404);
+    const raw = await rawGet(base, "/repo/../../etc/passwd");
+    expect(raw.split("\r\n")[0]).toContain("404");
   }, 60_000);
 
   it("does not serve the sibling `out.html` when the export has no index", async () => {
