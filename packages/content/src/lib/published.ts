@@ -20,6 +20,12 @@ export interface PublishedGeneration {
   readonly nodes: number;
   /** `ingestion_runs.source_commit`: a sha, or `unspecified` when the tree had none. */
   readonly sourceCommit: string;
+  /**
+   * When this generation became the one being served, ISO 8601. The pointer's
+   * own instant: only a publish and a rollback move it, so a refresh that found
+   * nothing to change does not.
+   */
+  readonly publishedAt: string;
 }
 
 // Nodes are scoped by (tenant, generation), which is how every serving
@@ -27,6 +33,7 @@ export interface PublishedGeneration {
 // hand-built generations may leave NULL.
 const PUBLISHED_SQL = `
 SELECT c.active_generation AS generation,
+       c.updated_at AS published_at,
        r.source_commit,
        (SELECT count(*)::int FROM content_nodes n
          WHERE n.tenant_id = c.tenant_id AND n.generation = c.active_generation) AS nodes
@@ -47,7 +54,7 @@ export async function readPublished(
 ): Promise<PublishedGeneration | null> {
   const r = await client.query(PUBLISHED_SQL, [instance.tenantId, instance.corpusId]);
   const row = r.rows[0] as
-    | { generation: unknown; source_commit: string | null; nodes: unknown }
+    | { generation: unknown; published_at: Date; source_commit: string | null; nodes: unknown }
     | undefined;
   const generation = Number(row?.generation ?? 0);
   if (row === undefined || generation === 0) return null;
@@ -55,6 +62,7 @@ export async function readPublished(
     generation,
     nodes: Number(row.nodes ?? 0),
     sourceCommit: row.source_commit ?? "unspecified",
+    publishedAt: new Date(row.published_at).toISOString(),
   };
 }
 

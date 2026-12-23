@@ -61,20 +61,6 @@ export function siteVersion(root: string): string | null {
   return version !== undefined && isVersion(version) ? version : null;
 }
 
-/** What a text file of the template is; the site's icon has no diff to review. */
-const SITE_TEXT_EXTENSIONS = new Set([
-  ".ts",
-  ".tsx",
-  ".mjs",
-  ".js",
-  ".json",
-  ".css",
-  ".md",
-  ".yaml",
-  ".yml",
-  ".txt",
-]);
-
 /** Every text file of a template's site, as `ksor init` would have written it here. */
 function renderedSite(
   templatesDir: string,
@@ -91,11 +77,17 @@ function renderedSite(
       const abs = path.join(dir, entry.name);
       const child = `${rel}/${entry.name}`;
       if (entry.isDirectory()) walk(abs, child);
-      else if (SITE_TEXT_EXTENSIONS.has(path.extname(entry.name))) {
+      else {
+        const bytes = readFileSync(abs);
+        // The site's icon has no diff to review. Asked of the bytes, not of a
+        // list of extensions: a list left `public-env.d.mts` out of every
+        // upgrade, silently (found by scripts/upgrade-acceptance.mjs).
+        if (bytes.includes(0)) continue;
         out.set(
           child,
           applyProse(
-            readFileSync(abs, "utf8")
+            bytes
+              .toString("utf8")
               .replaceAll("KSOR-STAMP-NAME", stamps.name)
               .replaceAll("KSOR-STAMP-VERSION", stamps.version),
             manager,

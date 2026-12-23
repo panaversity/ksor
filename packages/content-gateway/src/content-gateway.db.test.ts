@@ -750,6 +750,7 @@ Answer ONLY from this record. Abstention is a correct answer.
       auth: string;
       corpus_id: string;
       generation: string;
+      published_at: string | null;
     };
     expect(health.abstain_gate).toContain(`floor ${floor}`);
     expect(health.auth).toBe("disabled");
@@ -757,6 +758,13 @@ Answer ONLY from this record. Abstention is a correct answer.
     // What is being SERVED: the generation, its rows, and the commit the run
     // row recorded — the fixture's two documents in generation 1.
     expect(health.generation).toBe("1 · 2 nodes · source fixture");
+    // …and WHEN that became what is served: the pointer's own instant, so a
+    // monitor can tell a publish that stopped happening from a quiet record.
+    const pointer = await pool.query<{ at: Date }>(
+      "SELECT updated_at AS at FROM corpora WHERE tenant_id = $1",
+      [TENANT],
+    );
+    expect(health.published_at).toBe(pointer.rows[0]?.at.toISOString());
     expect((await fetch(`http://127.0.0.1:${port}/ready`)).status).toBe(200);
 
     // A CHUNKED POST must work through harden's buffered replay seam — the
@@ -921,9 +929,11 @@ Answer ONLY from this record.
       );
       const health = (await (await fetch(`http://127.0.0.1:${emptyPort}/health`)).json()) as {
         generation: string;
+        published_at: string | null;
         boot_checks: string;
       };
       expect(health.boot_checks).toBe("passed");
+      expect(health.published_at, "nothing published has no publish time").toBeNull();
       expect(health.generation).toBe("NONE — nothing published; run npm run refresh");
 
       // …and a publish AFTER boot reaches /health with no restart, which is the

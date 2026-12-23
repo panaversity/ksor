@@ -139,22 +139,10 @@ const NODE_INSERT_PREFIX =
   " corpus_id, audience, doc_status, owner, superseded_by," +
   " sources, verified, generated, approval, deprecated, effective_from, stale_after, trust_tier)" +
   " VALUES ";
-/** One entry per column above; a cast where the driver's text form needs one. */
-const NODE_CASTS = [
-  "::uuid",
-  ...["", "", ""],
-  "::uuid",
-  ...["", "", "", "", "::text[]", "::int", "", ""],
-  "::text[]",
-  ...["", "", ""],
-  ...["::jsonb", "::jsonb", "::jsonb", "::jsonb", "::jsonb"],
-  ...["::timestamptz", "::timestamptz", "::smallint"],
-] as const;
 
 const SOURCE_INSERT_PREFIX =
   "INSERT INTO sources (tenant_id, generation, source_id, node_id, title, origin_path," +
   " content_hash, embedding_model, chunk_policy, source_commit, frontmatter) VALUES ";
-const SOURCE_CASTS = ["", "", "", "::uuid", "", "", "", "", "", "", ""] as const;
 
 /** Far under Postgres's 65535 bind parameters for either table. */
 const DOCUMENT_ROWS_PER_STATEMENT = 200;
@@ -167,14 +155,13 @@ const DOCUMENT_ROWS_PER_STATEMENT = 200;
 async function insertRows(
   client: pg.PoolClient,
   prefix: string,
-  casts: readonly string[],
   rows: readonly (readonly unknown[])[],
 ): Promise<void> {
   for (let i = 0; i < rows.length; i += DOCUMENT_ROWS_PER_STATEMENT) {
     const slice = rows.slice(i, i + DOCUMENT_ROWS_PER_STATEMENT);
     const groups = slice.map(
-      (_, row) =>
-        `(${casts.map((cast, col) => `$${row * casts.length + col + 1}${cast}`).join(", ")})`,
+      (values, row) =>
+        `(${values.map((_, col) => `$${row * values.length + col + 1}`).join(", ")})`,
     );
     await client.query(prefix + groups.join(", "), slice.flat());
   }
@@ -246,7 +233,7 @@ export async function buildDocuments(
     ]);
     nodeIds.set(n.stable_id, nodeId);
   }
-  await insertRows(client, NODE_INSERT_PREFIX, NODE_CASTS, nodeRows);
+  await insertRows(client, NODE_INSERT_PREFIX, nodeRows);
 
   const titles = new Map(manifest.nodes.map((n) => [n.stable_id, n.title]));
   const treeRoot = resolve(opts.treeRoot);
@@ -300,7 +287,7 @@ export async function buildDocuments(
     ]);
     bodies.push([sid, body]);
   }
-  await insertRows(client, SOURCE_INSERT_PREFIX, SOURCE_CASTS, sourceRows);
+  await insertRows(client, SOURCE_INSERT_PREFIX, sourceRows);
   return { nodes: nodeIds.size, bodies };
 }
 

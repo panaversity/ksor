@@ -33,6 +33,9 @@ const NOW = (
   }
 ).version;
 
+/** One extension nobody thought to list was one file no upgrade ever brought. */
+const NEW_FILES = ["lib/public-env.mjs", "lib/public-env.d.mts", "components/diagram.tsx"];
+
 let work: string;
 let registry: Server;
 let registryUrl = "";
@@ -57,7 +60,7 @@ function oldSite(dir: string): void {
   put(dir, "lib/identity.ts", "// the old identity\n");
   put(dir, "lib/people-rule.ts", "// the old people rule\n");
   put(dir, "lib/gone.ts", "// ksor used to ship this\n");
-  rmSync(path.join(dir, "lib/public-env.mjs"));
+  for (const added of NEW_FILES) rmSync(path.join(dir, added));
   put(
     dir,
     "package.json",
@@ -220,7 +223,10 @@ describe("updating a site its owner has changed", () => {
     expect(at("lib/identity.ts"), "both, together: marked").toMatch(
       new RegExp(`^<<<<<<< yours\\n// their identity\\n=======[\\s\\S]*>>>>>>> ksor ${NOW}`),
     );
-    expect(at("lib/public-env.mjs"), "new in ksor: added").toBe(ours("lib/public-env.mjs"));
+    for (const added of NEW_FILES) {
+      expect(existsSync(path.join(root, "system/site", added)), `new in ksor: ${added}`).toBe(true);
+    }
+    expect(at("lib/public-env.mjs")).toBe(ours("lib/public-env.mjs"));
     expect(existsSync(path.join(root, "system/site/lib/people-rule.ts")), "deleted stays so").toBe(
       false,
     );

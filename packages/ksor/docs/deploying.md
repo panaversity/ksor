@@ -655,6 +655,7 @@ Check which one you got. `/health` says so plainly:
 {
   "corpus_id": "book",
   "generation": "1 · 81 nodes · source 3807493d3f2f1b4c2e6b0a9d8c7f6e5d4c3b2a10",
+  "published_at": "2026-12-23T07:32:15.412Z",
   "abstain_gate": "OFF — no floor calibrated; out-of-corpus questions will be answered, not refused",
   "embedding_space": "gemini-embedding-001/d1536 ok",
   "auth": "disabled"
@@ -666,6 +667,14 @@ Check which one you got. `/health` says so plainly:
 pnpm refresh` on a record that was provisioned and never ingested, which is
 where skipping the publish step leaves it — and it is re-read on every
 readiness probe, so a `refresh` after boot shows here without a restart.
+
+**To notice a publish that has stopped working,** have your monitor compare the
+`source` commit with the newest commit on `main`. The daily job publishes that
+commit, so a difference older than a day means publishing is failing.
+`published_at` says since when: the moment this version went live, by a publish
+or a rollback, and `null` when nothing is published. An old time on its own is
+not a fault, because a record nobody commits to is not published again. With
+sign-in on, `/health` needs a bearer token, like `/mcp`.
 
 ## What a cold start costs
 

@@ -231,6 +231,18 @@ is bounded by the provider's throughput rather than by anything ksor does.
 minutes** against a remote Postgres on a first, cold ingest with nothing to
 carry forward. Not re-measured since.
 
+**To estimate yours,** count the words. A passage holds about 170 of them, and a
+first publish embeds two or three passages a second. A record of 1.3 million words
+in 723 documents made 7,820 passages, so expect about an hour. The provider's
+bill is about one and a half tokens a word at its price for embedding: two million
+tokens there, about $0.30 at Google's published price for `gemini-embedding-001`
+($0.15 a million, read 2026-12-23). A provider's rate limit can make it slower,
+and an interrupted run continues from where it stopped.
+
+**Later publishes are quick**, because only edited text is embedded. On that same
+record, with the database on the same machine (2026-12-23): 11 seconds when
+nothing changed, 36 when a new commit carried every passage forward.
+
 Compare that with the request timeouts of the platforms people reach for first:
 a serverless function caps out in the region of 300–800 seconds depending on
 plan. Ingest is **an order of magnitude past that**, so it cannot be a route, a
@@ -274,6 +286,23 @@ tables.
 - **A first publish can be long** (above). GitHub stops a job after six hours, so
   run the first one from your machine if the record is very large.
 
+**To publish after another workflow** — one that deploys the site, or that
+approves documents again and pushes the result — replace `push:` in that file
+with the trigger written there as a comment, and name your workflow in it:
+
+```yaml
+workflow_run:
+  workflows: ["Deploy the site"] # that workflow's `name:`, exactly
+  types: [completed]
+  branches: [main]
+```
+
+The job then runs when that workflow finishes, and only if it succeeded. It still
+publishes the tip of `main`, so it picks up a commit that workflow pushed. A push
+made with the built-in `GITHUB_TOKEN` starts no other workflow, so `push:` would
+have missed it. GitHub reads this trigger from the default branch alone: merge the
+change before you test it.
+
 GitHub pauses scheduled jobs in a public repository after 60 days without
 activity, and says so by email.
 
@@ -298,8 +327,8 @@ what the shipped job keeps:
 - **`main` as it is now**, never an older commit, which could put a withdrawn
   document back.
 - **One run at a time.**
-- **Hours, not minutes,** for a first publish of a large record. Later ones
-  embed only what changed.
+- **Enough time** for a first publish: about an hour for 8,000 passages (above).
+  Later ones embed only what changed.
 - **The two keys as the platform's secrets**, never in the repository.
 
 On Cloudflare, a Worker cannot do this alone: it has no git and no long-running

@@ -255,6 +255,21 @@ jobs:
       # build the static site (issue #28).
       - run: node scripts/manager-acceptance.mjs ${{ matrix.manager }}
 
+  upgrade-acceptance:
+    name: Upgrade acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+      # A project on an old release, with its owner's changes to the site, taken
+      # through docs/upgrading.md and then BUILT: the merge has its own suite,
+      # and this is what says the merged site compiles.
+      - run: node scripts/upgrade-acceptance.mjs
+
   container:
     name: Container acceptance (no vendor)
     runs-on: ubuntu-latest
