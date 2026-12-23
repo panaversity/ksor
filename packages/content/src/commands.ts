@@ -387,8 +387,11 @@ async function withPool<T>(dsn: string, op: (pool: pg.Pool) => Promise<T>): Prom
   } catch (exc) {
     // A read keeps the driver's words to itself, because a server's log is read
     // by people the record is not for. This is the operator's own terminal, so
-    // ask once more, and let the driver say what is missing.
-    if (exc instanceof ContentStoreError) await pool.query("SELECT 'schema_meta'::regclass");
+    // ask once more, and let the driver say what is missing. Only for the
+    // general error: one with a class of its own already says what is wrong.
+    if (exc instanceof ContentStoreError && exc.constructor === ContentStoreError) {
+      await pool.query("SELECT 'schema_meta'::regclass");
+    }
     throw exc;
   } finally {
     await pool.end();
