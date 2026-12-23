@@ -55,8 +55,8 @@ export function checkRollbackActor(
   if (may.includes(actor)) return null;
   return {
     slug: "ksor-rollback-unauthorised",
-    why: `.ksor/governance.yaml does not let \`${actor}\` do this. It names who may: ${may.join(", ")}`,
-    fix: "have one of them decide it, or add this one to `takedown_authorities` in a reviewed change",
+    why: `.ksor/governance.yaml does not let \`${actor}\` do this. ${may.length === 0 ? "It names nobody who may: a team cannot act" : `It names who may: ${may.join(", ")}`}`,
+    fix: `${may.length === 0 ? "" : "have one of them decide it, or "}add this one to \`takedown_authorities\` in a reviewed change`,
   };
 }
 

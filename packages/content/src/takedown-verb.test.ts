@@ -7,13 +7,14 @@
 
 import { describe, expect, it } from "vitest";
 
-import type { Denial, TreeShape } from "./record/ledger.js";
+import { parseLedger, type Denial, type TreeShape } from "./record/ledger.js";
 import { parsePolicy, type Policy } from "./record/policy.js";
 import {
   authorizeActor,
   buildAhead,
   checkActorNamed,
   checkMovedTarget,
+  checkNotLifted,
   decideExpected,
   decideRowStep,
   planTakedown,
@@ -447,6 +448,32 @@ describe("a denial of an address its page has left", () => {
     const left = deny("knowledge/policies/refunds");
     expect(!left.ok && left.refusal.slug).toBe("ksor-takedown-moved");
     expect(deny("knowledge/policies/gone")).toMatchObject({ ok: true, expected: "removed" });
+  });
+});
+
+describe("lifting an entry somebody lifted already", () => {
+  const T = "2026-12-01T00:00:00Z";
+  const entry = (id: string, rest: string): string =>
+    `- { id: ${id}, by: "human:ciso", at: "${T}", ${rest} }\n`;
+  const denial = (id: string): string =>
+    entry(id, 'stable_id: "knowledge/pay", scope: node, expected: present, reason: "wrong"');
+  const refusal = (text: string): ReturnType<typeof checkNotLifted> => {
+    const parsed = parseLedger(text, ".ksor/takedowns.yaml");
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.refusals));
+    const first = parsed.ledger.entries.find((e): e is Denial => e.kind === "denial")!;
+    return checkNotLifted(first, parsed.ledger);
+  };
+  const lifted = denial("first") + entry("lift", "revokes: first");
+
+  it("points at a server that has not heard of the lift", () => {
+    expect(refusal(denial("first"))).toBeNull();
+    expect(refusal(lifted)?.fix).toContain("ksor takedown --apply");
+  });
+
+  it("names the entry that withdraws the page now, and blames no server", () => {
+    const fix = refusal(lifted + denial("second"))?.fix;
+    expect(fix).toContain("ksor takedown --actor <who> --revoke second");
+    expect(fix, "the server withholds it because it should").not.toContain("--apply");
   });
 });
 

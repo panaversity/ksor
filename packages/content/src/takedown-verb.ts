@@ -15,6 +15,7 @@ import { howToSet } from "./lib/next-command.js";
 import { isIndividualActor } from "./record/actor.js";
 import {
   denies,
+  inForce,
   RECORD_ROOT_DENIAL,
   targetPresent,
   type Denial,
@@ -338,12 +339,17 @@ function closest(id: string, ids: Iterable<string>): string[] {
 export function checkNotLifted(target: Denial, ledger: Ledger): VerbRefusal | null {
   const lift = ledger.entries.find((e) => e.kind === "revocation" && e.revokes === target.id);
   if (lift === undefined) return null;
+  const id = target.stableId.slice(BUNDLE.length).replace(/#section$/, "");
+  // The page may be withdrawn all the same, and then this is the wrong entry to lift.
+  const others = inForce(ledger).filter((d) => denies([d], id));
   return {
     slug: "ksor-takedown-already-lifted",
     why: `${lift.by} lifted it on ${lift.at} (entry \`${lift.id}\`), so there is nothing left to lift — nothing was written`,
     fix:
-      "`ksor takedown --list` shows what is still withdrawn" +
-      `\n       if the server still withholds ${target.stableId}, it has not heard of the lift: ksor takedown --apply`,
+      others.length > 0
+        ? `${target.stableId} is still withdrawn, by another entry. To lift that one: ${others.map((d) => `ksor takedown --actor <who> --revoke ${d.id}`).join("\n       ")}`
+        : "`ksor takedown --list` shows what is still withdrawn" +
+          `\n       if the server still withholds ${target.stableId}, it has not heard of the lift: ksor takedown --apply`,
   };
 }
 
