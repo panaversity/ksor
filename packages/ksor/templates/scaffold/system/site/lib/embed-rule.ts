@@ -94,7 +94,7 @@ export function publicSimPath(recordRelative: string): string {
 export function matchEmbed(url: string, title: string | undefined): EmbedMatch | null {
   if (title !== EMBED_TITLE) return null;
 
-  // A sim carried IN the record. Same origin, so no third party learns
+  // A sim carried IN the record. Served from here, so no third party learns
   // anything, it works offline, and no host can refuse to be framed — which
   // is not hypothetical: every sim this was first built for answers
   // `x-frame-options: SAMEORIGIN`, so a cross-origin frame to them can never

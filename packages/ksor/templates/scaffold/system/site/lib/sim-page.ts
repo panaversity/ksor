@@ -72,6 +72,12 @@ const SCRIPT = `
     let answered;
     let height = 0;
 
+    /** Throws when another site holds this page: that site chooses what is in the frame, so nothing is kept there. */
+    function storeOf(store) {
+      if (framed) parent.document;
+      return self[store];
+    }
+
     /** At its own address always; only the part after the path is the page's to change. */
     function show(rest) {
       frame = document.createElement("iframe");
@@ -93,9 +99,9 @@ const SCRIPT = `
         if (framed) box.style.cssText = "position:relative;height:" + height + "px";
       } else if (stores.includes(about) && typeof value === "string" && value.length <= ${KEEP_LIMIT}) {
         try {
-          self[about].setItem(place, value);
+          storeOf(about).setItem(place, value);
         } catch {
-          // A full or blocked store: the page keeps it for as long as it is open.
+          // A full store, or none to be had: the page keeps it for as long as it is open.
         }
       }
     }
@@ -109,7 +115,7 @@ const SCRIPT = `
       answered = true;
       const kept = stores.map((store) => {
         try {
-          return self[store].getItem(place);
+          return storeOf(store).getItem(place);
         } catch {
           return null;
         }

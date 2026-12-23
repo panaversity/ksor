@@ -33,6 +33,13 @@ describe("simPage", () => {
     expect(page).not.toMatch(/<(?:p|b|!--)/);
   });
 
+  it("shows it in a frame with no origin, which cannot move the reader's tab by itself", () => {
+    const sandbox = /setAttribute\("sandbox", "([^"]*)"\)/.exec(simPage(AUTHOR))?.[1]?.split(" ");
+    expect(sandbox).toContain("allow-scripts");
+    expect(sandbox).not.toContain("allow-same-origin");
+    expect(sandbox).not.toContain("allow-top-navigation");
+  });
+
   it("keeps the author's title, as text", () => {
     expect(simPage(AUTHOR)).toContain('<title>Goal & "loop" &lt;b></title>');
     expect(simPage("<p>no title</p>")).toContain("<title></title>");
