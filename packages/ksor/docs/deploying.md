@@ -631,9 +631,7 @@ This adds a staff site to [Your own server](#your-own-server), for a group you n
 - **It covers the website only.** Do not put a staff agent server behind it: that one needs
   sign-in ([authorization.md](./authorization.md)).
 
-Pages that only some signed-in readers can open, on one site and by name, are
-[a proposal](https://github.com/panaversity/ksor/blob/main/specs/ksor/private-pages/spec.md).
-They are not built.
+Pages that only some signed-in readers can open, on one site and by name, are not built.
 
 ### "Different readers see different documents, decided per request"
 
