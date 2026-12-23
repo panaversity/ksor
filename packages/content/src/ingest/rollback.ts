@@ -18,7 +18,7 @@ import type pg from "pg";
 import { runIngest, runRead } from "../db.js";
 import { assertGovernanceServable } from "../governance-gate.js";
 import type { ContentInstance } from "../instance.js";
-import { DENIED_CTE } from "../lib/takedown.js";
+import { DENIED_CTE, liftedSince } from "../lib/takedown.js";
 import { actorKind } from "../record/actor.js";
 import { denies } from "../record/ledger.js";
 import { bodyWithoutNotes, yamlWithoutNotes } from "../record/notes.js";
@@ -243,9 +243,9 @@ export async function planRollback(
     );
     const lifts = (
       await client.query<{ stable_id: string; scope: "node" | "subtree" }>(
-        "SELECT stable_id, scope FROM takedown_denylist" +
-          " WHERE tenant_id = $1 AND corpus_id = $2 AND revoked_at > $3::timestamptz",
-        [...key, run.rows[0]?.started_at ?? null],
+        "SELECT d.stable_id, d.scope FROM takedown_denylist d" +
+          ` WHERE d.tenant_id = $1 AND d.corpus_id = $2 AND ${liftedSince("d", "$3")}`,
+        [...key, to],
       )
     ).rows.map((r) => ({ stableId: r.stable_id, scope: r.scope }));
     const widened = both.filter((d) => widens(d.old, d.current)).map((d) => d.id);

@@ -716,6 +716,22 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       await w.tellsNothing();
     });
 
+    // A lift is dated when it is written. A version may go out before the pull
+    // request that holds it is merged, and that one still has the withdrawn text.
+    it("nor when the lift was written before that version went out", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() }, denial(OLD));
+      const lift =
+        `- id: "2026-08-22T10:00:00Z-aaaaaa"\n  revokes: "2026-08-22T09:00:00Z-aaaaaa"\n` +
+        `  by: "human:ciso"\n  at: "2026-08-22T10:00:00Z"\n  reason: "rewritten"\n`;
+      await w.publish({ "policies/refunds.md": page({ body: rewritten }) }, denial(OLD) + lift);
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(1);
+      expect(r.text).toContain("ksor-rollback-widens");
+      expect(r.text).toContain(`the withdrawal of ${OLD} was lifted`);
+      expect(await w.active()).toBe(2);
+    });
+
     it("allows one when the lift was for the text itself", async () => {
       const w = await world();
       await w.publish({ "policies/refunds.md": page() });

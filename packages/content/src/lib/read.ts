@@ -24,8 +24,9 @@ import {
   governanceFromRow,
   type NodeGovernance,
 } from "./search.js";
-import { DENIED_CTE, deniedCte, DENY } from "./takedown.js";
+import { DENIED_CTE, deniedCte, DENY, liftedSince } from "./takedown.js";
 import { type DocumentChunk } from "./windowing.js";
+import { publishedBlock } from "../record/private-keys.js";
 
 const GEN = `
 g AS (
@@ -81,6 +82,27 @@ ${admittedCte("admitted_live", "live", "denied_live")}`;
 const ADMITTED_LIVE = admitted("now", "admitted_live");
 
 /**
+ * And an older version never gives back a text that was taken away since. The
+ * document at the address does not say so: a denial is often lifted for the text
+ * that took the place of the withdrawn one, and a page that moved leaves its
+ * address to another. So no text from a version published without that lift, and
+ * none whose words are now only where this caller may not read them.
+ */
+function notTakenBack(alias: string): string {
+  return `(${alias}.generation = live.gen OR (NOT EXISTS (
+      SELECT 1 FROM takedown_denylist d
+       WHERE d.tenant_id = $1 AND d.corpus_id = $2 AND ${liftedSince("d", `${alias}.generation`)}
+         AND (d.stable_id = ${alias}.stable_id
+              OR (d.scope = 'subtree' AND starts_with(
+                    ${alias}.stable_id, regexp_replace(d.stable_id, '#section$', '/')))))
+    AND (SELECT bool_or(${admitted("today", "admitted_live")})
+           FROM sources was
+           JOIN sources today ON today.tenant_id = $1 AND today.generation = live.gen
+                             AND today.content_hash = was.content_hash
+          WHERE was.tenant_id = $1 AND was.node_id = ${alias}.node_id) IS NOT FALSE))`;
+}
+
+/**
  * The governance a read carries out, taken from the LIVE row (`now`) and never
  * from the pinned one — the same reasoning as the admission above. A pin exists
  * so a citation keeps resolving to the same bytes; it must not also freeze the
@@ -125,6 +147,7 @@ JOIN live ON TRUE
 JOIN content_nodes now ON now.tenant_id = $1 AND now.generation = live.gen
                       AND now.stable_id = self.stable_id
 WHERE n.slug = $4 AND ${DENY} AND ${ADMITTED_LIVE} AND ${rowAdmits("self")}
+  AND ${notTakenBack("self")}
 ORDER BY n.path`;
 
 /**
@@ -143,7 +166,7 @@ JOIN live ON TRUE
 JOIN content_nodes now ON now.tenant_id = $1 AND now.generation = live.gen
                       AND now.stable_id = n.stable_id
 WHERE n.tenant_id = $1 AND n.stable_id = $4 AND n.status = 'published' AND ${DENY}
-  AND ${ADMITTED_LIVE} AND ${rowAdmits("n")}`;
+  AND ${ADMITTED_LIVE} AND ${rowAdmits("n")} AND ${notTakenBack("n")}`;
 
 /**
  * The document that was once at $4 (`ksor.moved_from`), by its FULL old
@@ -182,7 +205,9 @@ WHERE c.tenant_id = $1 AND s.node_id = $4 AND s.modality = 'prose'
 ORDER BY c.source_id, c.ordinal`;
 
 /**
- * The document's frontmatter, byte-exact as it was published.
+ * The document's frontmatter, byte-exact as it was published, and the keys the
+ * record keeps private today when that was an older version. NULL is an active
+ * version from before those were stored, which cannot say.
  *
  * Its own statement rather than a column on DOCUMENT_CHUNKS_SQL: that query
  * returns one row per chunk, and a document with a hundred chunks would carry
@@ -196,9 +221,14 @@ ORDER BY c.source_id, c.ordinal`;
  */
 export const DOCUMENT_FRONTMATTER_SQL: string = `
 WITH ${GEN}
-SELECT s.frontmatter
+SELECT s.frontmatter,
+       CASE WHEN g.gen = live.gen THEN '[]'::jsonb
+            ELSE (SELECT run.policy -> 'private_keys' FROM ingestion_runs run
+                   WHERE run.tenant_id = $1 AND run.corpus_id = $2 AND run.generation = live.gen)
+       END
 FROM sources s
 JOIN g ON s.generation = g.gen
+JOIN live ON TRUE
 WHERE s.tenant_id = $1 AND s.node_id = $4 AND s.modality = 'prose'
 ORDER BY s.source_id
 LIMIT 1`;
@@ -472,7 +502,7 @@ export async function documentBody(
   client: pg.PoolClient,
   scope: ReadScope,
   nodeId: string,
-): Promise<[DocumentChunk[], string | null]> {
+): Promise<[DocumentChunk[], DocumentFrontmatter]> {
   if (!isPipelined(client)) {
     return [
       await documentChunks(client, scope, nodeId),
@@ -501,18 +531,29 @@ export async function documentChunks(
   }));
 }
 
-/** The document's frontmatter block, or null when the file carried none. */
+export interface DocumentFrontmatter {
+  /** Null when the file carried none. */
+  readonly block: string | null;
+  /** Published with a key the record keeps private today. */
+  readonly exposes: boolean;
+}
+
 export async function documentFrontmatter(
   client: pg.PoolClient,
   scope: ReadScope,
   nodeId: string,
-): Promise<string | null> {
+): Promise<DocumentFrontmatter> {
   const result = await arrayQuery(client, {
     text: DOCUMENT_FRONTMATTER_SQL,
     values: [scope.tenantId, scope.corpusId, scope.pinnedGeneration, nodeId],
   });
-  const value = result.rows[0]?.[0];
-  return value === undefined || value === null ? null : String(value);
+  const [value, keys] = (result.rows[0] ?? []) as readonly unknown[];
+  if (value === undefined || value === null) return { block: null, exposes: false };
+  const block = String(value);
+  return {
+    block,
+    exposes: !Array.isArray(keys) || publishedBlock(block, keys.map(String)) !== block,
+  };
 }
 
 /**

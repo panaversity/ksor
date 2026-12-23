@@ -89,3 +89,16 @@ export const DENIED_CTE: string = deniedCte("denied", "g");
  * against the same set: `<alias>.node_id NOT IN (SELECT node_id FROM denied)`.
  */
 export const DENY = `n.node_id NOT IN (SELECT node_id FROM denied)`;
+
+/**
+ * True of a denial `d` that was lifted, for a generation published without that
+ * lift in its ledger: the text there may be the one that was withdrawn. Asked by
+ * entry and not by date, because an entry is dated when it is written, and
+ * another version may go out before it is merged.
+ */
+export function liftedSince(d: string, gen: string): string {
+  return `${d}.revoked_at IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM ingestion_runs run
+     WHERE run.tenant_id = ${d}.tenant_id AND run.corpus_id = ${d}.corpus_id
+       AND run.generation = ${gen} AND ${d}.revoked_ledger_id = ANY(run.ledger_ids))`;
+}

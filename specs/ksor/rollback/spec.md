@@ -48,9 +48,11 @@ one. A page moved twice whose `moved_from` still names only the first address is
 followed too: both generations say who was at that address. The refusal also
 covers a text that was withdrawn, then replaced, and its denial lifted: the lift
 was for the text that took its place, and only the older generation holds the
-one that was withdrawn. It does not cover one still served, which the lift was
-for. What it cannot catch is a page that was moved without `moved_from`,
-narrowed AND edited, because then nothing says the two are one page.
+one that was withdrawn. What counts is whether the older generation was published
+with that lift in its ledger, not the date written on it. It does not cover one
+still served, which the lift was for. What it cannot catch is a page that was
+moved without `moved_from`, narrowed AND edited, because then nothing says the
+two are one page.
 
 The door's own governance checks also run on the older generation first, so a
 rollback cannot select one `ksor serve` would refuse to start on. A publish that
