@@ -571,7 +571,7 @@ ZZPENDINGBODYZZ.
     }, 240_000);
 
     it("sub-path hosting: a KSOR_BASE_PATH build prefixes llms.txt and page links", () => {
-      const result = buildScaffold(project, { KSOR_BASE_PATH: "/repo" });
+      const result = buildScaffold(project, { KSOR_BASE_PATH: "repo/" });
       expect(
         result.status,
         (result.stderr ?? String(result.error ?? "spawn failed")).slice(-2000),
@@ -581,6 +581,8 @@ ZZPENDINGBODYZZ.
       expect(llms).not.toContain("](/docs/");
       const home = readFileSync(path.join(outDir, "index.html"), "utf8");
       expect(home, "rendered links must carry the base path").toContain("/repo/docs/");
+      // GitHub Pages drops every folder that starts with _ unless this is there.
+      expect(existsSync(path.join(outDir, ".nojekyll"))).toBe(true);
     }, 300_000);
   },
 );
