@@ -435,13 +435,13 @@ export function parseConcept(path: string, frontmatter: Record<string, unknown>)
       refuse(
         "ksor-stable-unapproved",
         "a `stable` concept must carry `ksor.approval: { by, at }` — the authority decision to publish",
-        "record the approval an authorised actor gave, or keep `status: draft`",
+        `have someone the policy names approve it, then run \`ksor approve ${path} --by <actor>\`, or keep \`status: draft\``,
       );
     } else if (generatedAt !== null && generatedAt > parseInstant(fm.ksor.approval.at)!) {
       refuse(
         "ksor-generated-after-approval",
         "`generated.at` is after `ksor.approval.at` — the approved text is not the text that was generated (R23)",
-        "re-approve in the same reviewed change, or fall back to `status: draft`",
+        `have the new text approved, then run \`ksor approve ${path} --by <actor>\`, or fall back to \`status: draft\``,
       );
     }
   }

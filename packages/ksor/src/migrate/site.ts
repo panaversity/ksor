@@ -47,6 +47,12 @@ export function isVersion(value: string): boolean {
 }
 
 const SITE = "system/site";
+/**
+ * Not part of the site, and offered with it: `--write-site` is the one flag an
+ * owner is told to pass on every upgrade, and an older project has no other way
+ * to learn that Claude Code can ask before it approves (decision 48).
+ */
+const GUARD = ".claude/settings.json";
 
 /**
  * The version the site itself says it is at. Asked before `instance.md`, whose
@@ -61,7 +67,7 @@ export function siteVersion(root: string): string | null {
   return version !== undefined && isVersion(version) ? version : null;
 }
 
-/** Every text file of a template's site, as `ksor init` would have written it here. */
+/** Every text file of a template's site, and the guard, as `ksor init` would write them here. */
 function renderedSite(
   templatesDir: string,
   stamps: Stamps,
@@ -98,6 +104,8 @@ function renderedSite(
   };
   const from = path.join(templatesDir, ...SITE.split("/"));
   if (existsSync(from)) walk(from, SITE);
+  const guard = path.join(templatesDir, ...GUARD.split("/"));
+  if (existsSync(guard)) out.set(GUARD, readFileSync(guard, "utf8"));
   return out;
 }
 
@@ -242,8 +250,9 @@ function replacedVersions(before: string, base: string, after: string): string[]
 }
 
 /**
- * What to change in `system/site`. The set is WALKED, not listed, so a file
- * added to the template later is offered without anyone remembering to.
+ * What to change in `system/site`, and the guard beside it. The site is WALKED,
+ * not listed, so a file added to the template later is offered without anyone
+ * remembering to.
  *
  * With no `base` — nothing in the project says which ksor it came from — every
  * file is offered whole and the summary says why.
@@ -274,6 +283,8 @@ export function siteUpdate(
   for (const [child, ours] of now) {
     const target = path.join(root, child);
     const before = existsSync(target) ? readFileSync(target, "utf8") : null;
+    // One the owner has is theirs whatever is in it: never merged, never updated.
+    if (child === GUARD && before !== null) continue;
     const was = then?.get(child) ?? null;
     const offer = (after: string, as: keyof typeof did): void => {
       if (after === before) return;

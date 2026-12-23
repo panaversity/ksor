@@ -67,6 +67,7 @@ const REQUIRED_IN_TARBALL = [
   "templates/scaffold/system/site/package.json",
   "templates/scaffold/.agents/skills/format-checker/check.mjs",
   "templates/scaffold/.claude/skills/format-checker/check.mjs",
+  "templates/scaffold/.claude/settings.json",
   "templates/scaffold/.github/workflows/validate.yml",
   "templates/scaffold/.github/workflows/publish.yml",
   "templates/scaffold/.github/dependabot.yml",

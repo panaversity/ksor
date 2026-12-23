@@ -2,7 +2,7 @@
 name: add-sources
 description: Turn what the owner has into governed knowledge in knowledge/ — a document, a page, pasted text, notes, or something nobody ever wrote down that they tell you. Use when the owner shares material to add, says "add this to the knowledge base", asks how to get existing content in, or wants to write down what they know from memory with no source to hand. Not for editing the site.
 metadata:
-  version: "2.0.1"
+  version: "2.0.2"
 ---
 
 # Add sources
@@ -129,8 +129,9 @@ the PDF never mentions. So the person step runs EVERY time, after the file:
   and it is theirs to say whether you met it.
 - **Then ask them to approve it — and write down what they said.** A draft
   reaches no machine surface: no `llms.txt`, no `/md/` twin, nothing for an
-  agent to cite. Until the owner says "approved" and you record
-  `ksor.approval: { by: <their handle>, at: <now> }` with `status: stable`,
-  the record still publishes nothing of theirs. Never record an approval
-  nobody gave.
+  agent to cite. When the owner says "approved", run
+  `pnpm exec ksor approve <file> --by <their handle>`: it writes
+  `status: stable` and the approval, and until then the record publishes
+  nothing of theirs. Never record an approval nobody gave, and never type
+  `ksor.approval` in yourself.
 - Commit the documents, the indexes and the lock together.

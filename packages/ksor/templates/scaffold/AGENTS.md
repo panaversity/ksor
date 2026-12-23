@@ -104,7 +104,7 @@ say how to fix it.
   `ksor.approval: { by, at }` by an actor the policy authorises. `generated.at`
   dates the TEXT, and is no later than the approval: edit a stable document's
   body and `ksor build` and `ksor ingest` refuse `ksor-generated-stale` until the
-  stamp moves past the edit and the owner approves again.
+  owner approves it again (`ksor approve`, below, moves both dates).
 - **`deprecated`** carries `ksor.deprecated: { by, at }` and usually
   `ksor.superseded_by: <id>`, a stable document every reader of this one may
   read. A replaced document is deprecated, never deleted.
@@ -163,6 +163,10 @@ look fuller. Ask, and when they say yes, write down what they said:
 pnpm exec ksor approve knowledge/policies/refunds.md --by human:<owner>
 ```
 
+Always through the command: never type `ksor.approval` into a document. Started
+in this folder, Claude Code asks the owner before it runs this, `ksor takedown`
+or `ksor rollback --apply` (`.claude/settings.json`). If they refuse, stop there.
+
 On GitHub a pull request is also built (`Full build`), so an edit to an approved
 document needs its new approval in that same pull request.
 
@@ -207,6 +211,10 @@ pnpm serve       # the MCP server; it never publishes
 - **`GEMINI_API_KEY` is the one step no agent can do.** Ask the owner to create
   it at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) (the
   free tier is enough) and put it in `.env`. Never print a key or commit one.
+- **`.env` holds the owner's keys: never open it.** To save a value, copy
+  `.env.example` to `.env` if there is none, then add a line at the end from the
+  shell: `printf '\n%s\n' 'KSOR_DB_URL=…' >> .env`. The last line for a name is
+  the one that counts.
 - **`.mcp.json` declares two servers for you**, and the owner may delete either.
   `Neon` provisions the database: it acts on the whole Neon ACCOUNT, where it
   can create and delete projects, so show your plan before running anything.

@@ -1923,7 +1923,8 @@ ksor in the loop (`packages/ksor/docs/building.md`).
 
 Write a named person's approval into a document: a draft becomes stable, with
 who approved it and when. It refuses anyone `.ksor/governance.yaml` does not
-name, and it never guesses the name.
+name, and it never guesses the name. In a new project, Claude Code asks you
+before it runs this.
 
 ```bash
 ksor approve knowledge/policies/refunds.md --by human:you

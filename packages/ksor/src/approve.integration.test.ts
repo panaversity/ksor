@@ -106,6 +106,46 @@ describe("ksor approve", () => {
     expect(ksor(root, "build").status).toBe(0);
   });
 
+  // Agents obey a printed fix. One that names the keys gets them typed in by
+  // hand, past the question Claude Code asks before the command (found live).
+  const approved = (by: string, at: string): string =>
+    DRAFT.replace("status: draft", "status: stable").replace(
+      "[public]\n",
+      `[public]\n  approval: { by: "${by}", at: ${at} }\n`,
+    );
+  it.each([
+    ["ksor-stable-unapproved", DRAFT.replace("status: draft", "status: stable")],
+    ["ksor-generated-after-approval", approved("human:kim", "2026-07-01T00:00:00Z")],
+    ["ksor-approver-unauthorised", approved("human:eve", "2026-08-02T00:00:00Z")],
+    ["ksor-generated-stale", approved("human:kim", "2026-08-02T00:00:00Z")],
+  ])("%s is answered by the command it names", (slug, text) => {
+    const root = repo({ "refunds.md": text });
+    if (slug === "ksor-generated-stale") {
+      writeFileSync(path.join(root, DOC), read(root).replace("thirty", "sixty"));
+    }
+    const refused = JSON.parse(ksor(root, "build", "--json").stdout);
+    expect(refused.refusals.map((r: { slug: string }) => r.slug)).toEqual([slug]);
+    expect(refused.refusals[0].fix).toContain(`\`ksor approve ${DOC} --by <actor>\``);
+
+    const r = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(r.status, r.stderr).toBe(0);
+    expect(ksor(root, "build").status).toBe(0);
+  });
+
+  it("clears a stale stamp that was committed, and one that was committed and undone", () => {
+    const text = approved("human:kim", "2026-08-02T00:00:00Z");
+    for (const now of [text.replace("thirty", "sixty"), text]) {
+      const root = repo({ "refunds.md": text });
+      writeFileSync(path.join(root, DOC), text.replace("thirty", "sixty"));
+      git(root, "commit", "-qam", "edit without a new approval");
+      writeFileSync(path.join(root, DOC), now);
+      expect(ksor(root, "build").stderr).toMatch(/^error: ksor-generated-stale/);
+
+      expect(ksor(root, "approve", DOC, "--by", "human:kim").status).toBe(0);
+      expect(ksor(root, "build").status).toBe(0);
+    }
+  });
+
   it("says when the approved text is newer than its review, and so does the build", () => {
     const reviewed = DRAFT.replace(
       "status: draft\n",

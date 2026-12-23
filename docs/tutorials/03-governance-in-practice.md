@@ -195,7 +195,7 @@ ksor build: 1 problem(s) — nothing written:
   knowledge/finance/late-claims.md
     problem: ksor-stable-unapproved
     why: a `stable` concept must carry `ksor.approval: { by, at }` — the authority decision to publish
-    fix: record the approval an authorised actor gave, or keep `status: draft`
+    fix: have someone the policy names approve it, then run `ksor approve knowledge/finance/late-claims.md --by <actor>`, or keep `status: draft`
 ```
 
 ## 3. Lifecycle: a policy that takes effect on a date
@@ -446,11 +446,11 @@ Move it back.
 
 <details><summary>Do it yourself</summary>
 
-Edit the text, move `generated.at` and `ksor.approval.at` to now (step 6 says
-why both), then lift the denial by naming its entry — never by editing the
-ledger:
+Edit the text, approve it again (step 6 says why), then lift the denial by naming
+its entry — never by editing the ledger:
 
 ```sh
+npx ksor approve knowledge/finance/late-claims.md --by human:priya
 npx ksor takedown --actor human:priya --file-only \
   --revoke 2026-09-02T13:36:37.644Z-8b7a1a --reason "Rewritten and re-approved"
 ```
@@ -484,7 +484,7 @@ ksor build: 1 problem(s) — nothing written:
   knowledge/finance/late-claims.md
     problem: ksor-generated-after-approval
     why: `generated.at` is after `ksor.approval.at` — the approved text is not the text that was generated (R23)
-    fix: re-approve in the same reviewed change, or fall back to `status: draft`
+    fix: have the new text approved, then run `ksor approve knowledge/finance/late-claims.md --by <actor>`, or fall back to `status: draft`
 ```
 
 An approval is of a text; change the text and the record refuses until someone
