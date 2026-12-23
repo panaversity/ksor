@@ -166,7 +166,7 @@ A rule that is replaced as a whole is a new document, and the old one is
   marked; that page is what the owner confirms against, not a message in a
   terminal. "Their words, tightened — never your invention" is the standard,
   and it is theirs to say whether you met it.
-- **Then ask them to approve it.** A draft reaches no machine surface: no
+- **Then ask them to approve it.** Until then it is on no built page: no
   `llms.txt`, no `/md/` twin, nothing for an agent to cite. When the owner says
   "approved", record it with the command, never by hand, and build again:
 

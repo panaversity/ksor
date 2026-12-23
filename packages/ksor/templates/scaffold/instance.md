@@ -51,11 +51,14 @@ companion — instead of an empty shelf and a placeholder.
 The documents live in `knowledge/`; delete them as your own knowledge arrives.
 
 Be deliberate about replacing it, because a starter that describes the wrong
-thing describes it _everywhere_. Three things here are read by every surface:
+thing describes it _everywhere_. Four things here are read by every surface:
 
 - **`title:`** is the display title — the human name every page leads with and
-  the heading of the record's root index. The machine identity stays
-  `KSOR-STAMP-NAME` in `name:`, and that is what citations and `llms.txt` use.
+  the heading of the record's root index.
+- **`name:`** is `KSOR-STAMP-NAME` now, and it is public too: the home page,
+  `llms.txt` and every citation show it. Choose it before you publish for the
+  first time. Changed later, it is a new record to the database (`pnpm grant`,
+  then `pnpm refresh`), and citations made before keep the old one.
 - **`description:`** is one sentence that seeds `llms.txt` and the MCP
   discovery document.
 - **This body** is the MCP server's instructions, handed in full to every
@@ -66,5 +69,5 @@ thing describes it _everywhere_. Three things here are read by every surface:
 
 Ask your coding agent to run the **intake interview** (it knows how — see
 `.agents/skills/intake-interview/`), answer its questions, and let it write
-this document with you. Replace those three and every surface follows,
+this document with you. Replace those four and every surface follows,
 because every surface reads them from here.

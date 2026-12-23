@@ -2,7 +2,7 @@
 name: intake-interview
 description: The first conversation with the owner of this Knowledge System of Record — three questions that define what it is authoritative for, who may read it and who may approve it, then write instance.md together. Use when the owner asks to set up, configure, or "get started with" this project, when instance.md still contains its scaffold placeholder text, or when the scope of the corpus is unclear.
 metadata:
-  version: "1.6.1"
+  version: "1.7.0"
 ---
 
 # Intake interview
@@ -82,6 +82,10 @@ interview feel like a form.
 | declines  | firmly — "not in this corpus" is a correct answer |
 | audiences | one, `public` — every reader sees every document  |
 | sources   | none yet — the corpus is still the samples        |
+| name      | `name:` in `instance.md`, as it is now            |
+
+Say of the name: "This one is public. It is on the home page and in every citation,
+and changing it after the first publish makes a new record. Keep it?"
 
 Each is written only if the owner does not object, and the write-back names
 which were answered and which were defaulted. **Never report a default as an
@@ -120,7 +124,8 @@ never an email address.
   sentence, boundary, audience and strictness — plain prose, handed in full
   to every connecting agent as the MCP server's instructions, so write it
   for a reader who must act on it. There is no `# H1`: the title is a key.
-  Leave `name:` and `toolchain:` alone. One block is added here only when
+  Change `name:` only if the owner asked for another one, and only before the
+  first publish: lowercase letters, digits and hyphens. Leave `toolchain:` alone. One block is added here only when
   the owner stands up the served MCP rung — `database:`/`embedding:`/
   `retrieval:` (see `AGENTS.md` → "Serving to agents"; that is a later
   climb, not part of this interview). The `declines` default above (or the owner's

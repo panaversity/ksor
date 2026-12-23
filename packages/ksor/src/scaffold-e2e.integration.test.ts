@@ -2878,14 +2878,16 @@ deck:
     }
   }, 600_000);
 
-  it("puts no editor's comment in a search file", () => {
+  it("puts no editor's comment and no footnote mark in a search file", () => {
     try {
       write(
         "noted",
         concept({
           title: "Noted",
           description: "A comment inside a paragraph.",
-          body: "Shown before <!-- UNSHOWNREMARK --> and SHOWNAFTER.",
+          extra:
+            'sources:\n  - { id: rate-card, resource: "https://example.com/r", title: Rates }\n',
+          body: "Shown before <!-- UNSHOWNREMARK --> and SHOWNAFTER.[^rate-card]\n\n[^rate-card]: CITEDWORDS, 2026.",
         }),
       );
       const build = buildScaffold(project);
@@ -2899,6 +2901,8 @@ deck:
       expect(holding("shownafter"), "control: the paragraph is indexed").toHaveLength(2);
       expect(holding("unshownremark")).toEqual([]);
       expect(holding("<!--"), "a result shows the words, not the mark").toEqual([]);
+      expect(holding("citedwords"), "what a footnote says can be found").toHaveLength(2);
+      expect(holding("[^"), "and its mark is not a word either").toEqual([]);
     } finally {
       rmSync(path.join(project, "knowledge", "noted.md"), { force: true });
     }

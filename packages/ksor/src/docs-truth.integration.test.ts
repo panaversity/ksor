@@ -262,7 +262,7 @@ describe("the scaffold's AGENTS.md is short, and routes to pages that ship", () 
   it.each(["AGENTS.md", "README.md"])("%s names sections that exist", (file) => {
     const named = [
       ...flat(read(`${SCAFFOLD}/${file}`)).matchAll(
-        /`(?:docs\/)?([a-z-]+\.md)`(?: →|,)((?: "[^"]+",?)+)/g,
+        /`(?:docs\/)?([a-z-]+\.md)`(?:\]\[[a-z-]+\])?(?: →|,)((?: "[^"]+",?)+)/g,
       ),
     ].flatMap(([, page, titles]) =>
       [...titles!.matchAll(/"([^"]+)"/g)].map((title) => ({ page: page!, title: title[1]! })),
@@ -275,6 +275,22 @@ describe("the scaffold's AGENTS.md is short, and routes to pages that ship", () 
         ),
     );
     expect(missing).toEqual([]);
+  });
+
+  // A new owner looked for a `docs/` folder and found none (2026-12-23).
+  it("links every `docs/` page the starter README names to the page of its own version", () => {
+    const readme = read(`${SCAFFOLD}/README.md`);
+    const pages = [...readme.matchAll(/`docs\/([a-z-]+)\.md`(\]\[[a-z-]+\])?/g)];
+    expect(pages.length).toBeGreaterThan(5);
+    const unlinked = pages.filter(([, page, link]) => link !== `][${page!}]`);
+    expect(unlinked.map(([text]) => text)).toEqual([]);
+    const shipped = readdirSync(path.join(repoRoot, "packages/ksor/docs"));
+    for (const page of new Set(pages.map((m) => m[1]!))) {
+      expect(shipped).toContain(`${page}.md`);
+      expect(readme).toContain(
+        `\n[${page}]: https://github.com/panaversity/ksor/blob/@panaversity/ksor@KSOR-STAMP-VERSION/packages/ksor/docs/${page}.md\n`,
+      );
+    }
   });
 
   it("names every key `instance.md` may hold, because it says any other is refused", () => {
