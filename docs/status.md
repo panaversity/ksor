@@ -479,10 +479,26 @@ signs real tokens), `site-server.integration.test.ts` (a built site over HTTP an
 a browser, in the CI browser job) and `scripts/upgrade-acceptance.mjs`, which upgrades
 a 0.0.60 project that used the old sign-in.
 
-**Not done:** a walk by hand with two real providers, which the spec asks for before
-release; renewal between several servers, which rests on the provider's reuse window
-and was not run; the Vercel form (in use on another team's site, never deployed by
-ksor); `pnpm start` on Windows; Cloudflare Workers (not tried).
+**Walked with two real providers** (2026-12-23), a project made from the packed package
+and a real browser: Duende's public demo server, which has a sign-out address, and Dex
+(its `latest` image, 2.47) in a container, which has none. With each: a wrong password,
+a cancelled sign-in, back to the same page and heading, a reload, a second tab, a
+restart, sign-out, the site under a sub-path and behind an https proxy, and tokens that
+last 75 seconds renewed by six requests at once and again after they had ended. No token
+was in any answer, page, script or log line, except the ID token in the address of the
+provider's sign-out page. It found one fault, now fixed: a provider that could not be
+reached was logged as "fetch failed" with no reason, and one whose keys could not be
+fetched was called a refused sign-in.
+
+The same walk showed what depends on the provider. Two servers renewing at once kept the
+reader with Dex's reuse interval at 30 seconds, and one of them signed the reader out
+when it was off, as both providers had it. Dex keeps a reader who cancels on its own
+error page, and has no address for ending a refresh token.
+
+**Not done:** a provider an owner registered with (the walk used published test accounts
+and a container); two servers at Duende with reuse turned on, which its demo does not
+offer; the Vercel form (in use on another team's site, never deployed by ksor); `pnpm
+start` on Windows; Cloudflare Workers (not tried); browsers other than Chromium.
 
 ### Claude Code asks before it approves (after 0.0.75)
 
