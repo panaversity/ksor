@@ -610,12 +610,16 @@ GitHub Pages, S3 and plain nginx cannot offer it.
    started should run `node next-no-telemetry.mjs start` in `system/site` instead:
    package managers do not pass a stop signal on.
 
+**Build again and restart after every change, and after a takedown above all.** Until
+it is restarted, a running server can go on giving out a page that was withdrawn.
+
 `KSOR_SITE_SESSION_SECRET` is needed only where the site runs. Do not give it to
 the build. A provider that gives a web application no secret works too: leave
 `KSOR_SITE_CLIENT_SECRET` out.
 
 Any provider that publishes OpenID Connect discovery
 (`/.well-known/openid-configuration`) works, and there is no setting for a vendor.
+`KSOR_SSO_URL` is the address that document gives as its `issuer`.
 
 To try it on a laptop, set `KSOR_SITE_ORIGIN=http://localhost:3000`, and register
 `http://localhost:3000/auth/callback` and `http://localhost:3000/` as well.
@@ -625,7 +629,7 @@ To try it on a laptop, set `KSOR_SITE_ORIGIN=http://localhost:3000`, and registe
 | `KSOR_SITE_SESSION_DAYS` | To change how long a reader stays signed in after their last visit. 1 to 400 days; 30 when unset                                                                                 |
 | `KSOR_SITE_SIGN_OUT_URL` | Your provider's document names no `end_session_endpoint`. Give its sign-out address, with `{return}` where the way back goes: `https://sso.example.com/logout?returnTo={return}` |
 | `KSOR_SITE_KEEP_TOKENS`  | Your own server routes call your provider's services. See [below](#calling-your-providers-services)                                                                              |
-| `KSOR_BASE_PATH`         | The site is under a sub-path. Set it for `pnpm build` **and** for `pnpm start`; the addresses above become `/your-path/auth/callback` and `/your-path/`                          |
+| `KSOR_BASE_PATH`         | The site is under a sub-path. Set it for `pnpm build`; the addresses above become `/your-path/auth/callback` and `/your-path/`                                                   |
 
 ### What it keeps, and for how long
 
@@ -651,6 +655,14 @@ The build stops if the provider or the site's address is missing
 (`ksor-sign-in-incomplete`). A running server without its secret still serves every
 page; only sign-in answers with `ksor-sign-in-unavailable`, and the log names what
 to set. If your provider is down, reading works and nobody is signed out.
+
+`pnpm start` stops with `ksor-site-changed` when `pnpm dev` left a draft's sim in the
+folder the server hands out. Build again. Better, do not run `pnpm dev` where the
+real site runs.
+
+If signing out answers "You were not signed out", look for a proxy that sends
+`Referrer-Policy: no-referrer`. A browser then hides which site a form came from, and
+the server refuses it. `same-origin` tells other sites as little, and works.
 
 ### Calling your provider's services
 

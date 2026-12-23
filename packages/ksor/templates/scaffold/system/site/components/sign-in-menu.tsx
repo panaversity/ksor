@@ -115,7 +115,7 @@ export function SignInMenu({ basePath }: { readonly basePath: string }): React.R
             <span className="max-w-32 truncate">{label}</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuContent align="start" className="w-56">
           <DropdownMenuLabel className="font-normal">
             <span className="block truncate text-sm font-medium">{label}</span>
             {reader.email !== null && reader.email !== label ? (

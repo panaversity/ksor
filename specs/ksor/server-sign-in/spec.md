@@ -40,7 +40,11 @@ A server build:
   with documents withdrawn since;
 - sends pages with `cache-control: public, max-age=0, must-revalidate`. Next.js
   alone sends `s-maxage=31536000`, which lets a shared cache keep a withdrawn
-  document for a year. Files under `/_next/static/` are named by content and stay.
+  document for a year. Files under `/_next/static/` are named by content and stay;
+- starts only with the sims it published (`ksor-site-changed`). A server hands out
+  `public/` as it finds it, and `pnpm dev` puts drafts' sims there.
+
+A takedown needs a build and a restart: a running server keeps pages in memory.
 
 `pnpm start` runs a server build and `pnpm preview` shows a static one. Each names
 the other when it is the wrong one.
@@ -105,7 +109,9 @@ something still serves every page; `/auth/*` and `/api/me` answer 503
    `SameSite=Lax`, `Path=/`, prefixed `__Host-` where `Secure` is, and named for the
    site's sub-path, so two records on one host stay apart. One of at most 3,800
    bytes; at most three when tokens are kept. A reader who does not fit is told
-   (`ksor-sign-in-too-large`), not half signed in. One more cookie is readable: it
+   (`ksor-sign-in-too-large`), not half signed in. Sign-ins given up part-way leave
+   at most 3,000 bytes between them, for ten minutes, so that with the largest
+   session a request still fits what Node.js accepts. One more cookie is readable: it
    says only that a session exists, so a signed-out reader's page asks nothing.
 10. **Everything `/auth/` and `/api/me/` answer is `no-store`**, redirects and errors
     included. No answer that may be stored sets a cookie. One redirect is not ours:

@@ -1,6 +1,7 @@
 import { createMDX } from "fumadocs-mdx/next";
 import { PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from "next/constants.js";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
@@ -121,8 +122,30 @@ const serverSite = (siteUrl) => ({
   ],
 });
 
+/**
+ * One name for every sim in `public/`, as it is now. A server hands that folder
+ * out as it finds it, and `dev` puts drafts' sims there for their author. So the
+ * build writes this down, and a server that finds another does not start.
+ */
+function simsOnDisk() {
+  const dir = path.join(import.meta.dirname, "public", "sims");
+  const files = existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String) : [];
+  const hash = createHash("sha256");
+  for (const file of files.map((name) => name.replaceAll("\\", "/")).sort()) {
+    const at = path.join(dir, file);
+    if (statSync(at).isFile()) hash.update(`${file}\0`).update(readFileSync(at)).update("\0");
+  }
+  return hash.digest("hex");
+}
+
+/** What the last build was made with, or null before there is one, which Next.js says itself. */
+function lastBuild() {
+  const file = path.join(import.meta.dirname, ".next", "required-server-files.json");
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).config : null;
+}
+
 /** @param {string} phase */
-export default function config(phase) {
+export default async function config(phase) {
   if (phase === PHASE_PRODUCTION_SERVER) {
     if (existsSync(out)) {
       refuse(
@@ -131,7 +154,18 @@ export default function config(phase) {
           "  fix: `preview` at the project root shows it, and any static host can serve system/site/out",
       );
     }
-    return serverSite("");
+    const last = lastBuild();
+    if (last === null) return serverSite("");
+    if (last.env.SITE_SIMS_AT_BUILD !== simsOnDisk()) {
+      refuse(
+        "error: ksor-site-changed\n" +
+          "system/site/public/sims is not what the build published: `dev` ran here since, or another build.\n" +
+          "A server would give a draft's sim to anyone who asks for it.\n" +
+          "  fix: build again, then start",
+      );
+    }
+    // The build's sub-path, because every address in its pages begins with it.
+    return { ...serverSite(""), basePath: last.basePath };
   }
   const built = {
     basePath,
@@ -153,5 +187,7 @@ export default function config(phase) {
     // whatever has been withdrawn since.
     if (phase === PHASE_PRODUCTION_BUILD) rmSync(out, { recursive: true, force: true });
   }
-  return createMDX()(serverSite(built.siteUrl));
+  const site = await createMDX()(serverSite(built.siteUrl));
+  // Waiting for that has put this build's sims in place.
+  return { ...site, env: { ...site.env, SITE_SIMS_AT_BUILD: simsOnDisk() } };
 }

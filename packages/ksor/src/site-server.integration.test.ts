@@ -2,6 +2,7 @@
 // The page.evaluate callbacks run in the browser; only this file needs DOM types.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -91,6 +92,7 @@ describe.runIf(enabled)("a site with sign-in on", () => {
         return () => log;
       await sleep(100);
     }
+    if (child.exitCode !== null) running = null;
     throw new Error(`the server did not start:\n${log}`);
   }
 
@@ -156,6 +158,10 @@ export async function POST(): Promise<Response> {
 }
 `,
     );
+    // And a published document with a sim, which is a file of its own in `public/`.
+    const parent = path.join(project, "knowledge", "surfaces", "for-agents");
+    writeFileSync(`${parent}.sim.html`, "<!doctype html><title>Try it</title><p>A sim</p>");
+    appendFileSync(`${parent}.md`, "\n[Try it](./for-agents.sim.html)\n");
   }, 300_000);
 
   afterEach(async () => {
@@ -278,6 +284,19 @@ export async function POST(): Promise<Response> {
     expect(slash.status).toBe(308);
     expect(slash.headers.get("location")).toBe("/auth/callback/?code=x&state=y");
     expect(slash.headers.getSetCookie()).toEqual([]);
+  }, 120_000);
+
+  it("starts with the sims and the sub-path it was built with, and no others", async () => {
+    await start({ KSOR_BASE_PATH: "/elsewhere" });
+    expect((await fetch(`${origin}/sims/surfaces/for-agents.html`)).status).toBe(200);
+    await stop();
+
+    // `pnpm dev` puts a draft's here, for its author, and leaves it.
+    const draft = path.join(site, "public", "sims", "draft.html");
+    writeFileSync(draft, "<!doctype html><title>Not published</title>");
+    await expect(start()).rejects.toThrow("error: ksor-site-changed");
+    rmSync(draft);
+    await start();
   }, 120_000);
 
   it("serves every page without its secret, and the log says what is missing at start", async () => {
