@@ -274,8 +274,8 @@ that nobody but the owner may reverse it.
   newer `generated.at` is refused at build and ingest, and where git history
   cannot be read they say `change-control: not checked`.
 - **22.** A passage is left out of search as navigation when links are most of it,
-  or when almost nothing is left without them. Never because it is short: a
-  handbook's best facts are its shortest.
+  or when what is left without them is too small for search to use at all. A short
+  fact is not navigation: a handbook's best facts are its shortest.
 - **23.** The MCP tool registration is the adopter's code,
   `system/gateways/content.ts`; the handlers, the output schemas and the floor
   text stay in the package. The server inspects what it serves as it starts: a
