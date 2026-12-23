@@ -8,7 +8,7 @@
 
 **A lift names what still holds the page back.** An older entry on an address the page had before stops the build, and the lift now prints how to lift that one too.
 
-**`ksor rollback` refuses two more cases** in which readers would get back what they had lost: a text that was withdrawn, replaced, and its withdrawal then lifted; and a page that moved twice, where `ksor.moved_from` names only the first address. `ksor takedown` covers the middle address of such a page as well.
+**`ksor rollback` refuses two more cases** in which readers would get back what they had lost: a text that was withdrawn, replaced, and its withdrawal then lifted; and a page that moved twice, where `ksor.moved_from` names only the first address. `ksor takedown` covers the middle address of such a page as well. And when a withdrawn page is not in the older version at all, the refusal now says why that matters and how to go on.
 
 **`ksor build` says when a withdrawn text is published again at another address**, on every build, also when the move was taken back with `git revert`. Before, it could publish the text and say nothing.
 

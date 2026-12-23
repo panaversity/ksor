@@ -182,6 +182,9 @@ It refuses, changing nothing, when:
   one yourself before you add `--apply`. It also includes a text that was
   withdrawn and then replaced: lifting the withdrawal was for the new text, and
   the older generation holds the old one.
+- a withdrawn document is not in the older generation at all. If it is new since
+  then, delete it, record that with `--removed <entry-id>`, and roll back again.
+  If it was at another address then, do not: correct the record in git.
 - the older generation holds a frontmatter key you have since listed in
   `private_keys` (`ksor-rollback-exposes`). Correct the record in git instead.
 

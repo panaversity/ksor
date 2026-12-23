@@ -327,7 +327,10 @@ export async function assertRollbackAllowed(
         "  fix: put the text right in git and run your `refresh` script, which leaves the key out",
     );
   }
-  await assertGovernanceServable(pool, instance, plan.to, { report: () => undefined });
+  await assertGovernanceServable(pool, instance, plan.to, {
+    report: () => undefined,
+    goingBack: true,
+  });
 }
 
 export async function applyRollback(

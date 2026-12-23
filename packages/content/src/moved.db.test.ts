@@ -22,7 +22,12 @@ import { runContentCli } from "./commands.js";
 import { contentPool } from "./db.js";
 import { assertGovernanceServable } from "./governance-gate.js";
 import { grantIngest } from "./grant.js";
-import { instanceOf, profileDoc, writeRecord } from "./ingest/fixtures/record-fixture.js";
+import {
+  instanceOf,
+  profileDoc,
+  writeIndexesAndLock,
+  writeRecord,
+} from "./ingest/fixtures/record-fixture.js";
 import { keyRingFromEnv, mint } from "./lib/snapshot.js";
 import { applySchema } from "./schema.js";
 import { outlineDocuments, readDocument, type ServiceContext } from "./service.js";
@@ -130,6 +135,11 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
         process.stdout.write = so;
         process.stderr.write = se;
       }
+    }
+
+    /** `ksor build`: a ledger that grew needs a new lock before it is published. */
+    build(): void {
+      writeIndexesAndLock(this.root, `sha256:${randomBytes(4).toString("hex")}`);
     }
 
     async publish(docs?: Record<string, string>, ledger?: string): Promise<void> {
@@ -473,7 +483,8 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       const other = await w.takedown("knowledge/shipping");
       expect(other.text).toContain(`denied by ledger entry \`${branch}\``);
       await w.tellsNothing();
-      expect((await w.run("ingest", "--flip")).code).toBe(0);
+      w.build();
+      await w.publish();
       expect(await w.active()).toBe(2);
       await w.tellsNothing();
 
@@ -595,7 +606,8 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       w.write({ "money/refunds.md": page() }, w.ledger());
       await w.type(r.text);
       expect(await w.at(NEW)).toContain("no document with slug");
-      expect((await w.run("ingest", "--flip")).code, "the record is accepted").toBe(0);
+      w.build();
+      await w.publish();
     });
 
     it("claims nothing when the text was changed as well", async () => {
@@ -766,6 +778,30 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       expect(r.text).toContain("match no document in generation 1");
       expect(await w.active()).toBe(2);
       expect(await w.at(FEES)).toContain("no document with slug");
+    });
+
+    it("says what to do about a withdrawn page the older version never had", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      const record = { "policies/refunds.md": page(), "hr/bands.md": page({ body: rewritten }) };
+      await w.publish(record);
+      const entry = entryOf((await w.takedown("knowledge/hr/bands")).text);
+      const back = ["rollback", "--apply", "--actor", "human:ciso"] as const;
+      const refused = await w.run(...back);
+      expect(refused.code, refused.text).toBe(1);
+      expect(refused.text).toContain("published after that generation");
+      expect(refused.text).not.toContain("renamed");
+
+      const { "hr/bands.md": _, ...without } = record;
+      w.write(without, w.ledger());
+      const said = await w.run("takedown", "--actor", "human:ciso", "--removed", entry);
+      expect(said.code, said.text).toBe(0);
+      const r = await w.run(...back);
+      expect(r.code, r.text).toBe(0);
+      expect(await w.active()).toBe(1);
+      expect(await w.at("knowledge/hr/bands")).toContain("no document with slug");
+      w.build();
+      await w.publish();
     });
 
     it("refuses a page given fewer readers, when another page has its old address now", async () => {
