@@ -355,9 +355,8 @@ host, and for the whole path as one numbered list: `docs/deploying.md`.
 
    ```sh
    git add -A && git commit -m "My record"
-   git branch -M main
    git remote add origin https://github.com/<you>/<repository>.git
-   git push -u origin main
+   git push -u origin HEAD:main
    ```
 
 2. **Import it in Vercel. Set Root Directory to `./`**: Vercel fills in `system/site`,

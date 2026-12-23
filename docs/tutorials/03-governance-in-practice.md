@@ -16,9 +16,12 @@ because the first hashes the toolchain version along with the record and the
 second hashes bytes you will have typed for yourself, so neither will match
 yours. And every build prints a `source:` line naming the commit it read and a
 `wrote …` line naming what it wrote; both are shown where they are the point
-and left out where they are not. Nothing else is trimmed: the counts and the
-refusals will match yours, and timestamps and the ledger's entry ids carry the
-instant you ran them.
+and left out where they are not. The counts and the refusals will match yours, and
+timestamps and the ledger's entry ids carry the instant you ran them. ksor says more
+now than it did that day. The lines that name what a build held back from the public
+version are shown once, in the step they belong to, as they printed on 2026-12-23.
+Two are left out: which documents nobody but their writer approved, and which
+changed after somebody reviewed them.
 
 **You need** the `handbook` from tutorial 2, and nothing else — no database,
 no key. Each step gives you a prompt for your coding agent, and the same work
@@ -80,11 +83,13 @@ Then `npx ksor build`, and `npm run build` for the site.
 </details>
 
 ```
-ksor build: 3 document(s), 3 admitted to a machine surface at 2026-09-02T13:33:26.780Z
+ksor build: 3 document(s), 3 admitted to a machine surface at 2026-12-23T14:39:19.163Z
+  1 document(s) held back from the public version, or from part of it:
+    finance/late-claims.md — for internal only
 ```
 
 Still three admitted — that count is documents admitted to _some_ viewer.
-Which viewer is in the lock:
+The lock has it for every document:
 
 ```
   {
@@ -328,7 +333,10 @@ public — every reader of the old page must be able to read the new one.
 </details>
 
 ```
-ksor build: 4 document(s), 3 admitted to a machine surface at 2026-09-02T13:36:13.792Z
+ksor build: 4 document(s), 3 admitted to a machine surface at 2026-12-23T14:39:22.304Z
+  2 document(s) held back from the public version, or from part of it:
+    finance/late-claims.md — for internal only
+    refund-policy.md — deprecated: still a page, and not given to assistants
   wrote knowledge/index.md
 ```
 
@@ -416,7 +424,10 @@ The act is a file, `.ksor/takedowns.yaml`, committed with the record:
 ```
 
 ```
-ksor build: 4 document(s), 2 admitted to a machine surface at 2026-09-02T13:36:38.298Z
+ksor build: 4 document(s), 2 admitted to a machine surface at 2026-12-23T14:39:23.760Z
+  2 document(s) held back from the public version, or from part of it:
+    finance/late-claims.md — withdrawn in .ksor/takedowns.yaml
+    refund-policy.md — deprecated: still a page, and not given to assistants
 ```
 
 Two. The procedure is `stable`, approved, and admitted to no viewer at all —

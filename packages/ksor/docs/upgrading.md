@@ -74,17 +74,19 @@ Then it refuses every search until you
 
 ## What `migrate` carries
 
-|                                                 |                                                                                             |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `instance.md`                                   | the format bump and the keys that moved                                                     |
-| `knowledge/**`                                  | frontmatter into the current profile — statuses, audiences, the trust block, instants       |
-| `.ksor/takedowns.yaml`, `.ksor/governance.yaml` | the ledger and the policy, including denials that lived only in a database                  |
-| `.gitignore`                                    | the entries a new release needs negated                                                     |
-| `.agents/` and `.claude/` format-checker        | the emitted checker, so your own `pnpm check` and your CI agree with the tool               |
-| root `package.json` **scripts**                 | scripts a release broke — a removed flag, a step that now needs `ksor build` in front of it |
-| `build.lock.json`                               | DELETED when this ksor cannot read it — see below                                           |
-| `system/site/**`                                | **only with `--write-site`** — what ksor changed, merged into your files                    |
-| `.claude/settings.json`                         | **only with `--write-site`, and only if you have none** — see below                         |
+|                                                                         |                                                                                             |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `instance.md`                                                           | the format bump and the keys that moved                                                     |
+| `knowledge/**`                                                          | frontmatter into the current profile — statuses, audiences, the trust block, instants       |
+| `.ksor/takedowns.yaml`, `.ksor/governance.yaml`                         | the ledger and the policy, including denials that lived only in a database                  |
+| `.gitignore`                                                            | the files in `.ksor/` that git must not ignore, such as `people.yaml`                       |
+| `.agents/` and `.claude/` format-checker                                | the emitted checker, so your own `pnpm check` and your CI agree with the tool               |
+| root `package.json` **scripts**                                         | scripts a release broke — a removed flag, a step that now needs `ksor build` in front of it |
+| root `package.json`: `preview`, `overrides`                             | **only with `--write-site`**, because the new site needs them. Your own entries stay        |
+| `build.lock.json`                                                       | DELETED when this ksor cannot read it — see below                                           |
+| `system/site/**`                                                        | **only with `--write-site`** — what ksor changed, merged into your files                    |
+| `.claude/settings.json`                                                 | **only with `--write-site`, and only if you have none** — see below                         |
+| `.gemini/settings.json`, `.ksor/people.yaml`, the `add-sources` checker | **only with `--write-site`**, and only if your project never had them                       |
 
 `--write-site` is the one to remember, because it is the only path by which a
 security bump reaches an existing project: the site's `package.json` is where
@@ -154,15 +156,17 @@ Claude Code then asks you before it runs `ksor approve`, `ksor takedown` or
 
 ## What `migrate` does not carry
 
-These files are yours, and `migrate` leaves them as they are. Compare them with a new
-project to see what changed since you made yours:
+These files are yours, and `migrate` leaves them as they are. With `--write-site` it
+**names the ones ksor changed** since the version yours came from, and says of each
+whether you have it and whether you ever changed it. One you never changed is safe to
+copy over. Keep that list: once the update is written it is not printed again. Compare
+the others with a new project:
 
 - `AGENTS.md`, `README.md`, `CLAUDE.md`
 - the skills in `.agents/skills/` and `.claude/skills/`, other than the format checker
 - `.github/workflows/validate.yml` and `publish.yml`, and `.github/dependabot.yml`
 - `Dockerfile`, `.dockerignore`, `vercel.json`
-- `.env.example`, `.mcp.json`, `.ksor/people.yaml`, `.gitattributes`
-- in the root `package.json`: scripts that are new, such as `preview`, and `overrides`
+- `.env.example`, `.mcp.json`, `.gitattributes`
 - `pnpm-workspace.yaml` or `.npmrc`, and the lockfile
 
 ```sh

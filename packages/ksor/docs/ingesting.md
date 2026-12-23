@@ -138,8 +138,10 @@ Three consequences worth knowing:
   embedding at all; only the ordering moved.
 
 A flip that would drop more than `KSOR_MAX_SHRINK` of the record (default
-`0.15`, i.e. 15%) **refuses**. When a large deletion is intended, say so:
-`KSOR_ALLOW_SHRINK=1`.
+`0.15`, i.e. 15%) **refuses**, and the previous generation keeps serving. When a
+large deletion is intended, say so for that one run:
+`KSOR_ALLOW_SHRINK=1 pnpm refresh`. Do not keep it in `.env`, where it would switch
+the check off for every later publish.
 
 ## Undoing a publish
 
@@ -176,8 +178,8 @@ It refuses, changing nothing, when:
 - the older generation would show a document to readers it has been taken away
   from since (`ksor-rollback-widens`). Correct the record in git instead, or
   withdraw that document first. This includes a page that was moved and then
-  narrowed or withdrawn: withdraw its old address too, and any page that has
-  that address now goes with it. It is known by its text, so a page that was
+  narrowed or withdrawn: withdraw its old address too, with `--already-removed`
+  because no file has it now. Any page that has that address goes with it. It is known by its text, so a page that was
   moved **and edited** is not caught. Check for one yourself before you add
   `--apply`.
 - the older generation holds a frontmatter key you have since listed in
@@ -584,7 +586,7 @@ pnpm exec ksor takedown --instance instance.md <stable-id> \
 ```
 
 The stable id is what a search result reports as `provenance.stable_id`:
-`knowledge/<path-without-.md>`.
+`knowledge/<path-without-.md>`. A `.md` you leave on the end is taken off for you.
 
 | to…                                                       | add                                                                                                                                      |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |

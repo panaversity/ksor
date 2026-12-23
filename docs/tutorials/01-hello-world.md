@@ -113,12 +113,19 @@ npx ksor build
 </details>
 
 ```
-ksor build: 6 document(s), 5 admitted to a machine surface at 2026-09-03T04:12:04.205Z
+ksor build: 6 document(s), 5 admitted to a machine surface at 2026-12-23T14:38:44.091Z
 source: unspecified — knowledge/ is in a git repository with no commits yet, so this build cannot be traced back to a reviewed commit.
   fix: commit the record (git add knowledge && git commit) and re-run
   change-control: not checked — the repository has no commits yet, so whether a stable concept's body changed under its `generated.at` (KSP R23) was not checked
+  1 document(s) held back from the public version, or from part of it:
+    refund-policy.md — draft, until somebody approves it
+  instance.md still carries the starter text, so the website and every assistant say this
+  record is about ksor. Run the intake interview (.agents/skills/intake-interview) to describe
+  your own.
+  documents approved or reviewed only by the actor who wrote them, by the names in the record, which are not proof:
+    ksor-starter/0.0.75 — approved 5
   wrote knowledge/index.md
-  wrote build.lock.json — build_id sha256:bfc0918da9d2e3444e6f4ea87ae1853a86f21cd4362d149c4ab09855272042ca
+  wrote build.lock.json — build_id sha256:f5f5290cdf39a18252ed2559451f9e585f821a10ae66cb8ab3405d4872839923
 ```
 
 Two lines are worth reading. `source: unspecified` is the record saying it
@@ -129,23 +136,25 @@ with no history, whether an approved document was edited after its approval
 at the commit two steps down.
 
 Your timestamp will differ. So will the `build_id` if you are on a later ksor
-than the 0.0.59 these were captured on — the id hashes the TOOLCHAIN along with
+than the one these were captured on — the id hashes the TOOLCHAIN along with
 the record, because "what produced this" is part of what a publication is. What
 you can reproduce right now is the claim itself: run `ksor build` twice without
 changing anything and the id is identical both times. Same record, same
 toolchain, same `build_id` is a property this project tests itself on rather
 than asserts.
 
-A later ksor also prints `ksor-starter/… — approved 5`: the same tool wrote the
-five samples and approved them, and the build says so. It will say the same of
-you once you approve your own policy. Nothing is wrong and nothing is refused. It
-is there so that a team notices when nobody else read a text.
+`ksor-starter/… — approved 5` says that the same tool wrote the five samples and
+approved them. It will say the same of you once you approve your own policy.
+Nothing is wrong and nothing is refused. It is there so that a team notices when
+nobody else read a text. The starter text goes in
+[tutorial 2](./02-make-it-yours.md).
 
 The `source: unspecified` line is the record telling you it cannot trace this
 build back to a reviewed commit, because you have not made one yet. We fix that
 in a moment.
 
-**Six documents. Five admitted.** Yours is not one of them — it is absent from
+**Six documents. Five admitted.** Yours is not one of them, and the build names it
+as a draft — it is absent from
 `llms.txt`, from the markdown twins, from everything an AI agent would read.
 Nobody has approved it.
 
@@ -163,8 +172,13 @@ site is always current.
 
 <details><summary>Do it yourself</summary>
 
-Change `status: draft` to `status: stable`, and add the two acts that publishing
-requires — who produced the text, and who approved it:
+Say who approves the text and who wrote it:
+
+```sh
+npx ksor approve knowledge/refund-policy.md --by human:you --generated-by human:you
+```
+
+It writes the two acts that publishing requires into the document, dated now:
 
 ```yaml
 status: stable
@@ -186,9 +200,15 @@ npx ksor build
 </details>
 
 ```
-ksor build: 6 document(s), 6 admitted to a machine surface at 2026-09-01T21:38:13.441Z
-source: 4ff382518b868c7534153c9bf7963fcaad80b6db
-  wrote build.lock.json — build_id sha256:ac107998b571a92f3c2d51f1fb9eecdb7189aea92b89d81133a512596be79bf2
+ksor build: 6 document(s), 6 admitted to a machine surface at 2026-12-23T14:38:45.816Z
+source: 16f4dbab47f2f7abd85c797a8c24363eb0cd6848
+  instance.md still carries the starter text, so the website and every assistant say this
+  record is about ksor. Run the intake interview (.agents/skills/intake-interview) to describe
+  your own.
+  documents approved or reviewed only by the actor who wrote them, by the names in the record, which are not proof:
+    human:you — approved 1
+    ksor-starter/0.0.75 — approved 5
+  wrote build.lock.json — build_id sha256:2abd7d779e3cff8d52956b5330d4395f9f702d6e993e3276f20f25c675ba1069
 ```
 
 `source` is now your commit — the build traces to a reviewed change, which is

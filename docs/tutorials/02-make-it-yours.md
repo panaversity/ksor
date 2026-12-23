@@ -14,7 +14,10 @@ the record refuse, twice, on your behalf.
 Every command and every output below was run on 2026-09-02 and pasted as it
 appeared, with one convention: a `build_id` is shown as `sha256:…`, because it
 hashes the toolchain version along with the record and yours will not match.
-The document counts and everything else will.
+The document counts and everything else will. ksor says more now than it did that
+day. A build also names what it held back from the public version, which is shown
+below as it printed on 2026-12-23. The rest is left out here: that `instance.md`
+still has the starter text, and which documents nobody but their writer approved.
 
 **You need:** the `handbook` from hello world, and one thing of yours — a
 policy PDF, a Word document, a page — or nothing but what you know. For a PDF,
@@ -177,7 +180,9 @@ sentence that was left out, and it cannot tell a paraphrase from an invention.
 That is what reading it back on the site is for.
 
 ```
-ksor build: 7 document(s), 6 admitted to a machine surface at 2026-09-02T04:28:57.523Z
+ksor build: 7 document(s), 6 admitted to a machine surface at 2026-12-23T14:39:03.594Z
+  1 document(s) held back from the public version, or from part of it:
+    finance/expense-policy.md — draft, until somebody approves it
 ```
 
 Seven documents. Six admitted — the new one is a draft, and a draft reaches no
@@ -223,7 +228,10 @@ down without checking.
 </details>
 
 ```
-ksor build: 8 document(s), 6 admitted to a machine surface at 2026-09-02T04:28:58.002Z
+ksor build: 8 document(s), 6 admitted to a machine surface at 2026-12-23T14:39:04.518Z
+  2 document(s) held back from the public version, or from part of it:
+    finance/expense-policy.md — draft, until somebody approves it
+    finance/late-claims.md — draft, until somebody approves it
 ```
 
 Eight. Still six admitted. Two drafts are waiting on you.
@@ -252,7 +260,13 @@ where you decide whether the record says what you meant.
 
 <details><summary>Do it yourself</summary>
 
-On each document, `status: stable` plus the two acts publishing requires:
+```sh
+npx ksor approve knowledge/finance/expense-policy.md knowledge/finance/late-claims.md \
+  --by human:priya --generated-by human:priya
+```
+
+It writes `status: stable` and the two acts publishing requires into each document,
+dated now:
 
 ```yaml
 status: stable
