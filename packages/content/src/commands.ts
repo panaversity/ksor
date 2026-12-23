@@ -81,7 +81,7 @@ import { loadRecord, resolveInstanceDir, type LoadedRecord } from "./record/load
 import { movesIn } from "./record/moved.js";
 import { conceptIdOf } from "./record/profile.js";
 import type { Refusal } from "./record/refusal.js";
-import { parsePolicy } from "./record/policy.js";
+import { parsePolicy, type Policy } from "./record/policy.js";
 import {
   authorizeActor,
   buildAhead,
@@ -120,7 +120,12 @@ import { detectSourceCommit, provenanceGap, provenanceNotice } from "./lib/prove
 import { GeminiTextGenerator } from "./lib/providers/gemini.js";
 import { expireReaderLog } from "./ingest/expire-log.js";
 import { runGc } from "./ingest/gc.js";
-import { applyRollback, assertRollbackAllowed, planRollback } from "./ingest/rollback.js";
+import {
+  applyRollback,
+  assertRollbackAllowed,
+  checkRollbackActor,
+  planRollback,
+} from "./ingest/rollback.js";
 import { isIndividualActor } from "./record/actor.js";
 
 const REFUSED = 1;
@@ -183,8 +188,9 @@ Usage:
       searches and reads only, never who published or withdrew what.
   ksor rollback --instance PATH [--apply --actor ACTOR]
       Serve the previous generation again. Without --apply it prints what
-      readers would gain and lose, and changes nothing. Takedowns stay in
-      force. The record that was rolled back is held: ingest refuses to publish
+      readers would gain and lose, and changes nothing. ACTOR is somebody
+      .ksor/governance.yaml lets withdraw, or approve, any page. Takedowns stay
+      in force. The record that was rolled back is held: ingest refuses to publish
       it again unchanged, until it is edited or --republish says to.
 
 --instance PATH is an instance.md, or a directory at or below the record
@@ -1020,6 +1026,20 @@ function printLedger(rows: readonly LedgerRow[]): void {
  * so, because a ledger entry is the act and a row is its projection, and only
  * the row is what the door refuses on.
  */
+/** The record's policy, or the exit code of the refusal it earned. */
+function policyAt(root: string): Policy | number {
+  const file = join(root, ".ksor", "governance.yaml");
+  const parsed = parsePolicy(
+    existsSync(file) ? readFileSync(file, "utf8") : null,
+    ".ksor/governance.yaml",
+  );
+  if (parsed.ok) return parsed.policy;
+  return refuse(
+    parsed.refusals[0]!.slug,
+    parsed.refusals.map((r) => `${r.slug}: ${r.path}\n  why: ${r.why}\n  fix: ${r.fix}`).join("\n"),
+  );
+}
+
 function printDenials(rows: readonly TakedownRow[], label: string | null = null): void {
   if (rows.length === 0) {
     process.stdout.write("takedown: nothing is denied in this corpus\n");
@@ -1100,20 +1120,9 @@ async function takedownCommand(args: string[]): Promise<number> {
   if (writesLedger(mode)) {
     const unnamed = checkActorNamed(values.actor);
     if (unnamed !== null) return refuseVerb(unnamed);
-    const policyPath = join(root, ".ksor", "governance.yaml");
-    const parsed = parsePolicy(
-      existsSync(policyPath) ? readFileSync(policyPath, "utf8") : null,
-      ".ksor/governance.yaml",
-    );
-    if (!parsed.ok) {
-      return refuse(
-        parsed.refusals[0]!.slug,
-        parsed.refusals
-          .map((r) => `${r.slug}: ${r.path}\n  why: ${r.why}\n  fix: ${r.fix}`)
-          .join("\n"),
-      );
-    }
-    const denied = authorizeActor(values.actor, parsed.policy);
+    const policy = policyAt(root);
+    if (typeof policy === "number") return policy;
+    const denied = authorizeActor(values.actor, policy);
     if (denied !== null) return refuseVerb(denied);
   }
 
@@ -1572,6 +1581,13 @@ async function rollbackCommand(args: string[]): Promise<number> {
   }
   const instance = loadInstance(values.instance);
   if (typeof instance === "number") return instance;
+  const root = dirname(resolve(instancePathOf(values.instance!)));
+  if (values.apply === true) {
+    const policy = policyAt(root);
+    if (typeof policy === "number") return policy;
+    const denied = checkRollbackActor(values.actor!, policy);
+    if (denied !== null) return refuse(denied.slug, `${denied.why}\n  fix: ${denied.fix}`);
+  }
   const dsn = resolveDsn(instance);
   if (typeof dsn === "number") return dsn;
 
@@ -1588,7 +1604,6 @@ async function rollbackCommand(args: string[]): Promise<number> {
         `  hidden notes:      ${plan.noted.length} document(s) there hold notes their editors hid, which agents would be served`,
       );
     process.stdout.write(lines.join("\n") + "\n");
-    const root = dirname(resolve(instancePathOf(values.instance!)));
     const { files } = loadRecord(root);
     const moves = movesIn(files);
     await assertRollbackAllowed(pool, instance, plan, (id) =>

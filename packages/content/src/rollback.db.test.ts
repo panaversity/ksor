@@ -15,7 +15,12 @@ import { contentPool, runIngest } from "./db.js";
 import { grantIngest } from "./grant.js";
 import { applySchema, assertSchemaCompatible } from "./schema.js";
 import { contentHash } from "./ingest/markdown.js";
-import { policyText, profileDoc, writeRecord } from "./ingest/fixtures/record-fixture.js";
+import {
+  policyText,
+  profileDoc,
+  TAKEDOWN_ACTOR,
+  writeRecord,
+} from "./ingest/fixtures/record-fixture.js";
 
 const adminDsn = process.env["KSOR_DB_URL"] ?? "";
 const DB = `ksor_rollback_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
@@ -61,6 +66,7 @@ function record(docs: Record<string, string>, budgets = "", audiences?: readonly
     instance: instance(budgets),
     docs,
     buildId: `sha256:build-${n}`,
+    policy: policyText(audiences ?? [], [TAKEDOWN_ACTOR, "human:ops"]),
     ...(audiences === undefined ? {} : { audiences }),
   });
   return join(root, "instance.md");
@@ -135,6 +141,20 @@ describe.runIf(adminDsn !== "")("rolling back, and forgetting readers (db)", () 
       const r = await run("rollback", "--instance", badInstance, "--apply", ...actor);
       expect(r.code, r.text).toBe(1);
       expect(r.text).toContain("--actor");
+    }
+    expect(await active()).toBe(2);
+  });
+
+  it("will not act for somebody the policy does not name, and asks before the database", async () => {
+    const dsn = process.env["KSOR_ROLLBACK_DSN"];
+    delete process.env["KSOR_ROLLBACK_DSN"];
+    try {
+      const act = ["rollback", "--instance", badInstance, "--apply", "--actor", "human:stranger"];
+      const r = await run(...act);
+      expect(r.code, r.text).toBe(1);
+      expect(r.text.split("\n")[0]).toBe("error: ksor-rollback-unauthorised");
+    } finally {
+      process.env["KSOR_ROLLBACK_DSN"] = dsn;
     }
     expect(await active()).toBe(2);
   });
@@ -397,7 +417,7 @@ describe.runIf(adminDsn !== "")("rolling back, and forgetting readers (db)", () 
         "shipping.md": doc("Shipping", "Shipping takes two weeks."),
       },
       buildId: `sha256:build-${n}`,
-      policy: `${policyText()}private_keys: [editors]\n`,
+      policy: `${policyText([], [TAKEDOWN_ACTOR, "human:ops"])}private_keys: [editors]\n`,
     });
     const at = join(root, "instance.md");
     const published = await run("ingest", "--instance", at, "--flip");

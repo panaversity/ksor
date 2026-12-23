@@ -19,8 +19,10 @@ import { runIngest, runRead } from "../db.js";
 import { assertGovernanceServable } from "../governance-gate.js";
 import type { ContentInstance } from "../instance.js";
 import { DENIED_CTE } from "../lib/takedown.js";
+import { actorKind } from "../record/actor.js";
 import { denies } from "../record/ledger.js";
 import { bodyWithoutNotes, yamlWithoutNotes } from "../record/notes.js";
+import { resolveApprovers, type Policy } from "../record/policy.js";
 import { publishedBlock, withheldKeys } from "../record/private-keys.js";
 import { conceptIdOf } from "../record/profile.js";
 import { rollback } from "./generation.js";
@@ -34,6 +36,28 @@ export class RollbackRefused extends Error {
     this.slug = slug;
     this.name = "RollbackRefused";
   }
+}
+
+/**
+ * May this actor roll back? It changes every page at once, so it takes somebody
+ * the policy lets act on any page: a takedown authority, or an approver of the
+ * whole record. Null when they may.
+ */
+export function checkRollbackActor(
+  actor: string,
+  policy: Policy,
+): { readonly slug: string; readonly why: string; readonly fix: string } | null {
+  const approvers = resolveApprovers(policy, "", "");
+  // A team cannot act, and neither can the tool that approved the samples.
+  const may = [
+    ...new Set([...policy.takedownActors, ...(approvers.ok ? approvers.actors : [])]),
+  ].filter((a) => ["human", "process"].includes(actorKind(a) ?? ""));
+  if (may.includes(actor)) return null;
+  return {
+    slug: "ksor-rollback-unauthorised",
+    why: `.ksor/governance.yaml does not let \`${actor}\` do this. It names who may: ${may.join(", ")}`,
+    fix: "have one of them decide it, or add this one to `takedown_authorities` in a reviewed change",
+  };
 }
 
 export interface RollbackPlan {

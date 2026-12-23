@@ -150,7 +150,7 @@ without embedding anything:
 
 ```sh
 pnpm exec ksor rollback --instance instance.md                             # what readers would gain, lose, and get in an older version
-pnpm exec ksor rollback --instance instance.md --apply --actor human:<you>  # do it
+pnpm exec ksor rollback --instance instance.md --apply --actor human:<you>  # do it; .ksor/governance.yaml says who may
 ```
 
 The next request is answered from the older generation. Then **put the record

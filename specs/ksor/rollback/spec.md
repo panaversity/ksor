@@ -24,13 +24,19 @@ transaction and writes a `generation_activated` row carrying the actor and
 
 ## Refusals (exit 1, nothing changed)
 
-| slug                    | when                                                           |
-| ----------------------- | -------------------------------------------------------------- |
-| `bad-args`              | `--apply` without `--actor`, or an actor that is not one       |
-| `ksor-rollback-nothing` | nothing published, one generation only, or already rolled back |
-| `ksor-rollback-widens`  | a document would reach readers the current one excludes        |
-| `ksor-rollback-exposes` | the older one holds a frontmatter key since made private       |
-| `ksor-rolled-back`      | `ksor ingest` of the build or the commit that was rolled back  |
+| slug                         | when                                                           |
+| ---------------------------- | -------------------------------------------------------------- |
+| `bad-args`                   | `--apply` without `--actor`, or an actor that is not one       |
+| `ksor-rollback-unauthorised` | an actor the policy does not name (below)                      |
+| `ksor-rollback-nothing`      | nothing published, one generation only, or already rolled back |
+| `ksor-rollback-widens`       | a document would reach readers the current one excludes        |
+| `ksor-rollback-exposes`      | the older one holds a frontmatter key since made private       |
+| `ksor-rolled-back`           | `ksor ingest` of the build or the commit that was rolled back  |
+
+The policy is `.ksor/governance.yaml` of the checkout the command runs in, read
+before the database. A rollback changes every page at once, so it takes somebody
+who may act on any page: one of `takedown_authorities`, or an approver of the
+whole record. An approver of one folder is refused.
 
 `ksor-rollback-widens` also covers a page that was MOVED and narrowed. Its id
 is new, so the page is followed by `ksor.moved_from` and, where nothing
@@ -56,7 +62,8 @@ lands between the plan and the act refuses the act.
 Postgres: the plan, the actor, the audit row, one step only, the hold surviving
 `gc` and a date-only change of `build_id`, release by a correction and by
 `--republish`, the refusals to show readers something they had lost, a moved page
-among them, and the count of documents that hold notes.
+among them, and the count of documents that hold notes. Who may act:
+`ingest/rollback.test.ts`.
 
 ## Out of scope
 
