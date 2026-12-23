@@ -108,6 +108,11 @@ describe("how much of a record may be gone before publishing stops", () => {
       gone: ["knowledge/page-2", "knowledge/page-3", "knowledge/page-4"],
       of: 4,
     });
+    // Nor when somebody approved them in the same publish: they are no new pages.
+    const approved = samples.map(([id]) => [id, doc()] as const);
+    expect(
+      tooMuchGone(delta([...docs(4), ...samples], [...docs(1), ...approved]), 0.15)?.gone,
+    ).toHaveLength(3);
   });
 
   it("counts, so a page that only moved is no loss", () => {

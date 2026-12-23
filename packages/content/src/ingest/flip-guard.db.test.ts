@@ -46,6 +46,11 @@ const note = (i: number): string =>
 
 const INSTANCE = `---\nformat: 2\nname: guard\ntitle: Guard\ndescription: The guard record.\ndatabase:\n  dsn_env: KSOR_FLIP_GUARD_DSN\nembedding:\n  provider: fake\n---\n\nThis record exists to drive the ingest command's pre-flip guards.\n`;
 
+const STARTER = "ksor-starter/0.0.77";
+const policy = `version: "0.1"\napproval_authorities:\n  - actors: [human:cfo, ${STARTER}]\ntakedown_authorities:\n  actors: [human:ciso]\n`;
+const approvedByStarter = (i: number): string =>
+  note(i).replace('by: "human:cfo"', `by: "${STARTER}"`);
+
 /** Write a whole record with `count` documents, and return its instance.md path. */
 async function corpusOf(name: string, count: number): Promise<string> {
   const docs: Record<string, string> = {};
@@ -149,12 +154,10 @@ describe.runIf(adminDsn !== "")("ksor ingest --flip refuses what serving would (
   // The first thing a new owner is told to do.
   it("publishes a record whose samples were deleted, and says they are gone", async () => {
     const own = { "note-1.md": note(1), "note-2.md": note(2) };
-    const starter = "ksor-starter/0.0.77";
-    const policy = `version: "0.1"\napproval_authorities:\n  - actors: [human:cfo, ${starter}]\ntakedown_authorities:\n  actors: [human:ciso]\n`;
     const samples = Object.fromEntries(
       [1, 2, 3, 4, 5].map((i) => [
         `sample-${i}.md`,
-        note(i + 10).replace('by: "human:cfo"', `by: "${starter}"`),
+        approvedByStarter(i + 10).replace(/(generated: \{ by: )"[^"]+"/, `$1"${STARTER}"`),
       ]),
     );
     const record = { name: "guard", instance: INSTANCE, policy };
@@ -163,5 +166,18 @@ describe.runIf(adminDsn !== "")("ksor ingest --flip refuses what serving would (
     expect(await ingest(join(work, "with", "instance.md"), true), errors.join("")).toBe(0);
     expect(await ingest(join(work, "without", "instance.md"), true), errors.join("")).toBe(0);
     expect(out.join("")).toContain("5 gone (knowledge/sample-1.md, ");
+  });
+
+  // A page made by copying a sample often keeps the sample's approval line.
+  it("counts the owner's own page, whoever its approval names", async () => {
+    const docs = Object.fromEntries(
+      [1, 2, 3, 4, 5].map((i) => [`own-${i}.md`, approvedByStarter(i + 20)]),
+    );
+    const record = { name: "guard", instance: INSTANCE, policy };
+    writeRecord(join(work, "whole"), { ...record, docs });
+    writeRecord(join(work, "part"), { ...record, docs: { "own-1.md": docs["own-1.md"]! } });
+    expect(await ingest(join(work, "whole", "instance.md"), true), errors.join("")).toBe(0);
+    expect(await ingest(join(work, "part", "instance.md"), true), out.join("")).toBe(1);
+    expect(errors.join("")).toContain("4 of 5 document(s) are gone");
   });
 });

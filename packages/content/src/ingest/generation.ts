@@ -360,7 +360,9 @@ export function tooMuchGone(
   tolerated: number,
 ): { readonly gone: readonly string[]; readonly of: number } | null {
   const own = ownOf(delta.before);
-  const lost = own.length - ownOf(delta.after).length;
+  // A sample approved by a person since is the owner's now, and not one page more.
+  const kept = ownOf(delta.after).filter((id) => delta.before.get(id)?.sample !== true);
+  const lost = own.length - kept.length;
   if (lost <= 0 || lost / own.length <= tolerated) return null;
   return { gone: own.filter((id) => !delta.after.has(id)), of: own.length };
 }
@@ -388,7 +390,8 @@ export function publishedSentence(delta: PublishDelta, generation: number): stri
 const PUBLISHED_DOCS_SQL = `
 WITH RECURSIVE g AS (SELECT $3::bigint AS gen), ${DENIED_CTE}
 SELECT n.stable_id AS id, ${LIFECYCLE_ADMITS} AND ${DENY} AS served,
-       COALESCE(n.approval ->> 'by', '') LIKE 'ksor-starter/%' AS sample,
+       COALESCE(n.generated ->> 'by' LIKE 'ksor-starter/%'
+                AND n.approval ->> 'by' LIKE 'ksor-starter/%', false) AS sample,
        md5(concat_ws(' ', s.content_hash, s.frontmatter)) AS print
   FROM content_nodes n JOIN g ON n.generation = g.gen
   LEFT JOIN sources s ON s.node_id = n.node_id AND s.tenant_id = n.tenant_id
