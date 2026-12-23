@@ -25,6 +25,7 @@ import {
 } from "@panaversity/ksor-content/record";
 
 import { gitFacts } from "./build/git.js";
+import { commandNote, namesCommand, NPX } from "./local-command.js";
 
 // The script lives at <root>/.agents/skills/format-checker/check.mjs.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -51,7 +52,8 @@ function lockBaseline(): LedgerBaseline[] {
   console.error(
     `ksor-lock-invalid: build.lock.json — ${parsed.why}\n` +
       "  why: the lock is one of the two baselines the takedown ledger is judged against; a lock nothing can read is a baseline that quietly holds nothing\n" +
-      "  fix: run `ksor build` and commit the lock it writes; do not edit it by hand",
+      "  fix: run `ksor build` and commit the lock it writes; do not edit it by hand\n" +
+      commandNote(NPX),
   );
   process.exit(1);
 }
@@ -97,6 +99,10 @@ const problems = sortRefusals([...record.refusals, ...structure]);
 if (problems.length > 0) {
   console.error(`format-checker: ${problems.length} problem(s):\n`);
   for (const p of problems) console.error(`  ${formatRefusal(p)}\n`);
+  if (problems.some((p) => namesCommand(p.fix))) {
+    // Under any package manager: this file is the same in every scaffold.
+    console.error(commandNote(NPX));
+  }
   // exitCode, never exit(): exit() drops queued pipe writes, truncating the
   // report mid-word for any reader slower than a file (found 2026-08-18 — 800
   // problems arrived as 309 through a pipe).
