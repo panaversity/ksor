@@ -72,7 +72,8 @@ the contract and performs nothing. `--json` is `specs/ksor/approve/spec.md` §2.
 version(s) this shallow clone holds`) beside the provenance line, and the
    build never counts a check that did not run as passed.
 3. **Write.** Index files whose bytes changed — and delete a committed index
-   whose directory earns none, since it would be stale forever — then
+   whose directory earns none, since it would be stale forever, with the folder
+   when that leaves it empty — then
    `build.lock.json` (§2). Stdout first counts the documents approved and current
    for everyone, then for each audience, because one total counted a restricted
    page as if it were public. It names every file written and the
@@ -163,8 +164,10 @@ Committed (AGENTS.md vocabulary), root-level, outside `.ksor/`.
 ```
 
 - `source_commit` is the last commit touching an input (`knowledge/`,
-  `instance.md`, `.ksor/governance.yaml`, `.ksor/takedowns.yaml`) — not
-  HEAD, so committing the lock itself does not move it; `null` when there is
+  `instance.md`, `.ksor/governance.yaml`, `.ksor/people.yaml`,
+  `.ksor/takedowns.yaml`) — not HEAD, so committing the lock itself does not
+  move it. `/health` names another one, the commit that was checked out when
+  `ksor ingest` ran, which is how a monitor sees that publishing stopped; `null` when there is
   no commit yet or no repository at all. `dirty` is true when an input
   differs from that commit (an untracked input included), and always when
   there is no commit; a dirty lock still stamps, with `dirty` in every
@@ -179,6 +182,12 @@ Committed (AGENTS.md vocabulary), root-level, outside `.ksor/`.
   there is no history for a ledger id to have disappeared from, so its
   baseline is empty and verified and the build stamps `source_commit: null`,
   `dirty: true`.
+- **The file is left alone when only the time is new.** With `--as-of` absent,
+  if every other field is what the file on disk says, and no date has changed the
+  badge of any page since its `as_of`, nothing is written: the older instant
+  gives every reader the same answer, and git stays quiet. A new commit does
+  change it (`source_commit`, `dirty`), so building, committing and building
+  again records the commit once, and a commit of the lock alone changes nothing.
 - `as_of` defaults to **now** and `--as-of` pins it. Every lifecycle
   evaluation in the site build and in bundles uses the lock's `as_of`;
   staleness therefore leaves the open web on the next build, and a scheduled
@@ -217,8 +226,7 @@ Committed (AGENTS.md vocabulary), root-level, outside `.ksor/`.
   overlapping). It excludes `as_of`, `source_commit` and `dirty` themselves.
   So **the same tree with the same toolchain yields the same `build_id`**
   unless `as_of` crosses an effectivity or staleness boundary, in which case
-  a different admitted set gets a different id (R21); the lock is
-  byte-identical across two runs modulo `as_of`. The product invariant's
+  a different admitted set gets a different id (R21). The product invariant's
   wording gains "+ same `as_of`" (plan §2.9).
 - `ledger_entries` is one `(id, digest)` pair per ledger entry, sorted by id —
   maximal by construction, because a build that lost an id is refused — and one
@@ -313,8 +321,8 @@ links do not bypass document, companion, audience, or path-containment rules.
 
 1. `ksor build` on the emitted starter after its first commit: exit `0`;
    every directory has an `index.md` matching the golden; the root carries
-   `okf_version`; a second run changes no index and the lock differs only in
-   `as_of`; with `--as-of` repeated, byte-identical. All five documents are
+   `okf_version`; a second run writes nothing; with `--as-of` repeated,
+   byte-identical. All five documents are
    `stable` and `admitted: ["public"]` — the emitted starter PUBLISHES, so the
    run reports `5 approved and current for everyone` (init spec, `knowledge/` row,
    2026-08-25 owner decision). The all-draft record is still a state this spec

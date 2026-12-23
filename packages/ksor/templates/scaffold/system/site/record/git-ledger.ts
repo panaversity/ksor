@@ -26,6 +26,20 @@ import { entryDigest, parseLedger, type LedgerBaselineEntry } from "./ledger";
 
 const LEDGER = ".ksor/takedowns.yaml";
 
+/**
+ * What a publication is made of, so what moves the `source_commit` it names:
+ * not the lock, and not a commit to something beside the record.
+ */
+export const INPUTS: readonly string[] = [
+  "knowledge",
+  "instance.md",
+  ".ksor/governance.yaml",
+  // The site publishes the names this file maps, so an edit to it changes
+  // published bytes and must move `source_commit` like any other input.
+  ".ksor/people.yaml",
+  ".ksor/takedowns.yaml",
+];
+
 export interface HistoricLedger {
   /** False outside any repository, and false without a git binary. */
   readonly repository: boolean;

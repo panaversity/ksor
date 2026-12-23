@@ -10,7 +10,9 @@ import { loadRecord, loadScaffoldStructure, resolveInstanceDir } from "./load.js
 function scratch(): string {
   const root = mkdtempSync(path.join(tmpdir(), "ksor-record-"));
   mkdirSync(path.join(root, ".ksor"));
-  mkdirSync(path.join(root, "knowledge", "surfaces", "empty"), { recursive: true });
+  // A folder with nothing in it is in no commit, so a clone never has it.
+  mkdirSync(path.join(root, "knowledge", "surfaces", "empty", "deeper"), { recursive: true });
+  writeFileSync(path.join(root, "knowledge", "surfaces", "empty", ".DS_Store"), "");
   writeFileSync(
     path.join(root, "instance.md"),
     "---\nformat: 2\nname: acme\ntitle: Acme\ndescription: D.\n---\nHi.\n",
@@ -40,8 +42,10 @@ describe("resolveInstanceDir", () => {
 });
 
 describe("loadRecord + checkRecord on a real tree", () => {
-  it("reads control files, every knowledge file and every directory (empty ones too), then checks clean", () => {
+  it("reads control files, every knowledge file and every folder that holds one, then checks clean", () => {
     const root = scratch();
+    mkdirSync(path.join(root, "knowledge", "images"));
+    writeFileSync(path.join(root, "knowledge", "images", "a.jpg"), "x");
     const record = loadRecord(root);
     expect([...record.files.keys()].sort()).toEqual([
       ".ksor/governance.yaml",
@@ -49,7 +53,7 @@ describe("loadRecord + checkRecord on a real tree", () => {
       "knowledge/a.md",
       "knowledge/surfaces/b.md",
     ]);
-    expect(record.dirs).toEqual(["knowledge/surfaces", "knowledge/surfaces/empty"]);
+    expect(record.dirs).toEqual(["knowledge/images", "knowledge/surfaces"]);
     const out = checkRecord(record, { mode: "build", ledgerBaselines: [] });
     expect(out.refusals).toEqual([]);
     expect([...out.indexes.keys()]).toEqual(["knowledge/index.md", "knowledge/surfaces/index.md"]);

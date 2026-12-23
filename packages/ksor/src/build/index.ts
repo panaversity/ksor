@@ -7,7 +7,9 @@
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
+  rmdirSync,
   rmSync,
   statSync,
   unlinkSync,
@@ -51,6 +53,7 @@ import { exitCodes } from "../index.js";
 import { bundleDigest, planBundles, type Bundle } from "./bundles.js";
 import { gitFacts, ignoredGovernance, type GitFacts } from "./git.js";
 import { countLine, heldBackNotice } from "./held-back.js";
+import { keptLock, lockText } from "./kept-lock.js";
 import { lifecycleNotice } from "./lifecycle-notice.js";
 import { narrowedNotice } from "./narrowed-notice.js";
 import { vanishedNotice } from "./vanished-notice.js";
@@ -104,7 +107,8 @@ export const BUILD_USAGE = `Usage: ksor build [--instance <path>] [--as-of <inst
 Generates every knowledge/**/index.md in memory, runs the record checker, and
 on green writes the indexes whose bytes changed plus build.lock.json — the
 committed record of what was published, from which commit, with which
-toolchain. A refusal (exit 1, slug first on stderr) writes nothing.
+toolchain. Build, then commit both. The lock is left as it is when nothing in
+it but the time is new. A refusal (exit 1, slug first on stderr) writes nothing.
 
   --instance <path>   instance.md, or a directory at or below the record root
                       (default: the nearest ancestor instance.md of the cwd)
@@ -209,7 +213,9 @@ function parseArgs(args: readonly string[]): Parsed | string {
  */
 function provenanceLine(facts: GitFacts, root: string): string {
   if (facts.sourceCommit !== null) {
-    return facts.dirty ? dirtyNotice(facts.sourceCommit) : `source: ${facts.sourceCommit}`;
+    return facts.dirty
+      ? dirtyNotice(facts.sourceCommit)
+      : `source: ${facts.sourceCommit} (the last commit that changed the record)`;
   }
   if (!facts.repository) return provenanceNotice(provenanceGap(root), "build");
   return provenanceNotice(facts.born ? "no-input-commit" : "no-commit", "build");
@@ -455,7 +461,7 @@ export function runBuild(
     dirs: record.dirs,
     privateKeys: result.policy?.privateKeys ?? [],
   });
-  const lock = composeLock({
+  const next = composeLock({
     ksorVersion: options.version,
     sourceCommit: facts.sourceCommit,
     // The build's OWN writes count: an index this run regenerates is published
@@ -503,15 +509,20 @@ export function runBuild(
       files: b.files.size,
     })),
   });
-  const lockText = `${JSON.stringify(lock, null, 2)}\n`;
+  // An instant somebody asked for is always written.
+  const kept = parsed.asOf === null ? keptLock(lockOnDisk, next, result.concepts) : null;
+  const lock = kept ?? next;
 
   // Write only what changed, so a no-op build leaves git quiet.
   for (const rel of pendingIndexes) {
     writeFileSync(path.join(root, rel), result.indexes.get(rel)!);
   }
-  for (const rel of staleIndexes) unlinkSync(path.join(root, rel));
-  if (parsed.bundles) writeBundles(root, bundles, lockText);
-  writeFileSync(lockPath, lockText);
+  for (const rel of staleIndexes) {
+    unlinkSync(path.join(root, rel));
+    removeEmptied(root, path.dirname(rel));
+  }
+  if (parsed.bundles) writeBundles(root, bundles, lockText(lock));
+  if (kept === null) writeFileSync(lockPath, lockText(lock));
 
   const admitted = lock.documents.filter((d) => d.admitted.length > 0).length;
   // Why the count is what it is, and when it stops being true. A build that
@@ -530,7 +541,7 @@ export function runBuild(
   // A withdrawn document has no page either, so no date changes anything for it.
   const notice = lifecycleNotice(
     documents.filter((d) => !d.withdrawn),
-    Date.parse(lock.as_of),
+    asOf,
   );
   const starter = carriesStarterText(record.files.get("instance.md") ?? "") ? STARTER_NOTICE : "";
   const reviews = reviewNotice(result.concepts) + ownApprovalNotice(result.concepts);
@@ -578,7 +589,7 @@ export function runBuild(
     wrote: [
       ...pendingIndexes,
       ...(parsed.bundles ? bundles.map((b) => `${BUNDLES_DIR}/${b.viewer}/`) : []),
-      LOCK_NAME,
+      ...(kept === null ? [LOCK_NAME] : []),
     ],
     removed: staleIndexes,
     notices: [
@@ -613,9 +624,16 @@ export function runBuild(
       reviews +
       `${pendingIndexes.map((w) => `  wrote ${w}\n`).join("")}${staleIndexes.map((r) => `  removed ${r} (its directory earns no index)\n`).join("")}` +
       bundleText +
-      `  wrote build.lock.json — build_id ${lock.build_id}\n`,
+      `  ${kept === null ? "wrote build.lock.json" : "build.lock.json has not changed"} — build_id ${lock.build_id}\n`,
   );
   return 0;
+}
+
+/** The folder a removed index leaves with nothing in it, and each one above it that is then empty. */
+function removeEmptied(root: string, dir: string): void {
+  if (dir === "knowledge" || readdirSync(path.join(root, dir)).length > 0) return;
+  rmdirSync(path.join(root, dir));
+  removeEmptied(root, path.dirname(dir));
 }
 
 /**
@@ -627,7 +645,7 @@ export function runBuild(
  * beside them the way it sits beside `knowledge/` (KSP-001 4.1.2), so the
  * output travels with the provenance that names it.
  */
-function writeBundles(root: string, bundles: readonly Bundle[], lockText: string): void {
+function writeBundles(root: string, bundles: readonly Bundle[], lock: string): void {
   const out = path.join(root, BUNDLES_DIR);
   rmSync(out, { recursive: true, force: true });
   for (const bundle of bundles) {
@@ -637,7 +655,7 @@ function writeBundles(root: string, bundles: readonly Bundle[], lockText: string
       writeFileSync(to, bytes);
     }
   }
-  writeFileSync(path.join(out, LOCK_NAME), lockText);
+  writeFileSync(path.join(out, LOCK_NAME), lock);
 }
 
 /**

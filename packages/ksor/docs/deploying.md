@@ -856,10 +856,13 @@ tells you what to do:
 
 - **`"auth":"public"` means sign-in is ON**: it is the mode for a public address.
   `"auth":"disabled"` means anyone can ask.
-- **`generation`** is the version being served and the commit it came from. It is
-  read again on every check, so a publish shows here without a restart. `-dirty`
-  after the commit means something was not committed when it was published: run
-  `ksor build`, commit, and publish again.
+- **`generation`** is the version being served and the commit that was checked out when
+  it was published. It is read again on every check, so a publish shows here without a
+  restart. `-dirty` after the commit means something was not committed when it was
+  published: run `ksor build`, commit, and publish again. The website's `llms.txt`
+  names another commit, the last one that changed the record, so it can be older while
+  both show the same record. They do when this prints nothing:
+  `git log <the one in llms.txt>..<the one here> -- knowledge instance.md .ksor`.
 - **`embedding_provider`** is how your provider answered the last question.
   `KEY REFUSED` means the key is wrong or was withdrawn. `not asked yet` means nobody
   has searched since the server started, which is one more reason to send a search.

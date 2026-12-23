@@ -11,6 +11,8 @@
  */
 import { execFileSync } from "node:child_process";
 
+import { INPUTS } from "../record/git-ledger.js";
+
 /**
  * The commit the corpus was ingested from, resolved from git when the tree is
  * in a repository.
@@ -58,13 +60,13 @@ export const PROVENANCE_GAPS = [
 
 export type ProvenanceGap = (typeof PROVENANCE_GAPS)[number];
 
-export function provenanceGap(knowledgeDir: string | undefined): ProvenanceGap {
-  if (knowledgeDir === undefined) return "not-asked";
+export function provenanceGap(root: string | undefined): ProvenanceGap {
+  if (root === undefined) return "not-asked";
   const run = (args: readonly string[]): { ok: boolean; out: string } => {
     try {
       return {
         ok: true,
-        out: execFileSync("git", ["-C", knowledgeDir, ...args], {
+        out: execFileSync("git", ["-C", root, ...args], {
           encoding: "utf8",
           stdio: ["ignore", "pipe", "ignore"],
         }).trim(),
@@ -146,23 +148,24 @@ export function provenanceNotice(
   }
 }
 
-export function detectSourceCommit(knowledgeDir: string | undefined): string {
-  if (knowledgeDir === undefined) return "unspecified";
-  try {
-    const head = execFileSync("git", ["-C", knowledgeDir, "rev-parse", "HEAD"], {
+export function detectSourceCommit(root: string): string {
+  const git = (...args: string[]): string =>
+    execFileSync("git", ["-C", root, ...args], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
+  try {
+    // HEAD, and not the last commit that touched the record, which is what the
+    // lock holds: a monitor compares this with the branch to see whether
+    // publishing has stopped (docs/deploying.md).
+    const head = git("rev-parse", "HEAD");
     if (!/^[0-9a-f]{40}$/.test(head)) return "unspecified";
     // A dirty tree did NOT produce that commit; say so rather than citing a
-    // commit whose bytes differ from what was just ingested.
-    // Path-scoped: a dirty file elsewhere in the repository says nothing about
-    // whether the RECORD that was ingested matches the commit (review of PR #43).
-    const dirty = execFileSync("git", ["-C", knowledgeDir, "status", "--porcelain", "--", "."], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    return dirty === "" ? head : `${head}-dirty`;
+    // commit whose bytes differ from what was just ingested. Only the record's
+    // own files count: one elsewhere in the repository says nothing about
+    // whether what was ingested matches the commit (review of PR #43).
+    const changed = git("status", "--porcelain", "--untracked-files=all", "--", ...INPUTS);
+    return changed === "" ? head : `${head}-dirty`;
   } catch {
     return "unspecified";
   }
@@ -178,7 +181,7 @@ export function detectSourceCommit(knowledgeDir: string | undefined): string {
  */
 export function dirtyNotice(commit: string): string {
   return (
-    `source: ${commit}, plus changes that are not committed yet, so that commit does not hold everything this build published.\n` +
+    `source: ${commit} (the last commit that changed the record), plus changes that are not committed yet, so that commit does not hold everything this build published.\n` +
     "  next: commit them with build.lock.json (git add -A && git commit). The build after that records the new commit."
   );
 }

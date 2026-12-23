@@ -83,7 +83,7 @@ beforeAll(() => {
 });
 
 describe("ksor build — acceptance 1: the conformant record", () => {
-  it("exits 0, leaves every index as generated, writes a lock; a second run differs only in as_of; --as-of repeated is byte-identical", () => {
+  it("exits 0, leaves every index as generated, writes a lock; a second run writes nothing; --as-of repeated is byte-identical", () => {
     const root = repo();
     const first = build(root);
     expect(first.status, first.stderr).toBe(0);
@@ -117,10 +117,14 @@ describe("ksor build — acceptance 1: the conformant record", () => {
       "2026-08-24T11:00:00Z-bbbbbb",
     ]);
 
+    // Nothing changed but the clock, so git has nothing to show.
+    const written = readFileSync(path.join(root, "build.lock.json"), "utf8");
     const second = build(root);
     expect(second.status, second.stderr).toBe(0);
-    const again = lockOf(root);
-    expect({ ...again, as_of: "" }).toEqual({ ...lock, as_of: "" });
+    expect(readFileSync(path.join(root, "build.lock.json"), "utf8")).toBe(written);
+    expect(second.stdout).toContain(`build.lock.json has not changed — build_id ${lock.build_id}`);
+    const said = JSON.parse(build(root, "--json").stdout);
+    expect(said).toMatchObject({ wrote: [], as_of: lock.as_of, build_id: lock.build_id });
 
     build(root, "--as-of", AS_OF);
     const pinned = readFileSync(path.join(root, "build.lock.json"), "utf8");
@@ -361,6 +365,30 @@ describe("ksor build — what the public version leaves out", () => {
   });
 });
 
+describe("ksor build — build, then commit, then leave git quiet", () => {
+  it("records the commit on the build after it, once", () => {
+    const root = repo();
+    const commit = (message: string): void => {
+      git(root, "add", "-A");
+      git(root, "commit", "-q", "-m", message);
+    };
+    const doc = path.join(root, "knowledge/welcome.md");
+    writeFileSync(doc, `${readFileSync(doc, "utf8")}\nOne more line.\n`);
+    build(root);
+    expect(lockOf(root).dirty).toBe(true);
+    commit("an edit and the build of it");
+    const edited = git(root, "rev-parse", "HEAD");
+
+    build(root);
+    expect(lockOf(root)).toMatchObject({ dirty: false, source_commit: edited });
+    commit("the lock that names it");
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(git(root, "status", "--porcelain")).toBe("");
+    expect(lockOf(root).source_commit).toBe(edited);
+  });
+});
+
 describe("ksor build — acceptance 2: what moves build_id", () => {
   it("a description edit changes that index entry, its hash and build_id; committing the lock leaves source_commit alone", () => {
     const root = repo();
@@ -569,6 +597,18 @@ describe("ksor build — acceptance 3: refusals write nothing", () => {
     expect(r.stdout).toContain("knowledge/index.md");
   });
 
+  it("a folder whose last document is gone goes with its index page", () => {
+    const root = repo();
+    mkdirSync(path.join(root, "knowledge/surfaces/deep"), { recursive: true });
+    for (const rel of ["surfaces", "surfaces/deep"]) {
+      writeFileSync(path.join(root, "knowledge", rel, "index.md"), "# Surfaces\n");
+    }
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("removed knowledge/surfaces/index.md");
+    expect(existsSync(path.join(root, "knowledge/surfaces"))).toBe(false);
+  });
+
   it("a dirty input is refused only under --strict (ksor-build-dirty), and stamped otherwise", () => {
     const root = repo();
     writeFileSync(path.join(root, "knowledge/extra.md"), VALID.files["knowledge/welcome.md"]!);
@@ -582,7 +622,7 @@ describe("ksor build — acceptance 3: refusals write nothing", () => {
     // What the lock's `dirty: true` MEANS, where the reader is, and never as a
     // fault: build, then commit, is the order the documents give.
     expect(loose.stdout, loose.stdout).toContain(
-      `source: ${lockOf(root).source_commit}, plus changes that are not committed yet`,
+      `source: ${lockOf(root).source_commit} (the last commit that changed the record), plus changes that are not committed yet`,
     );
     expect(loose.stdout).toContain("next: commit them with build.lock.json");
     expect(loose.stdout).not.toContain("fix:");

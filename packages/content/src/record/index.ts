@@ -76,7 +76,7 @@ export {
   type AdmissionConcept,
   type Drafts,
 } from "./lock.js";
-export { git, historicLedger, type HistoricLedger } from "./git-ledger.js";
+export { git, historicLedger, INPUTS, type HistoricLedger } from "./git-ledger.js";
 export {
   checkChangeControl,
   checkGeneratedStale,
