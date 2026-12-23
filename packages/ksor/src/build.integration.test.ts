@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -126,6 +127,34 @@ describe("ksor build — acceptance 1: the conformant record", () => {
     build(root, "--as-of", AS_OF);
     expect(readFileSync(path.join(root, "build.lock.json"), "utf8")).toBe(pinned);
     expect(JSON.parse(pinned).as_of).toBe("2026-08-25T12:00:00.000Z");
+  });
+});
+
+/** specs/ksor/moved-pages/spec.md §4, against the lock a build before the move committed. */
+describe("ksor build — an address that is gone", () => {
+  it("is named on every build until it is dealt with, and so is where its text went", () => {
+    const root = repo();
+    build(root);
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "published");
+    mkdirSync(path.join(root, "knowledge/money"));
+    const to = path.join(root, "knowledge/money/pay.md");
+    renameSync(path.join(root, "knowledge/policies/board-pay.md"), to);
+    const said =
+      "knowledge/policies/board-pay — its text is now at knowledge/money/pay\n    where a page moved";
+    for (const run of ["the first", "a second, over the lock the first wrote"]) {
+      const r = build(root);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout, run).toContain(said);
+    }
+    const notices = JSON.parse(build(root, "--json").stdout).notices.join("\n");
+    expect(notices).toContain("moved_from: [policies/board-pay]");
+
+    const text = readFileSync(to, "utf8");
+    writeFileSync(to, text.replace("ksor:\n", "ksor:\n  moved_from: [policies/board-pay]\n"));
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).not.toContain("are gone");
   });
 });
 
