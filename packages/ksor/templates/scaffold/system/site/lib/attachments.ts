@@ -6,6 +6,7 @@ import { type Slide, type Slides } from "./slides";
 import { embedUrlFor, providerOf } from "./slides-embed";
 import { DEFAULT_QUESTIONS_PER_ROUND } from "./quiz-round";
 import { questionHash } from "./identity";
+import { stagePageOf } from "./stage-manifest";
 
 /**
  * Finding a document's study attachments.
@@ -21,6 +22,16 @@ import { questionHash } from "./identity";
  */
 
 const DOC_SUFFIX = /\.mdx?$/;
+
+/**
+ * Where a reader's progress may be saved in their browser: under the page's
+ * address, then under each one it had before (`ksor.moved_from`), so it follows
+ * a page that moved.
+ */
+function savedUnder(documentPath: string, suffix: string): string[] {
+  const before = stagePageOf(documentPath)?.movedFrom ?? [];
+  return [attachmentPath(documentPath, suffix), ...before.map((old) => old + suffix)];
+}
 
 /** `policies/returns.md` + `.summary.md` → `policies/returns.summary.md`. */
 function attachmentPath(documentPath: string, suffix: string): string {
@@ -69,6 +80,8 @@ export interface DeckEntry {
    * path — never an authored id, because the path IS the identity here.
    */
   readonly path: string;
+  /** {@link savedUnder}: its own path first. */
+  readonly savedUnder: readonly string[];
 }
 
 /** The deck for a document, or null when it has none. */
@@ -82,6 +95,7 @@ export function deckFor(documentPath: string): DeckEntry | null {
     title: parsed.deck.title,
     description: parsed.deck.description,
     path: parsed.info.path,
+    savedUnder: savedUnder(documentPath, ".flashcards.yaml"),
     cards: parsed.cards.map((card) => ({ ...card, hash: cardHash(card) })),
   };
 }
@@ -99,6 +113,8 @@ export interface QuizEntry {
   readonly questions: readonly QuizQuestion[];
   /** The record-relative path — the quiz's identity, used to key saved answers. */
   readonly path: string;
+  /** {@link savedUnder}: its own path first. */
+  readonly savedUnder: readonly string[];
 }
 
 /** The quiz for a document, or null when it has none. */
@@ -113,6 +129,7 @@ export function quizFor(documentPath: string): QuizEntry | null {
     description: parsed.quiz.description,
     questionsPerRound: parsed.quiz.questionsPerRound ?? DEFAULT_QUESTIONS_PER_ROUND,
     path: parsed.info.path,
+    savedUnder: savedUnder(documentPath, ".quiz.yaml"),
     questions: parsed.questions.map((q) => ({ ...q, hash: questionHash(q) })),
   };
 }

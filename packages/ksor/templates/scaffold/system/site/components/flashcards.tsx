@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import type { DeckCard, DeckEntry } from "@/lib/attachments";
+import { firstSaved } from "@/lib/identity";
 import {
   SCHEDULER_POLICY,
   dueOrder,
@@ -71,9 +72,9 @@ function storageKey(deckPath: string): string {
  * different scheduler are all "no history yet", which degrades this to an
  * unscheduled walk through the deck instead of an error where a deck should be.
  */
-function readPersisted(deckPath: string): Persisted | null {
+function readPersisted(savedUnder: readonly string[]): Persisted | null {
   try {
-    const raw = window.localStorage.getItem(storageKey(deckPath));
+    const raw = firstSaved(window.localStorage, savedUnder.map(storageKey));
     if (raw === null) return null;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
@@ -150,7 +151,7 @@ export function Flashcards({
 
   useEffect(() => {
     const at = Date.now();
-    const stored = readPersisted(deck.path);
+    const stored = readPersisted(deck.savedUnder);
     const known = stored?.cards ?? {};
     // A card is identified by its text. A hash present in the deck but not in
     // storage is new OR edited — indistinguishable, and it does not matter:
@@ -170,7 +171,7 @@ export function Flashcards({
     setChanged(fresh);
     setNow(at);
     setHydrated(true);
-  }, [deck.path, deck.cards]);
+  }, [deck.savedUnder, deck.cards]);
 
   // Persist whatever the schedule currently is, once it has been hydrated.
   // Before hydration `schedules` is the all-new placeholder the server and the

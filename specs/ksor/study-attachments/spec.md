@@ -155,8 +155,10 @@ Each is separately observable on the built output:
   the mechanism the predecessor computed and discarded (§7 A).
 - `C22` Two grades — _Missed it_ / _Got it_ — matching what the UI exposes.
 - `C23` Review state persists per deck in `localStorage` under
-  `ksor:flashcards:<record>:<deck-path>`; a browser that refuses storage
-  degrades to an unscheduled walk rather than failing.
+  `ksor:flashcards:<deck-path>`, and is read from a path the document had
+  before when nothing is saved under its own ([moved
+  pages](../moved-pages/spec.md) §3); a browser that refuses storage degrades to
+  an unscheduled walk rather than failing.
 - `C24` **Per-card content hash.** A card whose text changed resets **that
   card**, and the deck says so accurately. Progress on untouched cards
   survives. No deck-wide version key (§7 B).

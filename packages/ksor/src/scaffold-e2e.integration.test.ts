@@ -1753,6 +1753,128 @@ questions:
     }
   }, 600_000);
 
+  /** specs/ksor/moved-pages/spec.md §3. The reader is a real one: they answer, the page moves, they come back. */
+  it("sends an old address to the page, keeps the reader's answers, and says nothing of a page they may not see", async () => {
+    const knowledge = path.join(project, "knowledge");
+    const policy = path.join(project, ".ksor", "governance.yaml");
+    const policyBefore = readFileSync(policy, "utf8");
+    const instanceMd = path.join(project, "instance.md");
+    const instanceBefore = readFileSync(instanceMd, "utf8");
+    const outDir = path.join(project, "system", "site", "out");
+    const folders = ["zz-policies", "zz-money"].map((name) => path.join(knowledge, name));
+    const put = (rel: string, text: string): void => {
+      const file = path.join(knowledge, rel);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    };
+    const refunds = { title: "Refunds zzrefundszz", description: "How money goes back." };
+    const quiz =
+      "quiz:\n  title: Refunds\nquestions:\n  - question: How long?\n    options: [Ten days, Thirty days]\n    answer: 1\n    explanation: The rule says thirty.\n";
+    const { chromium } = await import("playwright");
+    const browser = await chromium.launch();
+    try {
+      put("zz-policies/refunds.md", concept({ ...refunds, body: "Thirty days." }));
+      put("zz-policies/refunds.quiz.yaml", quiz);
+      const first = buildScaffold(project);
+      expect(first.status, (first.stdout + first.stderr).slice(-2000)).toBe(0);
+
+      let base = "";
+      const tab = await browser.newPage();
+      const failures: string[] = [];
+      tab.on("console", (m) => m.type() === "error" && failures.push(m.text()));
+      await tab.route("**/*", async (route) => {
+        const { pathname } = new URL(route.request().url());
+        const target = path.resolve(outDir, `.${decodeURIComponent(pathname).slice(base.length)}`);
+        const index = path.join(target, "index.html");
+        const file = existsSync(index) ? index : target;
+        if (!pathname.startsWith(base) || !existsSync(file)) {
+          return route.fulfill({ status: 404, body: "not found" });
+        }
+        return route.fulfill({ body: readFileSync(file), contentType: mimeOf(file) });
+      });
+      await tab.goto("http://ksor.test/docs/zz-policies/refunds/", { waitUntil: "networkidle" });
+      await tab.getByRole("button", { name: "Thirty days" }).click();
+
+      rmSync(folders[0]!, { recursive: true });
+      writeFileSync(policy, `${policyBefore}audiences:\n  staff: { description: Staff }\n`);
+      const from = (old: string): string => `  moved_from: [${old}]\n`;
+      put(
+        "zz-money/refunds.md",
+        concept({ ...refunds, body: "Thirty days.", ksor: from("zz-policies/refunds") }),
+      );
+      put("zz-money/refunds.quiz.yaml", quiz);
+      put(
+        "zz-money/pay.md",
+        concept({
+          title: "Pay zzsecrettitlezz",
+          description: "Staff only.",
+          body: "Text.",
+          ksor: from("zz-policies/zzsecretoldzz"),
+        }).replace("audience: [public]", "audience: [staff]"),
+      );
+      put(
+        "zz-money/fees.md",
+        concept({
+          title: "Fees",
+          description: "Past its review date.",
+          body: "Text.",
+          extra: "stale_after: 2026-08-03T00:00:00Z\n",
+          ksor: from("zz-policies/fees"),
+        }),
+      );
+      // Only a site that says where it is has a sitemap, and gives a search
+      // engine a whole address to follow.
+      writeFileSync(
+        instanceMd,
+        instanceBefore.replace("---\n", "---\nsite: { url: https://record.example }\n"),
+      );
+      const second = buildScaffold(project, { KSOR_BASE_PATH: "/repo" });
+      expect(second.status, (second.stdout + second.stderr).slice(-2000)).toBe(0);
+
+      const html = built("docs/zz-policies/refunds/index.html");
+      const head = html.slice(0, html.indexOf("</head>"));
+      const now = "/repo/docs/zz-money/refunds/";
+      expect(head).toContain(`<meta http-equiv="refresh" content="0; url=${now}"/>`);
+      expect(head).toContain(`<link rel="canonical" href="https://record.example${now}"/>`);
+      expect(html).not.toContain("noindex");
+      expect(visible("docs/zz-policies/refunds")).toMatch(
+        /This page has moved.*Refunds zzrefundszz/,
+      );
+      expect(html.slice(html.indexOf("<article"))).toContain(`href="${now}"`);
+      expect(built("md/zz-policies/refunds.md")).toBe(
+        "This page has moved to /repo/md/zz-money/refunds.md\n",
+      );
+
+      // A page agents do not get still leads a person on, and has no pointer for an agent.
+      expect(existsSync(path.join(outDir, "docs/zz-policies/fees/index.html"))).toBe(true);
+      expect(existsSync(path.join(outDir, "md/zz-policies/fees.md"))).toBe(false);
+
+      expect(exportHolding("zzsecretoldzz"), "the old address of a staff page").toEqual([]);
+      expect(exportHolding("zzsecrettitlezz")).toEqual([]);
+      for (const rel of ["llms.txt", "sitemap.xml", "api/search", "index.html", "md/index.md"]) {
+        expect(built(rel), rel).not.toContain("zz-policies");
+      }
+      expect(built("sitemap.xml")).toContain("/repo/docs/zz-money/refunds/");
+      // On the page itself, where the folder it is in is open.
+      const page = built("docs/zz-money/refunds/index.html");
+      const sidebar = /<aside[^>]*id="nd-sidebar".*?<\/aside>/s.exec(page)?.[0] ?? "";
+      expect(sidebar).toContain("zz-money/refunds");
+      expect(sidebar).not.toContain("zz-policies");
+
+      base = "/repo";
+      await tab.goto("http://ksor.test/repo/docs/zz-policies/refunds/");
+      await tab.waitForURL(`http://ksor.test${now}`);
+      const answered = tab.locator('section[aria-label="Quiz"]').getByText("1 of 1 correct");
+      await answered.waitFor({ timeout: 10_000 });
+      expect(failures).toEqual([]);
+    } finally {
+      await browser.close();
+      writeFileSync(policy, policyBefore);
+      writeFileSync(instanceMd, instanceBefore);
+      for (const dir of folders) rmSync(dir, { recursive: true, force: true });
+    }
+  }, 600_000);
+
   /**
    * Diagrams and wide tables, end to end (specs/ksor/diagrams/spec.md §3).
    * Served through Playwright's router for the reason the maths case gives:

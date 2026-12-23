@@ -1312,6 +1312,12 @@ gateway` package, serve-by-spawn) is superseded._
     document carrying `sor_id` rather than dropping it, because dropping it
     silently retires an identity that takedowns and citations are keyed on.
 
+    _Revision 2026-12-23 (decision 43): `ksor.moved_from` lets a renamed
+    document keep its old address. This does not bring back an authored
+    identity: the id is still the path. The control on a renamed withdrawn
+    document is stronger, because an old address under a takedown in force now
+    refuses too (`ksor-moved-from-denied`), beside `ksor-takedown-dangling`._
+
     **`stable` needs approval and NOT verification** — a deliberate
     divergence from KSP 4.2.2.3, which requires `verified` on every stable
     concept. Coupling them manufactures the event R17 forbids deriving from
@@ -1845,7 +1851,44 @@ gateway` package, serve-by-spawn) is superseded._
     can switch on if a record needs a second person enforced and its repository
     host cannot do it.
 
-43. **A document may say what language it is in; it is a label, not a
+43. **A document that moved keeps its old addresses; its id is still the path**
+    (owner, 2026-12-23). Path is identity (decision 27), so moving a file broke
+    every link and citation to it. `ksor.moved_from` on the document lists the
+    addresses it had, and each leads to it: `read` with the full old id, and a
+    page on the site with an immediate refresh, a canonical link and a visible
+    link. That page is not marked `noindex`, which would drop the address from
+    a search engine instead of passing it on. A citation never carries an old
+    address, and nobody can withdraw a document by one.
+
+    **An old address never says more than the document would.** The document
+    passes the checks every read passes, and the denylist is asked about the
+    old id too. When any of them says no, the answer is the one for an address
+    that never existed. The site writes such a page only for a document in that
+    build. An old address that is in use, claimed twice or withdrawn refuses
+    the record. A document that is itself withdrawn is excused from the last
+    rule, because it would refuse the build that takes a withdrawn folder off
+    the site.
+
+    **A withdrawal follows the document.** Withdrawing it withdraws its old
+    addresses under the same ledger entry, because an older generation holds
+    its text there. `ksor takedown` on an address it has left is refused and
+    names the current one. Withdrawing a folder does not reach a document that
+    had left it: the command names that document, and the next build is refused
+    until somebody withdraws it too or drops the old address. `ksor rollback`
+    follows the move when it compares audiences, and refuses when a withdrawn
+    folder is not in the older generation, because one page saying where it was
+    does not answer for the others.
+
+    Costs: an old folder name is as public as the document. An older ksor
+    refuses a record that uses the key. While a withdrawal stands, agents are
+    given no other document at the old addresses of the withdrawn one, and
+    `ksor ingest` says so. It does not replace redirects to a section, to a
+    page that is not a document, or from an address that is a folder now.
+    Contract: `specs/ksor/moved-pages/spec.md`. Reversed if records need to
+    move addresses by rule rather than one by one, which is a host's redirects
+    and not a longer list.
+
+44. **A document may say what language it is in; it is a label, not a
     translation** (owner, 2026-12-23). `language: ur` on a document, or in
     `instance.md` as the default, puts `lang` and `dir` on the author's text
     and never on the site's own English words. The two-letter codes and the
@@ -1863,7 +1906,7 @@ gateway` package, serve-by-spawn) is superseded._
     §2.8. Reversed if records need translations of one document tied together,
     which is a different key and not a wider meaning for this one.
 
-44. **The site's search is our own index, split by word** (2026-12-23).
+45. **The site's search is our own index, split by word** (2026-12-23).
     Fumadocs' engine has one shape: the browser downloads the whole index, then
     searches. On a real 723-document record that was one file of 71 MB, which
     Cloudflare Pages refuses and every reader paid for. The build now writes
@@ -1892,7 +1935,7 @@ gateway` package, serve-by-spawn) is superseded._
     a burden to maintain, in which case Pagefind is the first thing to weigh
     again.
 
-45. **A picture is published twice: a light copy for the page, and the author's
+46. **A picture is published twice: a light copy for the page, and the author's
     own file** (2026-12-23). A static export has no image server, so every
     reader was sent the author's file whole. The site build now makes one WebP
     copy of each PNG and JPEG, at most 1344 pixels wide, and offers it first. A
@@ -1928,7 +1971,7 @@ gateway` package, serve-by-spawn) is superseded._
     the export gains an image server, or if readers need the original often
     enough that the copy is in their way.
 
-46. **Claude Code asks a person before it records a decision** (owner,
+47. **Claude Code asks a person before it records a decision** (owner,
     2026-12-23). Approving, withdrawing and rolling back are a person's acts
     (decisions 21, 34, 37), and an assistant could run all three unasked. `ksor
 init` now emits `.claude/settings.json` with two lists and nothing else:
@@ -2005,6 +2048,9 @@ floor package; neither blocks the content SoR, both must be answered before
    exception is the INSTANCE: `instance.md` carries `name`, the machine
    identity citations and `llms.txt` use, because the record itself has no
    path to derive one from._
+   _Revision 2026-12-23 (decision 43): a concept may name the addresses it had
+   before, in `ksor.moved_from`. They lead to it and are never its id: the id
+   is still the path._
 4. **Errors are documentation.** Every failure states what is wrong, why the
    rule exists, and how to fix it. The CLI's exit codes are a contract
    (1 refused, 2 not implemented, 3 environment), and when refusals gain

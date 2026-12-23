@@ -44,15 +44,31 @@ import {
   type LedgerRow,
   type TakedownRow,
 } from "./takedown-ops.js";
-import { applyLedger, unmergedLines } from "./ingest/ledger-apply.js";
-import { mintLedgerId, parseLedger, type LedgerEntry, type LedgerResult } from "./record/ledger.js";
+import {
+  applyLedger,
+  elsewhereLines,
+  leftElsewhere,
+  unmergedLines,
+  type Elsewhere,
+} from "./ingest/ledger-apply.js";
+import {
+  denies,
+  inForce,
+  mintLedgerId,
+  parseLedger,
+  type LedgerEntry,
+  type LedgerResult,
+} from "./record/ledger.js";
 import { LedgerLocked, withLedgerLock, writeLedgerEntry } from "./ledger-file.js";
-import { resolveInstanceDir } from "./record/load.js";
+import { loadRecord, resolveInstanceDir } from "./record/load.js";
+import { movesIn } from "./record/moved.js";
+import { conceptIdOf } from "./record/profile.js";
 import type { Refusal } from "./record/refusal.js";
 import { parsePolicy } from "./record/policy.js";
 import {
   authorizeActor,
   checkActorNamed,
+  checkMovedTarget,
   conceptPathOf,
   decideRowStep,
   expectedFor,
@@ -1137,7 +1153,9 @@ async function takedownCommand(args: string[]): Promise<number> {
     if (typeof dsn === "number") return dsn;
     if (mode.kind === "apply") {
       const applied = await withPool(dsn, (pool) =>
-        runIngest(pool, instance!.tenantId, (c) => applyLedger(c, instance!, parsedLedger.ledger)),
+        runIngest(pool, instance!.tenantId, (c) =>
+          applyLedger(c, instance!, parsedLedger.ledger, movesIn(loadRecord(root).files)),
+        ),
       );
       process.stdout.write(
         applied.changed === 0
@@ -1145,6 +1163,7 @@ async function takedownCommand(args: string[]): Promise<number> {
           : `takedown: applied ${applied.changed} denial row(s) from .ksor/takedowns.yaml\n`,
       );
       for (const line of unmergedLines(applied.unmerged)) process.stderr.write(line + "\n");
+      for (const line of elsewhereLines(applied.elsewhere)) process.stderr.write(line + "\n");
       return 0;
     }
     printDenials(await withPool(dsn, (pool) => listTakedowns(pool, instance!)));
@@ -1152,6 +1171,12 @@ async function takedownCommand(args: string[]): Promise<number> {
   }
 
   // ── the writing modes ───────────────────────────────────────────────────
+  const moves = movesIn(loadRecord(root).files);
+  if (mode.kind === "deny") {
+    const target = conceptPathOf(mode.stableId) ?? subtreeDirOf(mode.stableId)!;
+    const moved = existsSync(join(root, target)) ? null : checkMovedTarget(mode, moves);
+    if (moved !== null) return refuseVerb(moved);
+  }
   const dsnEnv = instance?.dsnEnv ?? "the DSN variable";
   const step = decideRowStep({
     declaresDatabase,
@@ -1247,12 +1272,17 @@ async function takedownCommand(args: string[]): Promise<number> {
     );
   }
   const { entry, after: reparsed } = outcome;
+  // What THIS denial did not reach; `--apply` reports the whole ledger's.
+  const missedBy = (all: readonly Elsewhere[]): readonly Elsewhere[] =>
+    mode.kind === "deny" ? all.filter((e) => denies([mode], conceptIdOf(e.old))) : [];
   process.stdout.write(
     `takedown: ${describe(entry)}\n  recorded as \`${entry.id}\` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger\n`,
   );
 
   if (step.step === "entry-only") {
     process.stdout.write(`  ${step.why}\n`);
+    const missed = missedBy(reparsed.ok ? leftElsewhere(inForce(reparsed.ledger), moves) : []);
+    for (const line of elsewhereLines(missed)) process.stderr.write(line + "\n");
     return 0;
   }
 
@@ -1267,13 +1297,19 @@ async function takedownCommand(args: string[]): Promise<number> {
   }
   try {
     const applied = await withPool(dsn, (pool) =>
-      runIngest(pool, instance!.tenantId, (c) => applyLedger(c, instance!, reparsed.ledger)),
+      runIngest(pool, instance!.tenantId, (c) => applyLedger(c, instance!, reparsed.ledger, moves)),
     );
+    const missed = missedBy(applied.elsewhere);
     process.stdout.write(
       applied.changed === 0
         ? "  the denylist row already said exactly this — no surface changed\n"
-        : "  the row is written — no surface serves it from this request on\n",
+        : mode.kind === "revoke"
+          ? "  the row is lifted — agents can read it again where the record still publishes it\n"
+          : missed.length > 0
+            ? "  the row is written, and a document that had left this address is not covered by it\n"
+            : "  the row is written — no surface serves it from this request on\n",
     );
+    for (const line of elsewhereLines(missed)) process.stderr.write(line + "\n");
     for (const line of unmergedLines(applied.unmerged)) process.stderr.write(line + "\n");
   } catch (exc) {
     // The entry is on disk and the row is not: say so, and name the one command

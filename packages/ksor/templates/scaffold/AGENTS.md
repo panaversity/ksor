@@ -78,6 +78,8 @@ pnpm check       # the format checker — run before handing off any knowledge c
   URL — ascii lowercase, digits, hyphens; no two files differing only in case;
   never both `foo.md` and a folder `foo/`. `log.md` and `README.md` are
   reserved names.
+- When you move or rename a published document, add its old address to it, so
+  links and citations still lead there: `ksor.moved_from: [policies/refunds]`.
 - The frontmatter `title` IS the page heading, in any language. Never repeat it
   as an `# h1`, and quote any value containing a colon.
 - Images live beside the document that uses them, referenced by relative links

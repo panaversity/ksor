@@ -11,6 +11,7 @@ import { parsePolicy, type Policy } from "./record/policy.js";
 import {
   authorizeActor,
   checkActorNamed,
+  checkMovedTarget,
   conceptPathOf,
   decideRowStep,
   expectedFor,
@@ -280,5 +281,37 @@ describe("what the verb SAW", () => {
     expect(conceptPathOf("knowledge/policies#section")).toBeNull();
     expect(subtreeDirOf("knowledge/policies#section")).toBe("knowledge/policies");
     expect(subtreeDirOf("knowledge/policies/x")).toBeNull();
+  });
+});
+
+describe("a denial of an address its page has left", () => {
+  const moves = new Map([
+    ["money/refunds", ["policies/refunds", "old/refunds"]],
+    ["money/fees", ["policies/fees"]],
+    ["welcome", []],
+  ]);
+  const node = (stableId: string) => checkMovedTarget({ stableId, scope: "node" }, moves);
+
+  it("is refused, naming where the page is now", () => {
+    const r = node("knowledge/policies/refunds");
+    expect(r?.slug).toBe("ksor-takedown-moved");
+    expect(r?.why).toContain("moved to `knowledge/money/refunds`");
+    expect(r?.fix).toContain("ksor takedown --actor <who> --reason <why> knowledge/money/refunds");
+  });
+
+  it("names every page that left a folder, and no other", () => {
+    const folder = { stableId: "knowledge/policies#section", scope: "subtree" } as const;
+    const r = checkMovedTarget(folder, moves);
+    expect(r?.why).toContain("2 document(s)");
+    expect(r?.fix).toContain("knowledge/money/refunds");
+    expect(r?.fix).toContain("knowledge/money/fees");
+  });
+
+  it("is not in the way of any other denial", () => {
+    expect(node("knowledge/policies/gone")).toBeNull();
+    expect(node("knowledge/money/refunds")).toBeNull();
+    expect(
+      checkMovedTarget({ stableId: "knowledge/polic#section", scope: "subtree" }, moves),
+    ).toBeNull();
   });
 });

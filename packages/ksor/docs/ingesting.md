@@ -171,12 +171,12 @@ It refuses, changing nothing, when:
 
 - there is no earlier generation, or it already went back. One step is kept.
 - the older generation would show a document to readers it has been taken away
-  from since (`ksor-rollback-widens`). Correct the record in git instead, or
-  withdraw that document first. This includes a page that was moved and then
-  narrowed or withdrawn: withdraw its old address too, and any page that has
-  that address now goes with it. It is known by its text, so a page that was
-  moved **and edited** is not caught. Check for one yourself before you add
-  `--apply`.
+  from since (`ksor-rollback-widens`). Correct the record in git instead. The
+  refusal also prints the command that withdraws the document, where one would
+  help. This includes a page that was moved and then narrowed or withdrawn,
+  followed by its `ksor.moved_from`. Without that line it is known by its text
+  alone, so one that was moved, narrowed **and edited** is not caught. Check for
+  one yourself before you add `--apply`.
 - the older generation holds a frontmatter key you have since listed in
   `private_keys` (`ksor-rollback-exposes`). Correct the record in git instead.
 
@@ -535,6 +535,13 @@ The stable id is what a search result reports as `provenance.stable_id`:
 | record the entry where no database is reachable           | `--file-only`; without it, an unset DSN is refused by name                |
 | write the rows for entries that reached the database late | `--apply`                                                                 |
 | record that a withdrawn document was then deleted         | `--removed <entry-id>`, not `--revoke`: a revocation says the hold LIFTED |
+
+**A document that has moved** is withdrawn by its current address, and that
+covers every address in its `ksor.moved_from`. By an old address the command is
+refused (`ksor-takedown-moved`) and names the current one, because nothing is at
+the old one to withdraw. Withdrawing a **folder** does not reach a document that
+had left it. The command names each one, and `ksor build` refuses the record
+until you withdraw it too or remove the old address from it.
 
 `--actor` is required, and there is no default. A name taken from the
 environment reads like a person and is whatever the shell happened to be

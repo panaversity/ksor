@@ -28,6 +28,8 @@ export interface StagePage {
   readonly status: string;
   /** The successor's concept id, as `ksor.superseded_by` names it. */
   readonly supersededBy: string | null;
+  /** The addresses it had before (`ksor.moved_from`): each answers with a pointer to this page. */
+  readonly movedFrom: readonly string[];
   readonly audience: readonly string[];
 }
 

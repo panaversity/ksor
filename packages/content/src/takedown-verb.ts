@@ -12,7 +12,7 @@
  */
 
 import { isIndividualActor } from "./record/actor.js";
-import { RECORD_ROOT_DENIAL, type Expected, type Scope } from "./record/ledger.js";
+import { denies, RECORD_ROOT_DENIAL, type Expected, type Scope } from "./record/ledger.js";
 import type { Policy } from "./record/policy.js";
 
 /** A refusal from the verb: the slug is the first thing on stderr (product principle 4). */
@@ -269,6 +269,29 @@ export function decideRowStep(opts: {
 /** `expected` is what the verb SAW: `present` when the file (or directory) is there, `removed` when it is not. */
 export function expectedFor(exists: boolean): Expected {
   return exists ? "present" : "removed";
+}
+
+/**
+ * A denial of an address the record says a document has left. Nothing is there,
+ * so the entry would withdraw nothing while the text is served at its new
+ * address — and the operator would have been told it was done. Asked only when
+ * nothing is at the address: a file that IS there is withdrawn, whatever else
+ * the record says about it.
+ */
+export function checkMovedTarget(
+  target: { readonly stableId: string; readonly scope: Scope },
+  moves: ReadonlyMap<string, readonly string[]>,
+): VerbRefusal | null {
+  const now = [...moves]
+    .filter(([, old]) => old.some((address) => denies([target], address)))
+    .map(([id]) => `${BUNDLE}${id}`);
+  if (now.length === 0) return null;
+  const node = target.scope === "node";
+  return {
+    slug: "ksor-takedown-moved",
+    why: `nothing is at \`${target.stableId}\` any more: ${node ? "the document" : `${now.length} document(s)`} moved to ${now.map((id) => `\`${id}\``).join(", ")}, so this would withdraw nothing`,
+    fix: `withdraw ${node || now.length === 1 ? "it" : "each"} where it is now, which covers the old address too: ${now.map((id) => `ksor takedown --actor <who> --reason <why> ${id}`).join("\n       ")}`,
+  };
 }
 
 /** The bundle-relative path a node denial's stable_id names, or null for a section anchor. */

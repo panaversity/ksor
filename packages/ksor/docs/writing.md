@@ -17,6 +17,7 @@ spelling; your project's own `AGENTS.md` speaks its package manager.
 | use a picture                                             | [Pictures](#pictures)                                     |
 | draw a diagram, set a table, write an equation            | [Diagrams](#diagrams), [Tables](#tables), [Maths](#maths) |
 | write in a language other than English                    | [Languages](#languages)                                   |
+| move or rename a document                                 | [Moving a document](#moving-a-document)                   |
 | know what the page and the agent files show               | [What each key does](#what-each-key-does-on-the-page)     |
 | print people's names instead of ids                       | [Names and authority](#names-and-authority)               |
 
@@ -373,6 +374,37 @@ An `https:` link works too, for a page you cannot carry. It is the weaker
 option for a reason worth knowing: many hosts send `X-Frame-Options:
 SAMEORIGIN`, which forbids any other site from framing them, and a browser
 enforces that whatever this record does. Check before you rely on one.
+
+## Moving a document
+
+A document's address is its path, so moving the file changes the address. Write
+the old one on the document, and it goes on working:
+
+```yaml
+ksor:
+  audience: [public]
+  moved_from: [policies/refunds]
+```
+
+It is the path inside `knowledge/`, without `.md`. If the document moves again,
+add the next old address to the list and keep the first.
+
+- **On the website**, the old address opens the page where it is now. Quiz
+  answers and flashcard progress go with it.
+- **For agents**, `read` with the full old id returns the document, under its
+  current `stable_id`.
+- **Nobody learns of a document they may not read.** For them the old address
+  answers as if nothing had ever been there. But whoever can read the document
+  can see its old addresses, so an old folder name becomes as public as the
+  document is.
+
+`ksor build` names every published address that has gone since the last committed
+`build.lock.json`, and says where the text is now when it is unchanged. It
+refuses an old address that another document has (`ksor-moved-from-live`,
+`ksor-moved-from-duplicate`) or that was withdrawn (`ksor-moved-from-denied`).
+
+It covers documents only. For a heading inside a page, a page that is not a
+document, or an address that is a folder now, use your host's redirects.
 
 ## Pictures
 

@@ -241,7 +241,7 @@ describe.runIf(adminDsn !== "")("ksor migrate accounts for every denylist row (d
     const parsed = parseLedger(read(root, ".ksor/takedowns.yaml"), ".ksor/takedowns.yaml");
     if (!parsed.ok) throw new Error(`ledger: ${JSON.stringify(parsed.refusals)}`);
     return await runIngest(pool2, TENANT, async (client) => {
-      const report = await applyLedger(client, instance, parsed.ledger);
+      const report = await applyLedger(client, instance, parsed.ledger, new Map());
       const rows = await client.query(
         "SELECT stable_id, scope, ledger_id, expected FROM takedown_denylist" +
           " WHERE tenant_id = $1 ORDER BY stable_id",

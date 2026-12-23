@@ -278,6 +278,7 @@ function planStage(recordDir: string, development: boolean): StagePlan {
       badge: lifecycleBadge(doc, asOf),
       status: concept.status,
       supersededBy: concept.supersededBy,
+      movedFrom: concept.movedFrom,
       audience: concept.audience,
     };
     admitted.push({

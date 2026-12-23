@@ -536,6 +536,34 @@ with pnpm and as upgrades from 0.0.74 with both; not under bun. Known gap: a
 picture written in reference form (`![alt][ref]`) does not show on the site and
 breaks its page in the preview. Contract: `specs/ksor/pictures/spec.md`.
 
+### A moved document keeps its old address (after 0.0.75)
+
+`ksor.moved_from` on a document lists the addresses it had before
+(`specs/ksor/moved-pages/spec.md`, decision 43). `read` with the full old id
+returns the document under its current one, and the site has a page at the old
+address that sends the reader on; quiz answers and flashcard progress follow.
+For anybody who may not read the document, the old address answers as if
+nothing had ever been there. The record is refused when an old address is in
+use, claimed twice or withdrawn.
+
+Withdrawing the document withdraws its old addresses. `ksor takedown` on an
+address it has left is refused and names the current one, and withdrawing a
+folder names each document that had left it. `ksor rollback` follows the move
+when it compares audiences, knows a moved page by its text when another page
+has its old address, and refuses when a withdrawn folder is not in the older
+version. `ksor build` names every published address that is gone since the last
+committed `build.lock.json`, and where its text is now when that did not
+change.
+
+Walked on 2026-12-23 with the built CLI, a real Postgres and a site built from
+a packed tarball in a browser, using the fake embedding provider.
+
+Not built: a `ksor move` command, redirect rules for hosts, and following an
+old path through history in the change check, so `ksor-generated-stale` does
+not see an edit made in the same change as a move. `outline` does not follow
+old addresses. A rollback cannot recognise a page that was moved without
+`moved_from`, given fewer readers and edited.
+
 ### A record of 800 documents (after 0.0.73)
 
 Tried on a copy of a real book: 723 documents, 7,820 passages, the test embedder,

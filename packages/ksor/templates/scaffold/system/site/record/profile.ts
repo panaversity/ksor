@@ -11,6 +11,7 @@ import { z } from "zod";
 import { isIndividualActor } from "./actor";
 import { parseInstant } from "./instant";
 import { checkLanguage } from "./language";
+import { addressProblem } from "./moved";
 import { nearest } from "./near-miss";
 import { sortRefusals, type Refusal, type RefusalSlug } from "./refusal";
 
@@ -93,6 +94,7 @@ export const NAMESPACE_KEYS = [
   "effective_from",
   "superseded_by",
   "deprecated",
+  "moved_from",
 ] as const;
 
 const ksorBlock = z.object({
@@ -102,6 +104,7 @@ const ksorBlock = z.object({
   effective_from: instant.optional(),
   superseded_by: z.string().min(1).optional(),
   deprecated: act.optional(),
+  moved_from: z.array(z.string()).optional(),
 });
 
 const conceptSchema = z
@@ -147,6 +150,8 @@ export interface Concept {
   readonly effectiveFrom: number | null;
   readonly staleAfter: number | null;
   readonly supersededBy: string | null;
+  /** The addresses it had before, in the form of `id` (`moved.ts`). */
+  readonly movedFrom: readonly string[];
   readonly sourceIds: readonly string[];
   /** Everything, unknown keys included (OKF §11). */
   readonly frontmatter: Readonly<Record<string, unknown>>;
@@ -155,6 +160,9 @@ export interface Concept {
 export type ConceptResult =
   | { readonly ok: true; readonly concept: Concept }
   | { readonly ok: false; readonly refusals: readonly Refusal[] };
+
+const MOVED_FROM_FORM =
+  "write each address as the document's old path inside `knowledge/`, without `.md`: `moved_from: [old/folder/page]`";
 
 const FLOOR_KEYS = ["type", "title", "description", "status"] as const;
 
@@ -403,6 +411,12 @@ export function parseConcept(path: string, frontmatter: Record<string, unknown>)
           `\`${at}\` is required — a URL, a bundle path, or a scope descriptor (OKF §5.1)`,
           "name where the source lives; a scope descriptor is allowed until a URL exists",
         );
+      } else if (at.startsWith("ksor.moved_from")) {
+        refuse(
+          "ksor-moved-from-form",
+          `\`${at}\` is not what it should be: \`ksor.moved_from\` is a list of the addresses this document had before`,
+          MOVED_FROM_FORM,
+        );
       } else if (suppressed(at, named)) {
         // The floor, status, order and audience refusals above are the author-facing form of the same issue.
       } else {
@@ -460,6 +474,15 @@ export function parseConcept(path: string, frontmatter: Record<string, unknown>)
       "ksor-deprecated-unattributed",
       "a `deprecated` concept must carry `ksor.deprecated: { by, at }` — who withdrew it",
       "record the deprecation by the owner or a takedown authority, usually with `ksor.superseded_by`",
+    );
+  }
+  for (const old of fm.ksor.moved_from ?? []) {
+    const problem = addressProblem(old);
+    if (problem === null) continue;
+    refuse(
+      "ksor-moved-from-form",
+      `\`ksor.moved_from\` names \`${old}\`, which is not the address of a page: ${problem}`,
+      MOVED_FROM_FORM,
     );
   }
   if (refusals.length > 0) return refused(path, refusals);
@@ -541,6 +564,7 @@ function toConcept(
       fm.ksor.effective_from === undefined ? null : parseInstant(fm.ksor.effective_from),
     staleAfter: fm.stale_after === undefined ? null : parseInstant(fm.stale_after),
     supersededBy: fm.ksor.superseded_by ?? null,
+    movedFrom: fm.ksor.moved_from ?? [],
     sourceIds: (fm.sources ?? []).flatMap((s) => (s.id === undefined ? [] : [s.id])),
     frontmatter,
   };

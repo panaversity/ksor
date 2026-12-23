@@ -26,8 +26,9 @@
 import type pg from "pg";
 
 import type { ContentInstance } from "../instance.js";
-import { inForce } from "../record/ledger.js";
+import { denies, inForce } from "../record/ledger.js";
 import type { Denial, Ledger } from "../record/ledger.js";
+import { conceptIdOf } from "../record/profile.js";
 import type { IngestRefusal } from "./lock-gate.js";
 
 export interface DenialState {
@@ -57,6 +58,19 @@ export interface DenialState {
   readonly revokedBy: { readonly id: string; readonly by: string; readonly at: string } | null;
 }
 
+type RevokedBy = NonNullable<DenialState["revokedBy"]>;
+
+/** The revocation that lifted each lifted denial, by the denial's entry id. */
+function revocationsIn(ledger: Ledger): Map<string, RevokedBy> {
+  const revocations = new Map<string, RevokedBy>();
+  for (const entry of ledger.entries) {
+    if (entry.kind === "revocation") {
+      revocations.set(entry.revokes, { id: entry.id, by: entry.by, at: entry.at });
+    }
+  }
+  return revocations;
+}
+
 /** The state each denied stable_id ends in after the whole ledger, in first-seen order. */
 export function foldLedger(ledger: Ledger): DenialState[] {
   const standing = inForce(ledger);
@@ -65,15 +79,7 @@ export function foldLedger(ledger: Ledger): DenialState[] {
   // here and falls back to what it declared; the orphan check never reads a
   // revoked row, so that fallback decides nothing.
   const amended = new Map(standing.map((d) => [d.id, d.expected]));
-  const revocations = new Map<
-    string,
-    { readonly id: string; readonly by: string; readonly at: string }
-  >();
-  for (const entry of ledger.entries) {
-    if (entry.kind === "revocation") {
-      revocations.set(entry.revokes, { id: entry.id, by: entry.by, at: entry.at });
-    }
-  }
+  const revocations = revocationsIn(ledger);
 
   const byStableId = new Map<string, DenialState>();
   for (const entry of ledger.entries) {
@@ -95,6 +101,47 @@ export function foldLedger(ledger: Ledger): DenialState[] {
   return [...byStableId.values()];
 }
 
+/** The bundle-relative addresses each document had before, by its id (`ksor.moved_from`). */
+export type Moves = ReadonlyMap<string, readonly string[]>;
+
+/**
+ * The same denials, for every address a withdrawn document had before.
+ *
+ * A row names a stable_id and no generation, and a generation from before the
+ * move serves the document under its OLD one: the one still active when a move
+ * and a withdrawal arrive together, and the one a rollback goes back to. So the
+ * old address is withdrawn with the document, under the same ledger entry, and
+ * a revocation of that entry lifts both. The ledger keeps one entry: it records
+ * the act, and these rows are what the act has to mean here.
+ */
+export function deniedOldAddresses(states: readonly DenialState[], moves: Moves): DenialState[] {
+  const standing = states.filter((s) => s.revokedBy === null);
+  const named = new Set(standing.map((s) => s.stableId));
+  const out: DenialState[] = [];
+  for (const [id, addresses] of moves) {
+    const state = standing.find((s) => denies([s.denial], id));
+    if (state === undefined) continue;
+    for (const old of addresses) {
+      const stableId = `knowledge/${old}`;
+      if (named.has(stableId)) continue;
+      named.add(stableId);
+      out.push(atOldAddress(stableId, state.denial, null));
+    }
+  }
+  return out;
+}
+
+function atOldAddress(stableId: string, denial: Denial, revokedBy: RevokedBy | null): DenialState {
+  // `removed`: nothing is at the address by definition, so its absence is never
+  // an orphaned denial.
+  return {
+    stableId,
+    denial: { ...denial, stableId, scope: "node" },
+    expected: "removed",
+    revokedBy,
+  };
+}
+
 export interface LedgerApplyReport {
   /** Rows inserted or changed by this application. */
   readonly changed: number;
@@ -114,6 +161,32 @@ export interface LedgerApplyReport {
    * moment the ledger was in front of the tool.
    */
   readonly unledgered: readonly string[];
+  /** Rows in force for an address a withdrawn document had before ({@link deniedOldAddresses}). */
+  readonly oldAddresses: readonly { readonly stableId: string; readonly ledgerId: string }[];
+  /** {@link leftElsewhere}, of the record and of the generation being served. */
+  readonly elsewhere: readonly Elsewhere[];
+}
+
+/** A document that had a withdrawn address before, and is not withdrawn where it is now. */
+export interface Elsewhere {
+  readonly old: string;
+  readonly id: string;
+}
+
+/**
+ * What a denial does not reach: the documents that had left the address, or the
+ * folder, before it was withdrawn. The verb refuses an address where nothing is
+ * left. This is for the two it must accept: a folder that still holds other
+ * pages, and a checkout that is older than the move.
+ */
+export function leftElsewhere(standing: readonly Denial[], moves: Moves): Elsewhere[] {
+  return [...moves].flatMap(([id, addresses]) =>
+    denies(standing, id)
+      ? []
+      : addresses
+          .filter((old) => denies(standing, old))
+          .map((old) => ({ old: `knowledge/${old}`, id: `knowledge/${id}` })),
+  );
 }
 
 /** The `ksor-takedown-unledgered` refusal: the rows, the reason, and the remedy that resolves it. */
@@ -182,6 +255,18 @@ export function unmergedForGeneration(
   );
 }
 
+/** What to say, as loudly as the act itself, about {@link leftElsewhere}. */
+export function elsewhereLines(elsewhere: readonly Elsewhere[]): string[] {
+  return elsewhere.map(
+    ({ old, id }) =>
+      `ksor-takedown-moved: the document that was at ${old} is NOT withdrawn: it is at ${id} now\n` +
+      "  why: it left that address before this, and an entry withdraws only what is there\n" +
+      `  fix: withdraw it too: ksor takedown --actor <who> --reason <why> ${id}\n` +
+      `       or, if it is to stay, remove that address from its \`ksor.moved_from\`. Until you do one of the\n` +
+      "       two, `ksor build` refuses the record (`ksor-moved-from-denied`), and the website does not change",
+  );
+}
+
 /**
  * Apply the folded ledger to the denylist and write the §7 rows for what
  * changed — inside the caller's transaction. Returns what changed and what
@@ -191,6 +276,8 @@ export async function applyLedger(
   client: pg.PoolClient,
   instance: ContentInstance,
   ledger: Ledger,
+  /** From the record's files (`movesIn`); what is already published is added here. */
+  recordMoves: Moves,
 ): Promise<LedgerApplyReport> {
   const ids = new Set(ledger.ids);
   const before = await client.query<{ stable_id: string; ledger_id: string | null }>(
@@ -202,8 +289,43 @@ export async function applyLedger(
     .map((r) => ({ stableId: r.stable_id, ledgerId: r.ledger_id! }))
     .sort((a, b) => (a.stableId < b.stableId ? -1 : 1));
 
+  // From the active generation on: an older one may still name an address that
+  // another document has taken since.
+  const published = (
+    await client.query<{ id: string; old: string; active: boolean }>(
+      "SELECT a.canonical_slug AS id, a.alias_slug AS old, a.generation = c.active_generation AS active" +
+        " FROM slug_aliases a JOIN corpora c ON c.tenant_id = a.tenant_id AND c.corpus_id = $2" +
+        " WHERE a.tenant_id = $1 AND a.generation >= c.active_generation" +
+        " ORDER BY a.alias_slug, a.generation",
+      [instance.tenantId, instance.corpusId],
+    )
+  ).rows;
+  const recordAnd = (rows: typeof published): Moves => {
+    const moves = new Map(recordMoves);
+    for (const row of rows) {
+      const id = conceptIdOf(row.id);
+      moves.set(id, [...new Set([...(moves.get(id) ?? []), conceptIdOf(row.old)])]);
+    }
+    return moves;
+  };
+
+  const folded = foldLedger(ledger);
+  const states = new Map(folded.map((s) => [s.stableId, s]));
+  for (const s of deniedOldAddresses(folded, recordAnd(published))) states.set(s.stableId, s);
+  // A row for an old address whose document no longer names it stays while the
+  // entry is in force — the older publication still holds the text — and is
+  // lifted with it.
+  const revocations = revocationsIn(ledger);
+  for (const { stable_id, ledger_id } of before.rows) {
+    if (states.has(stable_id)) continue;
+    const entry = ledger.entries.find((e) => e.id === ledger_id);
+    const lifted = entry === undefined ? undefined : revocations.get(entry.id);
+    if (entry?.kind !== "denial" || lifted === undefined) continue;
+    states.set(stable_id, atOldAddress(stable_id, entry, lifted));
+  }
+
   let changed = 0;
-  for (const state of foldLedger(ledger)) {
+  for (const state of states.values()) {
     const d = state.denial;
     const r = await client.query(
       `INSERT INTO takedown_denylist
@@ -266,14 +388,27 @@ export async function applyLedger(
       ],
     );
   }
-  // AFTER the fold: what the ledger still does not account for.
-  const unledgered = (
-    await client.query<{ stable_id: string }>(
-      "SELECT stable_id FROM takedown_denylist WHERE tenant_id = $1 AND corpus_id = $2" +
-        " AND ledger_id IS NULL ORDER BY stable_id",
+  // AFTER the fold: what the ledger still does not account for, and what it
+  // accounts for under another address.
+  const named = new Set(folded.filter((d) => d.revokedBy === null).map((d) => d.stableId));
+  const after = (
+    await client.query<{ stable_id: string; ledger_id: string | null; in_force: boolean }>(
+      "SELECT stable_id, ledger_id, revoked_at IS NULL AS in_force FROM takedown_denylist" +
+        " WHERE tenant_id = $1 AND corpus_id = $2 ORDER BY stable_id",
       [instance.tenantId, instance.corpusId],
     )
-  ).rows.map((r) => r.stable_id);
+  ).rows;
+  const unledgered = after.filter((r) => r.ledger_id === null).map((r) => r.stable_id);
+  const oldAddresses = after
+    .filter((r) => r.in_force && r.ledger_id !== null && ids.has(r.ledger_id))
+    .filter((r) => !named.has(r.stable_id))
+    .map((r) => ({ stableId: r.stable_id, ledgerId: r.ledger_id! }));
 
-  return { changed, unmerged, unledgered };
+  return {
+    changed,
+    unmerged,
+    unledgered,
+    oldAddresses,
+    elsewhere: leftElsewhere(inForce(ledger), recordAnd(published.filter((r) => r.active))),
+  };
 }

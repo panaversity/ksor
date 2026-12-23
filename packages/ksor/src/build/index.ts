@@ -22,6 +22,7 @@ import {
   checkRecord,
   composeLock,
   formatRefusal,
+  git,
   inForce,
   loadRecord,
   parseInstant,
@@ -46,6 +47,7 @@ import { exitCodes } from "../index.js";
 import { bundleDigest, planBundles, type Bundle } from "./bundles.js";
 import { gitFacts, ignoredGovernance, type GitFacts } from "./git.js";
 import { lifecycleNotice } from "./lifecycle-notice.js";
+import { vanishedNotice } from "./vanished-notice.js";
 
 export interface BuildIo {
   readonly out: (text: string) => void;
@@ -345,8 +347,9 @@ export function runBuild(
     baselines.push({ source: "git history", entries: facts.historicLedger });
   }
   const lockPath = path.join(root, "build.lock.json");
-  if (existsSync(lockPath)) {
-    const committed = parseLock(readFileSync(lockPath, "utf8"));
+  const lockOnDisk = existsSync(lockPath) ? readFileSync(lockPath, "utf8") : null;
+  if (lockOnDisk !== null) {
+    const committed = parseLock(lockOnDisk);
     if (!committed.ok) {
       return refuse(
         io,
@@ -514,6 +517,19 @@ export function runBuild(
     Date.parse(lock.as_of),
   );
   const reviews = reviewNotice(result.concepts) + ownApprovalNotice(result.concepts);
+  // The COMMITTED lock where there is one: every build rewrites the file, so
+  // against the file the notice would be gone the second time somebody builds.
+  const before = parseLock(git(root, ["show", `HEAD:./${LOCK_NAME}`]) ?? lockOnDisk ?? "");
+  const digests = new Map(lock.documents.map((d) => [d.path, d.sha256]));
+  const vanished = vanishedNotice(
+    before.ok ? before.lock.documents : [],
+    result.concepts.map((c) => ({
+      id: c.id,
+      sha256: digests.get(`${c.id}.md`) ?? "",
+      movedFrom: c.movedFrom,
+    })),
+    denials,
+  );
   const provenance = provenanceLine({ ...facts, dirty: lock.dirty }, root);
   const bundleText = parsed.bundles
     ? bundlesReport(bundles, viewers)
@@ -537,6 +553,7 @@ export function runBuild(
       lock.source_commit === null || lock.dirty ? provenance : "",
       change.notice ?? "",
       notice,
+      vanished,
       reviews,
       bundleText,
     ]
@@ -551,6 +568,7 @@ export function runBuild(
       `${provenance}\n` +
       (change.notice === null ? "" : `  ${change.notice}\n`) +
       notice +
+      vanished +
       reviews +
       `${pendingIndexes.map((w) => `  wrote ${w}\n`).join("")}${staleIndexes.map((r) => `  removed ${r} (its directory earns no index)\n`).join("")}` +
       bundleText +

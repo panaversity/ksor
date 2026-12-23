@@ -510,6 +510,52 @@ describe("notes (record spec §4)", () => {
   });
 });
 
+describe("old addresses (specs/ksor/moved-pages)", () => {
+  let work: string;
+  let fixture: Fixture;
+
+  beforeAll(() => {
+    work = realpathSync(mkdtempSync(path.join(tmpdir(), "ksor-staged-moves-")));
+    fixture = writeRecord(path.join(work, "record"));
+  });
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+  it("reach the build only with the page they lead to", () => {
+    const knowledge = path.join(fixture.root, "knowledge");
+    const moved = (rel: string, old: string): void => {
+      const file = path.join(knowledge, rel);
+      const text = readFileSync(file, "utf8");
+      writeFileSync(file, text.replace("ksor:\n", `ksor:\n  moved_from: [${old}]\n`));
+    };
+    moved("public-policy.md", "was/public-policy, was/older");
+    moved("stale.md", "was/stale");
+    moved("internal-note.md", "was/moved-internal");
+    moved("draft-doc.md", "was/moved-draft");
+    moved("denied.md", "was/moved-denied");
+    moved("archive/gone.md", "was/moved-archived");
+    writeLock(fixture.root);
+    const r = stage(fixture);
+    expect(r.status, r.stderr).toBe(0);
+    const { pages } = r.manifest;
+    expect(pages["public-policy.md"]?.["movedFrom"]).toEqual(["was/public-policy", "was/older"]);
+    expect(pages["stale.md"]).toMatchObject({ machine: false, movedFrom: ["was/stale"] });
+    expect(pages["revoked.md"]?.["movedFrom"]).toEqual([]);
+    const all = JSON.stringify(r.manifest) + bytesOf(fixture.stage).toString("latin1");
+    expect(all).not.toMatch(/was\/moved-/);
+  });
+
+  it("refuses the site build when one was withdrawn", () => {
+    const file = path.join(fixture.root, "knowledge", "public-policy.md");
+    writeFileSync(file, readFileSync(file, "utf8").replace("was/older", "archive/old"));
+    writeLock(fixture.root);
+    const r = stage(fixture);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr.split("\n")[0]).toMatch(
+      /^ksor-moved-from-denied: knowledge\/public-policy\.md/,
+    );
+  });
+});
+
 describe("staging on the profile (build spec §3)", () => {
   let work: string;
   let fixture: Fixture;

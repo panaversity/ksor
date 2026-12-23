@@ -74,7 +74,8 @@ version(s) this shallow clone holds`) beside the provenance line, and the
 3. **Write.** Index files whose bytes changed — and delete a committed index
    whose directory earns none, since it would be stale forever — then
    `build.lock.json` (§2). Stdout names every file written and the
-   `build_id`.
+   `build_id`, and each published address that is gone since the last committed
+   lock ([moved pages](../moved-pages/spec.md) §4).
 4. **Bundles** (`--bundles`, plan §4.2): for `public` and each registered
    audience X, an OKF bundle at `.ksor/out/bundles/<X>/` built for the viewer
    list `[public, X]` exactly: the admitted concepts (§2), companions beside

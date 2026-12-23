@@ -75,7 +75,9 @@ active pointer or the rollback pointer). A rolled-back (withdrawn)
 generation is neither, so its outstanding tokens refresh to active
 (`snapshot: "refreshed (withdrawn)"`) instead of serving withdrawn content
 for the token's TTL. "The generation is the authorization" holds at read
-time, not only at issue time.
+time, not only at issue time. A document that moved since the snapshot and is
+asked for by its old address is read as it is now (`snapshot: "refreshed
+(moved)"`, [moved pages](../moved-pages/spec.md) §2).
 
 **Serving fails safe** (decision 7). Serve refuses to boot unauthenticated
 at all: a local run says so explicitly with `KSOR_AUTH=disabled-local` and

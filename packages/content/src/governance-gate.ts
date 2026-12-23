@@ -138,6 +138,15 @@ export async function assertGovernanceServable(
           "   AND NOT EXISTS (SELECT 1 FROM content_nodes n" +
           "                    WHERE n.tenant_id = d.tenant_id AND n.corpus_id = d.corpus_id" +
           "                      AND n.generation = $3 AND n.stable_id = d.stable_id)" +
+          // Its document has moved, and this generation has it where the same
+          // entry withdraws it under its old address (`ledger-apply.ts`). A page
+          // only: in a folder, the page that says where it was does not answer
+          // for the others that were withdrawn with it.
+          "   AND NOT (d.scope = 'node' AND EXISTS (SELECT 1 FROM takedown_denylist o" +
+          "                     JOIN content_nodes n ON n.tenant_id = o.tenant_id AND n.corpus_id = o.corpus_id" +
+          "                                         AND n.generation = $3 AND n.stable_id = o.stable_id" +
+          "                    WHERE o.tenant_id = d.tenant_id AND o.corpus_id = d.corpus_id" +
+          "                      AND o.ledger_id = d.ledger_id AND o.revoked_at IS NULL))" +
           " ORDER BY d.stable_id",
         [instance.tenantId, instance.corpusId, generation],
       );
