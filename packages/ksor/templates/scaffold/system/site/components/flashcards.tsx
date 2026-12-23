@@ -345,7 +345,7 @@ export function Flashcards({
       {/* What a flip shows, said aloud: the card turns under a reader who is
         listening rather than looking. Always here and empty until then, because
         a screen reader announces a change to a region it has already met. */}
-      <p role="status" className="sr-only">
+      <p role="status" className="sr-only" {...language}>
         {revealed && card !== undefined ? card.back : null}
       </p>
 

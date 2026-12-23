@@ -1309,7 +1309,7 @@ ${body}
         await tab.getByRole("tab", { name: "Summary" }).click();
         const quiz = tab.locator('section[aria-label="Quiz"]');
         await quiz.getByRole("button", { name: "تیس دن" }).click();
-        await tab.getByRole("button", { name: "Reveal the answer" }).click();
+        await tab.getByRole("button", { name: "کتنے دن؟" }).click();
         expect(await quiz.getByRole("status").textContent()).toContain("پالیسی تیس دن کہتی ہے۔");
         expect(await wrong(), "with a question answered and a card turned").toEqual([]);
       } finally {
