@@ -4,7 +4,7 @@
  * `.ksor/takedowns.yaml` is the HISTORY; `takedown_denylist` is the STATE, one
  * row per stable_id. Applying the ledger folds the entries in file order into
  * the state each stable_id ends in — the latest IN-FORCE denial that names it,
- * or, when none is in force, the latest denial and the revocation that lifted
+ * or, when none is in force, the one lifted last and the revocation that lifted
  * it — and upserts exactly that. So applying is idempotent by construction (the
  * same ledger folds to the same state), a re-denial after a revocation updates
  * the row's `ledger_id` and clears the revocation, a revocation sets
@@ -72,6 +72,14 @@ function revocationsIn(ledger: Ledger): Map<string, RevokedBy> {
   return revocations;
 }
 
+/** Is `lift` later in the ledger than the one that lifted `other`, which may still stand? */
+function liftedLast(ledger: Ledger, lift: RevokedBy, other: DenialState): boolean {
+  return (
+    other.revokedBy !== null &&
+    ledger.ids.lastIndexOf(lift.id) > ledger.ids.lastIndexOf(other.revokedBy.id)
+  );
+}
+
 /** The state each denied stable_id ends in after the whole ledger, in first-seen order. */
 export function foldLedger(ledger: Ledger): DenialState[] {
   const standing = inForce(ledger);
@@ -85,18 +93,21 @@ export function foldLedger(ledger: Ledger): DenialState[] {
   const byStableId = new Map<string, DenialState>();
   for (const entry of ledger.entries) {
     if (entry.kind !== "denial") continue;
-    const inForceNow = live.has(entry.id);
+    // `inForce` drops a denial only on revocation, so a denial that is not
+    // live has a revocation naming it.
+    const revokedBy = live.has(entry.id) ? null : (revocations.get(entry.id) ?? null);
     const current = byStableId.get(entry.stableId);
-    // A stable_id is denied while ANY denial naming it is in force, so a revoked
-    // later entry must not overwrite an earlier one that still stands.
-    if (current !== undefined && current.revokedBy === null && !inForceNow) continue;
+    // A stable_id is denied while ANY denial naming it is in force, and was until
+    // the last of them was lifted. So a lifted entry overwrites neither one that
+    // still stands nor one that was lifted after it.
+    if (current !== undefined && revokedBy !== null && !liftedLast(ledger, revokedBy, current)) {
+      continue;
+    }
     byStableId.set(entry.stableId, {
       stableId: entry.stableId,
       denial: entry,
       expected: amended.get(entry.id) ?? entry.expected,
-      // `inForce` drops a denial only on revocation, so a denial that is not
-      // live has a revocation naming it.
-      revokedBy: inForceNow ? null : (revocations.get(entry.id) ?? null),
+      revokedBy,
     });
   }
   return [...byStableId.values()];

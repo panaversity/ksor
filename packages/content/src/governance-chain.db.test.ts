@@ -629,10 +629,11 @@ describe.runIf(adminDsn !== "")("a pin does not outlive a restriction (db)", () 
   // Dated long before any version here was built: a lift is written in a pull
   // request, and another version may go out before it is merged.
   const entry = (rest: string): { id: string; text: string } => {
-    const id = `2026-08-22T09:00:0${(entries += 1)}Z-aaaaaa`;
+    const at = `2026-08-22T09:00:${String((entries += 1)).padStart(2, "0")}Z`;
+    const id = `${at}-aaaaaa`;
     return {
       id,
-      text: `- id: "${id}"\n${rest}  by: "human:ciso"\n  at: "2026-08-22T09:00:0${entries}Z"\n  reason: "legal"\n`,
+      text: `- id: "${id}"\n${rest}  by: "human:ciso"\n  at: "${at}"\n  reason: "legal"\n`,
     };
   };
   const denies = (stableId: string): { id: string; text: string } =>
@@ -690,6 +691,21 @@ describe.runIf(adminDsn !== "")("a pin does not outlive a restriction (db)", () 
     },
     240_000,
   );
+
+  // Two branches that both withdraw a page leave two entries for it. The page is
+  // withdrawn until the second lift, whichever entry that one is for.
+  it("never serves a text that was withdrawn twice, after both are lifted", async () => {
+    const [first, second] = [denies("knowledge/twice"), denies("knowledge/twice")];
+    const held = await publish(
+      { "twice.md": page("Twice", HELD) },
+      { ledger: first.text + second.text + lifts(second.id) },
+    );
+    await publish({ "twice.md": page("Twice", NOW) }, { ledger: lifts(first.id) });
+    const got = await pinned("twice", held);
+    expect(got.all).not.toContain(SECRET);
+    expect(got.all).toContain("in writing, once a year");
+    expect(got.status).toBe("refreshed (not in that version)");
+  }, 240_000);
 
   it.each([
     ["and the page still has it", true],
