@@ -36,9 +36,12 @@ import { GATE_PREDICATE_DIGEST } from "../lib/search.js";
 import { keyRingFromEnv } from "../lib/snapshot.js";
 import { applySchema } from "../schema.js";
 import { buildGeneration } from "../ingest/build.js";
+import { writeIndexesAndLock } from "../ingest/fixtures/record-fixture.js";
 import { readDocument, search, type ServiceContext } from "../service.js";
 import type { ContentInstance } from "../instance.js";
 import { createHash } from "node:crypto";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type pg from "pg";
@@ -86,8 +89,22 @@ describe.runIf(canRun)("behavioural evals", () => {
   let admin: pg.Pool;
   let ctx: ServiceContext;
   let instance: ContentInstance;
+  let record: string;
 
   beforeAll(async () => {
+    // The record, with one of its documents in a second folder as well: two
+    // files called `about.md`, the shape every record with an `overview.md` per
+    // folder has. Without it a citation that names a document by its file name
+    // alone resolves here and nowhere else. A copy, so the text and with it
+    // every score measured below is unchanged.
+    record = mkdtempSync(path.join(tmpdir(), "ksor-eval-"));
+    cpSync(CORPUS, record, { recursive: true });
+    cpSync(
+      path.join(record, "knowledge", "about.md"),
+      path.join(record, "knowledge", "policies", "about.md"),
+    );
+    writeIndexesAndLock(record);
+
     const { Pool } = (await import("pg")).default;
     admin = new Pool({ connectionString: adminDsn });
     await admin.query(`CREATE DATABASE ${DB}`);
@@ -120,7 +137,7 @@ describe.runIf(canRun)("behavioural evals", () => {
 
     await buildGeneration(pool, instance, {
       provider,
-      recordRoot: CORPUS,
+      recordRoot: record,
       flip: true,
       sourceCommit: "eval",
     });
@@ -138,9 +155,11 @@ describe.runIf(canRun)("behavioural evals", () => {
     await pool?.end().catch(() => undefined);
     await admin?.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`).catch(() => undefined);
     await admin?.end().catch(() => undefined);
+    if (record !== undefined) rmSync(record, { recursive: true, force: true });
   });
 
   it("answers an in-corpus question, and every hit carries resolvable provenance", async () => {
+    let shared = 0;
     for (const query of IN_CORPUS) {
       const result = await search(ctx, query, 5);
       expect(result.abstained, `must answer: ${query}`).toBe(false);
@@ -152,11 +171,18 @@ describe.runIf(canRun)("behavioural evals", () => {
         expect(hit.provenance.generation, query).toBeGreaterThan(0);
         expect(hit.provenance.stable_id, query).toMatch(/^knowledge\//);
         const doc = await readDocument(ctx, hit.slug);
+        expect(doc.provenance.stable_id, "and it opens the document it cites").toBe(
+          hit.provenance.stable_id,
+        );
+        if (hit.provenance.stable_id.endsWith("/about")) shared += 1;
         expect(doc.provenance.generation, "the cited generation is readable").toBe(
           hit.provenance.generation,
         );
       }
     }
+    expect(shared, "a document whose name another one shares was among the hits").toBeGreaterThan(
+      0,
+    );
   }, 180_000);
 
   it("states the gate on EVERY envelope, so an answer is never mistaken for coverage", async () => {
@@ -281,7 +307,7 @@ describe.runIf(canRun)("behavioural evals", () => {
     const provider = buildShippedProvider(PROVIDER, { apiKey: apiKey || null });
     await buildGeneration(pool, instance, {
       provider,
-      recordRoot: CORPUS,
+      recordRoot: record,
       flip: false,
       sourceCommit: "eval-unpublished",
     });

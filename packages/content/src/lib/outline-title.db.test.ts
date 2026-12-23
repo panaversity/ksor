@@ -85,20 +85,22 @@ describe.runIf(adminDsn !== "")("a section's name in outline (db)", () => {
       { "app.tenant_id": TENANT, ...audienceGucs([...audiences]) },
       async (client) => {
         const { rows } = await outline(client, SCOPE, { depth: 0 });
-        return Object.fromEntries(rows.map((r) => [r.slug, r.title]));
+        return Object.fromEntries(rows.map((r) => [r.stableId, r.title]));
       },
     );
 
   it("follows FOLDER_TITLE_CASES", async () => {
     const seen = await names(["public"]);
     for (const [i, c] of FOLDER_TITLE_CASES.entries()) {
-      expect(seen[`knowledge-f${i}`], `overview titled ${c.overview}`).toBe(c.folder);
+      expect(seen[`knowledge/f${i}#section`], `overview titled ${c.overview}`).toBe(c.folder);
     }
   });
 
   it("never names a section by an overview the caller may not read", async () => {
-    expect((await names(["public"]))["knowledge-inner"]).toBe("Inner");
-    expect((await names(["public", "internal"]))["knowledge-inner"]).toBe("The Zebra acquisition");
+    expect((await names(["public"]))["knowledge/inner#section"]).toBe("Inner");
+    expect((await names(["public", "internal"]))["knowledge/inner#section"]).toBe(
+      "The Zebra acquisition",
+    );
   });
 
   it("nor by one that was taken down", async () => {
@@ -106,6 +108,6 @@ describe.runIf(adminDsn !== "")("a section's name in outline (db)", () => {
       "INSERT INTO takedown_denylist (tenant_id, corpus_id, stable_id, scope, reason) VALUES ($1, 'c', 'knowledge/f1/overview', 'node', 'test')",
       [TENANT],
     );
-    expect((await names(["public"]))["knowledge-f1"]).toBe("Ai worker");
+    expect((await names(["public"]))["knowledge/f1#section"]).toBe("Ai worker");
   });
 });

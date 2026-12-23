@@ -188,13 +188,16 @@ budgets:
 
 `ksor gc`, which `pnpm refresh` runs last, then deletes older rows. **It never
 deletes who published, rolled back or withdrew something**; the database itself
-keeps those rows, whoever asks. Two things to know:
+keeps those rows, whoever asks. Three things to know:
 
 - `ksor calibrate --check` reads the last 30 days of searches, so a shorter
   retention gives it less to judge by.
 - A database made before 0.0.73 needs `ksor schema --instance instance.md
 --apply` once. Until then `gc` stops with `ksor-log-retention-unavailable`.
   Serving and publishing carry on either way.
+- Rows written since 0.0.75 name a document by its full id, `knowledge/leave`;
+  older rows hold the file name, `leave`. A query of yours that counts reads per
+  document has to know both.
 
 ## Did it work?
 

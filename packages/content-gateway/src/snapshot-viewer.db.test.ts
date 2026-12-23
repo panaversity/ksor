@@ -230,8 +230,8 @@ describe.runIf(adminDsn !== "")("a snapshot token is bound to its viewer (db)", 
       ((r.structuredContent as { nodes: { slug: string }[] }).nodes ?? [])
         .map((n) => n.slug)
         .sort();
-    expect(slugs(publicHits)).toEqual(["public-bands"]);
-    expect(slugs(internalHits)).toEqual(["internal-bands", "public-bands"]);
+    expect(slugs(publicHits)).toEqual(["knowledge/public-bands"]);
+    expect(slugs(internalHits)).toEqual(["knowledge/internal-bands", "knowledge/public-bands"]);
   });
 
   it("a token minted at [public] is HONOURED at [public]", async () => {

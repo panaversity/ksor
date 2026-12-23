@@ -179,6 +179,20 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
    permissive against real traffic, never that it is too strict for questions
    nobody asked.
 
+## The name a reply gives a document
+
+In every reply `slug` is the document's full id: its path without `.md`, such as
+`knowledge/travel/visas`. A folder in an outline is `knowledge/travel#section`.
+Pass it back as it came: `read` opens that document and `outline` lists that
+folder, whatever else in the record has the same file name.
+
+A person can still type less. `visas` or `travel/visas` works while only one
+document answers to it. Where several do, nothing is guessed: the tool refuses
+and lists their full ids, at most twenty of them.
+
+Before 0.0.75 `slug` was the file name alone. Anything of yours that compares it
+with a short name has to change.
+
 ## Keeping it closed
 
 `pnpm serve` **refuses to boot unauthenticated** — there is no auth-off

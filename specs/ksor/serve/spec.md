@@ -30,7 +30,14 @@ never a phrasing. Each hit carries `provenance` (corpus_id, stable_id,
 slug, generation, retrieved_at); the `snapshot` token pins the generation
 a search answered from and the read tool honors it — an invalid or expired
 token never errors, it serves active and says why (`snapshot:
-"refreshed (<reason>)"`). Only served generations are queryable (the
+"refreshed (<reason>)"`). **Every `slug` in a reply is the document's
+`stable_id`** — on a hit, in both `provenance` blocks, on the `read` reply and on
+an `outline` row — so whatever a reply names, `read` or `outline` opens
+(`slug-opens.db.test.ts`). _Corrected 2026-12-23: it was the file name, which
+several documents may share, and on a copy of a 723-document book 45 of 100
+hits could not be opened by the name they came with. A short name or a path
+suffix is still accepted where one document has it; a shared one is refused,
+listing at most twenty stable_ids and counting the rest._ Only served generations are queryable (the
 generation CTE resolves `COALESCE(pinned, active_generation)` inside every
 statement — the generation is the authorization).
 
