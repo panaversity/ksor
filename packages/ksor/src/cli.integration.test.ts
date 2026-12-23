@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -690,4 +699,55 @@ describe("ksor takedown reads the ledger on the record init emits, with no DSN i
       rmSync(root, { recursive: true, force: true });
     }
   }, 60_000);
+});
+
+// A new npm project has no `ksor` command: its scripts find one, and the shell
+// of the person who reads "fix: run `ksor build`" does not.
+describe("the ksor installed in a project (built artifact)", () => {
+  it("says how the command is typed there, after a refusal and in the next step", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "ksor-local-"));
+    try {
+      const home = path.join(root, "node_modules/@panaversity/ksor");
+      const source = path.dirname(path.dirname(distCli));
+      mkdirSync(home, { recursive: true });
+      cpSync(path.join(source, "dist"), path.join(home, "dist"), { recursive: true });
+      cpSync(path.join(source, "package.json"), path.join(home, "package.json"));
+      symlinkSync(path.join(source, "node_modules"), path.join(home, "node_modules"), "junction");
+      const run = (...args: string[]) =>
+        spawnSync(process.execPath, [path.join(home, "dist/cli.mjs"), ...args], {
+          cwd: root,
+          encoding: "utf8",
+          env: { ...process.env, npm_config_user_agent: "npm/11.0.0 node/v24.0.0" },
+        });
+
+      const refused = run("build");
+      expect(refused.status, refused.stdout + refused.stderr).toBe(1);
+      expect(refused.stderr.split("\n")[0]).toBe("error: ksor-instance-missing");
+      expect(refused.stderr.trimEnd().split("\n").at(-1)).toBe(
+        "  note: where this says `ksor`, type `npx ksor` in this project",
+      );
+      expect(run("--version").stderr).toBe("");
+
+      mkdirSync(path.join(root, "knowledge"));
+      mkdirSync(path.join(root, ".ksor"));
+      writeFileSync(
+        path.join(root, "instance.md"),
+        "---\nformat: 2\nname: acme\ntitle: Acme\ndescription: The record.\n---\n\nAnswer.\n",
+      );
+      writeFileSync(
+        path.join(root, ".ksor/governance.yaml"),
+        'version: "0.1"\napproval_authorities: [{ actors: [human:kim] }]\ntakedown_authorities: { actors: [human:kim] }\n',
+      );
+      writeFileSync(
+        path.join(root, "knowledge/a.md"),
+        '---\ntype: Document\ntitle: A\ndescription: One.\nstatus: draft\ngenerated: { by: "human:kim", at: 2026-08-01T00:00:00Z }\nksor:\n  audience: [public]\n---\n\nBody.\n',
+      );
+      const approved = run("approve", "knowledge/a.md", "--by", "human:kim");
+      expect(approved.status, approved.stdout + approved.stderr).toBe(0);
+      expect(approved.stdout).toContain("next: `npx ksor build`");
+      expect(approved.stderr).toBe("");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

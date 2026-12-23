@@ -32,3 +32,5 @@
 **`ksor calibrate` leads with its result in one sentence**, and says which readers it measured for. When it finds no floor it no longer advises adding questions, which cannot help; it says what can, and that you may leave `retrieval:` out instead of making the server refuse everything.
 
 **A frontmatter key in the wrong shape is refused with the right one**, ready to copy: `sources: [{ id, title, resource }]`. Messages no longer point at a specification that is not in the package. An approved text that was edited is put right with one command, `ksor approve`, and the refusal now says so.
+
+**A refusal says how the command is typed in your project.** Messages say `ksor build`, which is not a command in a new project's terminal. The last line now gives the one that is: `npx ksor`, `pnpm exec ksor` or `bunx ksor`.

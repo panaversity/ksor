@@ -111,7 +111,13 @@ function textMovedOn(
   });
 }
 
-export function runApprove(args: readonly string[], cwd: string, io: BuildIo): number {
+export function runApprove(
+  args: readonly string[],
+  cwd: string,
+  io: BuildIo,
+  /** How this person types `ksor` (local-command.ts). */
+  command: string,
+): number {
   if (args.includes("--help") || args.includes("-h")) {
     io.out(APPROVE_USAGE);
     return 0;
@@ -224,7 +230,7 @@ export function runApprove(args: readonly string[], cwd: string, io: BuildIo): n
   io.out(
     `ksor approve: ${targets.length} document(s) approved by ${parsed.by} at ${now}\n${lines.join("")}${unread}` +
       reviewNotice(checked.concepts.filter((c) => targets.includes(c.path))) +
-      "  next: `ksor build`, then commit both\n",
+      `  next: \`${command} build\`, then commit both\n`,
   );
   return 0;
 }

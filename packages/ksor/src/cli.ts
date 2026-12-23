@@ -16,6 +16,7 @@ import { runApprove } from "./approve/index.js";
 import { runBuild } from "./build/index.js";
 import { runMigrate } from "./migrate/index.js";
 import { runInit } from "./init/index.js";
+import { localCommand } from "./local-command.js";
 import { unsupportedPlatform } from "./init/platform.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
@@ -23,6 +24,13 @@ const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url),
   version: string;
   homepage: string;
 };
+
+/** How the person running this types `ksor`, when that word alone would not be found. */
+const here = localCommand(
+  fileURLToPath(import.meta.url),
+  process.cwd(),
+  process.env.npm_config_user_agent,
+);
 
 const notice =
   "\n" +
@@ -203,10 +211,12 @@ async function main(args: readonly string[]): Promise<number> {
 
   if (verb === "approve") {
     // Database-free: it edits the document's own frontmatter and nothing else.
-    return runApprove(args.slice(args.indexOf("approve") + 1), process.cwd(), {
-      out: (text) => process.stdout.write(text),
-      err: (text) => process.stderr.write(text),
-    });
+    return runApprove(
+      args.slice(args.indexOf("approve") + 1),
+      process.cwd(),
+      { out: (text) => process.stdout.write(text), err: (text) => process.stderr.write(text) },
+      here ?? "ksor",
+    );
   }
 
   if (verb === "migrate") {
@@ -287,5 +297,14 @@ async function main(args: readonly string[]): Promise<number> {
   process.stdout.write(`ksor ${verb}: designed but not implemented in ${pkg.version}.\n${notice}`);
   return exitCodes.notImplemented;
 }
+
+// Every fix names the command as `ksor`. Said once, at the end, rather than
+// spelled per manager in each message; on `exit`, because `serve` leaves by
+// `process.exit`.
+process.on("exit", (code) => {
+  if (here !== null && (code === exitCodes.refused || code === exitCodes.environment)) {
+    process.stderr.write(`  note: where this says \`ksor\`, type \`${here}\` in this project\n`);
+  }
+});
 
 process.exitCode = await main(process.argv.slice(2));
