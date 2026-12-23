@@ -19,10 +19,13 @@ import { isSkippedFor, type PackageManager } from "../init/manager.js";
 import { emittedName, stampedText, type Stamps } from "../init/materialize.js";
 import type { FileChange } from "./diff.js";
 import { doubled } from "./doubled.js";
+import { parseManifest, rewritten, tableIn } from "./manifest.js";
 import {
+  A_LINK,
   isCarriedElsewhere,
   neverHeld,
   outsideUpdate,
+  realFile,
   vercelAdvice,
   type Written,
 } from "./outside.js";
@@ -254,18 +257,11 @@ function tracked(root: string, child: string): boolean {
 
 /** Every version and script of a site manifest, by section and name. */
 function entriesOf(manifest: string): Map<string, unknown> {
-  const out = new Map<string, unknown>();
-  try {
-    const tables = JSON.parse(manifest) as Record<string, Record<string, unknown> | undefined>;
-    for (const key of ["dependencies", "devDependencies", "scripts"]) {
-      for (const [name, value] of Object.entries(tables[key] ?? {})) {
-        out.set(`${key}.${name}`, value);
-      }
-    }
-  } catch {
-    // Unreadable: the merge has already offered the whole file instead.
-  }
-  return out;
+  return new Map(
+    ["dependencies", "devDependencies", "scripts"].flatMap((key) =>
+      Object.entries(tableIn(manifest, key)).map(([name, value]) => [`${key}.${name}`, value]),
+    ),
+  );
 }
 
 /** Versions the owner had set themselves and this update replaces, so none moves unannounced. */
@@ -409,6 +405,19 @@ export function siteUpdate(
         : null;
 
   const inSite = (child: string): boolean => child.startsWith(`${SITE}/`) || child === GUARD;
+  // It, or the folder it goes into. Asked from the site down: the site itself
+  // may be a link, and then all of it is in one place.
+  const isLink = (child: string): boolean => {
+    const site = path.join(root, SITE);
+    let rel = child.slice(SITE.length + 1);
+    while (rel !== "." && !existsSync(path.join(site, rel))) rel = path.posix.dirname(rel);
+    return rel !== "." && realFile(site, rel) !== rel;
+  };
+  /** The site's own files this leaves as they are, because each is a link. */
+  const links: string[] = [];
+  // Since 0.0.74 an update brings every file, so one that is missing now was
+  // deleted: after a squash merge git cannot say so.
+  const wasWhole = base !== null && isLater(base.version, "0.0.73");
 
   for (const [child, ours] of now) {
     if (!inSite(child)) continue;
@@ -417,6 +426,10 @@ export function siteUpdate(
     // One the owner has is theirs whatever is in it: never merged, never updated.
     if (child === GUARD && before !== null) continue;
     const was = then?.get(child) ?? null;
+    if (child !== GUARD && isLink(child)) {
+      if (was !== ours) links.push(`${child} (${A_LINK})`);
+      continue;
+    }
     const offer = (after: string, as: keyof typeof did): void => {
       if (after === before) return;
       changes.push({ path: child, before, after });
@@ -431,7 +444,7 @@ export function siteUpdate(
         replaced.push(...replacedVersions(before, was, after));
         raised.push(...raisedVersions(before, was, ours));
       }
-      offer(after, "merged");
+      offer(after, before.replaceAll("\r\n", "\n") === was ? "updated" : "merged");
       continue;
     }
     const why = noPlace(child);
@@ -446,7 +459,7 @@ export function siteUpdate(
     if (was === ours) continue;
     if (before === null) {
       // Theirs to delete, so it is said and never put back.
-      if (was === null || neverHeld(root, child)) offer(ours, "added");
+      if (was === null || (!wasWhole && neverHeld(root, child))) offer(ours, "added");
       else did.deleted.push(child);
       continue;
     }
@@ -505,11 +518,11 @@ export function siteUpdate(
   changes.push(...outside.changes);
   did.added.push(...outside.added);
   const vercel = outside.changes.find((c) => c.path === "vercel.json")?.after ?? null;
-  const vercelFile = path.join(root, "vercel.json");
-  const advice = vercelAdvice(
-    vercel ?? (existsSync(vercelFile) ? readFileSync(vercelFile, "utf8") : null),
-    now,
-  );
+  const onDisk = (rel: string): string | null => {
+    const file = path.join(root, rel);
+    return existsSync(file) ? readFileSync(file, "utf8") : null;
+  };
+  const advice = vercelAdvice(vercel ?? onDisk("vercel.json"), onDisk("package.json"), now);
 
   const line = (label: string, files: readonly string[], then = ""): string =>
     files.length === 0 ? "" : `  ${label}\n${files.map((f) => `    ${f}\n`).join("")}${then}`;
@@ -522,10 +535,17 @@ export function siteUpdate(
             '    site" in node_modules/@panaversity/ksor/docs/upgrading.md\n',
         )
       : "";
+  const left = line(
+    "ksor changed these too, and migrate leaves them to you:",
+    [...links, ...outside.left],
+    '    how to take one: "What `migrate` does not carry" in\n' +
+      "    node_modules/@panaversity/ksor/docs/upgrading.md\n",
+  );
   const summary =
     then === null
-      ? "\nsystem/site: nothing here says which ksor this site came from, so whole files are\n" +
-        "offered and your own edits to them are in the diff as removals. Name it with --site-from.\n"
+      ? "\nsystem/site: nothing here says which ksor this site came from, so whole files take the place\n" +
+        "of yours, and your own edits to them go: the diff shows them as removals. To keep them, name\n" +
+        `that version with --site-from. Files outside the site are not looked at.\n${left}`
       : `\nsystem/site: ksor ${base?.version} -> ${stamps.version}\n` +
         line("needs you (marked in the file):", marked) +
         line(
@@ -553,16 +573,11 @@ export function siteUpdate(
           did.kept,
         ) +
         line("no longer part of ksor; delete it if nothing of yours uses it:", did.dropped) +
-        line(
-          "ksor changed these too, and migrate leaves them to you:",
-          outside.left,
-          '    how to take one: "What `migrate` does not carry" in\n' +
-            "    node_modules/@panaversity/ksor/docs/upgrading.md\n",
-        );
+        left;
   const startIsNew = hasStart(templatesDir) && (base === null || !hasStart(base.templatesDir));
   const checkTypes =
     did.merged.some((child) => /\.tsx?$/.test(child)) ||
-    did.conflict.length + leftOut.size + did.deleted.length > 0;
+    did.conflict.length + leftOut.size + did.deleted.length + links.length > 0;
   return { changes, conflicts: did.conflict, summary, advice, checkTypes, startIsNew };
 }
 
@@ -595,24 +610,13 @@ const RETIRED: Readonly<Record<string, string>> = {
  * ksor dropped goes when the adopter left it alone. Without it, ksor's entry
  * always wins, because nothing says who changed it.
  *
- * Unparseable on either side falls back to the template, which is the same
- * whole-file offer every other site file gets — a diff, gated on `--write`.
+ * One that cannot be read is left alone, and `migrate` refuses it.
  */
 function mergeSiteManifest(before: string, template: string, base: string | null): string {
-  const parse = (text: string): Record<string, unknown> | null => {
-    try {
-      const value: unknown = JSON.parse(text);
-      return typeof value === "object" && value !== null && !Array.isArray(value)
-        ? (value as Record<string, unknown>)
-        : null;
-    } catch {
-      return null;
-    }
-  };
-  const mine = parse(before);
-  const theirs = parse(template);
-  if (mine === null || theirs === null) return template;
-  const old = base === null ? null : parse(base);
+  const mine = parseManifest(before);
+  const theirs = parseManifest(template);
+  if (mine === null || theirs === null) return before;
+  const old = base === null ? null : parseManifest(base);
 
   const section = (key: string): Record<string, unknown> | undefined => {
     const a = mine[key];
@@ -655,12 +659,7 @@ function mergeSiteManifest(before: string, template: string, base: string | null
     if (value === undefined) delete out[key];
     else out[key] = value;
   }
-  // The adopter's own formatting, for the reason the root manifest gives: a
-  // re-indented file arrives as an unreviewable whole-file hunk and their next
-  // formatter run reverts it.
-  const eol = before.includes("\r\n") ? "\r\n" : "\n";
-  const rendered = JSON.stringify(out, null, indentOf(before)).replaceAll("\n", eol);
-  return `${rendered}${/\r?\n$/.test(before) ? eol : ""}`;
+  return rewritten(before, out);
 }
 
 /**
@@ -678,15 +677,4 @@ export function managerOf(root: string): PackageManager {
     return "npm";
   }
   return "pnpm";
-}
-
-/** The indentation the adopter's manifest is written in: their string, or none when it is minified. */
-export function indentOf(json: string): string | number {
-  const indent = /\n([ \t]+)\S/.exec(json)?.[1];
-  // No indented member at all: either minified, or one line. Re-indenting it
-  // would be the rewrite this exists to avoid, so it stays as it is.
-  if (indent === undefined) return json.includes("\n") ? 2 : 0;
-  // `JSON.stringify` caps a string indent at 10 characters and ignores one
-  // built of anything else, so a value it would not honour is not offered to it.
-  return indent.length <= 10 && /^( +|\t+)$/.test(indent) ? indent : 2;
 }

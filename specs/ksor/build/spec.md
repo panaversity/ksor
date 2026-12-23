@@ -323,7 +323,8 @@ by `ksor migrate --write-site`, which merges what ksor changed into it
 (decision 4). The same command replaces a file outside the site when it is byte
 for byte what an earlier ksor wrote for this project, and names every other one
 it leaves, with the reason: the owner changed it, has none, or the new one would
-start to act by itself (`.github/`, `.mcp.json`).
+start to act by itself (`.mcp.json`, and a file in `.github/` that differs in more
+than its comments).
 
 Inside the site it asks rather than leaves something that does not work: a file
 where both sides changed the same lines, and a file that a clean merge gave the

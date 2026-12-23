@@ -199,7 +199,8 @@ came from, the site it ships now, and your files.
 | only ksor changed it              | updated                                                   |
 | you both did, in different places | merged                                                    |
 | you both changed the same lines   | both versions left in the file, marked, for you to choose |
-| you both added the same thing     | it is in the file twice, and named: keep one              |
+| you both added the same thing     | it is in the file twice, and named: keep one. No marks    |
+| yours is a link to another file   | nothing, and it is named: ksor's change is yours to make  |
 | new in ksor                       | added                                                     |
 | you deleted it                    | stays deleted, and named if ksor changed it               |
 | ksor stopped shipping it          | removed, if you never changed it and git has it           |
@@ -241,8 +242,14 @@ stays, an older one is replaced.
 
 It fetches the old version with `npm`, so it needs the network. It reads that
 version from `system/site/lib/rules-version.ts`; if your site came from a
-different one, say which with `--site-from 0.0.60`. It will not write over
-uncommitted changes in any file it would update.
+different one, say which with `--site-from 0.0.60`. When nothing says which version it
+was, whole files take the place of yours, and it tells you so before you add `--write`.
+
+It stops when a file in `system/site`, or one it would replace outside it, has changes you
+have not committed. It also stops when a `package.json` cannot be read, for example
+because of a comma after the last entry: nothing is written until you correct it.
+
+**If it was interrupted**, commit what is there and run step 3 again. It brings the rest.
 
 ### Files outside the website
 
@@ -284,6 +291,7 @@ printed again.
 | it says                       | what to do                                                                     |
 | ----------------------------- | ------------------------------------------------------------------------------ |
 | `(you changed it)`            | compare it with a new project, as below, and take what you want                |
+| `(yours is a link …)`         | the same: ksor does not write through a link                                   |
 | `(you have none)`             | it is new, or you deleted it. Copy it if you want it                           |
 | `(yours is unchanged, but …)` | nothing of yours is in it, and the line says why the new one is yours to place |
 
@@ -293,9 +301,10 @@ The last one is for:
   [you decide](#pull-requests-are-built-copy-github).
 - **`.mcp.json`**. It says which servers your assistant connects to.
 - **`Dockerfile` and `.dockerignore`**, which go together, when one of them is yours. Also
-  when pnpm patches a package for you: take both, add `COPY patches ./patches` above the
-  install in the `Dockerfile` and `!patches` to `.dockerignore`, or the image does not
-  build.
+  when there is a password in your `.npmrc`: the new pair puts that file into the image.
+  Take the password out of it first, or keep your pair. Also when pnpm patches a package
+  for you: take both, add `COPY patches ./patches` above the install in the `Dockerfile`
+  and `!patches` to `.dockerignore`, or the image does not build.
 - **`vercel.json`**, when `build` in your `package.json` has steps of your own.
 - **`.gitattributes`** in a Windows checkout, which needs
   [one more step](#line-endings-copy-gitattributes-then-re-check-out-once).

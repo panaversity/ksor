@@ -32,6 +32,8 @@ const SITE = fileURLToPath(new URL("../templates/scaffold/system/site", import.m
 const OLD = "0.0.1";
 /** A later release, which changed only AGENTS.md. */
 const LATER = "0.0.2";
+/** One that already brought every file, so what is missing since was deleted. */
+const RECENT = "0.0.76";
 const NOW = (
   JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
     version: string;
@@ -219,10 +221,13 @@ beforeAll(async () => {
   const later = path.join(work, "later", "package");
   cpSync(pkg, later, { recursive: true });
   put(later, "templates/scaffold/AGENTS.md", "# AGENTS.md of the later release\n");
+  const recent = path.join(work, "recent", "package");
+  cpSync(pkg, recent, { recursive: true });
   const tarballs = new Map<string, Buffer>();
   for (const [version, dir] of [
     [OLD, pkg],
     [LATER, later],
+    [RECENT, recent],
   ] as const) {
     put(dir, "package.json", JSON.stringify({ name: "@panaversity/ksor", version }));
     const packed = spawnSync("tar", ["-czf", "p.tgz", "package"], { cwd: path.dirname(dir) });
@@ -763,6 +768,13 @@ describe("updating a site its owner has changed", () => {
       "// the old rule\n",
     );
 
+    // Not where whole files are written either, because nothing says which version it was.
+    const unknown = project(() => undefined, null);
+    put(unknown, "system/site/lib/order-rule.ts", "// not committed\n");
+    const stopped = await migrate(unknown, "--write");
+    expect(stopped.code, stopped.text).toBe(1);
+    expect(stopped.text).toContain("error: ksor-site-uncommitted");
+
     const outside = project(() => undefined);
     put(outside, "README.md", "# committed\n");
     commitAll(outside);
@@ -824,6 +836,155 @@ describe("updating a site its owner has changed", () => {
     const bad = await migrate(root, "--site-from", "0.0.1; rm -rf .");
     expect(bad.code, bad.text).toBe(1);
     expect(bad.text).toContain("--site-from is a ksor version");
+  });
+
+  // A list of packages that cannot be read was replaced by ksor's, and the report
+  // said "your changes and ksor's, merged" (2026-12-23).
+  it("never replaces a package.json of the site that it cannot read", async () => {
+    const theirs = manifest((m) => {
+      m["dependencies"]!["next"] = "16.0.0";
+      m["dependencies"]!["theirs"] = "1.0.0";
+    });
+    const rel = "system/site/package.json";
+    // Some editors on Windows write this mark, and npm reads past it.
+    const mark = "\uFEFF";
+    const marked = project((site) => put(site, "package.json", `${mark}${theirs}`));
+    const r = await migrate(marked, "--write");
+    expect(r.code, r.text).toBe(0);
+    const text = readFileSync(path.join(marked, rel), "utf8");
+    expect(text.startsWith(mark)).toBe(true);
+    const deps = (JSON.parse(text.slice(1)) as { dependencies: Record<string, string> })
+      .dependencies;
+    expect(deps["theirs"]).toBe("1.0.0");
+    expect(deps["next"]).not.toBe("16.0.0");
+
+    // bun reads a comma before a closing brace. Nothing here can put it back.
+    const comma = theirs.replace(/"\n {2}\}/, '",\n  }');
+    const root = project((site) => put(site, "package.json", comma));
+    const refused = await migrate(root, "--write");
+    expect(refused.code, refused.text).toBe(1);
+    expect(refused.text).toContain(rel);
+    expect(refused.text).toContain("nothing written");
+    expect(readFileSync(path.join(root, rel), "utf8")).toBe(comma);
+  });
+
+  it("leaves a package.json it has nothing to say to as its owner formatted it", async () => {
+    const root = project(() => undefined);
+    const text =
+      '{\n  "name": "acme",\n  "scripts": { "preview": "theirs" },\n  "files": ["a", "b"]\n}\n';
+    put(root, "package.json", text);
+    commitAll(root);
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(0);
+    expect(readFileSync(path.join(root, "package.json"), "utf8")).toBe(text);
+    expect(r.text).not.toContain("in your own package.json");
+    // And the site's, which nobody here changed, is not said to hold their changes.
+    expect(r.text).not.toContain("your changes and ksor's, merged");
+  });
+
+  // Stopped half way, an update must be there to run again: the version the site
+  // says it is at was written before most of what that version is.
+  it("writes the version the site is at after everything else in it", async () => {
+    const r = await migrate(
+      project(() => undefined),
+      "--write",
+    );
+    expect(r.code, r.text).toBe(0);
+    const did = [...r.text.matchAll(/^(?:wrote|rewrote|deleted) (.*)$/gm)].map((m) => m[1]);
+    expect(did.length).toBeGreaterThan(10);
+    expect(did.at(-1)).toBe("system/site/lib/rules-version.ts");
+  });
+
+  it("finds the marks of an earlier update where there is no git", async () => {
+    const root = project((site) => put(site, "lib/identity.ts", "// their identity\n"));
+    rmSync(path.join(root, ".git"), { recursive: true });
+    expect((await migrate(root, "--write")).code).toBe(1);
+    const again = await migrate(root, "--write");
+    expect(again.code, again.text).toBe(1);
+    expect(again.text).toContain("error: ksor-site-conflicts\n1 file(s)");
+  });
+
+  it("does not send anybody to look for marks in a file that has none", async () => {
+    const root = project((site) =>
+      put(
+        site,
+        PROGRESS,
+        ours(PROGRESS)
+          .replace("      value={value}\n", "")
+          .replace("      {...props}\n", "      {...props}\n      value={value}\n"),
+      ),
+    );
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(1);
+    expect(r.text).toContain("error: ksor-site-conflicts\n1 file(s)");
+    expect(r.text).toMatch(/fix: 1\. [^\n]*keep one/);
+    expect(r.text).not.toContain("<<<<<<<");
+    expect(r.text).not.toContain("changed the same lines");
+  });
+
+  // Written through, ksor's text landed in a folder that another project shares
+  // and this project's git does not see.
+  it("does not write through a link in the site", async () => {
+    const shared = path.join(work, "shared.ts");
+    writeFileSync(shared, "// the old identity\n");
+    const root = project((site) => {
+      rmSync(path.join(site, "lib/identity.ts"));
+      symlinkSync(shared, path.join(site, "lib/identity.ts"));
+    });
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(0);
+    expect(readFileSync(shared, "utf8")).toBe("// the old identity\n");
+    expect(leftIn(r.text)).toContain(
+      "    system/site/lib/identity.ts (yours is a link to another file)\n",
+    );
+  });
+
+  it("does not bring back what they deleted before they merged the last update", async () => {
+    // Merged as one commit, that file was never in this history at all.
+    const root = project((site) => {
+      rmSync(path.join(site, "lib/order-rule.ts"));
+      const file = path.join(site, "lib/rules-version.ts");
+      writeFileSync(file, readFileSync(file, "utf8").replaceAll(OLD, RECENT));
+    });
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(0);
+    expect(existsSync(path.join(root, "system/site/lib/order-rule.ts"))).toBe(false);
+    expect(r.text).toMatch(/you deleted it[^\n]*\n +system\/site\/lib\/order-rule\.ts/);
+  });
+
+  it("does not put one file back into a skill folder they deleted", async () => {
+    const program = ".agents/skills/add-sources/verify.mjs";
+    const root = project(() => undefined);
+    expect((await migrate(root)).text).not.toContain(`+++ b/${program}`);
+    put(root, ".agents/skills/add-sources/SKILL.md", "# theirs\n");
+    commitAll(root);
+    expect((await migrate(root)).text).toContain(`+++ b/${program}`);
+  });
+
+  it("does not take a Dockerfile that would copy a password into the image", async () => {
+    const root = project(() => undefined);
+    scaffolded(root);
+    put(root, ".npmrc", "//npm.example.com/:_authToken=abc\n");
+    commitAll(root);
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(0);
+    expect(leftIn(r.text)).toMatch(/ {4}Dockerfile \(yours is unchanged, but [^\n]*\.npmrc/);
+    expect(leftIn(r.text)).toMatch(/ {4}\.dockerignore \(yours is unchanged, but [^\n]*\.npmrc/);
+    expect(readFileSync(path.join(root, "Dockerfile"), "utf8")).toMatch(/^# how /);
+  });
+
+  it("does not warn of a Vercel build that already goes on", async () => {
+    const root = project(() => undefined);
+    scaffolded(root);
+    put(root, "vercel.json", '{ "buildCommand": "pnpm build" }\n');
+    const own = (build: string): void => {
+      put(root, "package.json", `${JSON.stringify({ name: "x", scripts: { build } }, null, 2)}\n`);
+      commitAll(root);
+    };
+    own("ksor build && pnpm -C system/site build");
+    expect((await migrate(root)).text).toContain("stops on Vercel");
+    own("ksor build --allow-unverifiable-ledger && pnpm -C system/site build");
+    expect((await migrate(root)).text).not.toContain("stops on Vercel");
   });
 
   it("stops, writing nothing, when the old version cannot be fetched", async () => {

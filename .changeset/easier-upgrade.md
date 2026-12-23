@@ -10,8 +10,14 @@ Upgrading an older project leaves you much less to do by hand.
   byte for byte what ksor wrote for your project. The new one has your project's name,
   your package manager's commands and the sample approver your policy names. A file you
   changed is never touched: it is named, now with "(you changed it)".
-- **It says why it leaves a file.** Workflows and `.mcp.json` are never replaced, because
-  the new ones would start to act by themselves.
+- **It says why it leaves a file.** A workflow whose new version does something else is
+  left to you, and so is `.mcp.json`, because the new ones would start to act by themselves.
+- **It does not take away what it cannot read or see.** A `package.json` it could not read
+  was replaced by ksor's, and your packages were gone: now it stops and writes nothing. It
+  does not write through a link into another folder, and it no longer writes over changes
+  you had not committed when it does not know which version your site came from.
+- **An upgrade that was interrupted can be run again.** It used to say that there was
+  nothing left to do.
 - **It asks about a file it cannot merge well.** If you and ksor both added the same thing,
   the file is named and the command stops, instead of the build stopping later. What you
   wrote at the end of a file stays there, with nothing to settle.

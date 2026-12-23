@@ -13,6 +13,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 import type { FileChange } from "./diff.js";
+import { tableIn } from "./manifest.js";
 
 /** Every text file a version of ksor writes for one project, by its path there. */
 export type Written = ReadonlyMap<string, string>;
@@ -48,6 +49,9 @@ export function isCarriedElsewhere(rel: string): boolean {
 
 const lf = (text: string): string => text.replaceAll("\r\n", "\n");
 
+/** The reason for a file that is a link: written through it, the new text lands somewhere else. */
+export const A_LINK = "yours is a link to another file";
+
 /**
  * Equal, whichever starter approver each names. That version is a stamp, and a
  * project's is the one in its own policy: an owner who corrected it by hand has
@@ -63,7 +67,8 @@ function same(a: string | undefined, b: string | undefined): boolean {
  * Whether this project has never had the file, so nobody can have deleted it.
  * An update before 0.0.74 left out a file whose extension it did not know, and
  * only git can tell that from an owner's deletion. A shallow or missing history
- * cannot, and then it counts as theirs.
+ * cannot, and then it counts as theirs. The whole history: without `--full-history`
+ * git leaves out a branch that added a file and deleted it again.
  */
 export function neverHeld(root: string, child: string): boolean {
   const git = (...args: string[]): string | null => {
@@ -71,7 +76,7 @@ export function neverHeld(root: string, child: string): boolean {
     return r.error === undefined && r.status === 0 ? r.stdout.trim() : null;
   };
   if (git("rev-parse", "--is-shallow-repository") !== "false") return false;
-  return git("log", "-1", "--format=%h", "--", child) === "";
+  return git("log", "--full-history", "-1", "--format=%h", "--", child) === "";
 }
 
 /**
@@ -108,7 +113,9 @@ export function outsideUpdate(
     const before = onDisk(child);
     if (before === null) {
       if (!isNew) continue;
-      if (SAFE_TO_ADD.has(child) && neverHeld(root, child)) {
+      // The checker of a skill belongs to that skill, and they may have none.
+      const alone = child.endsWith("/verify.mjs") && onDisk(besideIt(child)) === null;
+      if (SAFE_TO_ADD.has(child) && !alone && neverHeld(root, child)) {
         changes.push({ path: child, before, after: ours });
         added.push(child);
       } else left.push(`${child} (you have none)`);
@@ -120,11 +127,10 @@ export function outsideUpdate(
       if (isNew) left.push(`${child} (you changed it)`);
       continue;
     }
-    // Written through a link, the new text would land in a file git does not
-    // hold under this name. A link to a file of this list is updated there.
+    // A link to a file of this list is updated there.
     const at = realFile(root, child);
     if (at !== child) {
-      if (!now.has(at)) left.push(`${child} (yours is a link to another file)`);
+      if (!now.has(at)) left.push(`${child} (${A_LINK})`);
       continue;
     }
     const why = whyLeft(child, before, ours, isKsors, onDisk, written);
@@ -139,8 +145,10 @@ export function outsideUpdate(
   return { changes, updated, added, left: left.toSorted() };
 }
 
+const besideIt = (program: string): string => program.replace(/[^/]+$/, "SKILL.md");
+
 /** Where a file of the project really is, by its path from the root. */
-function realFile(root: string, child: string): string {
+export function realFile(root: string, child: string): string {
   const real = realpathSync(path.join(root, child));
   return path.relative(realpathSync(root), real).split(path.sep).join("/");
 }
@@ -165,7 +173,11 @@ function whyLeft(
   }
   if (child === "Dockerfile" || child === ".dockerignore") {
     const other = child === "Dockerfile" ? ".dockerignore" : "Dockerfile";
-    if (!isKsors(other)) return `it goes with ${other}, which is not as ksor wrote it`;
+    if (!isKsors(other)) return `it goes with ${other}, which you changed or deleted`;
+    // One that only names a variable holds no secret.
+    if (/_(?:auth|authToken|password)\s*=\s*(?!["']?\$\{)\S/i.test(onDisk(".npmrc") ?? "")) {
+      return "it copies your .npmrc into the image, and there is a password in that";
+    }
     // The new one installs from the lock file, which then names files the image has not got.
     if (
       ["pnpm-workspace.yaml", "package.json"].some((f) =>
@@ -183,11 +195,13 @@ function whyLeft(
 
 /** Whether `build` in the root package.json is other than any ksor wrote. */
 function ownBuildSteps(manifest: string | null, written: readonly Written[]): boolean {
-  const scripts = scriptsIn(manifest);
+  const scripts = tableIn(manifest, "scripts");
   return (
     "prebuild" in scripts ||
     "postbuild" in scripts ||
-    !written.some((w) => scriptsIn(w.get("package.json") ?? null)["build"] === scripts["build"])
+    !written.some(
+      (w) => tableIn(w.get("package.json") ?? null, "scripts")["build"] === scripts["build"],
+    )
   );
 }
 
@@ -196,16 +210,20 @@ function ownBuildSteps(manifest: string | null, written: readonly Written[]): bo
  * more. Vercel copies the last ten commits, and `ksor build` refuses a history
  * that short unless it is told to go on.
  */
-export function vercelAdvice(vercel: string | null, now: Written): string {
+export function vercelAdvice(vercel: string | null, manifest: string | null, now: Written): string {
+  const goesOn = (command: unknown): boolean =>
+    String(command).includes("--allow-unverifiable-ledger");
+  const script = tableIn(manifest, "scripts")["build"];
   const commands = [...(vercel ?? "").matchAll(/"buildCommand"\s*:\s*"([^"]*)"/g)].map(
     (m) => m[1]!,
   );
   const old = commands.find(
     (c) =>
-      !c.includes("--allow-unverifiable-ledger") &&
+      !goesOn(c) &&
       (/\bksor build\b/.test(c) ||
         (/\b(?:pnpm(?: run)?|npm run|bun run) build(?![\w:-])/.test(c) &&
-          !c.includes("system/site"))),
+          !c.includes("system/site") &&
+          !goesOn(script))),
   );
   const good = /"buildCommand"\s*:\s*("[^"]*")/.exec(now.get("vercel.json") ?? "")?.[1];
   if (old === undefined || good === undefined) return "";
@@ -214,15 +232,4 @@ export function vercelAdvice(vercel: string | null, now: Written): string {
     "  your last ten commits. Put this in its buildCommand, and any step of your own with it:\n" +
     `    ${good}\n`
   );
-}
-
-function scriptsIn(manifest: string | null): Record<string, unknown> {
-  try {
-    const scripts = (JSON.parse(manifest ?? "{}") as Record<string, unknown> | null)?.["scripts"];
-    return typeof scripts === "object" && scripts !== null
-      ? (scripts as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
 }

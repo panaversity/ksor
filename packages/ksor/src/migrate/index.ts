@@ -41,9 +41,9 @@ import {
   type ReservedFate,
 } from "./ledger-out.js";
 import { renderDiff, type FileChange } from "./diff.js";
+import { parseManifest, rewritten, tableIn } from "./manifest.js";
 import {
   baseTemplates,
-  indentOf,
   isVersion,
   managerOf,
   SiteBaseError,
@@ -555,6 +555,17 @@ export async function runMigrate(
     // The site already says it is at this version, so nothing else would notice.
     const unsettled = filesWithMarks(root);
     if (unsettled.length > 0) return conflictsLeft(io, root, unsettled, null);
+    for (const rel of ["package.json", "system/site/package.json"]) {
+      const file = path.join(root, rel);
+      if (existsSync(file) && parseManifest(readFileSync(file, "utf8")) === null) {
+        io.err(
+          `error: ksor-site-manifest-unreadable\n${rel} is not JSON that can be read, so nothing written\n` +
+            "  why: ksor's versions are put in between yours, and what cannot be read cannot be kept\n" +
+            "  fix: correct it, then run this again. A comment, or a comma after the last entry, is enough\n",
+        );
+        return exitCodes.refused;
+      }
+    }
     const name = identity.ok ? identity.name : path.basename(root);
     const scaffolded = scaffoldedVersion(oldFm);
     const recorded = parsed.siteFrom ?? siteVersion(root) ?? scaffolded;
@@ -579,7 +590,7 @@ export async function runMigrate(
       base?.dispose();
       began?.dispose();
     }
-    if (site.changes.length > 0 && parsed.write && recorded !== null) {
+    if (site.changes.length > 0 && parsed.write) {
       const dirty = uncommitted(
         root,
         site.changes.map((c) => c.path),
@@ -641,11 +652,14 @@ export async function runMigrate(
   // Written last, an interrupted run is simply re-runnable: the documents this
   // run did reach are already in the profile, and the model is still there for
   // the ones it did not.
-  const isInstance = (c: FileChange): boolean => c.path === "instance.md";
+  //
+  // So is the version the site says it is at: with that written first, an
+  // interrupted update reads as a finished one, and nothing brings the rest.
+  const LAST = ["instance.md", "system/site/lib/rules-version.ts"];
   const ordered = [
-    ...changes.filter((c) => c.after !== null && !isInstance(c)),
+    ...changes.filter((c) => c.after !== null && !LAST.includes(c.path)),
     ...changes.filter((c) => c.after === null),
-    ...changes.filter((c) => c.after !== null && isInstance(c)),
+    ...LAST.flatMap((rel) => changes.filter((c) => c.after !== null && c.path === rel)),
   ];
   for (const change of ordered) {
     const abs = path.join(root, change.path);
@@ -675,14 +689,23 @@ function conflictsLeft(
   files: readonly string[],
   changes: readonly FileChange[] | null,
 ): number {
+  const marked = filesWithMarks(root);
+  const twice = files.filter((file) => !marked.includes(file));
   const steps = [
-    "settle those files. Each `<<<<<<< yours` block shows your lines, then ksor's; keep what\n" +
-      "          you want of the two. This finds them: git grep -n '^<<<<<<< ' -- system/site",
+    ...(marked.length === 0
+      ? []
+      : [
+          "settle those files. Each `<<<<<<< yours` block shows your lines, then ksor's; keep what\n" +
+            "          you want of the two. This finds them: git grep -n '^<<<<<<< ' -- system/site",
+        ]),
+    ...(twice.length === 0
+      ? []
+      : [`no marks show what is twice in ${twice.join(", ")}: the list above names it, keep one`]),
     ...nextSteps(root, changes, true),
   ];
   io.err(
     `error: ksor-site-conflicts\n${files.length} file(s) in system/site need you to choose: ${files.join(", ")}\n` +
-      "  why: you and ksor changed the same lines, and only you know what yours are for\n" +
+      `  why: you and ksor ${marked.length === 0 ? "added the same thing" : "changed the same lines"}, and only you know what yours are for\n` +
       `  fix: ${numbered(steps, "       ").trimStart()}`,
   );
   return exitCodes.refused;
@@ -693,7 +716,9 @@ const numbered = (steps: readonly string[], indent: string): string =>
 
 /** Site files where an earlier update still waits for somebody to choose. */
 function filesWithMarks(root: string): string[] {
-  const args = ["grep", "-lE", "^>>>>>>> ksor [0-9]", "--", "system/site"];
+  // `--no-index`, because a project need not be in git.
+  const args = ["grep", "--no-index", "--exclude-standard", "-lE", "^>>>>>>> ksor [0-9]"];
+  args.push("--", "system/site");
   const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
   return r.status === 0 ? r.stdout.split("\n").filter((file) => file !== "") : [];
 }
@@ -716,7 +741,7 @@ function manifestNews(change: FileChange | null): string {
         .map((name) => `    removed ${what} ${name}\n`),
     ];
   });
-  return `  in your own package.json:\n${lines.join("")}`;
+  return lines.length === 0 ? "" : `  in your own package.json:\n${lines.join("")}`;
 }
 
 /** Whether what would be written still says `human:<you>` where a person goes. */
@@ -790,16 +815,6 @@ function ignoredButTracked(root: string, rel: string): boolean {
   return (
     ok("ls-files", "--error-unmatch", "--", rel) && ok("check-ignore", "-q", "--no-index", rel)
   );
-}
-
-/** One table of a package.json, empty when the file or the table is not there to read. */
-function tableIn(json: string | null, key: string): Record<string, unknown> {
-  try {
-    const table = (JSON.parse(json ?? "{}") as Record<string, unknown> | null)?.[key];
-    return typeof table === "object" && table !== null ? (table as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
 }
 
 /** The version instance.md says its site came from: format 2's `toolchain`, or format 1's `ksor`. */
@@ -1203,14 +1218,8 @@ function manifestChange(
   const abs = path.join(root, "package.json");
   if (!existsSync(abs)) return null;
   const before = readFileSync(abs, "utf8");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(before);
-  } catch {
-    return null;
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-  const manifest = parsed as Record<string, unknown>;
+  const manifest = parseManifest(before);
+  if (manifest === null) return null;
   const scripts = manifest["scripts"];
   if (typeof scripts !== "object" || scripts === null || Array.isArray(scripts)) return null;
   const table = scripts as Record<string, unknown>;
@@ -1262,7 +1271,9 @@ function manifestChange(
       next["preview"] ??= shipped.scripts["preview"];
     }
     if (shipped.overrides !== undefined) {
-      added["overrides"] = { ...shipped.overrides, ...tableIn(before, "overrides") };
+      // Theirs first and theirs last: their order, and their version.
+      const held = tableIn(before, "overrides");
+      added["overrides"] = { ...held, ...shipped.overrides, ...held };
     }
   }
   // A site built with sign-in is started, not uploaded. Spelled as the project
@@ -1276,19 +1287,6 @@ function manifestChange(
   ) {
     next["start"] = dev.replace(/\bdev$/, "start");
   }
-  // The manifest is the ADOPTER's file, formatted the way their repository is.
-  // Re-emitting it at a fixed two spaces rewrote every line of a 4-space or
-  // tab-indented one, so the single script this actually changes arrived as an
-  // unreviewable whole-file hunk — and their next formatter run reverted it.
-  // The indentation and the line endings are read off the bytes; nothing else
-  // about the file's shape is ours to preserve, because a structured rewrite is
-  // the point (a half-applied string edit would still parse, and then lie).
-  const rendered = JSON.stringify({ ...manifest, scripts: next, ...added }, null, indentOf(before));
-  // `JSON.stringify` emits LF only, so a CRLF manifest came back with every
-  // line ending changed — the same unreadable whole-file hunk by another route.
-  // Only structural newlines are real here: one inside a string value is
-  // already escaped as the two characters `\n`.
-  const eol = before.includes("\r\n") ? "\r\n" : "\n";
-  const after = `${rendered.replaceAll("\n", eol)}${/\r?\n$/.test(before) ? eol : ""}`;
+  const after = rewritten(before, { ...manifest, scripts: next, ...added });
   return before === after ? null : { path: "package.json", before, after };
 }
