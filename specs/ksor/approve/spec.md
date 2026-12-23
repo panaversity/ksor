@@ -36,6 +36,13 @@ new title, a new description or new readers are not a new text, so they leave
   changed since the one it replaces (decision 49), from what to what.
 - `now` has whole seconds, unless a commit already holds an act of that second on
   one of these documents: a later act must have a later instant.
+- **A page that needs no approval gets none.** Approved by the same `--by`, as
+  committed, and with nothing against it, it is left as it is; one line says so and
+  the exit is 0, also for one page of a list. A new date alone would change the
+  record, and a changed record ends the hold `ksor rollback` keeps on a text it took
+  back (`specs/ksor/rollback/spec.md`). Another approver, another
+  `--generated-by`, an edit that is not committed, or no git: it is approved as any
+  other.
 - **All or none.** One refused document leaves every file as it was.
 - Only the approval's own bytes change. The edit is read back, and refused if
   the frontmatter does not then say exactly what was meant.

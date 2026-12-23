@@ -146,6 +146,20 @@ export function committedVersions(root: string, paths: readonly string[]): Commi
   return { repository: true, born, shallow, versions };
 }
 
+/** What HEAD holds at each path. One it does not hold, or git could not read, is not in the map. */
+export function committedNow(root: string, paths: readonly string[]): ReadonlyMap<string, string> {
+  const blobs = readBlobs(
+    root,
+    paths.map((path) => `HEAD:./${path}`),
+  );
+  const now = new Map<string, string>();
+  paths.forEach((path, i) => {
+    const text = blobs?.[i];
+    if (text !== null && text !== undefined) now.set(path, text);
+  });
+  return now;
+}
+
 /**
  * `<rev>:<path>` specs → text, in order; null for a spec that names nothing,
  * and null for the WHOLE read when git failed — a version dropped in silence

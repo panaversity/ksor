@@ -82,6 +82,7 @@ export {
   changedSinceApproval,
   checkChangeControl,
   checkStillApproved,
+  committedNow,
   committedVersions,
   type ChangeControl,
   type CommittedHistory,
