@@ -325,3 +325,6 @@ jobs:
         env:
           KSOR_DB_URL: postgresql://ksor:ksor@localhost:5432/ksor
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # The compose file and the Caddyfile of "Your own server" in deploying.md,
+      # read by the Docker and the Caddy that read them on that server.
+      - run: node scripts/own-server-acceptance.mjs
