@@ -173,6 +173,20 @@ It refuses, changing nothing, when:
 - the older generation holds a frontmatter key you have since listed in
   `private_keys` (`ksor-rollback-exposes`). Correct the record in git instead.
 
+## After restoring a database from a backup
+
+Run this once, as the owner of the tables:
+
+```sql
+ANALYZE chunks, content_nodes, sources;
+```
+
+A restore brings the rows back without the statistics Postgres plans a search
+with, and on a large record searches can run out of time until it has them.
+`ksor ingest` refreshes them whenever it builds a generation, so there is
+nothing to do after publishing. When its login may not, it publishes anyway and
+prints a line that starts with `statistics: not refreshed`.
+
 ## How long reader history is kept
 
 Every read by an agent leaves a row in `retrieval_log`: who asked (the `sub` from
