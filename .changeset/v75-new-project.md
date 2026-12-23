@@ -25,6 +25,6 @@
 **In a project you already have:**
 
 1. In `vercel.json`, if you deploy there, change the site's `buildCommand` to `pnpm exec ksor build --allow-unverifiable-ledger && pnpm -C system/site build`. With npm: `npx ksor build --allow-unverifiable-ledger && npm --prefix system/site run build`. With bun: `bunx ksor build --allow-unverifiable-ledger && cd system/site && bun run build`.
-2. `ksor migrate --write-site --write` brings the website's changes.
+2. `ksor migrate --write-site --write` brings the website's changes. It also names the files below that you have an older copy of.
 3. Run this release's `ksor init` in an empty folder with the same package manager, and copy what you want from it. Name the exact version, `@panaversity/ksor@<version>`: for `@latest`, pnpm may give you an older one. Take `Dockerfile` and `.dockerignore` together, `.gitignore`, and the skills in both `.agents/skills/` and `.claude/skills/`. If you use Cloudflare Workers, take the `.gitignore` lines first.
 4. `git rm --cached system/site/next-env.d.ts`, once git ignores it.

@@ -1,10 +1,14 @@
 import path from "node:path";
 
+import { fromMarkdown, type Extension } from "mdast-util-from-markdown";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { gfm } from "micromark-extension-gfm";
 import { describe, expect, it } from "vitest";
 
 import { animatedPng, flatPng } from "./__fixtures__/pictures.js";
 import {
   isAnimatedPng,
+  remarkPictureReferences,
   remarkPictures,
 } from "../templates/scaffold/system/site/lib/picture-rule.js";
 
@@ -87,6 +91,51 @@ describe("remarkPictures", () => {
       pictureImport("chart", "./chart.png"),
     ];
     expect(run(others).nodes).toEqual(others);
+  });
+});
+
+describe("remarkPictureReferences", () => {
+  interface Node {
+    readonly type: string;
+    readonly children?: readonly Node[];
+  }
+  const parsed = (body: string, rules: readonly Extension[]): Node =>
+    fromMarkdown(body, {
+      extensions: [gfm()],
+      mdastExtensions: [gfmFromMarkdown(), ...rules],
+    }) as Node;
+  /** The body as the page's parser hands it on, with the rule in it. */
+  const resolved = (body: string): Node => {
+    const fromMarkdownExtensions: Extension[] = [];
+    remarkPictureReferences.call({ data: () => ({ fromMarkdownExtensions }) });
+    return parsed(body, fromMarkdownExtensions);
+  };
+  const pictures = (node: Node): Node[] => [
+    ...(node.type.startsWith("image") ? [node] : []),
+    ...(node.children ?? []).flatMap(pictures),
+  ];
+
+  it.each([
+    ["full", "![A chart][Fig 1]\n\n[fig  1]: ./chart.png\n", "A chart"],
+    ["collapsed", "![Fig 1][]\n\n[fig 1]: ./chart.png\n", "Fig 1"],
+    ["short", "![Fig 1]\n\n[fig 1]: ./chart.png\n", "Fig 1"],
+    ["inside a link", "[![A chart][f]](../x.md)\n\n[f]: ./chart.png\n", "A chart"],
+    ["in a table", "| a |\n| - |\n| ![A chart][f] |\n\n[f]: ./chart.png\n", "A chart"],
+    ["defined in a quote", "![A chart][f]\n\n> [f]: ./chart.png\n", "A chart"],
+  ])("makes the %s form the picture it stands for", (_form, body, alt) => {
+    expect(pictures(resolved(body))).toEqual([
+      expect.objectContaining({ type: "image", url: "./chart.png", alt }),
+    ]);
+  });
+
+  it("takes the first of two definitions, and carries the title", () => {
+    const [picture] = pictures(resolved('![x][f]\n\n[f]: ./a.png "One"\n[f]: ./b.png\n'));
+    expect(picture).toMatchObject({ url: "./a.png", title: "One" });
+  });
+
+  it("changes nothing else: a picture with its own address, and a link by reference", () => {
+    const body = "![x](./a.png) and [the plan][p]\n\n[p]: ../plan.md\n";
+    expect(resolved(body)).toEqual(parsed(body, []));
   });
 });
 

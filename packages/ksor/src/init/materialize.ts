@@ -36,6 +36,11 @@ const EMITTED_NAMES: ReadonlyMap<string, string> = new Map([
   ["mcp.json", ".mcp.json"],
 ]);
 
+/** What a template file is called once it is in a project. */
+export function emittedName(templateName: string): string {
+  return EMITTED_NAMES.get(templateName) ?? templateName;
+}
+
 const TEXT_EXTENSIONS = new Set([
   ".md",
   ".json",
@@ -93,7 +98,7 @@ function materializeTree(
     // and the committed lockfile belong to the pnpm shape alone (issue #28).
     if (isRoot && isSkippedFor(entry.name, manager)) continue;
     const from = path.join(templateDir, entry.name);
-    const to = path.join(targetDir, EMITTED_NAMES.get(entry.name) ?? entry.name);
+    const to = path.join(targetDir, emittedName(entry.name));
     if (entry.isDirectory()) {
       if (!existsSync(to)) {
         mkdirSync(to, { recursive: true });

@@ -885,7 +885,7 @@ ${body}
    * crawler and an agent parsing the page all get every slide — and that it
    * must reach no third party at all.
    */
-  it("publishes an owned deck whole in the html, reaching nobody", () => {
+  it("publishes an owned deck whole in the html, reaching nobody", async () => {
     const outDir = path.join(project, "system", "site", "out");
     const knowledge = path.join(project, "knowledge");
     const parent = path.join(knowledge, "deck-host.md");
@@ -915,7 +915,7 @@ ${body}
           MARKS.map(
             (m, i) =>
               `  - heading: Slide ${i} ${m}\n` +
-              `    bullets: ["a point about ${m}"]\n` +
+              `    bullets: ["a point about ${m}", "a second point, as long as one usually is on a slide"]\n` +
               (i === 0 ? `    note: ${NOTE}\n` : ""),
           ).join(""),
       );
@@ -961,6 +961,44 @@ ${body}
       expect(carriers.length, "control: the deck IS published somewhere").toBeGreaterThan(0);
       for (const file of carriers) {
         expect(file.startsWith(path.join("docs", "deck-host")), `leaked into ${file}`).toBe(true);
+      }
+
+      // On a phone a slide of two bullets ran into the deck's own footer.
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch();
+      try {
+        const context = await browser.newContext({ viewport: { width: 360, height: 740 } });
+        await context.route("**/*", async (route) => {
+          const url = new URL(route.request().url());
+          const target = path.resolve(outDir, `.${decodeURIComponent(url.pathname)}`);
+          const file = existsSync(path.join(target, "index.html"))
+            ? path.join(target, "index.html")
+            : target;
+          if (url.host !== "ksor.test" || !existsSync(file)) {
+            await route.fulfill({ status: 404, body: "not found" });
+            return;
+          }
+          await route.fulfill({ body: readFileSync(file), contentType: mimeOf(file) });
+        });
+        const tab = await context.newPage();
+        await tab.goto("http://ksor.test/docs/deck-host/", { waitUntil: "networkidle" });
+        for (const [i, mark] of MARKS.entries()) {
+          if (i > 0) await tab.getByRole("button", { name: "Next", exact: true }).click();
+          const slide = await tab.locator(".ksor-stage").evaluate((stage) => {
+            const slides = [...stage.querySelectorAll("article")];
+            const shown = slides.filter((s) => getComputedStyle(s).visibility === "visible");
+            const footer = stage.querySelector("article ~ div")?.getBoundingClientRect().top;
+            return {
+              shown: shown.map((s) => s.querySelector("h3")?.textContent),
+              gap:
+                (footer ?? 0) - (shown[0]?.lastElementChild?.getBoundingClientRect().bottom ?? 0),
+            };
+          });
+          expect(slide.shown, "one slide at a time").toEqual([`Slide ${i} ${mark}`]);
+          expect(slide.gap, "pixels between the last bullet and the footer").toBeGreaterThan(0);
+        }
+      } finally {
+        await browser.close();
       }
 
       // Two sources have no answer to which one governs, so the build refuses.
@@ -1973,7 +2011,11 @@ questions:
       "zzmark.svg": SVG,
     };
     const names = Object.keys(pictures);
-    const body = names.map((name) => `![${name}](./${name})`).join("\n\n");
+    // The last two name their file further down, as Markdown also allows.
+    const body =
+      names.map((name) => `![${name}](./${name})`).join("\n\n") +
+      "\n\n![by reference][heavy]\n\n> ![in a quote][side]\n>\n> [side]: ./zzsideways.jpg\n\n" +
+      "[heavy]:\n  ./zzheavy.png";
     const doc = path.join(knowledge, "pictures.md");
     // The one link the site itself resolves `sharp` by.
     const sharp = path.join(site, "node_modules", "sharp");
@@ -2064,6 +2106,18 @@ questions:
 
         const copied = names.filter((name) => shown.get(name)?.drawn.endsWith(".webp"));
         expect(copied, "which pictures have a copy").toEqual(["zzheavy.png", "zzsideways.jpg"]);
+        for (const [alt, name] of [
+          ["by reference", "zzheavy.png"],
+          ["in a quote", "zzsideways.jpg"],
+        ] as const) {
+          const drawn = await tab.locator(`img[alt="${alt}"]`).evaluate(async (node) => {
+            const img = node as HTMLImageElement;
+            img.loading = "eager";
+            await img.decode();
+            return new URL(img.currentSrc).pathname;
+          });
+          expect(drawn, alt).toBe(shown.get(name)?.drawn);
+        }
         const heavy = readFileSync(path.join(outDir, shown.get("zzheavy.png")?.drawn ?? ""));
         const original = readFileSync(path.join(knowledge, "zzheavy.png"));
         expect(original.length).toBeGreaterThan(1_000_000);

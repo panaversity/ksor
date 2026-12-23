@@ -138,8 +138,10 @@ Three consequences worth knowing:
   embedding at all; only the ordering moved.
 
 A flip that would drop more than `KSOR_MAX_SHRINK` of the record (default
-`0.15`, i.e. 15%) **refuses**. When a large deletion is intended, say so:
-`KSOR_ALLOW_SHRINK=1`.
+`0.15`, i.e. 15%) **refuses**, and the previous generation keeps serving. When a
+large deletion is intended, say so for that one run:
+`KSOR_ALLOW_SHRINK=1 pnpm refresh`. Do not keep it in `.env`, where it would switch
+the check off for every later publish.
 
 ## Undoing a publish
 
@@ -584,7 +586,7 @@ pnpm exec ksor takedown --instance instance.md <stable-id> \
 ```
 
 The stable id is what a search result reports as `provenance.stable_id`:
-`knowledge/<path-without-.md>`.
+`knowledge/<path-without-.md>`. A `.md` you leave on the end is taken off for you.
 
 | to…                                                       | add                                                                                                                                      |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |

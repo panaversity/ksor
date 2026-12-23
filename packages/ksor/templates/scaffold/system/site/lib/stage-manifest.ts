@@ -54,6 +54,12 @@ export interface StageManifest {
   readonly stamps: StageStamps;
   /** Keyed by bundle-relative path (`policies/x.md`), the shape `page.path` carries. */
   readonly pages: Readonly<Record<string, StagePage>>;
+  /** How many documents this viewer's site leaves out. Counts, never names: a page may read this file. */
+  readonly leftOut: {
+    readonly restricted: number;
+    readonly drafts: number;
+    readonly withdrawn: number;
+  };
 }
 
 let cached: StageManifest | null = null;
