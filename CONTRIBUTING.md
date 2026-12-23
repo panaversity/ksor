@@ -6,7 +6,8 @@ Thank you for your interest in KSoR.
 
 Read [`AGENTS.md`](AGENTS.md) — it is the working contract for humans and
 coding agents alike, and this repo assumes coding agents perform much of the
-mechanical work. Decisions live in [`AGENTS.md`](AGENTS.md) → Decisions;
+mechanical work. `AGENTS.md` has one line per decision, and the full record is
+[`docs/decisions.md`](docs/decisions.md);
 implementation status in [`docs/status.md`](docs/status.md). Work that
 contradicts a settled decision needs a conversation first, not a PR.
 
@@ -33,7 +34,7 @@ Treat local runs as advisory and CI as the source of truth. The database tier
 
 Every PR that changes **anything under `packages/`** needs a changeset. Not
 only the published package: the kernel packages are `private: true`, but they
-are **bundled into** `@panaversity/ksor` (AGENTS.md decision 12), so editing
+are **bundled into** `@panaversity/ksor` ([decision 12](docs/decisions.md)), so editing
 them changes what adopters install. CI enforces both halves.
 
 ```sh

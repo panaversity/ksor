@@ -1155,7 +1155,7 @@ date`. The same badge marks the row in the sidebar, in every listing and in
   integration tiers, oxlint + oxfmt, changesets with npm
   trusted publishing, CI with SHA-pinned actions.
 - **Governance machinery**: AGENTS.md constitution (CLAUDE.md symlinks to it)
-  carrying the decision record, guard invariants (`pnpm guard`), corpus integrity checks (`pnpm check:corpus`),
+  carrying one line per decision, `docs/decisions.md` carrying the full record, guard invariants (`pnpm guard`), corpus integrity checks (`pnpm check:corpus`),
   package-boundary tests at baseline zero, and five repo-maintenance skills
   under `.agents/skills/` (`implement-spec`, `release`, plus vendored `find-skills`,
   `skill-creator`, `mcp-builder` — the vendored three hash-pinned in
@@ -1465,7 +1465,7 @@ The Python-era SDK at
 ships a working product (`vsor` 0.1.4 on PyPI, live demo at
 vsor-demo.vercel.app). **It is a source to mine, not an authority to
 follow**: the owner granted taking its work — Python included — and
-converting it to TypeScript (AGENTS.md decision 6, 2026-08-18, retiring the
+converting it to TypeScript (decision 6, 2026-08-18, retiring the
 handover's copy-grant blocker). Conversion is engineering-gated: nothing
 crosses without asking what it was for, and converted code lands with its own
 tests. Its failure record lives in `research/handover-vsor-to-ksor.md`.

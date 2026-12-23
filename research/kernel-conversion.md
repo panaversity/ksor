@@ -6,7 +6,7 @@ last_updated: 2026-08-19
 
 # Kernel conversion — the content SoR crosses whole, in TypeScript
 
-The owner's decision (2026-08-19, recorded as AGENTS.md decision 11): the
+The owner's decision (2026-08-19, recorded as decision 11): the
 predecessor kernel's content SoR converts to TypeScript in this workspace,
 end to end, tests included — the production-proven retrieval, generations,
 calibrated abstention, and fail-closed gateway become `ksor serve` and the
@@ -41,12 +41,12 @@ against the tree, not recalled:
 Comes whole (line counts from the live tree; the source manifest's ~9.4k src
 / ~8k tests is the post-trim figure):
 
-| Source                      | Becomes                 | Note                                                                                                                                                       |
-| --------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/sor-content/`     | `packages/content/`     | kernel: ingest, chunking, generations, retrieval, calibrate, schema.sql                                                                                    |
-| `packages/sor-platform/`    | `packages/postgres/`    | trimmed: load_bundle, pooled db endpoint, contracts minus the 6 Learning/Pedagogy classes (renamed from `platform` 2026-08-20 — see AGENTS.md decision 11) |
-| `packages/sor-gateway-kit/` | `packages/gateway-kit/` | only auth + serve + harden + transport_security_from_env (~430 of 918 ln)                                                                                  |
-| `gateways/sor-content/`     | the `ksor serve` door   | fail-closed posture; MCP TS SDK, stateless Streamable HTTP (one transport)                                                                                 |
+| Source                      | Becomes                 | Note                                                                                                                                             |
+| --------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/sor-content/`     | `packages/content/`     | kernel: ingest, chunking, generations, retrieval, calibrate, schema.sql                                                                          |
+| `packages/sor-platform/`    | `packages/postgres/`    | trimmed: load_bundle, pooled db endpoint, contracts minus the 6 Learning/Pedagogy classes (renamed from `platform` 2026-08-20 — see decision 11) |
+| `packages/sor-gateway-kit/` | `packages/gateway-kit/` | only auth + serve + harden + transport_security_from_env (~430 of 918 ln)                                                                        |
+| `gateways/sor-content/`     | the `ksor serve` door   | fail-closed posture; MCP TS SDK, stateless Streamable HTTP (one transport)                                                                       |
 
 Mirroring the source topology during conversion is deliberate: it keeps the
 Python test suite mappable 1:1 as the oracle. Consolidation (platform folding
@@ -289,7 +289,7 @@ instead of re-deriving it. Cost: one runtime dep on the PRIVATE
 content-gateway (a decision-12 entry, not the published CLI's zero-dep
 guarantee — _superseded 2026-08-20: the kernel is bundled into
 `@panaversity/ksor`, which now carries `hono` + `@hono/node-server` and is no
-longer zero-dep; see AGENTS.md decision 13's revision_) and a rewrite of a
+longer zero-dep; see decision 13's revision_) and a rewrite of a
 currently-tested door. Timing argument: the
 2026-07-28 protocol revision will land in exactly this layer, so land in
 the Web-standard shape once rather than migrate the hand-rolled door twice.

@@ -8,7 +8,7 @@ last_updated: 2026-09-02
 
 > **Supersession note (2026-09-02).** This proposal did its job — the
 > primitives were derived before code — and the code has since settled each
-> section its own way. It is kept as the evidence trail; AGENTS.md → Decisions
+> section its own way. It is kept as the evidence trail; `docs/decisions.md`
 > is the authority wherever the two disagree.
 >
 > - **Landed, except one verb.** Of §1's four, `init`, `build` and `serve`
@@ -46,7 +46,7 @@ clones and primary sources; file-level evidence in the study transcripts).
 
 Each section names the primitive, the design, and the evidence it derives
 from. §4 (the shell) ends in a recommendation that needs owner ratification
-into AGENTS.md → Decisions; everything else is implementable as written.
+into `docs/decisions.md`; everything else is implementable as written.
 
 ## 1 · The verb
 
@@ -86,7 +86,7 @@ byte-preserved. Parsing is strict and fail-closed.**
   **named error with migration guidance**, never a silent pass-through;
   reserved forward keys (retrieval floors, budgets) are accepted and inert;
   a null floor means UNCALIBRATED → the abstention gate is off and surfaced
-  on /health (an inherited assumption — see AGENTS.md → Decisions, open questions).
+  on /health (an inherited assumption — see `docs/decisions.md`, open questions).
 - The TypeScript shape, from better-auth's core lesson: **types derive from
   the config value; the schema is the single source of truth.** The SDK owns
   one zod schema for the frontmatter; `parseInstance()` returns the inferred
@@ -123,7 +123,7 @@ Plus the declarative channel every plugin carries: its options schema
 (validated at instance parse, §2) and its metadata. One registration point,
 uniform discovery, and the boundary test keeps plugins out of the CLI.
 
-The scaffold/distribution story is shadcn's, already settled as AGENTS.md decision 4:
+The scaffold/distribution story is shadcn's, already settled as decision 4:
 corpus items as typed registry entries (`ksor:*` kinds, `files[]` with
 required-`target` kinds mirroring `registry:file`/`registry:page`),
 recursive `registryDependencies` with visited-set + topo-sort and
@@ -137,7 +137,7 @@ JSON on any host; `shadcn build`'s inline-the-content model is exactly
 ## 4 · The shell
 
 > **Revision 2026-08-18 (supersession visible):** ratified the OTHER way —
-> AGENTS.md decision 9: Next.js + Fumadocs + shadcn as the single core shell,
+> decision 9: Next.js + Fumadocs + shadcn as the single core shell,
 > behind a pinned surface contract, replacing Docusaurus before v1 traffic.
 > This section's stay-Docusaurus recommendation was optimizing cheapest
 > crossing; the owner's extensibility/ecosystem arguments plus one new fact —

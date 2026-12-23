@@ -20,4 +20,4 @@ SOFTWARE.
 (This licence covers the scaffold templates in this directory — the files
 `ksor init` copies into an adopter's repository. Everything init emits is the
 adopter's, with no attribution or licence-propagation obligations. See
-AGENTS.md decision 10.)
+decision 10 in docs/decisions.md of https://github.com/panaversity/ksor.)

@@ -2,7 +2,7 @@
 name: implement-spec
 description: The discipline for implementing any spec or planned change in this repo — breakdown per aspect, red acceptance first, aggressive self-review, live verification like a human (browser included for site work), the detail pass, and the truth sweep. Load before writing the first line of an implementation.
 metadata:
-  version: "1.0.3"
+  version: "1.0.4"
   origin: ported from panaversity/zia-vsor-sdk .agents/skills/implement-spec (2026-08-17)
 ---
 
@@ -11,7 +11,7 @@ metadata:
 The spec is the contract; this skill is how the contract becomes code without losing anything on
 the way. It exists because prose discipline drifts and checklists don't — follow it in order.
 (Until `specs/` exists here, "the spec" is the plan or decision the change implements —
-`research/` plans and AGENTS.md → Decisions entries count.)
+`research/` plans and entries in `docs/decisions.md` count.)
 
 ## 1 · Breakdown before code
 
@@ -78,7 +78,7 @@ unbuilt behavior anywhere in the diff.
 ## 7 · Truth sweep and gate
 
 Any document the change made false is corrected **in the same commit** (README, AGENTS.md,
-`docs/status.md`, the spec itself). Then the full local gate: `pnpm lint:ci && pnpm fmt:ci &&
+`docs/decisions.md`, `docs/status.md`, the spec itself). Then the full local gate: `pnpm lint:ci && pnpm fmt:ci &&
 pnpm typecheck && pnpm guard && pnpm check:corpus && pnpm test:unit && pnpm build &&
 pnpm test:integration && pnpm publint`. Done means: acceptance green on a clean machine, docs true, findings
 resolved or recorded.

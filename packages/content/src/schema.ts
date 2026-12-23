@@ -33,7 +33,7 @@ import { VECTOR_TXN_GUCS } from "./lib/search.js";
  * Raising it is a decision, not a constant: every query site would have to use
  * the same cast as the index or fall silently back to a sequential scan, and
  * the halfvec arm's float16 rounding lands on the score the abstention gate
- * reads. AGENTS.md decision 30 records the choice; the measurement behind it
+ * reads. Decision 30 (docs/decisions.md) records the choice; the measurement behind it
  * lives HERE, beside the constant it constrains, and this is its only copy.
  *
  * Google's per-dimension table

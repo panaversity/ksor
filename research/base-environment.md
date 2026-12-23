@@ -7,7 +7,8 @@ last_updated: 2026-08-18
 # ksor base environment — the plan
 
 > **Revision note (2026-08-18):** implemented with owner-directed changes: the
-> decision record lives in AGENTS.md → Decisions (no separate docs/decisions.md);
+> decision record lives in AGENTS.md → Decisions (no separate docs/decisions.md
+> then; since 2026-12-23 that file holds it, and AGENTS.md one line each);
 > the Tier-1 skills roster was cut to `implement-spec` + `find-skills`, with the
 > always-on rules folded into AGENTS.md; the shared tsconfig base moved to the
 > repo root (no `tools/` package); the predecessor is treated as reference

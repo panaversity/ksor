@@ -336,7 +336,7 @@ outage window §5 lists.
 
 ## 2 · The decisions taken (assumptions the owner can reverse)
 
-Each is recorded with what would reverse it. _They became AGENTS.md **decision
+Each is recorded with what would reverse it. _They became **decision
 27**, not 26: the YAML parser was split out and recorded first, as decision 26,
 because it landed before the design it serves and a dependency needs its own
 entry. Decision 27 carries the fifteen clauses below; decisions 10, 12 and 18
@@ -556,7 +556,7 @@ frontmatter on `read`, the viewer list bound into the snapshot token, R20
 attributes in `retrieval_log`, the boot gate's ledger checks, the
 served-surface golden regenerated, `tool-surface.md`; the starter and the
 workbench fixture rewritten (three fixture descriptions written by hand);
-docs, both READMEs, every skill that emits frontmatter; `specs/ksor/record/okf-SPEC.md`; KSP-001 draft 10; AGENTS.md decisions 26 and 27 with revision notes on
+docs, both READMEs, every skill that emits frontmatter; `specs/ksor/record/okf-SPEC.md`; KSP-001 draft 10; decisions 26 and 27 with revision notes on
 4, 7, 8, 10, 11, 12, 14, 15, 18, 19, 21, 23, 24, product principles 3 and 7,
 the reproducibility invariant and the vocabulary.
 
@@ -678,7 +678,7 @@ Written 2026-08-25, after phase A landed. The plan above is left as it was
 written — it is the reasoning, and supersession is visible — so this section
 is where it and the code disagree. **The code wins over every sentence above.**
 
-**The decision number.** §2's decisions became AGENTS.md **decision 27**, not 26. The YAML parser was split out and recorded first, because it landed before
+**The decision number.** §2's decisions became **decision 27**, not 26. The YAML parser was split out and recorded first, because it landed before
 the design it serves and a runtime dependency needs an entry of its own
 (guard rule 5). §2 is annotated in place.
 
