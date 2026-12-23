@@ -302,10 +302,19 @@ describe("updating a site its owner has changed", () => {
     const root = project((site) => {
       put(site, CSS, readFileSync(path.join(site, CSS), "utf8") + theirs);
     });
-    const r = await migrate(root, "--write");
-    expect(r.code, r.text).toBe(0);
-    const css = readFileSync(path.join(root, "system/site", CSS), "utf8");
-    expect(css).toBe(`${ours(CSS)}${theirs}`);
+    const version = path.join(root, "system/site/lib/rules-version.ts");
+    const old = readFileSync(version);
+    const update = async (): Promise<void> => {
+      const r = await migrate(root, "--write");
+      expect(r.code, r.text).toBe(0);
+      const css = readFileSync(path.join(root, "system/site", CSS), "utf8");
+      expect(css).toBe(`${ours(CSS)}${theirs}`);
+    };
+    await update();
+    // Again as after an interruption, where only the version is still to write.
+    writeFileSync(version, old);
+    commitAll(root);
+    await update();
   });
 
   // Two files a real upgrade listed as merged did not compile, and a third had

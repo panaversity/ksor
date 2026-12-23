@@ -243,7 +243,10 @@ function mergeSiteFile(...[yours, base, ours, labels]: Parameters<typeof threeWa
   const end = last(count);
   const at = yours.indexOf(end);
   if (at === -1) return merged;
-  const theirs = yours.slice(at + end.length);
+  let theirs = yours.slice(at + end.length);
+  // An update that was interrupted has put ksor's there already.
+  const added = ours.includes(end) ? ours.slice(ours.indexOf(end) + end.length) : "";
+  if (theirs.startsWith(added)) theirs = theirs.slice(added.length);
   if (theirs.trim() === "" || ours.includes(theirs.trim())) return merged;
   const rest = threeWay(yours.slice(0, -theirs.length), base, ours, labels);
   return { ...rest, text: rest.text + theirs, settled: rest.settled + theirs };
