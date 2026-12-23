@@ -397,6 +397,10 @@ ksor:
 It is the path inside `knowledge/`, without `.md`. If the document moves again,
 add the next old address to the list and keep the first.
 
+**Then correct the links to it** in your other documents. The build refuses a link to a file
+that is not there (`ksor-link-dead`). An approved page needs no new approval when the
+new address of a moved document is all that changed in it.
+
 - **On the website**, the old address opens the page where it is now. Quiz
   answers and flashcard progress go with it.
 - **For agents**, `read` with the full old id returns the document, under its
@@ -464,11 +468,18 @@ document, or an address that is a folder now, use your host's redirects.
   reviewed since its `stale_after` — a reader handed one of those with no word
   of it has been misled, and the sidebar, the listings and the search results
   say it whatever this key is set to.
-- **`status` is shown only when it is a caveat.** `deprecated` appears as a
-  small label; `stable` shows nothing, because a reader already assumes a
-  document in the record is current — so the label stays rare enough to be
-  noticed on the pages where it matters. `draft` carries the same label, but
-  only under `pnpm dev`: a BUILT site has no draft page to label it on.
+- **A `stable` page says so, under its title**: "Status stable", with who approved it and
+  when. A `deprecated` page carries that word in the lists and in search too. `draft`
+  appears only under `pnpm dev`: a built site has no draft page.
+- **"Trust unverified, not independently reviewed" does not mean that your approval
+  failed.** Approved means that somebody who may decide let it out. Reviewed means that
+  somebody checked the text against its sources, and nobody has written that down yet. When
+  somebody has, add them to the document, and the page names them:
+
+  ```yaml
+  verified:
+    - { by: "human:kim", at: 2026-12-23T09:00:00Z }
+  ```
 
 ## Names and authority
 

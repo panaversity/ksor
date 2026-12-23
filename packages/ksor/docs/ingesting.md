@@ -137,11 +137,17 @@ Three consequences worth knowing:
 - **Reordering is free.** Changing `order:` frontmatter re-ingests with no
   embedding at all; only the ordering moved.
 
-A flip that would drop more than `KSOR_MAX_SHRINK` of the record (default
-`0.15`, i.e. 15%) **refuses**, and the previous generation keeps serving. When a
-large deletion is intended, say so for that one run:
-`KSOR_ALLOW_SHRINK=1 pnpm refresh`. Do not keep it in `.env`, where it would switch
-the check off for every later publish.
+**A publish that would take away more than 15% of the record is refused**, and agents
+keep what they had. It is there for the day a folder goes missing by mistake. Deleting
+the samples a new project came with does not count, and neither does one page of a small
+record. When you mean a large deletion, say so for that one run:
+
+- **On your machine:** `KSOR_ALLOW_SHRINK=1 pnpm refresh`. Do not keep it in `.env`, where
+  it would switch the check off for every later publish.
+- **On GitHub**, where the job stops for the same reason: open **Actions**, then
+  **Publish knowledge**, then **Run workflow**, and tick the box that allows it.
+
+`KSOR_MAX_SHRINK` changes the limit. Its default is `0.15`.
 
 ## Undoing a publish
 
@@ -426,18 +432,34 @@ questions are still embedded, so the embedding provider's own key
 (`GEMINI_API_KEY` or `OPENAI_API_KEY`, whichever `embedding.provider` names) is
 still required — only the question synthesis is skipped.
 
-Write your own in-corpus questions, one per line, and pass them:
+**With your own questions** it is better. Write two files, one question on a line. The
+first holds six to ten questions your record answers, in the words people would use:
 
-```sh
-pnpm exec ksor calibrate --instance instance.md --queries-file questions.txt
+```
+# questions.txt
+How many working days of leave do I get a year?
+Within how many days can a customer return an unused item?
 ```
 
-Six to ten real questions is enough. They should be things this record answers,
-in the words someone would actually ask — the floor is set by the WEAKEST of
-them, so a vague question drags it down and a question the record does not
-answer invalidates the measurement. The door is recorded beside the number
-(`door: queries-file`), because floors from the two doors are measured against
-different distributions and must never be compared as interchangeable.
+The second holds questions somebody might well ask you and your record does **not**
+answer. Close ones are worth the most:
+
+```
+# outside.txt
+How long is parental leave after a birth?
+Do we deliver to Ireland on Saturdays?
+```
+
+```sh
+pnpm exec ksor calibrate --instance instance.md --queries-file questions.txt --ooc-file outside.txt
+```
+
+- **The weakest question in the first file sets the floor.** A vague one drags it down, and
+  one your record does not answer spoils the measurement.
+- **Without `--ooc-file`** it uses twenty questions of its own, about things like pizza and
+  the weather. Those cannot show whether it can tell a close question from one you answer.
+- **The number carries `door: queries-file`.** Never compare it with one measured the other
+  way.
 
 Either way it ends with a block to paste into **`instance.md`**'s frontmatter,
 exactly as printed — the floor, the measurement recorded beside it as a comment, and
@@ -561,8 +583,7 @@ reply it got, or [send the search yourself](./deploying.md#verifying-a-deploymen
 
 3. **It has the document and still declines: look at the floor.** The reply shows
    both numbers, `gate.floor` and `top_cosine`. If the question is a fair one, add it
-   to a file of real questions and measure again with
-   `pnpm exec ksor calibrate --instance instance.md --queries-file questions.txt`.
+   to your [file of questions](#turning-the-abstention-gate-on) and measure again.
    Do not lower the number by hand: it is also what makes the server refuse a
    question your record does not answer.
 
@@ -574,12 +595,12 @@ reply it got, or [send the search yourself](./deploying.md#verifying-a-deploymen
 Withdrawing is for a text nobody may see any more, such as after a legal request.
 Three other things look like it and are not:
 
-| what you want                  | do this                                                                                                 |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| nobody may read it from now on | a takedown: this section                                                                                |
-| a newer document replaces it   | `status: deprecated` with `ksor.superseded_by`. People still find the page, marked; agents no longer do |
-| only some people may read it   | change `ksor.audience`, then publish and rebuild the site                                               |
-| the last publish was a mistake | [undo the publish](#undoing-a-publish)                                                                  |
+| what you want                  | do this                                                                                                                      |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| nobody may read it from now on | a takedown: this section                                                                                                     |
+| a newer document replaces it   | `status: deprecated` with `ksor.superseded_by`. People still find the page, marked; agents no longer do                      |
+| only some people may read it   | change `ksor.audience`, then `pnpm refresh`, and build and replace the website. Until then everybody can still open the page |
+| the last publish was a mistake | [undo the publish](#undoing-a-publish)                                                                                       |
 
 A takedown is a committed ledger entry FIRST and a database row second, written
 in one act — so it reaches the door immediately and the site at its next build,
@@ -590,8 +611,8 @@ pnpm exec ksor takedown --instance instance.md <stable-id> \
   --reason "legal request 2026-08" --actor human:j.smith
 ```
 
-**Then build the website and replace the old files with the new ones.** Files copied
-over the old ones leave the page online
+**Then commit, run `pnpm refresh`, build the website and replace the old files with the new
+ones.** Files copied over the old ones leave the page online
 ([why](./deploying.md#the-website-on-any-static-host)). Open its old address: it must
 say "not found".
 
