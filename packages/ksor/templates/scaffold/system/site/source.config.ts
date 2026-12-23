@@ -10,7 +10,7 @@ import { rehypeEmbeds } from "./lib/embed-rule";
 import { rehypeFootnoteSources } from "./lib/footnote-rule";
 import { rehypeMath, remarkGithubMath } from "./lib/math-rule";
 import { rehypeMermaid } from "./lib/mermaid-rule";
-import { preparePictures, remarkPictures } from "./lib/picture-rule";
+import { preparePictures, remarkPictureReferences, remarkPictures } from "./lib/picture-rule";
 import { rehypeStackedTables } from "./lib/table-rule";
 import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
 import { z } from "zod";
@@ -321,6 +321,8 @@ export default defineConfig({
           },
         },
       ],
+      /** `![alt][ref]`, as the picture it stands for. See lib/picture-rule.ts. */
+      remarkPictureReferences,
       /** A picture's light copy, beside the author's own. See lib/picture-rule.ts. */
       remarkPictures,
     ],
