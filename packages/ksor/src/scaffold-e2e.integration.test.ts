@@ -130,9 +130,11 @@ describe.runIf(enabled)("scaffold e2e — the site, in a real browser", () => {
     cleanupLocalKsor(localKsor);
   }, 300_000);
 
+  // A whole project with its packages: the default 10 seconds is not enough on
+  // a busy machine.
   afterAll(() => {
     if (work) rmSync(work, { recursive: true, force: true });
-  });
+  }, 120_000);
 
   /**
    * A stable, approved concept in the profile's shape (record spec §2), with
@@ -775,7 +777,9 @@ ${body}
    * found only after the merge, by whoever built the site.
    */
   it("refuses on a pull request what the format checker lets through", () => {
-    const starter = path.join(project, "knowledge", "what-is-a-ksor.md");
+    // Not `what-is-a-ksor`: the dev-server clause above gave that one a newer
+    // date without committing it, and an edit under a newer date is allowed.
+    const starter = path.join(project, "knowledge", "governance-ladder.md");
     const quizFile = path.join(project, "knowledge", "what-is-a-ksor.quiz.yaml");
     const committed = readFileSync(starter, "utf8");
     const check = (): ReturnType<typeof spawnSync> =>
