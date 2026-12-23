@@ -42,8 +42,9 @@ git add -A && git commit -m "Upgrade ksor"                # 6. keep it
   Settle the files it lists before step 4
   ([how](#your-changes-to-the-site-are-kept)).
 - **Do not skip step 4.** Without it the site build stops at a package it cannot find.
-- **Step 5 can stop at a document** that an older ksor accepted. It names each one:
-  most often [a link to a heading that is gone](#links-to-a-heading-that-is-gone).
+- **Step 5 can stop at a file that an older ksor accepted**, and it names each one:
+  [a link to a heading that is gone](#links-to-a-heading-that-is-gone), or
+  [an SVG that can run code](./writing.md#pictures).
 - **Why npm and bun delete first**: they can keep an old copy of a package for the
   packages that depend on it. The site then has two versions of Next.js and fails its
   type check.
