@@ -36,8 +36,9 @@ This is the box on the website. The agent server's search is Postgres
   record that publishes no page yet has one empty word file, because Next
   refuses to build a site whose route has none.
 - `<hash>` is of the content, so files of two builds are never mixed.
-- `/api/search` keeps its address because `ksor migrate` does not delete files:
-  a project that kept the old route would go on building the old index.
+- `/api/search` keeps its address because `ksor migrate` keeps a file its owner
+  changed: under another address, a project with its own copy of the old route
+  would go on building the old index beside this one.
 
 ## 2 · What a search does
 

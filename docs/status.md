@@ -461,6 +461,46 @@ narrowed or withdrawn, also when another page has its old address now. It knows
 the page by its text, so one that was also edited is not caught. It says how
 many documents in the older version hold notes.
 
+### Sign-in on the website runs on a server (after 0.0.76)
+
+`KSOR_SITE_CLIENT_ID` builds the site as a Node.js server that signs readers in with
+the owner's OpenID provider (`specs/ksor/server-sign-in/spec.md`). `pnpm start` runs
+it. Without that setting the site is the static export it was. The browser sign-in of
+0.0.35 is removed: a build that finds its settings stops with `ksor-sign-in-moved`.
+No page is made private.
+
+A server starts only with the sims its build published (`ksor-site-changed`), and
+takes its sub-path from the build. After a change or a takedown it needs a build and
+a restart. Search, light pictures, sims, language labels, links to headings and the
+old addresses of moved pages work on it as they do on a site that is files, and an old
+address of a page the reader may not see answers exactly as one that never existed.
+
+Held by `site-sign-in.integration.test.ts` (the rules, against a test provider that
+signs real tokens), `site-server.integration.test.ts` (a built site over HTTP and in
+a browser, in the CI browser job) and `scripts/upgrade-acceptance.mjs`, which upgrades
+a 0.0.60 project that used the old sign-in.
+
+**Walked with two real providers** (2026-12-23), a project made from the packed package
+and a real browser: Duende's public demo server, which has a sign-out address, and Dex
+(its `latest` image, 2.47) in a container, which has none. With each: a wrong password,
+a cancelled sign-in, back to the same page and heading, a reload, a second tab, a
+restart, sign-out, the site under a sub-path and behind an https proxy, and tokens that
+last 75 seconds renewed by six requests at once and again after they had ended. No token
+was in any answer, page, script or log line, except the ID token in the address of the
+provider's sign-out page. It found one fault, now fixed: a provider that could not be
+reached was logged as "fetch failed" with no reason, and one whose keys could not be
+fetched was called a refused sign-in.
+
+The same walk showed what depends on the provider. Two servers renewing at once kept the
+reader with Dex's reuse interval at 30 seconds, and one of them signed the reader out
+when it was off, as both providers had it. Dex keeps a reader who cancels on its own
+error page, and has no address for ending a refresh token.
+
+**Not done:** a provider an owner registered with (the walk used published test accounts
+and a container); two servers at Duende with reuse turned on, which its demo does not
+offer; the Vercel form (in use on another team's site, never deployed by ksor); `pnpm
+start` on Windows; Cloudflare Workers (not tried); browsers other than Chromium.
+
 ### Claude Code asks before it approves (after 0.0.75)
 
 A new project has `.claude/settings.json`. Claude Code asks a person before it
@@ -613,25 +653,20 @@ over a gradient, so the words on the home page's cover were measured by hand on
 2026-12-23, and only the folder count there has a test. It has run in Chromium
 only, and nobody has yet tried the site with a screen reader.
 
+Known gaps: the button that copies the link to a heading has an English name that
+is not marked as English on a page in another language (it is Fumadocs' own
+button); and with the Export menu open, axe reports `aria-hidden-focus`,
+`landmark-one-main` and `region`, which the test does not look at.
+
 ### Upgrades, pictures and builds say more (after 0.0.75)
 
-**`ksor migrate --write-site`** names every file outside the website that ksor
-changed since the project's version, and whether the owner has it and ever
-changed it. With `--write` it adds `.ksor/people.yaml`, `.gemini/settings.json`
-and the `add-sources` checker where the project never had them, un-ignores
-`.ksor/people.yaml` in an older `.gitignore`, and gives the root `package.json`
-the `preview` script and, for npm and bun, `overrides`. It asks for `--actor`
-only when what it would write needs a name, and ends with the next steps in the
-project's own package manager.
+**`ksor migrate --write-site`** names the files outside the website that ksor changed since the project's version and that it leaves to the owner, and says which of them the owner does not have and which the owner never changed. It adds `.ksor/people.yaml`, `.gemini/settings.json` and the `add-sources` checker where the project never had them, lets git see `.ksor/people.yaml` where an older `.gitignore` hid it, and with a site update gives the root `package.json` the `preview` script and, for npm and bun, `overrides`. It asks for `--actor` only when what it would write needs a name, and ends with the next steps in the project's own package manager. Real npm projects from 0.0.41, 0.0.60 and 0.0.75 were upgraded and their sites built; not with pnpm or bun.
 
-**The website build** ends with how many documents it published, for which
-readers, how many were left out (for other readers, drafts, withdrawn) and the
-folder. It says when `KSOR_AUDIENCE` stands in `.env` and was not used. `pnpm
-dev` names withdrawn documents as well as restricted ones, once.
+**The website build** ends with how many documents it published, for which readers, how many were left out (for other readers, drafts, withdrawn) and the folder, or, for a site built with sign-in, that `start` runs it. It gives counts; `ksor build` gives the names, up to 20. When `KSOR_AUDIENCE` in `.env` names readers this build is not for, it says that the value was not used. `pnpm dev` names withdrawn documents as well as restricted ones, when it starts and when the list changes, in the terminal only. Known gap: when a rule is already broken as `pnpm dev` starts, it names the document, the rule and the fix, but among the framework's own error lines, and stops.
 
-**A picture in reference form** (`![alt][name]`) is shown, checked, staged and
-given a light copy like an inline one. On a phone a slide grows to hold its
-text instead of running into its footer.
+**A picture in reference form** (`![alt][name]`) is shown, checked, staged and given a light copy like an inline one. One on another website is left to the browser: the build does not fetch it. `ksor build` now also checks a link or picture address that stands in a quote, in a list or on the line below its name, so it can refuse one it did not see before.
+
+**Slides:** a slide grows to hold its text instead of running into its footer, and all slides of a deck take the height of the tallest. Measured in Chromium at 320, 360 and 1280 pixels.
 
 ### Withdrawing a document that has moved (after 0.0.75)
 
@@ -777,7 +812,10 @@ page on an unlisted origin was blocked by the browser's own CORS check, and a
 client sending no `Origin` received no CORS header. Not yet exercised with a
 real browser-based MCP client application.
 
-### The site names its reader (0.0.35)
+### The site names its reader (0.0.35, SUPERSEDED)
+
+**Superseded** by "Sign-in on the website runs on a server", above: what this section
+describes is removed. It stays as the record of what 0.0.35 shipped.
 
 The scaffolded site gains an optional sign-in control: OAuth 2.0
 Authorization Code + PKCE against a public client, endpoints discovered (RFC

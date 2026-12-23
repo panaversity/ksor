@@ -5,18 +5,19 @@ here; every coding agent reads this file first, so it holds only what applies to
 every task. The long how-to pages ship inside the installed tool and match its
 version. **Read the section for the job before you start it, not the whole page:**
 
-| before you…                                                                              | in `node_modules/@panaversity/ksor/docs/`                         |
-| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| add a summary, flashcards, a quiz, slides, tabs, a callout, a diagram, maths or an embed | `writing.md`                                                      |
-| set up the agent server, or try it without a key                                         | `serving.md` → "The steps", "Try it without a key"                |
-| connect it to an assistant                                                               | `serving.md` → "Connecting an assistant"                          |
-| explain why it said it does not know                                                     | `ingesting.md` → "It says it does not know"                       |
-| withdraw a document, or undo a publish                                                   | `ingesting.md` → "Withdrawing a document", "Undoing a publish"    |
-| put it online, or publish a public and a staff site                                      | `deploying.md` → "Zero to live", "Keeping people out of the site" |
-| run the agent server on Cloudflare                                                       | `deploying-workers.md`                                            |
-| require sign-in                                                                          | `authorization.md`                                                |
-| change what agents see in `system/gateways/content.ts`                                   | `tool-surface.md`                                                 |
-| move to a newer ksor                                                                     | `upgrading.md`                                                    |
+| before you…                                                                     | in `node_modules/@panaversity/ksor/docs/`                         |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| add a summary, flashcards, quiz, slides, tabs, callout, diagram, maths or embed | `writing.md`                                                      |
+| set up the agent server, or try it without a key                                | `serving.md` → "The steps", "Try it without a key"                |
+| connect it to an assistant                                                      | `serving.md` → "Connecting an assistant"                          |
+| explain why it said it does not know                                            | `ingesting.md` → "It says it does not know"                       |
+| withdraw a document, or undo a publish                                          | `ingesting.md` → "Withdrawing a document", "Undoing a publish"    |
+| put it online, or publish a public and a staff site                             | `deploying.md` → "Zero to live", "Keeping people out of the site" |
+| run the agent server on Cloudflare                                              | `deploying-workers.md`                                            |
+| require sign-in on the agent server                                             | `authorization.md`                                                |
+| let readers sign in on the website                                              | `deploying.md` → "Sign-in on the website"                         |
+| change what agents see in `system/gateways/content.ts`                          | `tool-surface.md`                                                 |
+| move to a newer ksor                                                            | `upgrading.md`                                                    |
 
 **`instance.md` still describes KSoR itself?** Run the intake interview before you
 publish: its text is what every assistant is told this record is about.
@@ -55,7 +56,7 @@ authority; offer to add an entry when you write an actor it does not know.
    `knowledge/`, always. Never create markdown, MDX, or content pages inside
    `system/site` — the site _renders_ the record, it never _holds_ it.
 2. **`knowledge/` is CommonMark `.md` only.** No `.mdx`, no `meta.json`, no
-   framework files. A document must read cleanly in any markdown viewer.
+   `sidebar_position`, nothing of a framework's. A document must read cleanly in any markdown viewer.
 3. **Never edit generated files** — every `index.md` under `knowledge/`,
    `build.lock.json`, `system/site/.source/`, `.next/`, `out/`,
    `system/site/.staged-knowledge/` (a build's per-audience copy of the
@@ -65,7 +66,7 @@ authority; offer to add an entry when you write an actor it does not know.
 ## Commands (run at the repo root)
 
 ```sh
-pnpm install     # once, after cloning or scaffolding (also fetches the pinned `ksor` tool)
+pnpm install     # once, after cloning or scaffolding
 pnpm dev         # the site, hot-reloading, at http://localhost:3000
 pnpm build       # static site into system/site/out/
 pnpm check       # the format checker — run before handing off any knowledge change
@@ -146,22 +147,18 @@ say how to fix it.
 
 ### Structuring the record
 
-- A folder per topic. Its `index.md` is GENERATED by `ksor build` — an OKF §8
-  map of the folder — so a folder's own introduction is a named document
-  inside it, such as `overview.md`, and the folder sorts where its
-  lowest-`order:` document does.
+- A folder per topic. Its `index.md` is GENERATED by `ksor build`, so a folder's own
+  introduction is a named document inside it, such as `overview.md`, and the
+  folder sorts where its lowest-`order:` document does.
 - A folder is named after its `overview.md`: `ai-worker/` whose overview is
   titled "The AI Worker" is "The AI Worker" in the sidebar, in the index and to
   an agent. Without one, or when that title is only "Overview", it is named
   after its directory ("Ai worker").
 - Sidebar position is the governed `order:` key: documents that declare it come
-  first, ascending; the rest follow in name order. Folders sit in that same list,
-  placed by the `order:` of the documents inside them.
+  first, ascending; the rest follow in name order.
 - One order drives every surface: the sidebar, `llms.txt`, the home page's first
   link and the MCP `outline` tool. The server picks up a change at the next
   `pnpm refresh`.
-- Never `meta.json` or `sidebar_position`: the checker refuses framework files
-  in the record, which has to read the same without the site.
 
 ## Approving and publishing
 
@@ -198,8 +195,8 @@ act on this record. When the last one goes, delete that actor from
 
 `pnpm build` runs `ksor build` first: it regenerates every `index.md`, checks the
 record and writes `build.lock.json`. Commit both. The site is static files in
-`system/site/out/`, for any host; `KSOR_BASE_PATH=/repo pnpm build` targets a
-sub-path. Plain `pnpm build` is the `public` viewer.
+`system/site/out/`, for any host; with sign-in on, a server that `pnpm start` runs.
+`KSOR_BASE_PATH=/repo pnpm build` targets a sub-path. Plain `pnpm build` is the `public` viewer.
 `KSOR_AUDIENCE=public,<audience> pnpm build` includes restricted documents, so
 **that build goes behind that audience's own access control, never on a public
 host**. To see a restricted page: `KSOR_AUDIENCE=public,<audience> pnpm dev`.

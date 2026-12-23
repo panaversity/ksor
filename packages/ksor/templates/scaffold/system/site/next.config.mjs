@@ -1,12 +1,13 @@
 import { createMDX } from "fumadocs-mdx/next";
-import { readFileSync } from "node:fs";
+import { PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from "next/constants.js";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 
 import { basePathFrom } from "./lib/base-path.mjs";
-import { publicEnvFrom, signInNotice } from "./lib/public-env.mjs";
-
-const withMDX = createMDX();
+import { readSignIn, signInNotice, signInRefusal, siteEnvFrom } from "./lib/site-env.mjs";
 
 // The scaffold repo root, two levels up from system/site. The record
 // (<root>/knowledge) lives outside this app dir, so Turbopack's
@@ -27,40 +28,50 @@ function loadRootEnv() {
   } catch {
     return; // no .env is the normal case — only .env.example ships
   }
-  for (const [name, value] of Object.entries(publicEnvFrom(contents))) {
+  for (const [name, value] of Object.entries(siteEnvFrom(contents))) {
     if (process.env[name] === undefined) process.env[name] = value;
   }
 }
 loadRootEnv();
 
-// Next evaluates this file once per worker; they inherit the mark.
-const notice = signInNotice(process.env);
-if (notice !== null && process.env.KSOR_SIGN_IN_SAID === undefined) {
-  process.env.KSOR_SIGN_IN_SAID = "1";
-  console.warn(notice);
+const out = path.join(import.meta.dirname, "out");
+
+/** `site.url` in instance.md: where the provider must send readers back to. */
+function declaredSiteUrl() {
+  const text = readFileSync(path.join(repoRoot, "instance.md"), "utf8");
+  const block = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)?.[1] ?? "";
+  const url = parse(block)?.site?.url;
+  return typeof url === "string" ? url.trim() : "";
 }
 
-// Written back, so the pages that print addresses read the same path.
-try {
-  process.env.KSOR_BASE_PATH = basePathFrom(process.env.KSOR_BASE_PATH);
-} catch (error) {
-  console.error(error.message);
+/** An error an owner can act on, not a stack trace. */
+function refuse(message) {
+  console.error(message);
   process.exit(1);
 }
 
+/**
+ * Hosting under a sub-path (e.g. a GitHub Pages project site):
+ *   KSOR_BASE_PATH=/my-repo pnpm build
+ * Written back, so the pages that print addresses read the same path.
+ */
+function subPath() {
+  try {
+    return (process.env.KSOR_BASE_PATH = basePathFrom(process.env.KSOR_BASE_PATH));
+  } catch (error) {
+    return refuse(error.message);
+  }
+}
+const basePath = subPath();
+
 /** @type {import('next').NextConfig} */
-const config = {
+const shared = {
   reactStrictMode: true,
-  // Static export: `pnpm build` writes the whole site into out/, servable
-  // from any static host. No redirects here — they don't work under export.
-  output: "export",
   // Emit docs/example/index.html rather than docs/example.html — the layout
   // every static file host serves correctly, GitHub Pages included.
   trailingSlash: true,
   images: { unoptimized: true },
-  // Hosting under a sub-path (e.g. a GitHub Pages project site):
-  //   KSOR_BASE_PATH=/my-repo pnpm build
-  basePath: process.env.KSOR_BASE_PATH,
+  basePath,
   // Next >= 16.3 writes AGENTS.md and CLAUDE.md into the Next project root
   // whenever `next dev` detects a coding agent (`agentRules`, default true).
   // Here that root is system/site, and a markdown file there is refused by the
@@ -83,4 +94,113 @@ const config = {
   outputFileTracingRoot: repoRoot,
 };
 
-export default withMDX(config);
+/**
+ * Sign-in off: a static export. `build` writes the whole site into out/,
+ * servable from any static host. No redirects or headers — they don't work
+ * under export.
+ *
+ * @type {import('next').NextConfig}
+ */
+const staticSite = { ...shared, output: "export" };
+
+/**
+ * Sign-in on: the same pages, built the same way, and a server for the
+ * addresses under `/auth/` and `/api/me/`. Those files end in `.server.ts`, an
+ * ending Next.js is told about only here, so a static export cannot hold one.
+ *
+ * @param {string} siteUrl
+ * @returns {import('next').NextConfig}
+ */
+const serverSite = (siteUrl) => ({
+  ...shared,
+  // The rest is what fumadocs-mdx uses when nothing is said.
+  pageExtensions: ["server.ts", "mdx", "md", "jsx", "js", "tsx", "ts"],
+  // Written into the build, because a running server may not have instance.md.
+  env: { SITE_URL_AT_BUILD: siteUrl, SITE_BASE_PATH_AT_BUILD: basePath },
+  headers: async () => [
+    {
+      // Next.js would let a shared cache keep a page for a year, and a
+      // withdrawn document with it. Files under /_next/static are named by
+      // their content, so those may stay.
+      source: "/((?!_next/static/).*)",
+      headers: [{ key: "cache-control", value: "public, max-age=0, must-revalidate" }],
+    },
+    // What is about one reader: ours, and a route of the owner's own under
+    // `app/api/`. Said here as well as by our routes, for what Next.js answers
+    // by itself: a method nobody handles. The search index is the same for all.
+    ...["/auth/:path*", "/api/((?!search/?$).*)"].map((source) => ({
+      source,
+      headers: [{ key: "cache-control", value: "no-store" }],
+    })),
+  ],
+});
+
+/**
+ * One name for every sim in `public/`, as it is now. A server hands that folder
+ * out as it finds it, and `dev` puts drafts' sims there for their author. So the
+ * build writes this down, and a server that finds another does not start.
+ */
+function simsOnDisk() {
+  const dir = path.join(import.meta.dirname, "public", "sims");
+  const files = existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String) : [];
+  const hash = createHash("sha256");
+  for (const file of files.map((name) => name.replaceAll("\\", "/")).sort()) {
+    const at = path.join(dir, file);
+    if (statSync(at).isFile()) hash.update(`${file}\0`).update(readFileSync(at)).update("\0");
+  }
+  return hash.digest("hex");
+}
+
+/** What the last build was made with, or null before there is one, which Next.js says itself. */
+function lastBuild() {
+  const file = path.join(import.meta.dirname, ".next", "required-server-files.json");
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).config : null;
+}
+
+/** @param {string} phase */
+export default async function config(phase) {
+  if (phase === PHASE_PRODUCTION_SERVER) {
+    if (existsSync(out)) {
+      refuse(
+        "error: ksor-site-is-static\n" +
+          "this site was built without sign-in, so it is files and has no server to start.\n" +
+          "  fix: `preview` at the project root shows it, and any static host can serve system/site/out",
+      );
+    }
+    const last = lastBuild();
+    if (last === null) return serverSite("");
+    if (last.env.SITE_SIMS_AT_BUILD !== simsOnDisk()) {
+      refuse(
+        "error: ksor-site-changed\n" +
+          "system/site/public/sims is not what the build published: `dev` ran here since, or another build.\n" +
+          "A server would give a draft's sim to anyone who asks for it.\n" +
+          "  fix: build again, then start",
+      );
+    }
+    // The build's sub-path, because every address in its pages begins with it.
+    return { ...serverSite(""), basePath: last.basePath };
+  }
+  const built = {
+    basePath,
+    // Read only when sign-in asks. A broken instance.md is `lib/shared.ts`'s to refuse, by name.
+    get siteUrl() {
+      return declaredSiteUrl();
+    },
+  };
+  const refusal = signInRefusal(process.env, built);
+  if (refusal !== null) refuse(refusal);
+  const signIn = readSignIn(process.env, built);
+  if (signIn === null) return createMDX()(staticSite);
+
+  // Next.js evaluates this file once per worker; they inherit the mark.
+  if (process.env.KSOR_SIGN_IN_SAID === undefined) {
+    process.env.KSOR_SIGN_IN_SAID = "1";
+    console.warn(signInNotice(process.env, built));
+    // Left by an earlier static build, and still there to be uploaded with
+    // whatever has been withdrawn since.
+    if (phase === PHASE_PRODUCTION_BUILD) rmSync(out, { recursive: true, force: true });
+  }
+  const site = await createMDX()(serverSite(built.siteUrl));
+  // Waiting for that has put this build's sims in place.
+  return { ...site, env: { ...site.env, SITE_SIMS_AT_BUILD: simsOnDisk() } };
+}

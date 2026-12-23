@@ -117,7 +117,9 @@ build and when the frontmatter differs, as it does after a move is taken back.
 - `packages/content/src/record/moved.test.ts` and the conformance fixture:
   section 1.
 - `packages/ksor/src/scaffold-e2e.integration.test.ts`: section 3 in a real
-  export under a sub-path, in a browser.
+  export under a sub-path, in a browser. On a site that runs as a server,
+  `site-server.integration.test.ts`: the same page, and a hidden address
+  compared with one that never existed.
 - `packages/ksor/src/build/vanished-notice.test.ts`,
   `packages/content/src/withdrawn-text.integration.test.ts` and
   `build.integration.test.ts`: section 4.

@@ -3,8 +3,8 @@
  * is the only one that is real.
  *
  * `pnpm test:e2e` names its browser suites by hand; `ci.yml` names the same
- * three again, one `run:` step each; and the suites themselves carry the gate.
- * Nothing held them equal, so a fourth gated suite would have run in neither
+ * set again, one `run:` step each; and the suites themselves carry the gate.
+ * Nothing held them equal, so one more gated suite would have run in neither
  * list — silently, because vitest treats a filter as a filter: a name matching
  * nothing is dropped as long as another name matches something, which is how
  * `init-windows` came to run three of the four files it spelled out and stay
@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { e2eSkipNote } from "./e2e-gate.js";
+import { e2ePart, e2eSkipNote } from "./e2e-gate.js";
 
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -82,6 +82,23 @@ describe("every KSOR_E2E-gated suite is reachable and says how to run itself", (
         "run nowhere: " +
         missing.join(", "),
     ).toEqual([]);
+  });
+
+  it("the CI browser job runs every part of the walkthrough it splits", () => {
+    const workflow = readFileSync(path.join(repoRoot, ".github/workflows/ci.yml"), "utf8");
+    const parts = [...workflow.matchAll(/^ +e2e_part: "([^"]+)"$/gm)].map((m) => m[1]!);
+    expect(parts.length).toBeGreaterThan(1);
+    for (let index = 0; index < parts.length * 2; index += 1) {
+      const takers = parts.filter((part) => e2ePart(part)(index));
+      expect(takers, `case ${index} of the walkthrough`).toHaveLength(1);
+    }
+  });
+
+  it("a part nobody can read stops the run, instead of running nothing", () => {
+    expect(e2ePart(undefined)(7)).toBe(true);
+    for (const wrong of ["", "1", "0/2", "3/2", "1/2 "]) {
+      expect(() => e2ePart(wrong), wrong).toThrow(/E2E_PART/);
+    }
   });
 
   it("each suite's skip note names its own path", () => {

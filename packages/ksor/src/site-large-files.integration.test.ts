@@ -40,6 +40,7 @@ function run(
   megabytes: Record<string, number>,
   exit = 0,
   environment: Record<string, string> = {},
+  output: "export" | null = "export",
 ) {
   const { KSOR_AUDIENCE: _, ...env } = process.env;
   writeFileSync(
@@ -50,6 +51,10 @@ for (const [name, size] of Object.entries(${JSON.stringify(megabytes)})) {
   fs.writeFileSync("out/" + name, "");
   fs.truncateSync("out/" + name, size * 1_000_000);
 }
+fs.mkdirSync(".next", { recursive: true });
+fs.writeFileSync(".next/required-server-files.json", ${JSON.stringify(
+      JSON.stringify({ config: output === null ? {} : { output } }),
+    )});
 process.exit(${exit});`,
   );
   const result = spawnSync(process.execPath, ["next-no-telemetry.mjs", command], {
@@ -88,6 +93,18 @@ it("ends with what was built, for whom, how many were left out, and where the fi
   );
 });
 
+it("says how to start a site that is a server, and never points at files an earlier build left", () => {
+  staged(2, { ...NOTHING, drafts: 1 });
+  expect(run("build", { "llms-full.txt": 24, "index.html": 1 }, 0, {}, null)).toEqual({
+    status: 0,
+    said: "",
+    ended:
+      "ksor: the website is ready to run on a server: 2 documents, the ones [public] may read.\n" +
+      "  `start` at the project root runs it.\n" +
+      "  1 left out: 1 draft. `ksor build` says which.\n",
+  });
+});
+
 it("says when .env asks for a wider audience than this build used, and only then", () => {
   staged(2, { ...NOTHING, restricted: 1 });
   writeFileSync(path.join(root, ".env"), "KSOR_AUDIENCE=public,staff # the server\n");
@@ -117,7 +134,7 @@ it("names a file over 20 MB, with its size, and still succeeds", () => {
 });
 
 it("says nothing about a site that exports no files, which an owner may choose", () => {
-  expect(run("build", {})).toEqual({ status: 0, said: "", ended: "" });
+  expect(run("build", {}, 0, {}, null)).toEqual({ status: 0, said: "", ended: "" });
 });
 
 it("says nothing about an ordinary site, a dev server or a build that failed", () => {

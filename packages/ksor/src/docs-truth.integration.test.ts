@@ -970,7 +970,7 @@ describe("the scaffold makes 'nothing phones home' true", () => {
         `${SCAFFOLD}/system/site/package.json script "${name}" runs next with Next.js ` +
           "telemetry ON, and README.md says nothing phones home. Run it as " +
           "`node next-no-telemetry.mjs …` — a `VAR=1 next` prefix breaks under cmd.exe.",
-      ).toMatch(/^node next-no-telemetry\.mjs (build|dev)\b/);
+      ).toMatch(/^node next-no-telemetry\.mjs (build|dev|start)\b/);
     }
   });
 

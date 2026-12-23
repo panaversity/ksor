@@ -129,16 +129,23 @@ jobs:
       - run: pnpm publint
 
   scaffold-e2e:
-    name: Scaffold walkthrough (browser)
+    name: Scaffold walkthrough (browser) ${{ matrix.job }}
     runs-on: ubuntu-latest
-    # ~8-11 min normally (playwright install + the browser suites) — measured
-    # 8.3 and 10.2 min on main and 8.5 on a branch, 2026-08-27. The comment
-    # here said "~5 min" and had been wrong for a while; the cap is the thing
-    # it justifies, so a stale number quietly makes 25 look like 5x headroom
-    # when it is closer to 2.5x. Still a generous cap, and generous is the
-    # point: a hung dev-server or browser launch FAILS fast (red, actionable)
-    # instead of running to GitHub's 6-hour default and reading as "stuck".
+    # One job took 21 minutes on 0.0.76 (measured 2026-12-23) and was the whole
+    # wait for a release. The walkthrough's cases each build their own site, so
+    # they run in two halves side by side, and every other browser suite in a
+    # third job. The cap stays generous, and that is the point: a hung server or
+    # browser FAILS (red, actionable) instead of running to GitHub's 6 hours.
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - job: 1 of 3
+            e2e_part: "1/2"
+          - job: 2 of 3
+            e2e_part: "2/2"
+          - job: 3 of 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -149,20 +156,30 @@ jobs:
       # visible to `pnpm exec` at the workspace root (found live: first CI run,
       # ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL, 2026-08-18).
       - run: pnpm --dir packages/ksor exec playwright install chromium --with-deps
-      - run: KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts packages/ksor/src/scaffold-e2e.integration.test.ts
+      - if: matrix.e2e_part
+        env:
+          E2E_PART: ${{ matrix.e2e_part }}
+        run: KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts packages/ksor/src/scaffold-e2e.integration.test.ts
       # The surface contract (clauses 1-4), asserted against the emitted
       # Fumadocs shell. It ran against two implementations until decision 9's
       # 2026-08-24 revision retired `workbench/shells/docusaurus/`; the suite
       # keeps its `.each(SHELLS)` shape so adding one back needs no
       # restructuring, but it proves the seam against ONE shell today.
-      - run: KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts packages/ksor/src/shell-conformance.integration.test.ts
+      - if: ${{ !matrix.e2e_part }}
+        run: KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts packages/ksor/src/shell-conformance.integration.test.ts
       # The visibility canary sweep (specs/ksor/visibility): a restricted
       # document leaves no trace below its tier, with positive controls so
       # "filtered" can never be confused with "broken".
-      - run: KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts packages/ksor/src/visibility-conformance.integration.test.ts
+      - if: ${{ !matrix.e2e_part }}
+        run: KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts packages/ksor/src/visibility-conformance.integration.test.ts
       # A page a record carries can reach nothing of the site's. No scaffold is
       # built, so this one is seconds.
-      - run: KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts packages/ksor/src/sim-isolation.integration.test.ts
+      - if: ${{ !matrix.e2e_part }}
+        run: KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts packages/ksor/src/sim-isolation.integration.test.ts
+      # Sign-in on the website (specs/ksor/server-sign-in): the same site built as
+      # a server, and a reader signing in and out of it.
+      - if: ${{ !matrix.e2e_part }}
+        run: KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts packages/ksor/src/site-server.integration.test.ts
 
   kernel-db:
     name: Kernel acceptance (Postgres)
@@ -261,7 +278,7 @@ jobs:
   upgrade-acceptance:
     name: Upgrade acceptance
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

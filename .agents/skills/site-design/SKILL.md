@@ -35,7 +35,8 @@ the richest thing in the brief — a design that expresses it beats a design tha
    requests**, so it fails the suite, not just the principle. System stacks only. `shadcn init` adds
    `next/font/google` on its own; revert it every time.
 3. **Static export.** `output: "export"`. No runtime, no server components that need one, no image
-   optimizer. Interactivity is fine (client components render into the HTML), but anything the
+   optimizer. A record with sign-in on is a server build of the SAME pages, all still made ahead:
+   only `*.server.ts` files run there, and no page may depend on one to show what it says. Interactivity is fine (client components render into the HTML), but anything the
    BYTES must carry — governance, addresses, statuses — has to be in the server-rendered markup,
    not behind a click. A crawler, a reader with JavaScript off, and an agent parsing HTML all get
    what is in the file.

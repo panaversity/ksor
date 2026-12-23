@@ -588,7 +588,7 @@ export async function runMigrate(
     changes.push(...site.changes);
   }
   // After the site, because what the site brings is what the scripts need.
-  const manifest = manifestChange(root, options.templatesDir, site?.changes ?? []);
+  const manifest = manifestChange(root, options.templatesDir, site);
   if (manifest !== null) changes.push(manifest);
 
   if (refusals.length > 0) return refusal(io, refusals);
@@ -1078,7 +1078,7 @@ function staleLockChange(root: string): FileChange | null {
 function manifestChange(
   root: string,
   templatesDir: string,
-  site: readonly FileChange[],
+  site: SiteUpdate | null,
 ): FileChange | null {
   const abs = path.join(root, "package.json");
   if (!existsSync(abs)) return null;
@@ -1129,7 +1129,8 @@ function manifestChange(
           : stripped;
   }
   const added: Record<string, unknown> = {};
-  if (site.some((c) => c.path.startsWith("system/site/"))) {
+  const brought = site?.changes ?? [];
+  if (brought.some((c) => c.path.startsWith("system/site/"))) {
     const shipped = JSON.parse(
       transformManifest(
         readFileSync(path.join(templatesDir, "package.json"), "utf8"),
@@ -1137,12 +1138,23 @@ function manifestChange(
       ),
     ) as { scripts: Record<string, string>; overrides?: Record<string, string> };
     const server = "system/site/preview.mjs";
-    if (existsSync(path.join(root, server)) || site.some((c) => c.path === server)) {
+    if (existsSync(path.join(root, server)) || brought.some((c) => c.path === server)) {
       next["preview"] ??= shipped.scripts["preview"];
     }
     if (shipped.overrides !== undefined) {
       added["overrides"] = { ...shipped.overrides, ...tableIn(before, "overrides") };
     }
+  }
+  // A site built with sign-in is started, not uploaded. Spelled as the project
+  // spells its own `dev`, which is where its package manager can be read.
+  const dev = table["dev"];
+  if (
+    site?.startIsNew === true &&
+    !("start" in table) &&
+    typeof dev === "string" &&
+    /system\/site.*\bdev$/.test(dev)
+  ) {
+    next["start"] = dev.replace(/\bdev$/, "start");
   }
   // The manifest is the ADOPTER's file, formatted the way their repository is.
   // Re-emitting it at a fixed two spaces rewrote every line of a 4-space or

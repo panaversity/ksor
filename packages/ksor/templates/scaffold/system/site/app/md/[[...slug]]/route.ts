@@ -12,6 +12,8 @@ import {
 import { machineAdmits } from "@/lib/stage-manifest";
 
 export const revalidate = false;
+// Only what was published when the site was built: a server makes no other.
+export const dynamicParams = false;
 
 /**
  * Every MACHINE-admitted document as markdown, at a stable address derived
