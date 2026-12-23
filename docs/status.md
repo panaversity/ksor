@@ -469,8 +469,8 @@ description changed, or that more people may read, until it is approved again
 (`ksor-approval-outdated`). Fewer readers need no approval. One refusal for a page says
 what changed, from what to what, and several pages end with one `ksor approve` command
 for all of them. `ksor approve` prints what the new approval covers and leaves the
-text's date alone. An approval or a text dated in the future no longer makes a page
-impossible to approve.
+text's date alone. A text dated in the future no longer keeps a changed page from
+being approved.
 
 A version whose text was read already is not read again, so the check costs less than
 before: `ksor build` on a copy of a 724-page book with 5,724 commits took 38 to 47 seconds before
