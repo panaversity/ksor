@@ -25,7 +25,7 @@
 
 **`ksor build` lists what the public version leaves out**, and why. It also says so while `instance.md` still describes ksor and not your record.
 
-**`ksor migrate` keeps your package manager's commands.** In an npm or bun project it offered to change the format checker's instructions to `pnpm`.
+**`ksor migrate` keeps your package manager's commands.** In an npm or bun project it offered to change the format checker's instructions to `pnpm`. And it no longer stops, saying the database cannot be reached, when `KSOR_DB_URL` names a new database that `ksor schema` has not prepared yet.
 
 **`ksor calibrate` leads with its result in one sentence.** When it finds no floor it no longer advises adding questions, which cannot help; it says what can, and that you may leave `retrieval:` out.
 

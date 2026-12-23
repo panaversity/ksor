@@ -50,11 +50,14 @@ export interface DbDenial {
   readonly actor: string | null;
 }
 
-/** Reads the rows and their attribution; the pool is opened and closed here. */
+/**
+ * Reads the rows and their attribution; the pool is opened and closed here.
+ * Null when the database answers and nobody has prepared it for ksor.
+ */
 export async function readDbDenials(
   identity: DenialIdentity,
   dsn: string,
-): Promise<readonly DbDenial[]> {
+): Promise<readonly DbDenial[] | null> {
   const pool = contentPool(dsn);
   try {
     const rows = await runRead(pool, identity.tenantId, async (client) => {
@@ -89,6 +92,14 @@ export async function readDbDenials(
       at: (row["created_at"] as Date).toISOString().replace(/\.\d+Z$/, "Z"),
       actor: actorOf.get(String(row["stable_id"])) ?? null,
     }));
+  } catch (error) {
+    // Asked after the failure, not before: the read above is the one that waits
+    // for a sleeping database, and its error no longer says which table it missed.
+    const found = await pool
+      .query("SELECT to_regclass('takedown_denylist') AS denylist")
+      .catch(() => null);
+    if (found !== null && found.rows[0]?.["denylist"] === null) return null;
+    throw error;
   } finally {
     await pool.end();
   }
