@@ -102,6 +102,10 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       });
     }
 
+    ledger(): string {
+      return readFileSync(join(this.root, ".ksor", "takedowns.yaml"), "utf8");
+    }
+
     async run(...args: string[]): Promise<{ code: number; text: string }> {
       const out: string[] = [];
       const so = process.stdout.write.bind(process.stdout);
@@ -390,7 +394,7 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       await w.publish({ "policies/refunds.md": page() });
       w.write({ "money/refunds.md": moved() });
       expect((await w.takedown(NEW)).code).toBe(0);
-      const ledger = readFileSync(join(w.root, ".ksor", "takedowns.yaml"), "utf8");
+      const ledger = w.ledger();
       w.write({ "money/refunds.md": page() }, ledger);
       expect((await w.run("takedown", "--apply")).code).toBe(0);
       await w.tellsNothing();
@@ -417,6 +421,52 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
         { stable_id: "knowledge/money#section", scope: "subtree", expected: "present", one: true },
         { stable_id: OLD, scope: "node", expected: "removed", one: true },
       ]);
+    });
+  });
+
+  // A lift is history the moment another entry withdraws the document, and a
+  // ledger that ends in the lift may be all this checkout has.
+  describe("a lift from before never puts back a document withdrawn since", () => {
+    const entryOf = (text: string): string => /recorded as `([^`]+)`/.exec(text)?.[1] ?? "";
+    const lift = (w: World, entry: string): Promise<{ code: number; text: string }> =>
+      w.run("takedown", "--actor", "human:ciso", "--revoke", entry);
+
+    it("in a checkout without the new entry, whatever is run there", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      expect((await lift(w, entryOf((await w.takedown(OLD)).text))).code).toBe(0);
+      expect(await w.at(OLD)).toBe(OLD);
+      const main = w.ledger();
+      const branch = entryOf((await w.takedown(OLD)).text);
+      await w.tellsNothing();
+
+      w.write({ "policies/refunds.md": page() }, main);
+      const other = await w.takedown("knowledge/shipping");
+      expect(other.text).toContain(`denied by ledger entry \`${branch}\``);
+      await w.tellsNothing();
+      expect((await w.run("ingest", "--flip")).code).toBe(0);
+      expect(await w.active()).toBe(2);
+      await w.tellsNothing();
+
+      // The branch is lost: what the report prints has to work from here.
+      const again = await w.takedown(OLD);
+      expect(again.code, again.text).toBe(0);
+      expect((await lift(w, entryOf(again.text))).code).toBe(0);
+      expect(await w.at(OLD)).toBe(OLD);
+    });
+
+    it("at an old address of the document, once nothing in the record names it", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      expect((await lift(w, entryOf((await w.takedown(OLD)).text))).code).toBe(0);
+      w.write({ "money/refunds.md": moved() }, w.ledger());
+      const entry = entryOf((await w.takedown(NEW)).text);
+      await w.tellsNothing();
+      w.write({ "money/refunds.md": page() }, w.ledger());
+      expect((await w.run("takedown", "--apply")).code).toBe(0);
+      await w.tellsNothing();
+      expect((await lift(w, entry)).code).toBe(0);
+      expect(await w.at(OLD), "and its own lift still lifts it").toBe(OLD);
     });
   });
 

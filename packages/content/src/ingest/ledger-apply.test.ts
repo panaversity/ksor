@@ -104,11 +104,14 @@ describe("foldLedger — the state each stable_id ends in", () => {
 });
 
 describe("unmergedLines", () => {
-  it("names the id and both fixes, slug first", () => {
+  // `--revoke d9` cannot be one of them: the verb knows only the entries of the
+  // file, and this line is printed because d9 is not in it.
+  it("names the id and two ways out that work from here, slug first", () => {
     const [line] = unmergedLines([{ stableId: "knowledge/x", ledgerId: "d9" }]);
     expect(line?.split("\n")[0]).toMatch(/^ksor-takedown-unmerged: knowledge\/x .*`d9`/);
     expect(line).toMatch(/merge the change/);
-    expect(line).toMatch(/--revoke d9/);
+    expect(line).toMatch(/withdraw the document again/);
+    expect(line).not.toContain("--revoke d9");
   });
 });
 
@@ -130,7 +133,7 @@ describe("unmergedLines", () => {
 describe("the unmerged report says what it actually compared", () => {
   const row = [{ stableId: "knowledge/comp/nightjar", ledgerId: "2026-08-25T10:00:00Z-a6c248" }];
 
-  it("the FILE check names the file, and offers merge-or-revoke", () => {
+  it("the FILE check names the file, and offers merging or a new entry to revoke", () => {
     const [line] = unmergedLines(row);
     expect(line).toContain("ksor-takedown-unmerged");
     expect(line).toContain(".ksor/takedowns.yaml does not contain");
