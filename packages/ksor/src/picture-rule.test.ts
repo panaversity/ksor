@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { animatedPng, flatPng } from "./__fixtures__/pictures.js";
@@ -6,8 +8,11 @@ import {
   remarkPictures,
 } from "../templates/scaffold/system/site/lib/picture-rule.js";
 
-const DIR = "/repo/system/site/.staged-knowledge/policies";
-const COPY = "/repo/system/site/.picture-copies/abc/chart.webp";
+// Resolved, because a file on Windows is found under a drive and with `\`. What
+// a page imports is written with `/` on every platform.
+const SITE = path.resolve("/repo/system/site");
+const DIR = path.join(SITE, ".staged-knowledge", "policies");
+const COPY = path.join(SITE, ".picture-copies", "abc", "chart.webp");
 
 /** What fumadocs' `remarkImage` leaves for one local picture. */
 const pictureImport = (name: string, from: string) => ({
@@ -52,7 +57,7 @@ const imported = (nodes: Tree["children"]): string[] =>
 describe("remarkPictures", () => {
   it("imports a picture's copy beside the author's own file", () => {
     const { nodes, asked } = run([pictureImport("__img0", "../img/chart.png")]);
-    expect(asked).toEqual(["/repo/system/site/.staged-knowledge/img/chart.png"]);
+    expect(asked).toEqual([path.join(SITE, ".staged-knowledge", "img", "chart.png")]);
     expect(imported(nodes)).toEqual([
       "../img/chart.png?picture",
       "../../.picture-copies/abc/chart.webp?picture",
@@ -71,7 +76,7 @@ describe("remarkPictures", () => {
   });
 
   it("builds the page again when the picture, or its copy, comes or changes", () => {
-    const wanted = [`${DIR}/chart.png`, COPY];
+    const wanted = [path.join(DIR, "chart.png"), COPY];
     expect(run([pictureImport("__img0", "./chart.png")]).watched).toEqual(wanted);
     expect(run([pictureImport("__img0", "./chart.png")], false).watched).toEqual(wanted);
   });
