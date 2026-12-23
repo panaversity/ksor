@@ -308,6 +308,11 @@ tables.
 - **It approves nothing.** It publishes what a person approved and merged. A
   draft stays out, and a record that breaks a rule fails the job with the
   refusal while the last good version keeps serving.
+- **It does not build the website.** It runs the record's own checks, which do not
+  read a quiz, a slide deck or a formula. If the site refuses one of those,
+  agents get the new text while your website stays on its last good build. The
+  `Full build` job in `validate.yml` finds this on a pull request; a push straight
+  to `main` is not covered.
 - **It publishes `main` as it is when it runs**, never another branch, and never
   an older commit when an old run is repeated.
 - **The daily run costs nothing when nothing changed.** It retries a publish that
