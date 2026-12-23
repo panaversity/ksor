@@ -56,11 +56,11 @@ export interface RollbackPlan {
 
 const DOCUMENTS_SQL = `
 WITH RECURSIVE g AS (SELECT $3::bigint AS gen), ${DENIED_CTE}
-SELECT n.stable_id, n.audience, n.doc_status, s.frontmatter, s.content_hash
+SELECT n.stable_id, n.audience, n.doc_status, s.frontmatter, s.content_hash,
+       n.node_id IN (SELECT node_id FROM denied) AS withdrawn
   FROM content_nodes n JOIN g ON n.generation = g.gen
   LEFT JOIN sources s ON s.node_id = n.node_id AND s.tenant_id = n.tenant_id
  WHERE n.tenant_id = $1 AND n.corpus_id = $2 AND n.doc_status IS NOT NULL
-   AND n.node_id NOT IN (SELECT node_id FROM denied)
  ORDER BY n.stable_id`;
 
 /** The text of every document that may hold a note, for the parser to decide. */
@@ -81,7 +81,10 @@ interface Doc {
   /** The hash of its text less any note; null when it has no words to know it by. */
   readonly text: string | null;
   readonly noted: boolean;
+  readonly withdrawn: boolean;
 }
+
+type Docs = ReadonlyMap<string, Doc>;
 
 /** `public` admits everybody, so text already public cannot be widened. */
 function widens(old: Doc, current: Doc): boolean {
@@ -119,13 +122,14 @@ export async function planRollback(
         " WHERE tenant_id = $1 AND corpus_id = $2 AND generation = $3",
       [...key, to],
     );
-    const documents = async (generation: number): Promise<Map<string, Doc>> => {
+    const documents = async (generation: number): Promise<Docs> => {
       const rows = (await client.query(DOCUMENTS_SQL, [...key, generation])).rows as {
         stable_id: string;
         audience: string[] | null;
         doc_status: string;
         frontmatter: string | null;
         content_hash: string | null;
+        withdrawn: boolean;
       }[];
       // A generation from a ksor that published notes holds them in its text, and
       // so in the hash of it: read as it would be published today.
@@ -148,6 +152,7 @@ export async function planRollback(
               frontmatter,
               text: hash === null || NO_WORDS.has(hash) ? null : hash,
               noted: text !== body || yamlWithoutNotes(frontmatter) !== frontmatter,
+              withdrawn: r.withdrawn,
             },
           ];
         }),
@@ -155,10 +160,12 @@ export async function planRollback(
     };
     // The door serves `stable` alone (record spec §2.5), so a document that
     // merely exists in a generation is not one a reader gets from it.
-    const served = (docs: ReadonlyMap<string, Doc>, id: string): boolean =>
-      docs.get(id)?.status === "stable";
-    const now = await documents(from);
-    const then = await documents(to);
+    const served = (docs: Docs, id: string): boolean => docs.get(id)?.status === "stable";
+    // A takedown holds in both generations, so neither serves what it names.
+    const standing = (docs: Docs): Docs => new Map([...docs].filter(([, d]) => !d.withdrawn));
+    const latest = await documents(from);
+    const now = standing(latest);
+    const then = standing(await documents(to));
     const both = [...then].flatMap(([id, old]) => {
       const current = now.get(id);
       return current === undefined ? [] : [{ id, old, current }];
@@ -176,14 +183,15 @@ export async function planRollback(
     const secret = [
       ...new Set([...named, ...[...now.values()].flatMap((d) => withheldKeys(d.frontmatter))]),
     ];
-    const returning = [...then.keys()].filter((id) => served(then, id) && !served(now, id));
-    // The same words under another id are the same page, moved. While somebody
-    // the older version served can still read them somewhere, nothing was taken away.
-    const moved = returning.flatMap((id) => {
-      const old = then.get(id)!;
-      const same = [...now].filter(([, d]) => old.text !== null && d.text === old.text);
+    // The same words under another id are the same page, moved — also when another
+    // page has its old address now, and when it was withdrawn at the new one. While
+    // everybody the older version served can still read them, nothing was taken away.
+    const byText = Map.groupBy(latest, ([, d]) => d.text);
+    const moved = [...then].flatMap(([id, old]) => {
+      if (!served(then, id) || old.text === null) return [];
+      const same = byText.get(old.text) ?? [];
       if (same.some(([other, d]) => served(now, other) && !widens(old, d))) return [];
-      const narrowed = same.find(([other, d]) => other !== id && widens(old, d));
+      const narrowed = same.find(([other, d]) => other !== id && (d.withdrawn || widens(old, d)));
       return narrowed === undefined ? [] : [{ id, now: narrowed[0] }];
     });
     const started: unknown = run.rows[0]?.started_at;
@@ -192,7 +200,7 @@ export async function planRollback(
       to,
       builtAt: started instanceof Date ? started.toISOString() : "an unrecorded time",
       sourceCommit: String(run.rows[0]?.source_commit ?? "unspecified"),
-      returning,
+      returning: [...then.keys()].filter((id) => served(then, id) && !served(now, id)),
       leaving: [...now.keys()].filter((id) => served(now, id) && !served(then, id)),
       widened: both.filter((d) => widens(d.old, d.current)).map((d) => d.id),
       moved,
@@ -215,8 +223,8 @@ export async function assertRollbackAllowed(
     throw new RollbackRefused(
       "ksor-rollback-widens",
       `generation ${plan.to} would show ${widened.length} document(s) to readers the current one keeps them from: ${widened.join(", ")}\n` +
-        "  why: their `ksor.audience` was narrowed since, and the older generation carries the older list\n" +
-        "  fix: withdraw them first (`ksor takedown`, by the old address if a page moved), or put the text right in git and run your `refresh` script",
+        "  why: their `ksor.audience` was narrowed since, or they were withdrawn at a new address, and the older generation has neither\n" +
+        "  fix: put the text right in git and run your `refresh` script, or withdraw them first (`ksor takedown`, by the old address if a page moved, which withdraws any page there now as well)",
     );
   }
   if (plan.exposed.length > 0) {
