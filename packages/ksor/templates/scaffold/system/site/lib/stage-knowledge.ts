@@ -66,6 +66,8 @@ interface StagePlan {
   readonly manifest: StageManifest;
   /** Documents this viewer may not read, and who may. */
   readonly restricted: readonly { readonly path: string; readonly audience: readonly string[] }[];
+  /** Documents a takedown keeps from every viewer. */
+  readonly withdrawn: readonly string[];
 }
 
 /** The checker's refusals, printed the way every refusal here is: slug first, then the remedy. */
@@ -259,6 +261,8 @@ function planStage(recordDir: string, development: boolean): StagePlan {
   const pages: Record<string, StagePage> = {};
   const admitted: { id: string; title: string; description: string; order: number | null }[] = [];
   const restricted: { path: string; audience: readonly string[] }[] = [];
+  const withdrawn: string[] = [];
+  let drafted = 0;
   const copy = (rel: string, from: string): void => {
     entries.set(rel, { rel, bytes: () => readFileSync(from) });
   };
@@ -266,7 +270,10 @@ function planStage(recordDir: string, development: boolean): StagePlan {
   for (const concept of checked.concepts) {
     // A takedown beats every other consideration, on every surface and for
     // every viewer; then the overlap rule; then the §2.5 table.
-    if (denies(denials, concept.id)) continue;
+    if (denies(denials, concept.id)) {
+      withdrawn.push(concept.path);
+      continue;
+    }
     if (!overlaps(audiences, concept.audience)) {
       restricted.push({ path: concept.path, audience: concept.audience });
       continue;
@@ -276,7 +283,10 @@ function planStage(recordDir: string, development: boolean): StagePlan {
       effectiveFrom: concept.effectiveFrom,
       staleAfter: concept.staleAfter,
     };
-    if (!admitsLifecycle(doc, "human", asOf, drafts)) continue;
+    if (!admitsLifecycle(doc, "human", asOf, drafts)) {
+      drafted += 1;
+      continue;
+    }
 
     const rel = concept.path.slice(KNOWLEDGE.length);
     pages[rel] = {
@@ -356,6 +366,7 @@ function planStage(recordDir: string, development: boolean): StagePlan {
 
   return {
     restricted,
+    withdrawn,
     entries: [...entries.values()],
     manifest: {
       format: 1,
@@ -367,6 +378,11 @@ function planStage(recordDir: string, development: boolean): StagePlan {
       drafts,
       stamps,
       pages,
+      leftOut: {
+        restricted: restricted.length,
+        drafts: drafted,
+        withdrawn: withdrawn.length,
+      },
     },
   };
 }
@@ -666,36 +682,44 @@ function writeManifest(stageDir: string, manifest: StageManifest): void {
  * Development only: say why a page the owner just wrote is not there. Its
  * address answers with an error of the framework's that names no document
  * (reported 2026-12-23, by someone who guessed at KSOR_AUDIENCE). Once per
- * change, kept where every copy of this module sees it: a dev server loads
- * this file more than once.
+ * change, kept in the environment: a dev server loads this file in several
+ * processes, each started with a copy, and said it five times (2026-12-23).
  */
-function say(about: "refused" | "restricted", text: string): void {
-  const said = ((globalThis as { ksorSaid?: Record<string, string> }).ksorSaid ??= {});
-  if (text !== "" && said[about] !== text) console.error(text);
-  said[about] = text;
+function say(about: "refused" | "restricted" | "withdrawn", text: string): void {
+  const said = `ksor_said_${about}`;
+  if (text !== "" && process.env[said] !== text) console.error(text);
+  process.env[said] = text;
 }
 
 const NAMED_AT_MOST = 20;
 
-function sayRestricted(plan: StagePlan): void {
-  const { restricted } = plan;
-  const wider = new Set([
-    "public",
-    ...plan.manifest.viewer,
-    ...restricted.flatMap((d) => d.audience),
-  ]);
-  const more = restricted.length - NAMED_AT_MOST;
+function named(lines: readonly string[]): string[] {
+  const more = lines.length - NAMED_AT_MOST;
+  return [...lines.slice(0, NAMED_AT_MOST), ...(more > 0 ? [`and ${more} more`] : [])].map(
+    (line) => `  ${line}`,
+  );
+}
+
+function sayLeftOut({ restricted, withdrawn, manifest }: StagePlan): void {
+  const wider = new Set(["public", ...manifest.viewer, ...restricted.flatMap((d) => d.audience)]);
   say(
     "restricted",
     restricted.length === 0
       ? ""
       : [
-          `ksor: not in this preview, which shows what [${plan.manifest.viewer.join(", ")}] may read:`,
-          ...restricted
-            .slice(0, NAMED_AT_MOST)
-            .map((d) => `  ${d.path} (for ${d.audience.join(", ")})`),
-          ...(more > 0 ? [`  and ${more} more`] : []),
+          `ksor: not in this preview, which shows what [${manifest.viewer.join(", ")}] may read:`,
+          ...named(restricted.map((d) => `${d.path} (for ${d.audience.join(", ")})`)),
           `  to see ${restricted.length === 1 ? "it" : "them"}, start the preview with KSOR_AUDIENCE=${[...wider].join(",")}`,
+        ].join("\n"),
+  );
+  say(
+    "withdrawn",
+    withdrawn.length === 0
+      ? ""
+      : [
+          "ksor: withdrawn in .ksor/takedowns.yaml, so in no preview:",
+          ...named(withdrawn),
+          "  to bring one back: ksor takedown --revoke <the id of its entry there> --actor human:<you>",
         ].join("\n"),
   );
 }
@@ -724,7 +748,7 @@ function fillStage(recordDir: string, stageDir: string, development: boolean): v
     // The manifest carries `as_of`, which moves in development, so it is
     // written on every evaluation — cheap, and never the reason a stage is.
     writeManifest(stageDir, plan.manifest);
-    if (development) sayRestricted(plan);
+    if (development) sayLeftOut(plan);
     // A sim is SERVED, not bundled: `public/` is where a framed page needs a
     // url. Published on both paths — a held stage still has to have them.
     publishSims(stageDir);
@@ -796,7 +820,7 @@ function refreshStage(recordDir: string, stageDir: string): void {
     pruneExcept(stageDir, new Set(plan.entries.map((e) => path.resolve(stageDir, e.rel))));
     writeManifest(stageDir, plan.manifest);
     say("refused", "");
-    sayRestricted(plan);
+    sayLeftOut(plan);
   });
 }
 

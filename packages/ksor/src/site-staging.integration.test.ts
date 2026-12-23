@@ -925,11 +925,32 @@ okf_version: "0.2"
     expect(r.stderr).toContain("may read:\n  knowledge/internal-note.md (for internal)\n");
     expect(r.stderr).toContain("knowledge/secret/plan.md (for internal)");
     expect(r.stderr).toContain("KSOR_AUDIENCE=public,internal");
-    // Withdrawn, so no wider viewer would see it.
-    expect(r.stderr).not.toContain("denied.md");
 
     const wider = stage(fixture, { NODE_ENV: "development", KSOR_AUDIENCE: "public,internal" });
     expect(wider.stderr).not.toContain("not in this preview");
+  });
+
+  it("a development evaluation names what was withdrawn apart, since no wider viewer shows it", () => {
+    for (const KSOR_AUDIENCE of ["public", "public,internal"]) {
+      const { stderr } = stage(fixture, { NODE_ENV: "development", KSOR_AUDIENCE });
+      expect(stderr).toContain(
+        "ksor: withdrawn in .ksor/takedowns.yaml, so in no preview:\n" +
+          "  knowledge/archive/gone.md\n  knowledge/denied.md\n",
+      );
+      expect(stderr).toContain("ksor takedown --revoke");
+    }
+  });
+
+  it("the manifest counts what this viewer's site leaves out, and a build prints no names", () => {
+    writeLock(fixture.root);
+    const narrow = stage(fixture);
+    expect(narrow.manifest["leftOut"]).toEqual({ restricted: 2, drafts: 1, withdrawn: 2 });
+    expect(narrow.stderr).not.toContain("knowledge/");
+    expect(readFileSync(path.join(fixture.site, ".staged-knowledge.json"), "utf8")).not.toContain(
+      "internal-note",
+    );
+    const wide = stage(fixture, { KSOR_AUDIENCE: "public,internal" });
+    expect(wide.manifest["leftOut"]).toEqual({ restricted: 0, drafts: 1, withdrawn: 2 });
   });
 
   it("development needs no lock: drafts admitted and marked, stamps null and unstamped", () => {
