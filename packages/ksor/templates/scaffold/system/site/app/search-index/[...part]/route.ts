@@ -4,6 +4,8 @@ import { searchPart, searchPartNames } from "@/lib/search-files";
 
 // The files a search fetches a few of (lib/search-files.ts).
 export const revalidate = false;
+// Only what was published when the site was built: a server makes no other.
+export const dynamicParams = false;
 
 export function generateStaticParams(): { part: string[] }[] {
   return searchPartNames().map((part) => ({ part }));

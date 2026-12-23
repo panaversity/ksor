@@ -20,9 +20,11 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { heavyPng } from "./__fixtures__/pictures.js";
 import { buildScaffold } from "./e2e-build.js";
 import { e2eSkipNote } from "./e2e-gate.js";
 import { cleanupLocalKsor, expectLocalKsorResolved, injectLocalKsor } from "./e2e-local-ksor.js";
+import { starterApprover } from "./e2e-starter.js";
 import { CLIENT_ID, CLIENT_SECRET, type Provider, startProvider } from "./test-provider.js";
 
 // A new project with sign-in on: built, started and used, over HTTP and in a
@@ -40,6 +42,15 @@ const NOT_THE_SITES = {
   GEMINI_API_KEY: "canary-provider-key",
 };
 const PAGE = "public, max-age=0, must-revalidate";
+/** A page the record carries, which tries to act as the reader who opened it. */
+const ASKS_AS_THE_READER = `<!doctype html><title>Try it</title><output></output><script>
+const ask = (at, method) =>
+  fetch(at, { method, credentials: "include" }).then((r) => r.status, () => "refused");
+Promise.all([ask("/api/me/", "GET"), ask("/auth/logout/", "POST")]).then((answers) => {
+  document.querySelector("output").textContent = [self.origin, ...answers].join(" ");
+});
+</script>
+`;
 
 async function freePort(): Promise<number> {
   const server = createServer();
@@ -160,8 +171,37 @@ export async function POST(): Promise<Response> {
     );
     // And a published document with a sim, which is a file of its own in `public/`.
     const parent = path.join(project, "knowledge", "surfaces", "for-agents");
-    writeFileSync(`${parent}.sim.html`, "<!doctype html><title>Try it</title><p>A sim</p>");
-    appendFileSync(`${parent}.md`, "\n[Try it](./for-agents.sim.html)\n");
+    writeFileSync(`${parent}.sim.html`, ASKS_AS_THE_READER);
+    appendFileSync(`${parent}.md`, '\n[Try it](./for-agents.sim.html "embed")\n');
+    // A picture, a document in Urdu, and a link from it to a heading.
+    const document = (title: string, extra: string, body: string): string =>
+      `---
+type: Document
+title: ${title}
+description: For the server test.
+status: stable
+generated: { by: "ksor-test/1.0", at: 2026-08-01T00:00:00Z }
+${extra}ksor:
+  audience: [public]
+  approval: { by: "${starterApprover(project)}", at: 2026-08-02T00:00:00Z }
+---
+
+${body}
+`;
+    const knowledge = path.join(project, "knowledge");
+    writeFileSync(path.join(knowledge, "crate.png"), heavyPng());
+    writeFileSync(
+      path.join(knowledge, "returns.md"),
+      document(
+        "Returns",
+        "",
+        "First words.\n\n![A crate](./crate.png)\n\n## Late fees\n\nThe zanzibar crate.",
+      ),
+    );
+    writeFileSync(
+      path.join(knowledge, "urdu.md"),
+      document("واپسی", "language: ur\n", "تیس دن۔ [فیس](./returns.md#late-fees)"),
+    );
   }, 300_000);
 
   afterEach(async () => {
@@ -245,6 +285,17 @@ export async function POST(): Promise<Response> {
     expect(said).toContain("Register with your provider: https://handbook.example/auth/callback\n");
     expect(said).not.toContain("Edge Runtime");
     expect(existsSync(path.join(site, "out"))).toBe(false);
+    // A route that would work an unpublished address out on request says so here.
+    const { dynamicRoutes } = JSON.parse(
+      readFileSync(path.join(site, ".next", "prerender-manifest.json"), "utf8"),
+    ) as { dynamicRoutes: Record<string, { fallback: unknown }> };
+    expect(
+      Object.fromEntries(Object.entries(dynamicRoutes).map(([at, { fallback }]) => [at, fallback])),
+    ).toEqual({
+      "/docs/[[...slug]]": false,
+      "/md/[[...slug]]": false,
+      "/search-index/[...part]": false,
+    });
     for (const secret of [CLIENT_SECRET, SECRET, ...Object.values(NOT_THE_SITES)]) {
       expect(holding(path.join(site, ".next"), secret), secret).toEqual([]);
     }
@@ -280,6 +331,11 @@ export async function POST(): Promise<Response> {
     // The owner's own route says nothing about caching, and answers about one reader.
     expect(await cache("/api/scores/", { method: "POST" })).toBe("401 no-store");
     expect(await cache("/api/search/")).toBe(`200 ${PAGE}`);
+    const search = (await (await fetch(`${origin}/api/search/`)).json()) as { files: string };
+    expect(await cache(`${search.files}/words/0.json`)).toBe(`200 ${PAGE}`);
+    expect(await cache("/search-index/0000000000000000/words/0.json")).toMatch(
+      /^404 (?!.*s-maxage)/,
+    );
 
     // Next.js adds the last slash by itself, before any header of ours. What it
     // sends back holds the address it was asked for, and nothing else.
@@ -413,6 +469,83 @@ export async function POST(): Promise<Response> {
           expect(rest.includes(token), `a token in ${at}`).toBe(false);
         }
       }
+      expect(wrong).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  }, 120_000);
+
+  it("does on a server what it does as files: language, links, pictures, search, and a sim", async () => {
+    const { chromium } = await import("playwright");
+    await start();
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      const wrong: string[] = [];
+      const answers = new Map<string, number>();
+      const asked: string[] = [];
+      page.on("pageerror", (error) => wrong.push(String(error)));
+      page.on("request", (request) => {
+        asked.push(`${request.method()} ${new URL(request.url()).pathname}`);
+      });
+      page.on("response", (response) => {
+        const { pathname } = new URL(response.url());
+        answers.set(pathname, response.status());
+      });
+      await page.goto(`${origin}/auth/login/?returnTo=${encodeURIComponent("/docs/urdu/")}`);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.waitForURL(`${origin}/docs/urdu/`);
+      const reader = page.getByRole("button", { name: "Signed in as Zoë علی" });
+      await reader.waitFor();
+      const heading = page.getByRole("heading", { level: 1, name: "واپسی" });
+      expect([await heading.getAttribute("lang"), await heading.getAttribute("dir")]).toEqual([
+        "ur",
+        "rtl",
+      ]);
+      expect(await page.locator("html").getAttribute("lang")).toBe("en");
+
+      await page.getByRole("link", { name: "فیس" }).click();
+      await page.waitForURL(`${origin}/docs/returns/#late-fees`);
+      await expect
+        .poll(() =>
+          page.locator("#late-fees").evaluate((at) => {
+            const { top } = at.getBoundingClientRect();
+            return top >= 0 && top < innerHeight;
+          }),
+        )
+        .toBe(true);
+
+      const drawn = await page.getByRole("img", { name: "A crate" }).evaluate(async (node) => {
+        const img = node as HTMLImageElement;
+        img.loading = "eager";
+        await img.decode();
+        return { at: new URL(img.currentSrc).pathname, width: img.naturalWidth };
+      });
+      expect(drawn).toEqual({ at: expect.stringMatching(/\.webp$/), width: 1344 });
+
+      await page.keyboard.press("Control+k");
+      await page.getByPlaceholder("Search").fill("zanzibar");
+      const found = page.getByRole("listbox", { name: "Search results" }).getByRole("option");
+      await expect
+        .poll(() =>
+          found
+            .first()
+            .innerText({ timeout: 1_000 })
+            .catch(() => "nothing"),
+        )
+        .toContain("Returns");
+      const fetched = [...answers].filter(([at]) => /^\/(api\/search|search-index)\//.test(at));
+      expect(fetched.length, JSON.stringify([...answers])).toBeGreaterThan(2);
+      expect(fetched.filter(([, status]) => status !== 200)).toEqual([]);
+
+      // The sim runs apart from the site: it cannot ask who is reading, or sign them out.
+      await page.goto(`${origin}/docs/surfaces/for-agents/`);
+      await page.getByRole("button", { name: "Try it" }).click();
+      const sim = page.locator("figure iframe").contentFrame().locator("iframe").contentFrame();
+      await expect.poll(() => sim.locator("output").textContent()).toBe("null refused refused");
+      expect(asked).toContain("POST /auth/logout/");
+      await page.reload();
+      await reader.waitFor();
       expect(wrong).toEqual([]);
     } finally {
       await browser.close();
