@@ -2142,7 +2142,8 @@ is a decision, so it needs one, also when the page was open before.
 
 **All of history counts, as it does for the text.** An approval is compared with
 every approved version of the page, so a change that was committed, or an old
-title that came back, is seen as well. `generated.at` does not move: it dates the
+title that came back, is seen as well. A change that nobody approved can be taken
+back without asking anybody: the page then says again what its own approval covered. `generated.at` does not move: it dates the
 text, and `ksor approve` says what else the approval now covers.
 
 **An act cannot be later than the commit that holds it.** An approval dated in

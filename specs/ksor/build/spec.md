@@ -361,7 +361,8 @@ links do not bypass document, companion, audience, or path-containment rules.
    whose body differs and the stamp, with a bump alone then refused
    `ksor-generated-after-approval` and bump plus re-approval building; a new title, a new description or more readers under the old
    approval is `ksor-approval-outdated`, uncommitted or committed, a revert to
-   the old title included, and a new approval alone builds; fewer readers,
+   the title of an older approval included, and a new approval alone builds;
+   taking back a title that nobody approved builds as well; fewer readers,
    another frontmatter key, a concept stable for the first time and a renamed
    one are not refused; a body committed only in a hand-resolved MERGE — in
    neither parent — is compared too, and the merge is the commit named; a record below its repository root is read at its

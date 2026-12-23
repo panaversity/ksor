@@ -65,8 +65,10 @@ function concept(t: string): Concept {
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
+const SHA_C = "c".repeat(40);
 const COMMITTED_A = "2026-08-26T10:00:00+00:00";
 const COMMITTED_B = "2026-08-25T10:00:00+00:00";
+const COMMITTED_C = "2026-08-27T10:00:00+00:00";
 const version = (sha: string, committedAt: string, t: string): CommittedVersion => ({
   sha,
   committedAt,
@@ -272,6 +274,17 @@ describe("ksor-approval-outdated (decision 49)", () => {
     ]);
     expect(r?.slug).toBe("ksor-approval-outdated");
     expect(r?.why).toContain('was "Who may buy" in commit aaaaaaa and is "Purchase approval" now');
+  });
+
+  it("lets a mistake be taken back: the title that this same approval covers", () => {
+    const history = [
+      version(SHA_B, COMMITTED_B, text({ title: "A mistake", description: "Also a mistake." })),
+      version(SHA_A, COMMITTED_A, text()),
+    ];
+    expect(slugs(text(), history)).toEqual([]);
+    // Committed as well, so that the same text stands in the history twice.
+    expect(slugs(text(), [version(SHA_C, COMMITTED_C, text()), ...history])).toEqual([]);
+    expect(slugs(text({ title: "A mistake" }), history)).toEqual(["ksor-approval-outdated"]);
   });
 
   it("names what was approved, not the unapproved step in between", () => {

@@ -250,17 +250,17 @@ function stableVersionOf(version: CommittedVersion, path: string): StableVersion
 }
 
 /**
- * The stable versions, newest first. A text is read once: a merge lists its
- * files once per parent, and on a 724-page book with 5,724 commits more than
- * half of the 26,297 versions are repeats (2026-12-23).
+ * The stable versions, newest first. A text is read once, where it was first
+ * committed: a merge lists its files once per parent, and on a 724-page book
+ * with 5,724 commits more than half of the 26,297 versions are repeats
+ * (2026-12-23).
  */
 function stableVersionsOf(versions: readonly CommittedVersion[], path: string): StableVersion[] {
-  const read = new Set<string>();
-  return versions.flatMap((version) => {
-    if (read.has(version.text)) return [];
-    read.add(version.text);
-    return stableVersionOf(version, path) ?? [];
-  });
+  const oldest = new Map<string, CommittedVersion>();
+  for (const version of versions) oldest.set(version.text, version);
+  return versions.flatMap((version) =>
+    oldest.get(version.text) === version ? (stableVersionOf(version, path) ?? []) : [],
+  );
 }
 
 /**
@@ -310,9 +310,16 @@ function uncovered(page: Told, versions: readonly StableVersion[]): string[] {
     return found;
   };
   const changes: string[] = [];
+  // Taking back a change that nobody approved asks nothing of anybody: the page
+  // says again what this approval covered when it was first committed. Not so
+  // for readers, because opening a closed page is a decision.
+  const first = versions.findLast((v) => v.approvedAt === approvedAt);
   for (const key of ["title", "description"] as const) {
     const now = page[key];
-    const then = approved((v) => v[key] !== null && v[key] !== now);
+    const then = approved(
+      (v) =>
+        v[key] !== null && v[key] !== now && !(v.approvedAt === approvedAt && first?.[key] === now),
+    );
     if (then === null) continue;
     changes.push(
       `the ${key} was ${JSON.stringify(then[key])} in commit ${then.sha.slice(0, 7)} and is ${JSON.stringify(now)} now`,

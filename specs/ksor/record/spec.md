@@ -121,7 +121,9 @@ asked for. **An approval covers more than the text** (decision 49): against
 every committed version that was `stable` and carried a `ksor.approval.at`, a
 different `title` or `description`, or MORE readers, needs a
 `ksor.approval.at` strictly later than that version's
-(`ksor-approval-outdated`). `generated.at` need not move. Values are compared
+(`ksor-approval-outdated`). A title or description that nobody approved can be
+taken back under the same approval: what counts is the first committed version
+that carried it. `generated.at` need not move. Values are compared
 and not their YAML: a folded line or another order of the list is no change.
 More readers means that somebody can open the page now who could not then, as
 `mayReach` decides it: nothing is wider than `public`, `[staff]` to `[board]`

@@ -403,7 +403,9 @@ you the command:
 pnpm exec ksor approve knowledge/returns.md --by human:<you>
 ```
 
-- **Read the change first.** If it is wrong, correct the page, then run the command.
+- **Read the change first.** If the new title or description is a mistake, put the old
+  one back: that needs no approval. If something else is wrong, correct the page, then
+  run the command.
 - **All of its history counts.** A page that was closed, and is opened again, needs an
   approval. So does a page whose old title came back after a newer one was approved.
 - **`public` means everybody**, so adding a group beside it changes nothing.
