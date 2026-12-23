@@ -43,6 +43,7 @@ describe("linkTargets and resolveLink — both OKF §6.1 forms", () => {
     ["in a quote", "> [plan]: /secret/plan.md\n"],
     ["in a list item", "- One.\n\n  [plan]: /secret/plan.md\n"],
     ["deep in a list", "1. One.\n   - Two.\n\n     [plan]: /secret/plan.md\n"],
+    ["with a label over two lines", "[pl\\\nan]: /secret/plan.md\n"],
     ["with its title on the next line", '[plan]: /secret/plan.md\n  "The plan"\n'],
   ])("reads a reference definition %s", (_where, definition) => {
     expect(linkTargets(`See ![the plan][plan].\n\n${definition}`)).toEqual(["/secret/plan.md"]);

@@ -651,6 +651,23 @@ text instead of running into its footer.
 - Not caught: a page moved without `ksor.moved_from`, given fewer readers
   **and** edited, in a rollback.
 
+### The files a new project is given (after 0.0.75)
+
+From a test with new owners, 2026-12-23. The Vercel build command works past
+ten commits, and a short clone's own commits are compared with the takedown
+ledger; `verify.mjs` compares whole numbers, dates with their English month,
+codes and names; `KSOR_BASE_PATH` takes `repo`, `/repo` or `/repo/`, `preview`
+serves under it, and the export carries `.nojekyll`; `pnpm dev` names a
+document it left out and why, once per change; pages print a person's name
+alone, on the front page too, and say `not independently reviewed` beside
+`unverified`; the container installs from the committed lock file and runs as
+an ordinary user (on a host that keeps port 80 from one, set `PORT=8080`); git
+ignores the Worker's local secrets. `add-sources` is 2.1.0 (approves with `ksor
+approve`, and has a step for an owner's correction), `intake-interview` 1.6.1,
+`format-checker` 3.0.1. The Vercel command was run on a clone like Vercel's,
+and the container in Docker. Not tried: Vercel itself, GitHub Pages,
+Kubernetes.
+
 ### A record of 800 documents (after 0.0.73)
 
 Tried on a copy of a real book: 723 documents, 7,820 passages, the test embedder,

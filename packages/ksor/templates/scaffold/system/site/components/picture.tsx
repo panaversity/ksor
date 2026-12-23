@@ -22,6 +22,11 @@ export function Picture({ src, ...props }: ComponentProps<typeof Image>): ReactE
     | string
     | (Published & { readonly copy?: Published })
     | undefined;
+  // On another website, and nothing says its size: Next's own stops the preview over that.
+  if (typeof picture === "string" && props.width === undefined) {
+    const { alt, title } = props;
+    return <img src={picture} alt={alt} title={title} loading="lazy" className="rounded-lg" />;
+  }
   if (typeof picture !== "object" || picture.copy === undefined) {
     return <Image src={src} {...props} />;
   }

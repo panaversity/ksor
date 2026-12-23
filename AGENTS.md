@@ -337,6 +337,15 @@ reverse it, and a reversed decision keeps its entry with a revision note.
    which would propose Node majors. The file cannot switch security updates on;
    the README tells the owner where._
 
+   _Revision 2026-12-23: the emitted `Dockerfile` installs from the project's
+   committed lock file (npm, pnpm or bun), with that manager's own settings,
+   and runs as the user `node`. Without a lock file it installs the newest
+   versions `package.json` allows. It still listens on port 80, which Docker
+   lets an ordinary user do; a host that does not needs `PORT=8080`, and the
+   server says so when it stops. `.gitignore` gains `.dev.vars*`, `.wrangler/`
+   and `next-env.d.ts`, which the scaffold no longer carries because each build
+   writes it again._
+
 9. **Site shell: one in core — Next.js + Fumadocs + shadcn** (owner,
    2026-08-18), replacing Docusaurus natively before v1 traffic. No shell
    selector at init (one obvious way; a flag forks every skill, test, and
@@ -1545,6 +1554,21 @@ gateway` package, serve-by-spawn) is superseded._
     asks which commit produced a published answer. That is an observable event,
     not a forecast, and when it arrives the change is a default flip plus a
     migration note, not new machinery.
+
+    _Revision 2026-12-23: the emitted `vercel.json` runs `ksor build
+--allow-unverifiable-ledger`, then the site build. Vercel clones ten
+    commits deep and the plain build refuses a history it cannot read in full,
+    so a project stopped deploying after its tenth commit. The rule stands; the
+    host's own file is where it is told. So that telling it costs less, a short
+    clone's own commits are now read: `ksor build` with that flag, the checker
+    and the site compare the ledger with them and with the committed lock, and
+    say that the rest was not read. Still refused there: a withdrawal missing
+    from the ledger that the lock or those commits show, and an approved text
+    changed without a new approval, as far as those commits show. For anything
+    older the project relies on GitHub, where `Format checker` (pull requests
+    and `main`) and `Full build` (pull requests) fetch the whole history.
+    Vercel does not wait for them, so a project that needs that makes them
+    required before a merge._
 
 30. **The shipped DEFAULT stays `gemini-embedding-001` at 1536 dimensions**
     (2026-08-27, from the evidence in issue #49). Serves the claim that a

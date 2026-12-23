@@ -49,19 +49,23 @@ function builtSite() {
   ];
   if (why.length > 0) {
     lines.push(
-      `  ${restricted + drafts + withdrawn} left out: ${why.join(", ")}. \`ksor build\` names each.`,
+      `  ${restricted + drafts + withdrawn} left out: ${why.join(", ")}. \`ksor build\` says which.`,
     );
   }
   // The server reads its audience from .env. This build never has, and somebody
   // who set it there published the public site without knowing.
   const env = path.join("..", "..", ".env");
   const asked = existsSync(env) ? parseEnv(readFileSync(env, "utf8")).KSOR_AUDIENCE : undefined;
-  const wanted = (asked ?? "").split(",").map((id) => id.trim());
-  if (asked && process.env.KSOR_AUDIENCE === undefined && wanted.some((id) => !viewer.includes(id)))
+  const others = (asked ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => id !== "" && !viewer.includes(id));
+  if (process.env.KSOR_AUDIENCE === undefined && others.length > 0) {
     lines.push(
       `  KSOR_AUDIENCE=${asked} in .env was not used: it is for the server. A website for those ` +
         "readers needs it in the build's own environment, and a sign-in in front of it.",
     );
+  }
   return lines;
 }
 

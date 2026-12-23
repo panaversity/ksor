@@ -80,7 +80,7 @@ it("ends with what was built, for whom, how many were left out, and where the fi
   staged(2, { restricted: 1, drafts: 2, withdrawn: 1 });
   expect(run("build", PAGE).ended).toBe(
     "ksor: the website is ready in system/site/out: 2 documents, the ones [public] may read.\n" +
-      "  4 left out: 1 for other readers, 2 drafts, 1 withdrawn. `ksor build` names each.\n",
+      "  4 left out: 1 for other readers, 2 drafts, 1 withdrawn. `ksor build` says which.\n",
   );
   staged(1, NOTHING, ["public", "staff"]);
   expect(run("build", PAGE, 0, { KSOR_AUDIENCE: "public,staff" }).ended).toBe(
@@ -99,7 +99,7 @@ it("says when .env asks for a wider audience than this build used, and only then
   expect(run("build", PAGE, 0, { KSOR_AUDIENCE: "public,staff" }).ended).not.toContain(".env");
   // The same readers either way.
   staged(2, NOTHING);
-  writeFileSync(path.join(root, ".env"), "KSOR_AUDIENCE=public\n");
+  writeFileSync(path.join(root, ".env"), "KSOR_AUDIENCE=public,\n");
   expect(run("build", PAGE).ended).not.toContain(".env");
 });
 
