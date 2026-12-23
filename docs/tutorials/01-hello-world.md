@@ -203,7 +203,7 @@ npx ksor build
 
 ```
 ksor build: 6 document(s), 6 approved and current for everyone
-source: 3e360674089258744e1043d7f1b4193f1cdcd2a2
+source: 3e360674089258744e1043d7f1b4193f1cdcd2a2 (the last commit that changed the record)
   instance.md still carries the starter text, so the website and every assistant say this
   record is about ksor. Run the intake interview (.agents/skills/intake-interview) to describe
   your own.
