@@ -689,6 +689,39 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       expect(again.code, again.text).toBe(0);
       expect(await w.at(NEW, ["public", "staff"])).toContain("no document with slug");
     });
+
+    // Another page has the middle address now, so the address says nothing.
+    it.each([
+      ["given to staff only", ["staff"], undefined],
+      ["withdrawn there, and lifted for another text", ["public"], denial(LAST) + LIFT],
+      [
+        "withdrawn with its folder, and lifted for another text",
+        ["public"],
+        denial("knowledge/finance#section", "subtree") + LIFT,
+      ],
+    ])("is not read back with a version token when it was %s", async (_, audience, ledger) => {
+      const w = await world();
+      await w.publish({ "money/refunds.md": moved() });
+      await w.publish(
+        { "finance/refunds.md": moved({ audience, body: rewritten }), "money/refunds.md": other },
+        ledger,
+      );
+      const got = await readDocument(w.door(), NEW, { snapshotToken: w.pin(1) });
+      expect(got.text).not.toContain(TEXT);
+      expect(got.snapshot_status).toBe("refreshed (not in that version)");
+    });
+
+    it("is still read with a version token when nothing was taken from it", async () => {
+      const w = await world();
+      await w.publish({ "money/refunds.md": moved() });
+      await w.publish({
+        "finance/refunds.md": moved({ body: rewritten }),
+        "money/refunds.md": other,
+      });
+      const got = await readDocument(w.door(), NEW, { snapshotToken: w.pin(1) });
+      expect(got.text).toContain(TEXT);
+      expect(got.snapshot_status).toBe("pinned");
+    });
   });
 
   it("a lift says when another entry still stops the build", async () => {

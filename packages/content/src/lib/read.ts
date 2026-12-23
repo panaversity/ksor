@@ -85,16 +85,31 @@ const ADMITTED_LIVE = admitted("now", "admitted_live");
  * And an older version never gives back a text that was taken away since. The
  * document at the address does not say so: a denial is often lifted for the text
  * that took the place of the withdrawn one, and a page that moved leaves its
- * address to another. So no text from a version published without that lift, and
- * none whose words are now only where this caller may not read them.
+ * address to another. So the page is asked about here and wherever it went (the
+ * live page that says it was at an address this one had): no text from a version
+ * published without a lift of its denial, none from a page this caller may not
+ * read now, and none whose words are now only where they may not read them.
  */
 function notTakenBack(alias: string): string {
+  const page = `(SELECT ${alias}.stable_id AS id
+      UNION SELECT has.canonical_slug
+              FROM slug_aliases had
+              JOIN slug_aliases has ON has.tenant_id = $1 AND has.generation = live.gen
+                                   AND has.alias_slug = had.alias_slug
+             WHERE had.tenant_id = $1 AND had.generation = ${alias}.generation
+               AND had.canonical_slug = ${alias}.stable_id) page`;
   return `(${alias}.generation = live.gen OR (NOT EXISTS (
-      SELECT 1 FROM takedown_denylist d
-       WHERE d.tenant_id = $1 AND d.corpus_id = $2 AND ${liftedSince("d", `${alias}.generation`)}
-         AND (d.stable_id = ${alias}.stable_id
-              OR (d.scope = 'subtree' AND starts_with(
-                    ${alias}.stable_id, regexp_replace(d.stable_id, '#section$', '/')))))
+      SELECT 1 FROM ${page}
+        JOIN takedown_denylist d
+          ON d.stable_id = page.id
+             OR (d.scope = 'subtree' AND starts_with(
+                   page.id, regexp_replace(d.stable_id, '#section$', '/')))
+       WHERE d.tenant_id = $1 AND d.corpus_id = $2 AND ${liftedSince("d", `${alias}.generation`)})
+    AND NOT EXISTS (
+      SELECT 1 FROM ${page}
+        JOIN content_nodes went ON went.tenant_id = $1 AND went.generation = live.gen
+                               AND went.stable_id = page.id
+       WHERE NOT ${admitted("went", "admitted_live")})
     AND (SELECT bool_or(${admitted("today", "admitted_live")})
            FROM sources was
            JOIN sources today ON today.tenant_id = $1 AND today.generation = live.gen

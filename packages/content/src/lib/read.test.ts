@@ -273,7 +273,7 @@ const UP = ["getting-started/mode-2/phase-3", 2];
 /** The two lookups `findDocument` makes before the one by name: no such id, now or before a move. */
 const NOT_AN_ID = {
   "n.stable_id = $4": { rows: [], fields: NODE_FIELDS },
-  slug_aliases: { rows: [], fields: NODE_FIELDS },
+  "FROM slug_aliases a": { rows: [], fields: NODE_FIELDS },
 };
 
 const SCOPE = { tenantId: "t", corpusId: "c", pinnedGeneration: null };

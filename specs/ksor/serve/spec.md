@@ -128,6 +128,9 @@ and the page is read as it is now, when the pinned version holds:
   asks the same question the same way.
 - a page whose words are now only where this caller may not read them, though
   another page has its address.
+- a page that moved on, where this caller may not read it now or its withdrawal was
+  lifted since. Both versions naming one old address is how it is known, as in
+  `ksor rollback`; a move that nothing declares, of a text that changed too, is not.
 - a frontmatter key that the record's `private_keys` withholds now. The older
   version is not rewritten, so the whole page is read from the current one.
 

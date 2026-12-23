@@ -111,32 +111,34 @@ describe.runIf(adminDsn !== "")("database round trips per served call", () => {
         "INSERT INTO corpora (tenant_id, corpus_id, active_generation) VALUES ($1, $1, 1)",
         [TENANT],
       );
-      await c.query(
-        `INSERT INTO ingestion_runs (tenant_id, corpus_id, generation, state, source_commit,
-                                     instance_bundle_sha256, schema_version, build_id, ledger_ids)
-         VALUES ($1, $1, 1, 'active', 'fixture', 'fixture', '2.5', 'sha256:fixture', ARRAY[]::text[])`,
-        [TENANT],
-      );
-      const node = await c.query(
-        `INSERT INTO content_nodes (tenant_id, generation, stable_id, kind, slug, title, audience, doc_status)
-         VALUES ($1, 1, 'policies/compensation', 'document', 'compensation', 'Compensation bands',
-                 ARRAY['public'], 'stable') RETURNING node_id`,
-        [TENANT],
-      );
-      await c.query(
-        `INSERT INTO sources (tenant_id, generation, source_id, node_id, title, origin_path,
-                              content_hash, embedding_model, chunk_policy)
-         VALUES ($1, 1, 'compensation:prose', $2, 'Compensation bands', 'compensation:prose',
-                 'hash', 'fake-embed-001', 'heading-aware-1500-content-only-v5')`,
-        [TENANT, node.rows[0].node_id],
-      );
-      await c.query(
-        `INSERT INTO chunks (tenant_id, generation, source_id, ordinal, content, chunk_hash,
-                             labels, embedding, embedding_status, embedding_model)
-         VALUES ($1, 1, 'compensation:prose', 0, $2, md5($2), '{"source_type": "prose"}', $3,
-                 'embedded', 'fake-embed-001')`,
-        [TENANT, BODY, vectorLiteral(vector ?? [])],
-      );
+      for (const generation of [1, 2]) {
+        await c.query(
+          `INSERT INTO ingestion_runs (tenant_id, corpus_id, generation, state, source_commit,
+                                       instance_bundle_sha256, schema_version, build_id, ledger_ids)
+           VALUES ($1, $1, $2, $3, 'fixture', 'fixture', '2.5', 'sha256:fixture', ARRAY[]::text[])`,
+          [TENANT, generation, generation === 1 ? "active" : "ready"],
+        );
+        const node = await c.query(
+          `INSERT INTO content_nodes (tenant_id, generation, stable_id, kind, slug, title, audience, doc_status)
+           VALUES ($1, $2, 'policies/compensation', 'document', 'compensation', 'Compensation bands',
+                   ARRAY['public'], 'stable') RETURNING node_id`,
+          [TENANT, generation],
+        );
+        await c.query(
+          `INSERT INTO sources (tenant_id, generation, source_id, node_id, title, origin_path,
+                                content_hash, embedding_model, chunk_policy)
+           VALUES ($1, $3, 'compensation:prose', $2, 'Compensation bands', 'compensation:prose',
+                   'hash', 'fake-embed-001', 'heading-aware-1500-content-only-v5')`,
+          [TENANT, node.rows[0].node_id, generation],
+        );
+        await c.query(
+          `INSERT INTO chunks (tenant_id, generation, source_id, ordinal, content, chunk_hash,
+                               labels, embedding, embedding_status, embedding_model)
+           VALUES ($1, $4, 'compensation:prose', 0, $2, md5($2), '{"source_type": "prose"}', $3,
+                   'embedded', 'fake-embed-001')`,
+          [TENANT, BODY, vectorLiteral(vector ?? []), generation],
+        );
+      }
     });
     await seed.end();
 
@@ -172,6 +174,7 @@ describe.runIf(adminDsn !== "")("database round trips per served call", () => {
   ] as const;
 
   describe.each(GATES)("%s", (_label, retrieval) => {
+    let composition: Composition;
     let door: Door;
     let flights: () => number;
 
@@ -184,7 +187,7 @@ describe.runIf(adminDsn !== "")("database round trips per served call", () => {
     };
 
     beforeAll(async () => {
-      const composition = await composeFrom({
+      composition = await composeFrom({
         instanceText: instanceText(retrieval),
         registration: buildDefaultGateway,
         version: "0.0.0-test",
@@ -207,6 +210,24 @@ describe.runIf(adminDsn !== "")("database round trips per served call", () => {
       const { trips, text } = await spent(call("read", { slug: "compensation" }));
       expect(text).toContain("Zebra compensation bands");
       expect(trips, `read made ${trips} database round trips`).toBeLessThanOrEqual(4);
+    });
+
+    it("read of the version before, with its token: 5 (one asks if it may still be served)", async () => {
+      const serve = (active: number, before: number): Promise<unknown> =>
+        composition.pool.query(
+          "UPDATE corpora SET active_generation = $1, rollback_generation = $2",
+          [active, before],
+        );
+      await serve(1, 0);
+      const found = await spent(call("search", { query: "zebra compensation bands", k: 1 }));
+      const token = /\\"token\\":\\"([^"\\]+)/.exec(found.text)?.[1];
+      await serve(2, 1);
+      const { trips, text } = await spent(
+        call("read", { slug: "compensation", snapshot_token: token }),
+      );
+      expect(text).toContain("Zebra compensation bands");
+      expect(text).toContain('\\"snapshot_status\\":\\"pinned\\"');
+      expect(trips, `read made ${trips} database round trips`).toBeLessThanOrEqual(5);
     });
 
     it("outline: at most 2 (the outline · the audit row)", async () => {
