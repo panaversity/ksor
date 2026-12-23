@@ -177,7 +177,9 @@ const GOVERNANCE = z
     verified: z
       .object({ by: z.string(), at: z.string() })
       .nullable()
-      .describe("The most recent verification act, or null when there has been none."),
+      .describe(
+        "The latest verification of the kind that set trust_tier, or null when there is none.",
+      ),
     effective_from: z.string().nullable(),
     stale_after: z
       .string()

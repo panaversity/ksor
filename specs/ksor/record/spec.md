@@ -176,7 +176,16 @@ March, `T24:00` is the next day — so a timestamp whose own fields do not
 survive the round trip is `ksor-instant-form` rather than an `effective_from`
 embargoing to a date nobody wrote. Trust tier derives from `verified`: none
 → unverified; machine actors only → machine-confirmed; any `human:` →
-human-reviewed. **`verified` is a claim gated by pull-request review, NOT by
+human-reviewed. The tier does not fall when the text is edited later (OKF
+§5.2), so every surface says when it was: the review that set the tier is
+OUTDATED when it is earlier than `generated.at`. `ksor build`, `ksor ingest`
+and `ksor approve` name each such `stable` document (a notice, never a
+refusal), the page says "before the latest edit" beside the review's date, the
+twins and `llms-full.txt` carry `review_outdated: true` (a derived key, like
+`trust_tier`), and the door's `verified` is the act of the kind that set the
+tier, for an agent to compare with `generated.at`. `min_trust_tier` still
+admits it: a floor on the tier is not a floor on its age. Held to
+`REVIEW_AGE_CASES`. **`verified` is a claim gated by pull-request review, NOT by
 the policy** — the Governance Policy has no verification family, so
 `verified[].by` is checked for its actor FORM and for nothing else, and any
 well-formed `human:` actor promotes the tier. This is asymmetric with

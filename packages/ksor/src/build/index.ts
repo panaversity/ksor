@@ -28,6 +28,7 @@ import {
   parseLedger,
   parseLock,
   resolveInstanceDir,
+  reviewNotice,
   sortRefusals,
   type LedgerBaseline,
 } from "@panaversity/ksor-content/record";
@@ -511,6 +512,7 @@ export function runBuild(
     })),
     Date.parse(lock.as_of),
   );
+  const reviews = reviewNotice(result.concepts);
   const provenance = provenanceLine({ ...facts, dirty: lock.dirty }, root);
   const bundleText = parsed.bundles
     ? bundlesReport(bundles, viewers)
@@ -534,6 +536,7 @@ export function runBuild(
       lock.source_commit === null || lock.dirty ? provenance : "",
       change.notice ?? "",
       notice,
+      reviews,
       bundleText,
     ]
       .map((line) => line.trim())
@@ -547,6 +550,7 @@ export function runBuild(
       `${provenance}\n` +
       (change.notice === null ? "" : `  ${change.notice}\n`) +
       notice +
+      reviews +
       `${pendingIndexes.map((w) => `  wrote ${w}\n`).join("")}${staleIndexes.map((r) => `  removed ${r} (its directory earns no index)\n`).join("")}` +
       bundleText +
       `  wrote build.lock.json — build_id ${lock.build_id}\n`,

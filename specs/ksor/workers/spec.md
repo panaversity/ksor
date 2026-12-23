@@ -86,8 +86,8 @@ timestamps) were normalised; two Node runs were confirmed identical first.
 | 40 concurrent requests, default pool                     | stalls (§2)                    | stalls (§2)                           |
 
 **Not tested here:** anything on Cloudflare's real network, Hyperdrive, a real
-embedding provider — §3a ran those. Still untested anywhere: sign-in with real
-tokens (auth was off), and cost against the container.
+embedding provider — §3a ran those, and §3c ran sign-in with real tokens. Still
+untested anywhere: cost against the container.
 
 ## 3a · The live run (2026-12-21, Cloudflare + Neon, not merged)
 
@@ -96,7 +96,7 @@ Free plan), Hyperdrive in front of a Neon database in `aws-us-east-2`, the
 fixture record embedded with real `gemini-embedding-001`, a calibrated floor
 (`vector_floor: 0.607`), auth off, driven from one client. Everything created
 for it is throwaway. This closes most of §3's "not tested" list; sign-in with
-real tokens is still untested.
+real tokens came later, in §3c.
 
 **Correct.** Hits and abstentions matched the Node host on every question
 (largest score difference 0.0008, inside the embedding provider's own

@@ -32,6 +32,79 @@ export interface TrustCase {
   readonly tier: "unverified" | "machine-confirmed" | "human-reviewed";
 }
 
+/**
+ * Whether the review that set the tier is older than the text it vouches for
+ * (`record/review-age.ts`, and `trustSignal` in the site).
+ */
+export interface ReviewAgeCase {
+  readonly name: string;
+  readonly verified: readonly TrustAct[];
+  /** `generated.at`, or null when the document has none. */
+  readonly text: string | null;
+  readonly outdated: boolean;
+}
+
+const DAY = (day: number): string => `2026-08-${day}T00:00:00Z`;
+
+export const REVIEW_AGE_CASES: readonly ReviewAgeCase[] = [
+  { name: "nobody reviewed it", verified: [], text: DAY(20), outdated: false },
+  {
+    name: "reviewed after the text was written",
+    verified: [{ by: "human:kim", at: DAY(21) }],
+    text: DAY(20),
+    outdated: false,
+  },
+  {
+    name: "reviewed at the same instant",
+    verified: [{ by: "human:kim", at: DAY(20) }],
+    text: DAY(20),
+    outdated: false,
+  },
+  {
+    name: "edited after the review",
+    verified: [{ by: "human:kim", at: DAY(19) }],
+    text: DAY(20),
+    outdated: true,
+  },
+  {
+    name: "edited after the review, and read again since",
+    verified: [
+      { by: "human:sam", at: DAY(21) },
+      { by: "human:kim", at: DAY(19) },
+    ],
+    text: DAY(20),
+    outdated: false,
+  },
+  {
+    // The machine did not read it as a person, and the tier says a person did.
+    name: "a machine check since the edit does not renew the human review",
+    verified: [
+      { by: "human:kim", at: DAY(19) },
+      { by: "process:nightly", at: DAY(21) },
+    ],
+    text: DAY(20),
+    outdated: true,
+  },
+  {
+    name: "a machine check older than the text",
+    verified: [{ by: "process:nightly", at: DAY(19) }],
+    text: DAY(20),
+    outdated: true,
+  },
+  {
+    name: "instants are compared, not strings",
+    verified: [{ by: "human:kim", at: "2026-08-20T03:00:00+05:00" }],
+    text: "2026-08-19T23:00:00Z",
+    outdated: true,
+  },
+  {
+    name: "a text with no date",
+    verified: [{ by: "human:kim", at: DAY(19) }],
+    text: null,
+    outdated: false,
+  },
+];
+
 const AT = "2026-08-20T00:00:00Z";
 
 export const TRUST_CASES: readonly TrustCase[] = [

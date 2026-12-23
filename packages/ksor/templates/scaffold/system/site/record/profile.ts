@@ -55,6 +55,7 @@ export const LEGACY_KEYS = [
  */
 export const DERIVED_KEYS = [
   "trust_tier",
+  "review_outdated",
   "build_id",
   "source_commit",
   "ksor_version",

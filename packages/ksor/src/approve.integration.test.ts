@@ -106,6 +106,28 @@ describe("ksor approve", () => {
     expect(ksor(root, "build").status).toBe(0);
   });
 
+  it("says when the approved text is newer than its review, and so does the build", () => {
+    const reviewed = DRAFT.replace(
+      "status: draft\n",
+      'status: draft\nverified:\n  - { by: "human:ada", at: 2026-08-02T00:00:00Z }\n',
+    );
+    const root = repo({ "refunds.md": reviewed });
+    const first = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(first.status, first.stderr).toBe(0);
+    expect(first.stdout).not.toContain("latest review");
+    expect(JSON.parse(ksor(root, "build", "--json").stdout).notices.join()).not.toContain("review");
+    git(root, "commit", "-qam", "approved");
+
+    writeFileSync(path.join(root, DOC), read(root).replace("thirty", "sixty"));
+    const again = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(again.stdout).toContain("refunds.md — human-reviewed by human:ada at 2026-08-02");
+    // Told, not refused: OKF keeps a review independent of the text's date.
+    const built = JSON.parse(ksor(root, "build", "--json").stdout);
+    expect(built.ok).toBe(true);
+    expect(built.notices.join("\n")).toContain("human-reviewed by human:ada at 2026-08-02");
+    expect(ksor(root, "build").stdout).toContain("changed after their latest review");
+  });
+
   it("records who wrote the text when told", () => {
     const root = repo();
     const r = ksor(root, "approve", DOC, "--by", "human:kim", "--generated-by", "scribe/1.2.0");

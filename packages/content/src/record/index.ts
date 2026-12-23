@@ -28,6 +28,7 @@ export {
   type TrustTier,
 } from "./profile.js";
 export { publishedBlock, publishedText } from "./private-keys.js";
+export { outdatedReview, reviewNotice } from "./review-age.js";
 export {
   parsePolicy,
   resolveApprovers,

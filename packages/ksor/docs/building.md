@@ -156,6 +156,23 @@ is not the site or the door — a bundle carries no `llms.txt`, no search index,
 no citations. It is the record, filtered to one viewer, in the format the record
 is already written in.
 
+## When a review is older than the text
+
+A document keeps the trust tier its last review gave it, even if the text is
+edited and approved again afterwards. An approval is not a review. `ksor build`
+does not refuse this. It names each document:
+
+```
+  1 document(s) changed after their latest review, and keep the trust tier it gave them:
+    policies/refunds.md — human-reviewed by human:kim at 2026-12-02T09:00:00Z, text dated 2026-12-23T04:23:03Z
+    fix: have the text read again and add that review to `verified`, or remove the old entry
+```
+
+`ksor approve` and `ksor ingest` say the same. Readers see "before the latest
+edit" beside the review's date, and the markdown copies agents fetch carry
+`review_outdated: true`. A search with `min_trust_tier: human-reviewed` still
+returns the document; its `verified.at` is then earlier than its `generated.at`.
+
 ## For a program: `--json`
 
 `ksor build --json` prints one JSON object on stdout instead of the report.
