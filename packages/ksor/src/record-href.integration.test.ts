@@ -15,7 +15,15 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +31,11 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const SITE = fileURLToPath(new URL("../templates/scaffold/system/site/", import.meta.url));
+
+const KSOR_NODE_MODULES = fileURLToPath(new URL("../node_modules/", import.meta.url));
+
+/** What the link rule imports: it reads a body with the Markdown parser. */
+const RULE_DEPS = ["mdast-util-from-markdown", "mdast-util-gfm", "micromark-extension-gfm", "yaml"];
 
 /** Node strips types but resolves neither `./x` nor `./x.js` to `x.ts`. */
 const RELATIVE_IMPORT = /(from ")(\.{1,2}\/[A-Za-z0-9._/-]+?)(\.js)?(")/g;
@@ -74,6 +87,14 @@ describe("a link between concepts resolves to a route", () => {
     dir = mkdtempSync(path.join(tmpdir(), "ksor-record-href-"));
     copy(path.join(SITE, "lib"), path.join(dir, "lib"));
     copy(path.join(SITE, "record"), path.join(dir, "record"));
+    mkdirSync(path.join(dir, "node_modules"));
+    for (const dep of RULE_DEPS) {
+      symlinkSync(
+        path.join(KSOR_NODE_MODULES, dep),
+        path.join(dir, "node_modules", dep),
+        "junction",
+      );
+    }
     writeFileSync(path.join(dir, "link.mjs"), HARNESS);
   });
 
