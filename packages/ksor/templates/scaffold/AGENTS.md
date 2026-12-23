@@ -117,8 +117,7 @@ say how to fix it.
   dates the TEXT, and is no later than the approval: edit a stable document's
   body and `ksor build` and `ksor ingest` refuse `ksor-generated-stale` until the
   owner approves it again (`ksor approve`, below, moves both dates). A changed
-  title, description or readers (`ksor.audience`) are not refused: ask the owner
-  before you change one, and approve again.
+  title, description or readers (`ksor.audience`) is not refused: ask first.
 - **`deprecated`** carries `ksor.deprecated: { by, at }` and usually
   `ksor.superseded_by: <id>`, a stable document every reader of this one may
   read. A replaced document is deprecated, never deleted.
@@ -167,8 +166,8 @@ say how to fix it.
 
 **A draft reaches no built surface** — not the page, the sidebar, search or
 `llms.txt`. A build of drafts alone reports `0 approved and current for everyone`
-and is correct. `pnpm dev` shows drafts; that is the preview. `KSOR_DRAFTS=show pnpm build` makes a `noindex`
-review copy for people, never a way to ship.
+and is correct. `pnpm dev` shows drafts. `KSOR_DRAFTS=show pnpm build` makes a
+`noindex` review copy for people, never a way to ship.
 
 **Approving is a person's act**: anyone `approval_authorities` names. Never approve
 on their behalf to make a build look fuller. Ask, and when they say yes, write down
@@ -182,8 +181,8 @@ Always through the command: never type `ksor.approval` into a document. Started
 in this folder, Claude Code asks the owner before it runs this, `ksor takedown`
 or `ksor rollback --apply` (`.claude/settings.json`). If they refuse, stop there.
 
-Then `pnpm exec ksor build`, then commit. **Not online yet?** Then nobody else can see
-what you built or published: say so, and offer `deploying.md` → "Zero to live". **Ask the owner before you** add an approver
+Then `pnpm exec ksor build`, then commit. **Not online yet?** Nobody else can see
+what you built: say so, and offer `deploying.md` → "Zero to live". **Ask the owner before you** add an approver
 to the policy, push or merge, publish to a server people use (`pnpm refresh`), or open
 one to everyone.
 
@@ -191,14 +190,14 @@ On GitHub a pull request is also built (`Full build`), so an edit to an approved
 document needs its new approval in that same pull request.
 
 **The five starter documents publish until you replace them.** They describe KSoR,
-not this organisation, and are approved by `ksor-starter/KSOR-STAMP-VERSION`, a
-producer and not a person. Replace them first. When the last one goes, delete that actor from
+not this organisation, and are approved by `ksor-starter/KSOR-STAMP-VERSION`, which
+is not a person. Replace them first. When the last one goes, delete that actor from
 `approval_authorities`: nothing the owner wrote should be approved by a tool.
 
 `pnpm build` runs `ksor build` first: it regenerates every `index.md`, checks the
 record and writes `build.lock.json`. Commit both. The site is static files in
 `system/site/out/`, for any host; with sign-in on, a server that `pnpm start` runs.
-`KSOR_BASE_PATH=/repo pnpm build` targets a sub-path. Plain `pnpm build` is the `public` viewer.
+`KSOR_BASE_PATH=/repo pnpm build` targets a sub-path. Plain `pnpm build` is `public`.
 `KSOR_AUDIENCE=public,<audience> pnpm build` includes restricted documents, so
 **that build goes behind that audience's own access control, never on a public
 host**. To see a restricted page: `KSOR_AUDIENCE=public,<audience> pnpm dev`.
