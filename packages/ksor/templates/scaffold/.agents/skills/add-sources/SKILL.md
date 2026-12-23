@@ -133,25 +133,24 @@ source, and it is named like any other:
    the old one), and cite the new one. The old source stays for the claims it
    still supports:
 
-   ```md
+   ```yaml
    sources:
+     - id: leave-policy-2026
+       title: Leave policy, 2026 edition
+       resource: "Leave policy 2026.pdf"
+     - id: correction-2026-12-23
+       title: Correction by J. Smith, Head of HR
+       resource: "human:jsmith (Head of HR), 2026-12-23T10:00:00Z: parental leave is 20 weeks, not 16"
+   ```
 
-   - id: leave-policy-2026
-     title: Leave policy, 2026 edition
-     resource: "Leave policy 2026.pdf"
-   - id: correction-2026-12-23
-     title: Correction by J. Smith, Head of HR
-     resource: "human:jsmith (Head of HR), 2026-12-23T10:00:00Z: parental leave is 20 weeks, not 16"
-
-   ---
-
+   ```md
    Parental leave is 20 weeks.[^correction-2026-12-23]
 
    [^correction-2026-12-23]: J. Smith, Head of HR, 2026-12-23.
    ```
 
-3. `verify.mjs` compares with the old file, so it now lists the corrected
-   values. Those, and no others.
+3. `verify.mjs` compares with the old file, so it now also lists the corrected
+   values and the date of the correction. Nothing else may be new.
 4. An approved document whose text changed needs approving again: finish below.
 
 A rule that is replaced as a whole is a new document, and the old one is
