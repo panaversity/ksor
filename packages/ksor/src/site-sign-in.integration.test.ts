@@ -21,8 +21,6 @@ interface Handlers {
   readonly me: Answer;
 }
 
-const SERVER = new URL("../templates/scaffold/system/site/lib/server/", import.meta.url).href;
-
 const SITE = "https://handbook.example";
 const SECRET = "a-secret-of-thirty-two-characters-or-more";
 const MINUTE = 60;
@@ -33,10 +31,16 @@ let provider: Provider;
 let basePath = "";
 let logged: string[] = [];
 
-/** A new server: nothing remembered from the one before. */
+/**
+ * A new server: nothing remembered from the one before.
+ *
+ * The `?site` keeps `tsc` out: these files are checked by the site's own
+ * tsconfig, which resolves imports as Next.js does and not as Node.js does.
+ */
 async function restart(): Promise<Handlers> {
   vi.resetModules();
-  return (await import(`${SERVER}handlers.ts`)) as Handlers;
+  // @ts-expect-error -- see above
+  return (await import("../templates/scaffold/system/site/lib/server/handlers.ts?site")) as Handlers;
 }
 
 function settings(more: Record<string, string> = {}): void {
@@ -451,7 +455,9 @@ describe("the return address never leaves the site", () => {
     `/${"x".repeat(5_000)}`,
     "http://[",
   ])("%j", async (address) => {
-    const { safeReturn } = (await import(`${SERVER}session.ts`)) as Session;
+    // @ts-expect-error -- as in `restart`
+    const module = import("../templates/scaffold/system/site/lib/server/session.ts?site");
+    const { safeReturn }: Session = await module;
     const reader = new Browser();
     for (const to of [
       // Every time it is read, not only after being read twice.
