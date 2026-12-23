@@ -2151,7 +2151,9 @@ the future counts from its commit. So does the date of a text, when its approval
 new as well. Otherwise nothing approved
 today could follow it, and the refusal would name a command that cannot settle it.
 
-**What it does not cover**, and the documents say so: the summary, flashcards,
+**What it does not cover**, and the documents say so: a page while it is `draft` or
+`deprecated`, so a deprecated page can be opened to more readers, and a page closed
+that way can come back as it was approved before; the summary, flashcards,
 quiz and slides beside a page; its pictures; the dates it is valid between; every
 other key; a page that was moved, whose earlier versions are at another address; and
 who belongs to a group, which ksor does not know. A group that gets a new name

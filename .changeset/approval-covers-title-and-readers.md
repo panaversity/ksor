@@ -11,4 +11,4 @@
 - Several refused pages end with one command for all of them, also when it is their text that changed.
 - A changed page whose text was dated in the future can be approved again. Before, `ksor approve` refused it.
 - `ksor build` and `ksor approve` are faster on a project with a long history.
-- Not covered, as before: the summary, flashcards, quiz, slides and pictures beside a page. Look for those when you review a change.
+- Not covered, as before: a page while it is `deprecated`, which is still on the website, and the summary, flashcards, quiz, slides and pictures beside a page. Look for those when you review a change.

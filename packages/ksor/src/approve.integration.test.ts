@@ -1,6 +1,6 @@
 /** `ksor approve` and `ksor build --json` against the built CLI (specs/ksor/approve/spec.md). */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,11 +40,13 @@ const ksor = (root: string, ...args: string[]): Run => {
   });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 };
-const git = (root: string, ...args: string[]): void => {
+const git = (root: string, ...args: string[]): void => gitAt(undefined, root, ...args);
+/** `when` is the clock of the machine that commits. */
+const gitAt = (when: string | undefined, root: string, ...args: string[]): void => {
   const r = spawnSync(
     "git",
     ["-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...args],
-    { cwd: root, encoding: "utf8" },
+    { cwd: root, encoding: "utf8", env: { ...process.env, GIT_COMMITTER_DATE: when } },
   );
   expect(r.status, `git ${args.join(" ")}: ${r.stderr}`).toBe(0);
 };
@@ -212,6 +214,67 @@ describe("ksor approve", () => {
     );
     expect(ksor(root, "approve", "knowledge/a.md", "--by", "human:kim").status).toBe(0);
     expect(ksor(root, "build").status).toBe(0);
+  });
+
+  // `ksor approve` makes a draft stable, so the list would have published it.
+  it("offers no approval for a page that is not published on one", () => {
+    const page = approved("human:eve", "2026-08-02T00:00:00Z");
+    const root = repo({
+      "a.md": page,
+      "b.md": page,
+      "held-back.md": page.replace("status: stable", "status: draft"),
+      "old.md": page
+        .replace("status: stable", "status: deprecated")
+        .replace(
+          "  approval:",
+          '  deprecated: { by: "human:kim", at: 2026-08-03T00:00:00Z }\n  approval:',
+        ),
+    });
+    const refused = ksor(root, "build");
+    expect(refused.stderr).toContain("approve knowledge/a.md knowledge/b.md --by human:<you>\n");
+    for (const rel of ["knowledge/held-back.md", "knowledge/old.md"]) {
+      expect(refused.stderr).not.toMatch(new RegExp(`approve [^\n]*${rel}`));
+      // What its own refusal says instead is enough.
+      writeFileSync(path.join(root, rel), read(root, rel).replace(/ {2}approval: .*\n/, ""));
+    }
+    expect(
+      ksor(root, "approve", "knowledge/a.md", "knowledge/b.md", "--by", "human:kim").status,
+    ).toBe(0);
+    const built = ksor(root, "build");
+    expect(built.status, built.stderr).toBe(0);
+    expect(read(root, "knowledge/held-back.md")).toContain("status: draft");
+  });
+
+  it("knows which title came first when the clock of one machine was behind", () => {
+    const root = repo();
+    expect(ksor(root, "approve", DOC, "--by", "human:kim").status).toBe(0);
+    const good = read(root);
+    gitAt("2030-01-01T12:10:00Z", root, "commit", "-qam", "approved");
+    git(root, "switch", "-qc", "side");
+    writeFileSync(path.join(root, DOC), good.replace(/^title: .*/m, "title: Nobody approved this"));
+    gitAt("2030-01-01T12:05:00Z", root, "commit", "-qam", "renamed");
+    git(root, "switch", "-q", "main");
+    writeFileSync(path.join(root, "note.txt"), "x");
+    git(root, "add", "-A");
+    gitAt("2030-01-01T12:20:00Z", root, "commit", "-qm", "other work");
+    gitAt("2030-01-01T12:21:00Z", root, "merge", "-q", "--no-edit", "side");
+    expect(ksor(root, "build").stderr.split("\n")[0]).toBe("error: ksor-approval-outdated");
+  });
+
+  it("reads the history of a record in a folder of its repository, whatever git is set to", () => {
+    const outer = mkdtempSync(path.join(tmpdir(), "ksor-approve-outer-"));
+    roots.push(outer);
+    const root = path.join(outer, "docs");
+    cpSync(repo(), root, { recursive: true, filter: (from) => path.basename(from) !== ".git" });
+    git(outer, "init", "-q", "-b", "main");
+    git(outer, "config", "diff.relative", "true");
+    expect(
+      ksor(root, "approve", DOC, "--by", "human:kim", "--generated-by", "human:ada").status,
+    ).toBe(0);
+    git(outer, "add", "-A");
+    git(outer, "commit", "-qm", "approved");
+    writeFileSync(path.join(root, DOC), read(root).replace(/^title: .*/m, "title: Another"));
+    expect(ksor(root, "build").stderr.split("\n")[0]).toBe("error: ksor-approval-outdated");
   });
 
   it("says when the approved text is newer than its review, and so does the build", () => {

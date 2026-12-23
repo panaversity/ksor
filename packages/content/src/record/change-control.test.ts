@@ -353,15 +353,15 @@ describe("ksor-approval-outdated (decision 49)", () => {
 });
 
 describe("approveTogether", () => {
-  const refusal = (slug: string, path: string) => ({ slug, path });
+  const approve = (path: string) => ({
+    path,
+    fix: `have it approved: \`ksor approve ${path} --by human:<you>\``,
+  });
+  const other = (path: string) => ({ path, fix: "take `ksor.approval` out of it" });
 
   it("ends several refusals with one command for all of them", () => {
     const said = approveTogether(
-      [
-        refusal("ksor-approval-outdated", "knowledge/a.md"),
-        refusal("ksor-generated-stale", "knowledge/b.md"),
-        refusal("ksor-generated-after-approval", "knowledge/c.md"),
-      ],
+      ["knowledge/a.md", "knowledge/b.md", "knowledge/c.md"].map(approve),
       "npx ksor",
     );
     expect(said).toContain(
@@ -369,14 +369,15 @@ describe("approveTogether", () => {
     );
   });
 
-  it("names a page once, and leaves out one that has another problem as well", () => {
+  it("names a page once, and leaves out one that an approval does not settle", () => {
     const said = approveTogether(
       [
-        refusal("ksor-approver-unauthorised", "knowledge/a.md"),
-        refusal("ksor-approval-outdated", "knowledge/a.md"),
-        refusal("ksor-stable-unapproved", "knowledge/b.md"),
-        refusal("ksor-approval-outdated", "knowledge/c.md"),
-        refusal("ksor-link-dead", "knowledge/c.md"),
+        approve("knowledge/a.md"),
+        approve("knowledge/a.md"),
+        approve("knowledge/b.md"),
+        approve("knowledge/c.md"),
+        other("knowledge/c.md"),
+        other("knowledge/a-draft.md"),
       ],
       "ksor",
     );
@@ -384,7 +385,7 @@ describe("approveTogether", () => {
   });
 
   it("says nothing for one page: its own refusal has the command", () => {
-    expect(approveTogether([refusal("ksor-approval-outdated", "knowledge/a.md")], "ksor")).toBe("");
+    expect(approveTogether([approve("knowledge/a.md")], "ksor")).toBe("");
     expect(approveTogether([], "ksor")).toBe("");
   });
 });

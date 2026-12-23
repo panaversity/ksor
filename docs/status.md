@@ -476,7 +476,8 @@ A version whose text was read already is not read again, so the check costs less
 before: `ksor build` on a copy of a 724-page book with 5,724 commits took 38 to 47 seconds before
 and 27 to 33 after, on the same shared machine, and no page was refused.
 
-Not covered: the summary, flashcards, quiz, slides and pictures beside a page, the dates
+Not covered: a page while it is `deprecated` (still on the website), the summary,
+flashcards, quiz, slides and pictures beside a page, the dates
 it is valid between, and what else changed in the step that moved a page.
 
 ### Upgrading an older project, and smaller faults (after 0.0.78)

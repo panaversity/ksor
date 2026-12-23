@@ -132,7 +132,7 @@ than the commit that holds it counts from that commit, so an approval given
 today can follow one dated in the future; the same instant is still the same
 act, and a text is cleared this way only when its approval is newer too. A page yields one refusal: when its text changed too, that is
 `ksor-generated-stale`, and it names the other changes. Neither rule covers
-`ksor.effective_from`, `stale_after`, a companion or a picture. A path
+a page while it is `draft` or `deprecated`, `ksor.effective_from`, `stale_after`, a companion or a picture. A path
 with no committed stable version passes — stable for the first time, or
 renamed, since path is identity (`ksor.moved_from` is not followed into
 history). The check is run beside the checker by the

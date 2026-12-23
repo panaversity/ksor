@@ -38,7 +38,7 @@ import { normalizeText, splitFrontmatter } from "./frontmatter";
 import { git } from "./git-ledger";
 import { parseInstant } from "./instant";
 import type { Concept } from "./profile";
-import type { Refusal, RefusalSlug } from "./refusal";
+import type { Refusal } from "./refusal";
 
 export interface CommittedVersion {
   readonly sha: string;
@@ -97,8 +97,13 @@ export function committedVersions(root: string, paths: readonly string[]): Commi
   // `git-ledger.ts` records. The pathspec is cwd-relative; the names are not.
   const prefix = (git(root, ["rev-parse", "--show-prefix"]) ?? "").trim();
   const log = git(root, [
+    // A setting that cuts names short would leave no page with a history.
+    "-c",
+    "diff.relative=false",
     "log",
     "--full-history",
+    // By descent, not by the clocks of the machines that committed.
+    "--topo-order",
     "-m",
     "--format=%x1e%H %cI",
     "--name-only",
@@ -415,28 +420,21 @@ export function checkStillApproved(
 
 const iso = (ms: number): string => new Date(ms).toISOString().replace(".000Z", "Z");
 
-/** The refusals that a new approval settles, and nothing else has to be done for. */
-const SETTLED_BY_APPROVAL: ReadonlySet<string> = new Set<RefusalSlug>([
-  "ksor-approval-outdated",
-  "ksor-approver-unauthorised",
-  "ksor-generated-after-approval",
-  "ksor-generated-stale",
-  "ksor-stable-unapproved",
-]);
-
 /**
  * One command for every page that only an approval is missing on, or `""` when
- * that is one page or none: a single refusal names its own. A page with another
- * problem is left out, because `ksor approve` writes nothing until all of the
- * pages it is given pass.
+ * that is one page or none: a single refusal names its own. Whether an approval
+ * is the answer is for each refusal's `fix` to say: `ksor approve` makes a draft
+ * `stable`, so a list drawn from the slugs alone published one (2026-12-23). A
+ * page with another problem is left out, because `ksor approve` writes nothing
+ * until all of the pages it is given pass.
  */
 export function approveTogether(
-  refusals: readonly { readonly slug: string; readonly path: string }[],
+  refusals: readonly { readonly path: string; readonly fix: string }[],
   /** How this person types `ksor`. */
   command: string,
 ): string {
   const other = new Set(
-    refusals.filter((r) => !SETTLED_BY_APPROVAL.has(r.slug)).map((r) => r.path),
+    refusals.filter((r) => !r.fix.includes(`ksor approve ${r.path} `)).map((r) => r.path),
   );
   const pages = [...new Set(refusals.map((r) => r.path))].filter((path) => !other.has(path));
   if (pages.length < 2) return "";
