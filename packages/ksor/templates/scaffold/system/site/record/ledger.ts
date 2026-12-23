@@ -455,7 +455,10 @@ export function checkLedgerAgainstTree(ledger: Ledger, tree: TreeShape): Refusal
         slug: "ksor-takedown-readded",
         path,
         why: `entry \`${d.id}\` recorded ${what} as removed, and the ${dir === null ? "path" : "directory"} is back`,
-        fix: `delete the ${it} again, or revoke the entry with \`ksor takedown --actor <who> --revoke ${d.id}\` in a reviewed change`,
+        // The new denial FIRST: a revocation alone serves the text again.
+        fix:
+          `delete the ${it} again. If it belongs here and must stay withdrawn, withdraw it as it stands, \`ksor takedown --actor <who> --reason <why>${dir === null ? "" : " --scope subtree"} ${dir === null ? d.stableId : `knowledge/${dir}`}\`, ` +
+          `and then lift this entry. To publish it again, lift this entry alone, in a reviewed change: \`ksor takedown --actor <who> --revoke ${d.id}\``,
       });
     }
   }

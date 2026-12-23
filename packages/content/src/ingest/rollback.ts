@@ -22,7 +22,7 @@ import { DENIED_CTE } from "../lib/takedown.js";
 import { bodyWithoutNotes, yamlWithoutNotes } from "../record/notes.js";
 import { publishedBlock, withheldKeys } from "../record/private-keys.js";
 import { rollback } from "./generation.js";
-import { contentHash } from "./markdown.js";
+import { contentHash, NO_WORDS } from "./markdown.js";
 
 /** Refused by a rule of this act; `slug` is the first line the CLI prints. */
 export class RollbackRefused extends Error {
@@ -104,8 +104,6 @@ function widens(old: Doc, current: Doc): boolean {
     !current.audience.includes("public") && old.audience.some((a) => !current.audience.includes(a))
   );
 }
-
-const NO_WORDS: ReadonlySet<string> = new Set(["", "\n", "\n\n"].map(contentHash));
 
 export async function planRollback(
   pool: pg.Pool,

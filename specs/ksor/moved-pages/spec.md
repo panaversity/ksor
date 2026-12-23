@@ -68,9 +68,13 @@ folder it was in is as public as the document**.
 
 It compares with the last committed `build.lock.json` and names every address
 that was published and is not there now, unless a document claims it. Where the
-text is the same, it names the new address and the line to add. It also says
-when text that was withdrawn is published again at another address. A notice,
-never a refusal.
+text is the same, it names the new address and the line to add. A notice, never
+a refusal.
+
+It also says when a withdrawn page is gone from its address and its text is
+published at another one, or something is published at an address it had before.
+The page's last committed version says what both were, so this holds on every
+build and when the frontmatter differs, as it does after a move is taken back.
 
 ## 5. Withdrawing, and going back
 
@@ -81,6 +85,19 @@ never a refusal.
   than the move. The verb then names that page, where it is, and the two ways to
   go on, because `ksor build` refuses the record until one of them is taken
   (`ksor-moved-from-denied`).
+- Where nothing declares the move, the verb knows a page by its text. After a
+  denial it looks at what is being served, and only says that no agent is served
+  the text when that is so. Otherwise it names the address
+  (`ksor-takedown-still-served`) and a command that works from this checkout:
+  with `--already-removed` when the page has left the address here, after
+  `git pull` when the page is newer than the checkout.
+- The verb says, with the command to run, when its own entry will stop the next
+  `ksor build`: a file recorded as removed that is still there, a lift that
+  leaves an older entry on an old address, and an entry written in a checkout
+  that is older than the page.
+- A page moved twice whose line names only the first address is still one page:
+  the published one that claims the same address is withdrawn with it, unless the
+  record still has a document there.
 - Withdrawing the page where it is now withdraws its old addresses too, as rows
   under the same ledger entry, because an older version still being served, or
   brought back, holds the page under its old one. Revoking the entry lifts all of
@@ -101,7 +118,8 @@ never a refusal.
   section 1.
 - `packages/ksor/src/scaffold-e2e.integration.test.ts`: section 3 in a real
   export under a sub-path, in a browser.
-- `packages/ksor/src/build/vanished-notice.test.ts` and
+- `packages/ksor/src/build/vanished-notice.test.ts`,
+  `packages/content/src/withdrawn-text.integration.test.ts` and
   `build.integration.test.ts`: section 4.
 
 ## 7. What this is not

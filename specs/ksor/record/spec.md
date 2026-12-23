@@ -616,7 +616,9 @@ scope-blind throughout (`governance-gate.ts` excludes `expected = 'removed'`
 from its orphan check), so the two surfaces disagreed about which records are
 publishable — decision 19's forbidden state, inverted. The dangling refusal
 names `--removed` as the exit at both scopes; only the `readded` one names
-`--revoke`, because only there was the hold actually lifted.
+`--revoke`, because only there was the hold actually lifted. It names a new
+denial of the path before that, for a text that must stay withdrawn where it is:
+the revocation alone would serve it.
 
 It also refuses a `subtree` entry naming the record ROOT, `knowledge/#section`:
 only the site can carry that out — `denies()` reads the empty prefix as

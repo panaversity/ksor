@@ -7,9 +7,11 @@
 
 import { describe, expect, it } from "vitest";
 
+import type { Denial, TreeShape } from "./record/ledger.js";
 import { parsePolicy, type Policy } from "./record/policy.js";
 import {
   authorizeActor,
+  buildAhead,
   checkActorNamed,
   checkMovedTarget,
   decideExpected,
@@ -432,5 +434,55 @@ describe("a denial of an address its page has left", () => {
     const left = deny("knowledge/policies/refunds");
     expect(!left.ok && left.refusal.slug).toBe("ksor-takedown-moved");
     expect(deny("knowledge/policies/gone")).toMatchObject({ ok: true, expected: "removed" });
+  });
+});
+
+describe("buildAhead — an act names the build refusal it causes, and the way out", () => {
+  const tree: TreeShape = {
+    documentIds: new Set(["money/refunds", "policies/fees"]),
+    dirs: new Set(["money", "policies"]),
+  };
+  const denial = (stableId: string, over: Partial<Denial> = {}): Denial => ({
+    kind: "denial",
+    id: "e1",
+    by: "human:ciso",
+    at: "2026-12-01T09:00:00Z",
+    reason: null,
+    stableId,
+    scope: "node",
+    expected: "present",
+    ...over,
+  });
+  const none = { standing: [], tree, moves: new Map<string, string[]>(), older: false };
+
+  it("a removal recorded while the file or the folder is there", () => {
+    const say = (target: Denial): string[] => buildAhead({ ...none, kind: "removed", target });
+    expect(say(denial("knowledge/money/refunds"))[0]).toContain("ksor-takedown-readded");
+    expect(say(denial("knowledge/money#section", { scope: "subtree" }))).toHaveLength(1);
+    expect(say(denial("knowledge/policies/refunds"))).toEqual([]);
+  });
+
+  it("a lift that leaves an older entry on an address the page had", () => {
+    const moves = new Map([["money/refunds", ["policies/refunds", "older/refunds"]]]);
+    const target = denial("knowledge/money/refunds", { id: "e2" });
+    const standing = [denial("knowledge/policies/refunds")];
+    const lift = { ...none, kind: "revoke", target, moves } as const;
+    expect(buildAhead({ ...lift, standing })).toEqual([
+      expect.stringContaining("ksor takedown --actor <who> --revoke e1"),
+    ]);
+    expect(buildAhead(lift), "nothing else holds it").toEqual([]);
+    const withdrawn = [...standing, denial("knowledge/money#section", { scope: "subtree" })];
+    expect(buildAhead({ ...lift, standing: withdrawn }), "still withdrawn itself").toEqual([]);
+  });
+
+  it("a denial written in a checkout older than the page", () => {
+    const target = denial("knowledge/policies/refunds");
+    const deny = { ...none, kind: "deny", target } as const;
+    expect(buildAhead(deny)).toEqual([]);
+    expect(buildAhead({ ...deny, older: true })[0]).toContain("--removed e1");
+    const gone = denial("knowledge/money/refunds", { expected: "removed" });
+    expect(buildAhead({ ...deny, target: gone, older: true })[0]).toContain(
+      "ksor-takedown-readded",
+    );
   });
 });

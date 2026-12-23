@@ -30,6 +30,7 @@ import { denies, inForce } from "../record/ledger.js";
 import type { Denial, Ledger } from "../record/ledger.js";
 import { conceptIdOf } from "../record/profile.js";
 import type { IngestRefusal } from "./lock-gate.js";
+import { remedyText, type Remedy } from "./still-served.js";
 
 export interface DenialState {
   readonly stableId: string;
@@ -259,12 +260,15 @@ export function unmergedForGeneration(
 }
 
 /** What to say, as loudly as the act itself, about {@link leftElsewhere}. */
-export function elsewhereLines(elsewhere: readonly Elsewhere[]): string[] {
+export function elsewhereLines(
+  elsewhere: readonly Elsewhere[],
+  remedy: (id: string) => Remedy,
+): string[] {
   return elsewhere.map(
     ({ old, id }) =>
       `ksor-takedown-moved: the document that was at ${old} is NOT withdrawn: it is at ${id} now\n` +
       "  why: it left that address before this, and an entry withdraws only what is there\n" +
-      `  fix: withdraw it too: ksor takedown --actor <who> --reason <why> ${id}\n` +
+      `  fix: withdraw it too: ${remedyText(remedy(id))}\n` +
       `       or, if it is to stay, remove that address from its \`ksor.moved_from\`. Until you do one of the\n` +
       "       two, `ksor build` refuses the record (`ksor-moved-from-denied`), and the website does not change",
   );
@@ -307,6 +311,8 @@ export async function applyLedger(
   ledger: Ledger,
   /** From the record's files (`movesIn`); what is already published is added here. */
   recordMoves: Moves,
+  /** The documents of the record, to tell a page moved twice from two pages. */
+  documents: ReadonlySet<string> | null = null,
 ): Promise<LedgerApplyReport> {
   const ids = new Set(ledger.ids);
   const before = await client.query<DenylistRow>(
@@ -332,9 +338,16 @@ export async function applyLedger(
   ).rows;
   const recordAnd = (rows: typeof published): Moves => {
     const moves = new Map(recordMoves);
+    const claimedBy = new Map([...recordMoves].flatMap(([id, all]) => all.map((old) => [old, id])));
+    const add = (id: string, old: string): unknown =>
+      moves.set(id, [...new Set([...(moves.get(id) ?? []), old])]);
     for (const row of rows) {
-      const id = conceptIdOf(row.id);
-      moves.set(id, [...new Set([...(moves.get(id) ?? []), conceptIdOf(row.old)])]);
+      const [id, old] = [conceptIdOf(row.id), conceptIdOf(row.old)];
+      add(id, old);
+      // Moved again, and the line still names only the first address: the page
+      // published at `id` is the one the record has somewhere else now.
+      const now = claimedBy.get(old);
+      if (now !== undefined && now !== id && documents?.has(id) === false) add(now, id);
     }
     return moves;
   };

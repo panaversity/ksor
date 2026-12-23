@@ -17,6 +17,7 @@ import {
   denies,
   RECORD_ROOT_DENIAL,
   targetPresent,
+  type Denial,
   type Expected,
   type Scope,
   type TreeShape,
@@ -338,6 +339,58 @@ export function checkMovedTarget(
     why: `nothing is at \`${target.stableId}\` any more: ${node ? "the document" : `${now.length} document(s)`} moved to ${now.map((id) => `\`${id}\``).join(", ")}, so this would withdraw nothing`,
     fix: `withdraw ${node || now.length === 1 ? "it" : "each"} where it is now, which covers the old address too: ${now.map((id) => `ksor takedown --actor <who> --reason <why> ${id}`).join("\n       ")}`,
   };
+}
+
+export interface BuildAhead {
+  readonly kind: "deny" | "revoke" | "removed";
+  /** The denial written, lifted or amended. */
+  readonly target: Denial;
+  /** Every denial in force once this act is recorded. */
+  readonly standing: readonly Denial[];
+  readonly tree: TreeShape;
+  readonly moves: ReadonlyMap<string, readonly string[]>;
+  /** The published page is one this checkout has never had. */
+  readonly older: boolean;
+}
+
+/**
+ * The refusals of the next `ksor build` that THIS act causes, each with the
+ * command that settles it. The build names them too, but later, and often to
+ * somebody else.
+ */
+export function buildAhead(act: BuildAhead): string[] {
+  const { kind, target, standing, tree, moves, older } = act;
+  const at = target.stableId;
+  if (kind === "removed") {
+    if (!targetPresent(target, tree)) return [];
+    return [
+      `${at} is still in this checkout: delete it in the same change, or \`ksor build\` refuses the record (\`ksor-takedown-readded\`)`,
+    ];
+  }
+  if (kind === "revoke") {
+    const holding = [...moves].flatMap(([id, addresses]) =>
+      denies([target], id) && !denies(standing, id)
+        ? addresses.flatMap((old) => {
+            const d = standing.find((s) => denies([s], old));
+            return d === undefined ? [] : [{ id, old, entry: d.id }];
+          })
+        : [],
+    );
+    return holding.map(
+      ({ id, old, entry }) =>
+        `\`ksor build\` refuses the record (\`ksor-moved-from-denied\`) while \`${entry}\` withdraws ${BUNDLE}${old}, an address ${BUNDLE}${id} had before. Lift it too: ksor takedown --actor <who> --revoke ${entry}`,
+    );
+  }
+  if (!older) return [];
+  if (target.expected === "removed") {
+    return [
+      `if ${at} is only newer than this checkout, \`ksor build\` refuses this entry after \`git pull\` (\`ksor-takedown-readded\`), and says how to put it right`,
+    ];
+  }
+  if (target.scope === "subtree") return [];
+  return [
+    `if nothing is at ${at} after \`git pull\`, \`ksor build\` asks for that to be recorded: ksor takedown --actor <who> --removed ${target.id}`,
+  ];
 }
 
 export type ExpectedDecision =

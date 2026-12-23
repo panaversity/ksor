@@ -601,6 +601,16 @@ the old one to withdraw. Withdrawing a **folder** does not reach a document that
 had left it. The command names each one, and `ksor build` refuses the record
 until you withdraw it too or remove the old address from it.
 
+**Read what the command prints: it does not always say that the text is gone.**
+What agents are served was published from another version of the files than the
+one you are in. When a page was moved in between and nothing records the move,
+the text can still be served at its other address. The command then says
+`ksor-takedown-still-served`, with that address and the command that withdraws it
+there. In a checkout that is older than the page it asks you to run `git pull`
+first. It also says when your entry will stop the next `ksor build`, and what to
+run then. And `ksor build` says when a withdrawn text is published again at
+another address, for example after the move was taken back.
+
 `--actor` is required, and there is no default. A name taken from the
 environment reads like a person and is whatever the shell happened to be
 (`runner` under CI, `root` in a container) — worse than no name at all in the

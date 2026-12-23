@@ -252,7 +252,7 @@ export async function assertGovernanceServable(
         "cannot tell a rename from a deletion:\n" +
         "    ksor takedown --actor <who> --removed <ledger id>\n" +
         "    ksor takedown --actor <who> --reason <why> <the new stable_id>\n" +
-        "  (ksor takedown --list shows what is recorded)",
+        "  (ksor takedown --ledger shows each entry with its id)",
       state.orphaned,
     );
   }

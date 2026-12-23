@@ -188,3 +188,4 @@ export { buildManifestFromRecord, BUNDLE } from "./ingest/adapters/plain-tree.js
 export { manifestToJson, type Manifest, type ManifestNode } from "./ingest/manifest.js";
 export { governanceOf, sectionGovernance, type NodeGovernance } from "./ingest/governance.js";
 export { applyLedger, foldLedger, unmergedLines } from "./ingest/ledger-apply.js";
+export { withdrawnElsewhere, withdrawnLines, type WithdrawnText } from "./withdrawn-text.js";
