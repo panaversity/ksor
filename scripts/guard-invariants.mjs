@@ -368,7 +368,7 @@ if (!isSymlinkTo(path.join(repoRoot, "CLAUDE.md"), "AGENTS.md")) {
           5,
           `${pkg.name} depends on "${dep}" at runtime, which its allowlist does not permit`,
           "every runtime dependency ships to every adopter; each one needs an ADR-level reason",
-          `record the decision in AGENTS.md → Decisions, then add "${dep}" to ${pkg.name}'s set in this guard`,
+          `record the decision in docs/decisions.md with its line in AGENTS.md, then add "${dep}" to ${pkg.name}'s set in this guard`,
         );
       }
     }
@@ -678,9 +678,52 @@ if (!isSymlinkTo(path.join(repoRoot, "CLAUDE.md"), "AGENTS.md")) {
   }
 }
 
+// Rule 13 — every decision recorded in docs/decisions.md has exactly one line
+// in AGENTS.md, and the other way round, in number order. AGENTS.md is read at
+// the start of every session and the record is read on demand, so a decision
+// missing from the first is one no agent knows it is breaking.
+{
+  const numbersIn = (rel, pattern) => {
+    const file = path.join(repoRoot, rel);
+    if (!existsSync(file)) return [];
+    return [...readFileSync(file, "utf8").matchAll(pattern)].map((m) => Number(m[1]));
+  };
+  const RECORD = "docs/decisions.md";
+  const headings = numbersIn(RECORD, /^## (\d+)\. /gm);
+  const lines = numbersIn("AGENTS.md", /^- \*\*(\d+)\.\*\* /gm);
+
+  const WHY =
+    "an agent loads AGENTS.md and not the record, so a decision without its line is broken unknowingly, and a line without its entry is a rule nobody can look up";
+  const FIX = `write the decision in ${RECORD} as "## <number>. <title>" and the rule it sets in AGENTS.md → Decisions as "- **<number>.** <rule>"`;
+
+  const times = (list, n) => list.filter((x) => x === n).length;
+  for (const n of new Set([...headings, ...lines])) {
+    const [recorded, listed] = [times(headings, n), times(lines, n)];
+    if (recorded === 1 && listed === 1) continue;
+    violate(
+      13,
+      `decision ${n} has ${recorded} heading(s) in ${RECORD} and ${listed} line(s) in AGENTS.md`,
+      WHY,
+      FIX,
+    );
+  }
+  for (const [rel, list] of [
+    [RECORD, headings],
+    ["AGENTS.md", lines],
+  ]) {
+    if (list.every((n, i) => i === 0 || n >= list[i - 1])) continue;
+    violate(
+      13,
+      `${rel} lists the decisions out of order: ${list.join(", ")}`,
+      "both files are read by number, and a reader who passes the place stops looking",
+      "put the entries in ascending order",
+    );
+  }
+}
+
 if (violations.length > 0) {
   console.error(`guard: ${violations.length} invariant violation(s):\n`);
   for (const v of violations) console.error(`  ${v}\n`);
   process.exit(1);
 }
-console.log("guard: ok (12 rules)");
+console.log("guard: ok (13 rules)");

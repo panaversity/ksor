@@ -137,6 +137,63 @@ describe("guard-invariants — rule 12 evaluates the suite's own literal", () =>
   });
 });
 
+/** The decision record and its one-line index in the harness, with these numbers. */
+function decisions(at: string, headings: number[], lines: number[]): void {
+  const root = path.join(path.dirname(at), "..");
+  mkdirSync(path.join(root, "docs"), { recursive: true });
+  writeFileSync(
+    path.join(root, "docs", "decisions.md"),
+    headings.map((n) => `## ${n}. A title\n\nWhat was decided.\n`).join("\n"),
+  );
+  writeFileSync(
+    path.join(root, "AGENTS.md"),
+    `# Agents\n\n## Decisions\n\n${lines.map((n) => `- **${n}.** What holds.\n`).join("")}`,
+  );
+}
+
+describe("guard-invariants — rule 13 keeps AGENTS.md in step with docs/decisions.md", () => {
+  it("accepts one line per recorded decision, in the same order", () => {
+    const at = harness();
+    decisions(at, [1, 2, 10], [1, 2, 10]);
+    const result = runGuard(at);
+    expect(result.stderr, result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    {
+      name: "a recorded decision with no line",
+      headings: [1, 2],
+      lines: [1],
+      says: "decision 2 has 1 heading(s) in docs/decisions.md and 0 line(s) in AGENTS.md",
+    },
+    {
+      name: "a line with no recorded decision",
+      headings: [1],
+      lines: [1, 2],
+      says: "decision 2 has 0 heading(s) in docs/decisions.md and 1 line(s) in AGENTS.md",
+    },
+    {
+      name: "a number used twice",
+      headings: [1, 2, 2],
+      lines: [1, 2],
+      says: "decision 2 has 2 heading(s) in docs/decisions.md and 1 line(s) in AGENTS.md",
+    },
+    {
+      name: "lines out of order",
+      headings: [1, 2, 3],
+      lines: [1, 3, 2],
+      says: "AGENTS.md lists the decisions out of order: 1, 3, 2",
+    },
+  ])("refuses $name", ({ headings, lines, says }) => {
+    const at = harness();
+    decisions(at, headings, lines);
+    const result = runGuard(at);
+    expect(result.stderr, result.stderr).toContain(says);
+    expect(result.status).toBe(1);
+  });
+});
+
 describe("guard-invariants — rule 2 symlink comparison", () => {
   it("accepts a symlink whose stored target uses backslashes", () => {
     const at = harness();
