@@ -139,15 +139,13 @@ function isDriverError(error: unknown): boolean {
 }
 
 /**
- * Why a read failed, for the person running the server: the code, and words of
- * ours for the two that look like an outage and are not. The driver's own
- * message is never written — Postgres quotes a query's values, a login and a
- * database name in it, and a log is read by people the record is not for.
+ * Why a read failed, for the person running the server: the code, and nothing
+ * the driver wrote. Postgres quotes a query's values, a login and a database
+ * name in its messages, and a log is read by people the record is not for.
  */
 function readFailure(error: unknown): string {
   const code = (error as { code?: unknown }).code;
   if (code === "57014") return "57014 — a statement ran past its time limit";
-  if (code === "42602") return "42602 — the database does not know a setting ksor binds";
   if (code !== undefined) return String(code);
   return error instanceof Error && error.constructor !== Error
     ? error.constructor.name

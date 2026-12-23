@@ -62,8 +62,9 @@ exactly at **333 chars** for a document with a verification, an approval and a
 `generated` stamp, **150** where a level-0 record has none. Re-measured
 2026-12-21 on the `governance-surface.db.test.ts` fixture after `generated`
 joined the block (it was 262 and 133); the first figure moves with the length of
-the actor names and timestamps a document carries. The replies were NOT
-re-measured against that record:
+the actor names and timestamps a document carries. Naming each document by its
+full id added about **95 chars** a hit on 2026-12-23, on a 723-document record
+with long paths. The replies were NOT re-measured against that record:
 
 |                                | ~chars | ~tokens |          |
 | ------------------------------ | ------ | ------- | -------- |

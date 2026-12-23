@@ -77,8 +77,7 @@ describe.runIf(adminDsn !== "")("what a failed read tells the operator", () => {
       await c.query("SELECT '[1]'::vector");
       await c.query("SELECT set_config('hnsw.not_a_setting', 'on', true)");
     });
-    expect(logged.join("\n")).toContain("42602");
-    expect(logged.join("\n")).toContain("does not know a setting");
+    expect(logged).toEqual(["database read failed: 42602"]);
   });
 
   it("a message that quotes a query's value is withheld, and its code is not", async () => {
