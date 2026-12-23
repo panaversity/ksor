@@ -40,7 +40,8 @@ older ksor refuses the key, because the `ksor:` block is closed.
 `ksor ingest` stores each old id with the document's id (`slug_aliases`, no
 schema change). `read` tries the id it was given, then the full old id, then the
 leaf name as before, so a document that exists is never replaced by an old
-address, and part of an old address does not count as one.
+address, and part of an old address does not count as one. `outline` finds its
+`node` the same way.
 
 The document found that way passes every check any read passes, in the version
 being served: withdrawn, audience, status, dates, trust. The denylist is asked
