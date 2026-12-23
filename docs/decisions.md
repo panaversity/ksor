@@ -220,6 +220,9 @@ server says so when it stops. `.gitignore` gains `.dev.vars*`, `.wrangler/`
 and `next-env.d.ts`, which the scaffold no longer carries because each build
 writes it again._
 
+_Revision 2026-12-23: "exactly ONE extension" above is wrong. There are two,
+footnotes and tables; decision 27 has the revision._
+
 ## 9. Site shell: one in core — Next.js + Fumadocs + shadcn
 
 **Site shell: one in core — Next.js + Fumadocs + shadcn** (owner,
@@ -1281,6 +1284,14 @@ extension because it is the only one that DEGRADES: a footnote read by a
 pure CommonMark renderer is still readable text, where a directive is
 literal colons. This revises decision 8's "CommonMark only" and settles
 nothing about the directive grammar, which remains unratified.
+
+_Revision 2026-12-23: there are two extensions, not one. Tables are GFM too,
+and `packages/ksor/docs/writing.md` has documented them while this entry said
+footnotes were the only one. They pass the same test footnotes did: a plain
+reader shows readable text. Callouts, maths, diagrams, tabs and embeds are not
+extensions. Each is written in ordinary CommonMark (a blockquote, a fence, a
+code span, a link title) that the site draws in its own way. The directive
+grammar stays unratified._
 
 **What it cost, recorded rather than argued away.** Day one publishes
 nothing until a human approves — one conversational turn, and the claim

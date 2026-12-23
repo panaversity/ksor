@@ -140,8 +140,8 @@ _unverified_ (a deliberate divergence from KSP 4.2.2.3; plan §2.13).
 scope descriptor; `ksor-source-unresourced`), `id`, `title`; per-claim
 citation is a GFM footnote **reference and definition** whose label is a
 `sources[].id` — the checker inspects both, and an unmatched label in either
-is `ksor-footnote-unkeyed` (footnotes are the one extension to CommonMark;
-they degrade to readable text); `verified` is a list of `{by, at}` and a bare
+is `ksor-footnote-unkeyed` (footnotes and tables are the two extensions to
+CommonMark; both degrade to readable text); `verified` is a list of `{by, at}` and a bare
 mapping is accepted as a one-element list (OKF §5.2 MUST). `order` is a FINITE
 number (`ksor-frontmatter-invalid`): YAML's core schema resolves `.inf`,
 `-.inf`, `.nan` and an overflowing `1e400` to real numbers, and a position
