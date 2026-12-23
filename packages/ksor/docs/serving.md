@@ -167,8 +167,10 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
    ```
 
    It ends with a `retrieval:` block for THIS corpus in THIS embedding space,
-   ready to paste into instance.md's frontmatter exactly as printed. Paste it
-   and restart. A container or a Worker carries its own copy of `instance.md`, so
+   ready to paste into instance.md's frontmatter exactly as printed. If the first
+   line says `NO usable floor`, do not:
+   [what to do then](./ingesting.md#turning-the-abstention-gate-on). Otherwise paste
+   it and restart. A container or a Worker carries its own copy of `instance.md`, so
    build and deploy that one again:
 
    ```yaml

@@ -53,7 +53,8 @@ Do these in order. **A website alone needs only steps 1, 2 and 6.**
    ```
 
 5. **Measure when it should say "I don't know".** Paste the block this prints into
-   `instance.md` and commit. **Do it before step 7**: the agent server carries its
+   `instance.md` and commit, unless its first line says `NO usable floor`: that block
+   makes the server refuse every question. **Do it before step 7**: the agent server carries its
    own copy of `instance.md`. More:
    [the abstention gate](./ingesting.md#turning-the-abstention-gate-on).
 

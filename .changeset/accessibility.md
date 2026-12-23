@@ -13,6 +13,6 @@
 
 Still open: the white labels on the Claude Code and OpenCode tabs are too faint for those colours. The check is a program and a keyboard in one browser; nobody has yet tried the site with a screen reader.
 
-A new project has all of this. An existing one gets it from `ksor migrate --write-site`.
+A new project has all of this. An existing one gets it from `ksor migrate --write-site --write`.
 
 **If you restyled the flashcards, the line under a document's title (status, trust, Export) or the slide deck, expect conflict markers there**: `flashcards.tsx`, `governance.tsx` and `deck-viewer.tsx` changed the most. **If you gave a tool its own tab colour** in `app/global.css`, add a `--ksor-tool-ink` beside it, the colour of the label on it.

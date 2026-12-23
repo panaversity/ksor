@@ -10,4 +10,4 @@
 
 **The build names any file over 20 MB**, because some hosts refuse one. `docs/deploying.md` says what to do about it.
 
-What to do: run `ksor migrate --write-site` as for any update, then build. **If you changed `components/search-dialog.tsx`, merge that file before you deploy**: the old search box cannot read the new files, and would find nothing.
+What to do: run `ksor migrate --write-site --write` as for any update, then build. **If you changed `components/search-dialog.tsx`, settle that file before you deploy**: the old search box cannot read the new files, and would find nothing.
