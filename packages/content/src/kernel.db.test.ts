@@ -608,6 +608,16 @@ describe.runIf(adminDsn !== "")("kernel db acceptance", () => {
       const err = await assertSchemaCompatible(emptyPool).catch((e: unknown) => e);
       expect(err, "unapplied schema must refuse").toBeInstanceOf(SchemaVersionError);
       expect((err as Error).message).toMatch(/never applied/);
+      // A missing DATABASE is another fault with another fix, and its name
+      // stays out of a text a caller of the door can read.
+      const nowhere = new URL(adminDsn);
+      nowhere.pathname = `/${emptyName}_nosuch`;
+      const missingPool = contentPool(nowhere.toString(), 1);
+      const missing = await assertSchemaCompatible(missingPool).catch((e: unknown) => e);
+      await missingPool.end();
+      expect(missing).toBeInstanceOf(SchemaVersionError);
+      expect((missing as Error).message).toMatch(/does not exist on that server/);
+      expect((missing as Error).message).not.toContain(emptyName);
     } finally {
       await emptyPool.end();
       await admin.query(`DROP DATABASE IF EXISTS ${emptyName} WITH (FORCE)`).catch(() => undefined);

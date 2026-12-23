@@ -18,6 +18,8 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import pg from "pg";
 
+import { connectionProblem, dsnProblem } from "@panaversity/ksor-postgres";
+
 import { contentPool, ContentStoreError, INGEST_ROLE, runAuditRead, runIngest } from "./db.js";
 import { assertGovernanceServable } from "./governance-gate.js";
 import { flip } from "./ingest/generation.js";
@@ -75,6 +77,7 @@ import {
   providerKeyEnv,
 } from "./lib/providers/registry.js";
 import { ProviderKeyRejectedError, type EmbeddingProvider } from "./lib/embedding.js";
+import { howToSet, provisionStep } from "./lib/next-command.js";
 import { ManifestError } from "./ingest/manifest.js";
 import { buildGeneration, flipRefusal, RecordRefused, type BuildReport } from "./ingest/build.js";
 import { checkEmbeddingSpace } from "./lib/space.js";
@@ -282,9 +285,14 @@ function resolveDsn(instance: ContentInstance): string | number {
   if (dsn === "") {
     return fail(
       ENVIRONMENT,
-      `${instance.dsnEnv} is unset (named by instance.md)\n` +
-        `  fix: export ${instance.dsnEnv}='postgresql://...' and rerun`,
+      `error: ksor-dsn-missing\n` +
+        `${instance.dsnEnv} is unset (named by instance.md)\n` +
+        `  fix: ${howToSet(instance.dsnEnv, "postgresql://...")}`,
     );
+  }
+  const problem = dsnProblem(dsn);
+  if (problem !== null) {
+    return fail(ENVIRONMENT, `error: ksor-dsn-invalid\n${instance.dsnEnv}: ${problem}`);
   }
   return dsn;
 }
@@ -308,10 +316,7 @@ function composeProvider(instance: ContentInstance): EmbeddingProvider | number 
     // not a name: this printed the sentence alone while every exit-1 refusal
     // opened with `error: <slug>` (product principle 4; found live, 2026-09-02).
     if (exc instanceof MissingProviderKeyError) {
-      return fail(
-        ENVIRONMENT,
-        `error: ${exc.slug}\n${exc.message}\n  fix: export ${exc.keyEnv ?? "the key"}=... and rerun`,
-      );
+      return fail(ENVIRONMENT, `error: ${exc.slug}\n${exc.message}`);
     }
     return refuse(
       "ksor-instance-format",
@@ -493,9 +498,8 @@ type SchemaState = { kind: "uninitialized" } | { kind: "applied"; version: strin
 
 /**
  * What version this database carries — distinguishing "never initialized" from
- * "cannot be read". Only the two SQLSTATEs that mean *reachable but
- * uninitialized* (42P01 no such table, 3D000 no such database) count as
- * uninitialized; everything else propagates, so a connection failure or a
+ * "cannot be read". Only 42P01 (no such table) means *reachable but
+ * uninitialized*; everything else propagates, so a connection failure or a
  * permission problem can never be mistaken for an empty database and answered
  * by re-applying DDL over live rows.
  */
@@ -519,7 +523,7 @@ async function readSchemaState(pool: pg.Pool): Promise<SchemaState> {
     return { kind: "applied", version };
   } catch (error) {
     const code = (error as { code?: unknown }).code;
-    if (code === "42P01" || code === "3D000") return { kind: "uninitialized" };
+    if (code === "42P01") return { kind: "uninitialized" };
     throw error;
   }
 }
@@ -1508,7 +1512,23 @@ export async function runContentCli(argv: readonly string[]): Promise<number> {
         "ksor-schema-missing",
         `${exc instanceof Error ? exc.message : String(exc)}\n` +
           "  why: this database does not have ksor's tables, so there is nowhere to publish to\n" +
-          "  fix: run the scaffold's `provision` script against it once — `ksor schema --apply`, then `ksor grant`",
+          `  fix: run \`${provisionStep()}\` against it once`,
+      );
+    }
+    if ((exc as { code?: unknown } | null)?.code === "3D000") {
+      return refuse(
+        "ksor-database-missing",
+        `${exc instanceof Error ? exc.message : String(exc)}\n` +
+          "  fix: create it on that server, or correct the name at the end of the connection string;\n" +
+          `       then run \`${provisionStep()}\` once`,
+      );
+    }
+    const unreached = connectionProblem(exc);
+    if (unreached !== null) {
+      return fail(
+        ENVIRONMENT,
+        `error: ksor-database-unreachable\n${unreached.said}` +
+          (unreached.fix === null ? "" : `\n  fix: ${unreached.fix}`),
       );
     }
     const code = classifyFailure(exc);

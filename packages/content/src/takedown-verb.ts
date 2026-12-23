@@ -11,6 +11,7 @@
  * writes the row, and is the same code ingest runs.
  */
 
+import { howToSet } from "./lib/next-command.js";
 import { isIndividualActor } from "./record/actor.js";
 import {
   RECORD_ROOT_DENIAL,
@@ -285,7 +286,7 @@ export function decideRowStep(opts: {
       refusal: {
         slug: "ksor-takedown-dsn-missing",
         why: `instance.md declares a database (named by database.dsn_env) and ${opts.dsnEnv} is unset — the door would keep serving this document until someone remembered to apply the entry`,
-        fix: `export ${opts.dsnEnv}='postgresql://...' and rerun, or pass --file-only to record the entry now and \`ksor takedown --apply\` where the database is reachable`,
+        fix: `${howToSet(opts.dsnEnv, "postgresql://...")}, or pass --file-only to record the entry now and \`ksor takedown --apply\` where the database is reachable`,
       },
     };
   }

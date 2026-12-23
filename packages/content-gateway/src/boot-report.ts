@@ -63,30 +63,12 @@ export function bootHeader(corpusId: string): string {
  */
 export function generationPosture(
   published: PublishedGeneration | null,
-  /** The publish step, spelled for the manager that ran this process — `refreshCommand`. */
+  /** The publish step, spelled for the manager that ran this process — `projectScript`. */
   refresh: string,
 ): string {
   if (published === null) return `NONE — nothing published; run ${refresh}`;
   const { generation, nodes, sourceCommit } = published;
   return `${generation} · ${nodes} ${nodes === 1 ? "node" : "nodes"} · source ${sourceCommit}`;
-}
-
-/**
- * The publish step, in the words of the manager that spawned this process.
- *
- * `npm_config_user_agent` is the same signal `ksor init` reads to emit the
- * adopter's scaffold (#28): every manager sets it for the scripts it runs, so
- * `npm run serve` is told `npm run refresh` rather than a pnpm spelling its
- * scaffold does not carry. No manager in the loop — `ksor serve` typed
- * directly, a container entrypoint — names the VERB, which is the name every
- * runbook here uses for the individual step (AGENTS.md → Vocabulary).
- */
-export function refreshCommand(userAgent: string | undefined): string {
-  const head = (userAgent ?? "").split("/")[0]?.trim();
-  if (head === "pnpm") return "pnpm refresh";
-  if (head === "npm") return "npm run refresh";
-  if (head === "bun") return "bun run refresh";
-  return "ksor ingest --flip";
 }
 
 /**
@@ -104,8 +86,8 @@ export function refreshCommand(userAgent: string | undefined): string {
  * comes back, which is the correct failure direction.
  */
 export const SDK_RESPONSE_MODE_WARNING: string =
-  "responseMode: 'json' drops mid-call notifications. subscriptions/listen streams are always " +
-  "served over SSE regardless; other notifications emitted before a result are dropped.";
+  "responseMode: 'json' drops mid-call notifications. subscriptions/listen and events/stream " +
+  "are always streamed regardless; other notifications emitted before a result are dropped.";
 
 export function withoutSdkResponseModeWarning<T>(body: () => T): T {
   const warn = console.warn;
@@ -149,13 +131,14 @@ export function withoutSdkResponseModeWarning<T>(body: () => T): T {
  * that would make it an accident, and accidents fail closed here.
  */
 export function authPosture(
-  mode: "public" | "disabled",
-  host: string,
-  publicUnauthenticated: boolean,
+  auth:
+    | { readonly mode: "public" }
+    | { readonly mode: "disabled"; readonly publicAllowed: boolean },
+  bind: { readonly host: string; readonly loopback: boolean },
   /** What this door will serve — `ctx.viewer`'s ask, not the fail-closed placeholder. */
   viewer: readonly string[],
 ): string {
-  if (mode !== "disabled") {
+  if (auth.mode === "public") {
     return "bearer tokens, verified against the record's authorization server";
   }
   // The escape hatch inverts the sentence, so the sentence has to know about it.
@@ -163,21 +146,27 @@ export function authPosture(
   // was — so the one configuration that serves the entire record to anyone who
   // can reach the port printed the reassurance meant for a loopback dev run.
   // The moment an operator most needs a loud line was the moment it lied.
-  if (publicUnauthenticated) {
+  if (auth.publicAllowed && !bind.loopback) {
     const restricted = viewer.filter((tier) => tier !== "public");
     if (restricted.length > 0) {
       return (
-        `UNAUTHENTICATED and bound to ${host} — KSOR_AUTH=disabled-public with ` +
+        `UNAUTHENTICATED and bound to ${bind.host} — KSOR_AUTH=disabled-public with ` +
         `KSOR_AUDIENCE=${viewer.join(",")}, so the RESTRICTED half of this record ` +
         `(${restricted.join(", ")}) is served to anyone who can reach this port`
       );
     }
     return (
-      `UNAUTHENTICATED and bound to ${host} — KSOR_AUTH=disabled-public is set, so this ` +
+      `UNAUTHENTICATED and bound to ${bind.host} — KSOR_AUTH=disabled-public is set, so this ` +
       "record's public audience is served to anyone who can reach this port"
     );
   }
-  return `DISABLED — ${host} only, and a public bind will refuse to boot`;
+  if (auth.publicAllowed) {
+    return (
+      `DISABLED — ${bind.host} only. KSOR_AUTH=disabled-public is set, so on a public address ` +
+      "this server would answer anyone who can reach it"
+    );
+  }
+  return `DISABLED — ${bind.host} only, and a public bind will refuse to boot`;
 }
 
 /**
@@ -205,6 +194,23 @@ export function snapshotPosture(activeKeyId: string, loopback: boolean): string 
   return (
     "EPHEMERAL key — generation pins will NOT survive a restart or a second " +
     "instance; set KSOR_SNAPSHOT_KEYS to a value shared by every replica"
+  );
+}
+
+/** Shorter than this and a secret is a word somebody typed, not one a machine drew. */
+const SNAPSHOT_SECRET_CHARS = 32;
+
+/**
+ * A warning and never a refusal: a server that has been running with a short
+ * secret must still come up after an upgrade.
+ */
+export function weakSnapshotKeys(keys: ReadonlyMap<string, Buffer>): string | null {
+  const short = [...keys].filter(([, secret]) => secret.length < SNAPSHOT_SECRET_CHARS);
+  if (short.length === 0) return null;
+  const ids = short.map(([id]) => id).join(", ");
+  return (
+    `SHORT SECRET in KSOR_SNAPSHOT_KEYS (${ids}) — a short one can be guessed. Use at least ` +
+    `${SNAPSHOT_SECRET_CHARS} random characters, for example from \`openssl rand -hex 32\``
   );
 }
 
@@ -259,3 +265,12 @@ export function abstainPosture(
 export const UNDESCRIBED_RECORD: string =
   "instance.md is still the scaffold template — agents are told this record's scope is " +
   "unstated; run the intake interview to describe it";
+
+/**
+ * The scaffold's own text is about ksor, and it is what every assistant is told
+ * this record is for. An assistant that believes it may decline a question the
+ * record answers.
+ */
+export const STARTER_RECORD: string =
+  "instance.md still carries the starter text, so every assistant is told this record is about " +
+  "ksor; run the intake interview to describe your own";

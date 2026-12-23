@@ -27,7 +27,7 @@ import {
   type Refusal,
 } from "@panaversity/ksor-content/record";
 
-import { attachmentKindOf } from "@panaversity/ksor-content";
+import { attachmentKindOf, howToSet } from "@panaversity/ksor-content";
 
 import { exitCodes } from "../index.js";
 import { ACTOR_FORM, isWritableActor } from "./actor.js";
@@ -727,7 +727,7 @@ async function collectDenials(
       io.err(
         `not reading ${dsnEnv}: it is unset, so any denylist row this record's ledger does not\n` +
           `account for stays unaccounted for (\`ksor ingest\` refuses it as ksor-takedown-unledgered).\n` +
-          `Export ${dsnEnv} and run this again to record them.\n`,
+          `To record them, ${howToSet(dsnEnv, "postgresql://...")}.\n`,
       );
       return [];
     }
@@ -735,7 +735,7 @@ async function collectDenials(
       slug: "ksor-migrate-underivable",
       path: "instance.md",
       why: `this record declares \`database.dsn_env: ${dsnEnv}\`, and its takedown denials live only in that database — migrating without reading them would republish every withdrawn document`,
-      fix: `export ${dsnEnv} and run it again, or remove \`database:\` from instance.md if this record no longer has one`,
+      fix: `${howToSet(dsnEnv, "postgresql://...")}, or remove \`database:\` from instance.md if this record no longer has one`,
     });
     return [];
   }

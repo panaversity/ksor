@@ -1,3 +1,5 @@
+export { connectionProblem, dsnProblem } from "./connection-problem.js";
+export type { ConnectionProblem } from "./connection-problem.js";
 export {
   ConnectTimeoutError,
   connectedCount,

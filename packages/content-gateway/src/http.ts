@@ -34,7 +34,7 @@ import {
   type Auth,
   type VerifiedIdentity,
 } from "@panaversity/ksor-gateway-kit";
-import { runProbe, withProbeDeadline } from "@panaversity/ksor-content";
+import { runProbe, withProbeDeadline, type EmbeddingState } from "@panaversity/ksor-content";
 
 import {
   abstainPosture,
@@ -176,6 +176,16 @@ export function rebindRefusal(
   return null;
 }
 
+/** What /health says of the embedding provider. The class only: the vendor's words are in the log. */
+const EMBEDDING_STATE: Readonly<Record<EmbeddingState, string>> = {
+  "not-asked": "not asked yet",
+  ok: "ok",
+  "key-refused":
+    "KEY REFUSED — searches match words only, not meaning; the reason is in this server's logs",
+  unavailable:
+    "NOT ANSWERING — searches match words only, not meaning; the reason is in this server's logs",
+};
+
 /** The two routes a browser-based MCP client has to reach, and the method each takes. */
 const CORS_ROUTES: Readonly<Record<string, string>> = {
   "/mcp": "POST",
@@ -296,7 +306,9 @@ export async function createDoor(
   composition: Composition,
   options: DoorOptions = {},
 ): Promise<Door> {
-  const auth: Auth = buildAuth(process.env);
+  const bind = options.bind ?? resolveBind(process.env);
+  const loopback = bind.host === "127.0.0.1" || bind.host === "localhost" || bind.host === "::1";
+  const auth: Auth = buildAuth(process.env, { loopback });
   // Say where the signing keys come from, at BOOT. Appending one vendor's path
   // to KSOR_SSO_URL meant every other AS failed the fetch — classified
   // transient, so the door came up clean and 503'd each request naming
@@ -321,8 +333,6 @@ export async function createDoor(
     auth.mode === "public"
       ? new URL("/.well-known/oauth-protected-resource/mcp", auth.config.resourceUrl).toString()
       : "";
-  const bind = options.bind ?? resolveBind(process.env);
-  const loopback = bind.host === "127.0.0.1" || bind.host === "localhost" || bind.host === "::1";
   // #3: the flag a dev needs to run loopback (KSOR_AUTH_DISABLED) must not,
   // on its own, permit an UNAUTHENTICATED PUBLIC bind — decision 7's "a
   // public bind fails closed unless explicitly flagged". A public bind with
@@ -444,8 +454,18 @@ export async function createDoor(
 
   // DNS-rebinding validation as middleware — Host AND Origin (the shape the
   // SDK points to; its transport-level option is deprecated).
+  //
+  // The two probes skip the HOST half. A platform asks an instance by its
+  // address, not by its public name, and a check refused for that keeps a
+  // healthy server out of use. They answer with one fixed word each and no fact
+  // about the record; a web page is still turned away by its Origin.
   app.use("*", async (c, next) => {
-    const refusal = rebindRefusal(security, c.req.header("host"), c.req.header("origin"));
+    const probe = c.req.path === "/live" || c.req.path === "/ready";
+    const refusal = rebindRefusal(
+      probe ? { ...security, hosts: null } : security,
+      c.req.header("host"),
+      c.req.header("origin"),
+    );
     if (refusal !== null) return c.json(refusal.body, refusal.status);
     await next();
   });
@@ -553,6 +573,9 @@ export async function createDoor(
         composition.spaceSkipReason === null
           ? `${instance.embeddingModel}/d${instance.embeddingDim} ok`
           : `${instance.embeddingModel}/d${instance.embeddingDim} unverified (check skipped: ${composition.spaceSkipReason})`,
+      // The provider's last answer to a real search. A refused key otherwise
+      // shows only inside each search reply, which no operator reads.
+      embedding_provider: EMBEDDING_STATE[composition.embeddingState()],
       auth: auth.mode,
     });
   });

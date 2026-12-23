@@ -31,7 +31,7 @@
  *   10 s cooldown is coarse, and fake-timer tests need the system clock.
  */
 
-import { aembedIntent, envFloat, envInt, vlit } from "./embedding.js";
+import { aembedIntent, envFloat, envInt, ProviderKeyRejectedError, vlit } from "./embedding.js";
 import type { EmbeddingProvider } from "./embedding.js";
 
 // Each L1 entry is a ~1536-float pgvector literal (~25 KB), so 10k entries
@@ -70,6 +70,34 @@ export const EMBED_WALL_TIMEOUT_S = (): number => envFloat("KSOR_QUERY_EMBED_TIM
 const cache = new Map<string, string>();
 const inflight = new Map<string, Promise<string>>();
 const breakerOpenUntilByMs = new Map<string, number>();
+const answeredBy = new Map<string, EmbeddingState>();
+
+/** How a provider answered the last search that asked it. */
+export type EmbeddingState = "not-asked" | "ok" | "key-refused" | "unavailable";
+
+export function embeddingState(provider: EmbeddingProvider): EmbeddingState {
+  return answeredBy.get(spaceKey(provider)) ?? "not-asked";
+}
+
+/**
+ * Said when the answer CHANGES, not on each search: a refused key is refused
+ * for every reader, and a line each would bury the one that names the cause.
+ */
+function answered(provider: EmbeddingProvider, state: EmbeddingState, why?: unknown): void {
+  const before = embeddingState(provider);
+  answeredBy.set(spaceKey(provider), state);
+  if (state === before) return;
+  if (state === "ok") {
+    if (before === "not-asked") return;
+    console.error(`embedding provider "${provider.providerId}" is answering again`);
+    return;
+  }
+  const what = state === "key-refused" ? "refused the key" : "is not answering";
+  console.error(
+    `embedding provider "${provider.providerId}" ${what}, so searches match words only, not ` +
+      `meaning: ${why instanceof Error ? why.message : String(why)}`,
+  );
+}
 
 /** The breaker is open — the provider failed within the cooldown window; degrade now. */
 export class QueryEmbedUnavailable extends Error {
@@ -161,6 +189,7 @@ async function embedMiss(
       throw new Error("embedding count mismatch: sent 1, got 0");
     }
     const literal = vlit(vec);
+    answered(provider, "ok");
     cache.delete(key);
     cache.set(key, literal); // insert at the LRU tail
     while (cache.size > currentCacheMax()) {
@@ -174,6 +203,11 @@ async function embedMiss(
       // A REAL provider failure/timeout trips the breaker for THIS space. A
       // breaker-open QueryEmbedUnavailable must NOT re-trip/extend the cooldown.
       breakerOpenUntilByMs.set(spaceKey(provider), Date.now() + BREAKER_COOLDOWN_S * 1000);
+      answered(
+        provider,
+        exc instanceof ProviderKeyRejectedError ? "key-refused" : "unavailable",
+        exc,
+      );
     }
     throw exc;
   }
@@ -227,6 +261,7 @@ export const _testing: { reset(): void; setCacheMax(n: number): void } = {
     cache.clear();
     inflight.clear();
     breakerOpenUntilByMs.clear();
+    answeredBy.clear();
     cacheMaxOverride = undefined;
     memoizedCacheMax = undefined; // the next read re-consults KSOR_EMBED_CACHE_MAX
   },

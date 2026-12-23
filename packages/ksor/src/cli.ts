@@ -77,7 +77,7 @@ Configured by environment — .env beside the record is read automatically:
   KSOR_AUDIENCE            who this door answers as (default: public)
   KSOR_MIN_TRUST_TIER      the lowest trust tier it will answer from
 
-Every variable, with what each one costs: the scaffold's env.example.
+Every variable, with what each one costs: the scaffold's .env.example.
 Exit codes: 1 refused · 3 environment (a held port, an unreachable store)
 `;
 
