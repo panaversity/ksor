@@ -294,7 +294,7 @@ function follows(at: number, then: number, version: StableVersion): boolean {
 }
 
 /** The words for an audience list: `public` is everyone, whoever else is named. */
-function readers(audience: readonly string[]): string {
+export function readers(audience: readonly string[]): string {
   if (audience.includes("public")) return "everyone";
   return audience.length < 2
     ? audience.join("")

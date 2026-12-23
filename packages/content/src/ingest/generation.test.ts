@@ -63,6 +63,7 @@ describe("ready gate", () => {
 
 const doc = (over: Partial<PublishedDoc> = {}): PublishedDoc => ({
   served: true,
+  audience: ["public"],
   sample: false,
   print: "p1",
   ...over,
@@ -140,6 +141,38 @@ describe("the sentence a publish ends with", () => {
   it("counts a first publish instead of naming every page", () => {
     expect(said(delta([], [...docs(5), ["knowledge/draft", doc({ served: false })]]))).toBe(
       "published generation 5: assistants can now read 5 document(s).",
+    );
+  });
+
+  // "Assistants can now read 7" counted a page that a server open to everybody
+  // refuses, and whoever read it asked that server for the page.
+  it("says for whom a page is, when it is not for everyone", () => {
+    const staff = { audience: ["staff"] };
+    const both = { audience: ["staff", "contractors"] };
+    const first = [
+      ...docs(6, { audience: ["contractors", "public"] }),
+      ["knowledge/pay", doc(staff)] as const,
+      ["knowledge/rota", doc(both)] as const,
+      ["knowledge/shifts", doc({ audience: ["contractors", "staff"] })] as const,
+    ];
+    expect(said(delta([], first))).toBe(
+      "published generation 5: assistants can now read 9 document(s): 6 for everyone, " +
+        "2 only for contractors and staff, 1 only for staff.",
+    );
+    expect(
+      said(
+        delta(
+          [...docs(2), ["knowledge/pay", doc(staff)]],
+          [
+            docs(1)[0]!,
+            ["knowledge/page-2", doc({ ...both, print: "p2" })],
+            ["knowledge/z", doc()],
+          ],
+        ),
+      ),
+    ).toBe(
+      "published generation 5: 1 new (knowledge/z.md), 1 changed (knowledge/page-2.md only for " +
+        "contractors and staff), 1 gone (knowledge/pay.md only for staff). Assistants get this from now on.",
     );
   });
 

@@ -62,6 +62,7 @@ import { checkRecord, treeShapeOf } from "../record/check.js";
 import { splitFrontmatter } from "../record/frontmatter.js";
 import {
   checkLedgerAppendOnly,
+  inForce,
   parseLedger,
   type Ledger,
   type LedgerBaseline,
@@ -937,8 +938,13 @@ export async function buildGeneration(
     }
     return applyLedger(c, instance, ledger, movesIn(record.files), treeShapeOf(record).documentIds);
   });
-  if (applied.changed > 0)
-    log(`withdrawals: ${applied.changed} change(s) taken from .ksor/takedowns.yaml, in force now`);
+  if (applied.changed > 0) {
+    const standing = inForce(ledger).length;
+    log(
+      `withdrawals: ${applied.changed} change(s) taken from .ksor/takedowns.yaml, ` +
+        `${standing === 0 ? "none" : standing} in force now`,
+    );
+  }
   const ids = new Set(check.concepts.map((c) => `knowledge/${c.id}`));
   for (const row of applied.oldAddresses.filter((r) => ids.has(r.stableId))) {
     (options.onReport ?? log)(

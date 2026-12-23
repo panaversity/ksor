@@ -168,6 +168,39 @@ describe.runIf(adminDsn !== "")("ksor ingest --flip refuses what serving would (
     expect(out.join("")).toContain("5 gone (knowledge/sample-1.md, ");
   });
 
+  it("says who can read what it published, and how many withdrawals are in force", async () => {
+    const shut = note(32).replace("audience: [public]", "audience: [staff]");
+    expect(shut).not.toBe(note(32));
+    const denial = (id: string, page: string): string =>
+      `- id: 2026-08-24T10:00:00Z-${id}\n  stable_id: knowledge/${page}\n  scope: node\n  expected: present\n  by: human:ciso\n  at: 2026-08-24T10:00:00Z\n  reason: superseded\n`;
+    const undone =
+      denial("aaaaaa", "open") +
+      "- id: 2026-08-24T11:00:00Z-bbbbbb\n  revokes: 2026-08-24T10:00:00Z-aaaaaa\n  by: human:ciso\n  at: 2026-08-24T11:00:00Z\n  reason: not superseded\n";
+    const record = (root: string, ledger: string): string => {
+      writeRecord(join(work, root), {
+        name: "guard",
+        instance: INSTANCE.replace("name: guard", "name: readers"),
+        policy: `${policy}audiences:\n  staff:\n    description: Staff\n`,
+        docs: { "open.md": note(31), "shut.md": shut, "other.md": note(33) },
+        ledger,
+      });
+      return join(work, root, "instance.md");
+    };
+    await grantIngest(pool, "readers");
+    expect(await ingest(record("undone", undone), true), errors.join("")).toBe(0);
+    expect(out.join("")).toContain("2 for everyone, 1 only for staff.\n");
+    expect(out.join("")).toContain(
+      "withdrawals: 1 change(s) taken from .ksor/takedowns.yaml, none in force now\n",
+    );
+    expect(
+      await ingest(record("denied", undone + denial("cccccc", "other")), true),
+      errors.join(""),
+    ).toBe(0);
+    expect(out.join("")).toContain(
+      "withdrawals: 1 change(s) taken from .ksor/takedowns.yaml, 1 in force now\n",
+    );
+  });
+
   // A page made by copying a sample often keeps the sample's approval line.
   it("counts the owner's own page, whoever its approval names", async () => {
     const docs = Object.fromEntries(
