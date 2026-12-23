@@ -298,6 +298,16 @@ describe("ksor init meets the invoking package manager", () => {
     for (const line of install) expect(installing?.run).toContain(line);
     expect(steps.at(-1)?.run).toBe(refresh);
     expect(manifest(root).scripts["refresh"]).toBeDefined();
+
+    // A large removal needs somebody's yes, and that yes is for one run: not for
+    // the next merge, the daily run, or an old run repeated.
+    const { inputs } = wf.on.workflow_dispatch;
+    expect(Object.keys(inputs)).toEqual(["allow_large_removal"]);
+    expect(inputs.allow_large_removal).toMatchObject({ type: "boolean", default: false });
+    expect(steps.filter((s) => s.env?.["KSOR_ALLOW_SHRINK"] !== undefined)).toEqual([steps.at(-1)]);
+    expect(steps.at(-1)?.env?.["KSOR_ALLOW_SHRINK"]).toBe(
+      "${{ inputs.allow_large_removal && github.run_attempt == 1 && '1' || '' }}",
+    );
   });
 
   /**
