@@ -13,7 +13,9 @@ ksor rollback --instance <path> [--apply --actor <actor>]
 Without `--apply` it prints the two generations, when the older one was built
 and from which commit, and the documents readers would get back and lose. It
 changes nothing and exits 0. "Readers get" means what the door serves: `stable`
-and not withdrawn.
+and not withdrawn. When the older generation was published by a ksor that still
+served editors' notes, it says how many documents hold them. That is a notice
+and never a refusal: a wrong page out now is worse than an old comment.
 
 With `--apply` it moves the active pointer to the previous generation in one
 transaction and writes a `generation_activated` row carrying the actor and
@@ -29,6 +31,13 @@ transaction and writes a `generation_activated` row carrying the actor and
 | `ksor-rollback-exposes` | the older one holds a frontmatter key since made private        |
 | `ksor-rolled-back`      | `ksor ingest` of the build or the commit that was rolled back   |
 
+`ksor-rollback-widens` also covers a page that was MOVED and narrowed. Its id is
+new, so the text is compared: a document readers would get back is refused when a
+current one has the same words and a narrower audience, unless the words are
+still served to everyone the older one admitted. It names the old address and the
+new one. What it cannot catch is a page that was moved, narrowed AND edited,
+because then nothing says the two are one page.
+
 The door's own governance checks also run on the older generation first, so a
 rollback cannot select one `ksor serve` would refuse to start on. A publish that
 lands between the plan and the act refuses the act.
@@ -38,7 +47,8 @@ lands between the plan and the act refuses the act.
 `packages/content/src/rollback.db.test.ts`, through the commands against
 Postgres: the plan, the actor, the audit row, one step only, the hold surviving
 `gc` and a date-only change of `build_id`, release by a correction and by
-`--republish`, and both refusals to show readers something they had lost.
+`--republish`, the refusals to show readers something they had lost, a moved page
+among them, and the count of documents that hold notes.
 
 ## Out of scope
 

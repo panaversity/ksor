@@ -169,9 +169,16 @@ It refuses, changing nothing, when:
 
 - there is no earlier generation, or it already went back. One step is kept.
 - the older generation would show a document to readers it has been taken away
-  from since (`ksor-rollback-widens`). Withdraw that document first.
+  from since (`ksor-rollback-widens`). Withdraw that document first. This
+  includes a page that was moved as its audience was narrowed: withdraw its old
+  address. It is known by its text, so a page that was moved, narrowed **and
+  edited** is not caught. Check for one yourself before you add `--apply`.
 - the older generation holds a frontmatter key you have since listed in
   `private_keys` (`ksor-rollback-exposes`). Correct the record in git instead.
+
+If the older generation was published before 0.0.75, the plan also says how many
+of its documents hold notes that editors hid from the page. Agents are served
+those notes for as long as it is the one serving.
 
 ## How long reader history is kept
 

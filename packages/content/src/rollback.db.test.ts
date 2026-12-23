@@ -14,6 +14,7 @@ import { runContentCli } from "./commands.js";
 import { contentPool, runIngest } from "./db.js";
 import { grantIngest } from "./grant.js";
 import { applySchema, assertSchemaCompatible } from "./schema.js";
+import { contentHash } from "./ingest/markdown.js";
 import { policyText, profileDoc, writeRecord } from "./ingest/fixtures/record-fixture.js";
 
 const adminDsn = process.env["KSOR_DB_URL"] ?? "";
@@ -212,6 +213,107 @@ describe.runIf(adminDsn !== "")("rolling back, and forgetting readers (db)", () 
     expect(r.text).toContain("ksor-rollback-widens");
     expect(r.text).toContain("knowledge/shipping");
     expect(await active()).toBe(at);
+  });
+
+  // Ids are compared, and a moved page has a new one: the text is what says that
+  // the page readers may no longer open is the page they would get back.
+  it("refuses it for a page that was MOVED as it was taken away, until the old one is withdrawn", async () => {
+    const staff = ["staff"];
+    expect((await run("ingest", "--instance", record(good, "", staff), "--flip")).code).toBe(0);
+    const moved = record(
+      {
+        "refunds.md": good["refunds.md"],
+        "staff-shipping.md": doc("Shipping", "Shipping takes a week.", staff),
+      },
+      "",
+      staff,
+    );
+    const published = await run("ingest", "--instance", moved, "--flip");
+    expect(published.code, published.text).toBe(0);
+    const act = ["rollback", "--instance", moved, "--apply", "--actor", "human:ops"] as const;
+    const refused = await run(...act);
+    expect(refused.code, refused.text).toBe(1);
+    expect(refused.text).toContain("ksor-rollback-widens");
+    expect(refused.text).toContain("knowledge/shipping (now knowledge/staff-shipping)");
+
+    const denied = await run(
+      "takedown",
+      "--instance",
+      moved,
+      "--actor",
+      "human:ciso",
+      "--reason",
+      "now for staff",
+      "knowledge/shipping",
+    );
+    expect(denied.code, denied.text).toBe(0);
+    const r = await run(...act);
+    expect(r.code, r.text).toBe(0);
+    await pool.query("DELETE FROM takedown_denylist WHERE tenant_id = $1", [T]);
+  });
+
+  it("allows it for a page that moved and is still for everybody", async () => {
+    expect((await run("ingest", "--instance", record(good), "--flip")).code).toBe(0);
+    const moved = record({
+      "refunds.md": good["refunds.md"],
+      "staff-shipping.md": good["shipping.md"],
+    });
+    expect((await run("ingest", "--instance", moved, "--flip")).code).toBe(0);
+    const r = await run("rollback", "--instance", moved, "--apply", "--actor", "human:ops");
+    expect(r.code, r.text).toBe(0);
+  });
+
+  // What a version of ksor that published notes left behind: they were in the
+  // text, so they were in its hash too.
+  const publishedWithNote = async (id: string, note = "<!-- ask zara -->\n"): Promise<void> => {
+    const at = [T, await active(), id];
+    const row = await pool.query(
+      "UPDATE chunks c SET content = replace(content, '<!-- -->' || chr(10), '') || $4" +
+        " FROM sources s, content_nodes n" +
+        " WHERE c.source_id = s.source_id AND c.generation = s.generation AND s.node_id = n.node_id" +
+        " AND c.tenant_id = $1 AND c.generation = $2 AND n.stable_id = $3 RETURNING s.source_id, c.content",
+      [...at, note],
+    );
+    expect(row.rowCount, "one passage, so its text is the document's").toBe(1);
+    await pool.query(
+      "UPDATE sources SET content_hash = $4, frontmatter = '# ask zara' || chr(10) || frontmatter" +
+        " WHERE tenant_id = $1 AND generation = $2 AND source_id = $3",
+      [T, at[1], row.rows[0].source_id, contentHash(row.rows[0].content)],
+    );
+  };
+
+  it("goes back to a version that still holds notes, and says how many documents do", async () => {
+    expect((await run("ingest", "--instance", record(good), "--flip")).code).toBe(0);
+    await publishedWithNote("knowledge/shipping");
+    const at = record({ ...good, "refunds.md": doc("Refunds", "Refunds take ten days.") });
+    expect((await run("ingest", "--instance", at, "--flip")).code).toBe(0);
+    const r = await run("rollback", "--instance", at, "--apply", "--actor", "human:ops");
+    expect(r.code, r.text).toBe(0);
+    expect(r.text).toMatch(/hidden notes: +1 document/);
+    expect(r.text, "the note itself is not printed").not.toContain("zara");
+  });
+
+  it.each([
+    ["the older version held a note in it", false],
+    ["both versions did, and the note was reworded", true],
+  ])("knows a moved page by its text though %s", async (_, both) => {
+    const staff = ["staff"];
+    expect((await run("ingest", "--instance", record(good, "", staff), "--flip")).code).toBe(0);
+    await publishedWithNote("knowledge/shipping");
+    const body = "Shipping takes a week.";
+    const moved = record(
+      {
+        "refunds.md": good["refunds.md"],
+        "staff-shipping.md": `${doc("Shipping", body, staff)}<!-- ask zara -->\n`,
+      },
+      "",
+      staff,
+    );
+    expect((await run("ingest", "--instance", moved, "--flip")).code).toBe(0);
+    if (both) await publishedWithNote("knowledge/staff-shipping", "<!-- ask omar -->\n");
+    const r = await run("rollback", "--instance", moved, "--apply", "--actor", "human:ops");
+    expect(r.code, r.text).toBe(1);
+    expect(r.text).toContain("ksor-rollback-widens");
   });
 
   it.each([
