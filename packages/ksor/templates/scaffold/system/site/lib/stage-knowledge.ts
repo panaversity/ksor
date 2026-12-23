@@ -397,7 +397,7 @@ function ledgerBaselines(fromLock: readonly LedgerBaselineEntry[]): LedgerBaseli
       "ksor-ledger-unverifiable: .ksor/takedowns.yaml — the ledger's history could not be read " +
         `(${history.unreadable === "shallow" ? "this is a shallow clone" : "git could not read the file's log"}), ` +
         "so this build checked the ledger against the committed lock alone — an artefact that travels in the same change.\n" +
-        "  fix: `git fetch --unshallow` (or check out with fetch-depth: 0) and build again; `ksor build` refuses this state outright",
+        "  fix: `git fetch --unshallow` (or check out with fetch-depth: 0) and build again; `ksor build` refuses this unless told --allow-unverifiable-ledger",
     );
     return [lockBaseline];
   }

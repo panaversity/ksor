@@ -4,7 +4,7 @@
     "site": {
       "root": ".",
       "installCommand": "pnpm install --no-frozen-lockfile",
-      "buildCommand": "pnpm build",
+      "buildCommand": "pnpm exec ksor build --allow-unverifiable-ledger && pnpm -C system/site build",
       "outputDirectory": "system/site/out"
     },
     "door": {
