@@ -1373,7 +1373,9 @@ describe("a link to a section lands on a section", () => {
   const files = [...pages, "packages/ksor/README.md", `${SCAFFOLD}/README.md`];
 
   it.each(files)("%s", (file) => {
-    const broken = [...withoutFences(read(file)).matchAll(/\]\(([^)\s]*)#([^)\s]+)\)/g)]
+    // A link shown as an example, in code, opens nothing.
+    const text = withoutFences(read(file)).replace(/`[^`\n]*`/g, "");
+    const broken = [...text.matchAll(/\]\(([^)\s]*)#([^)\s]+)\)/g)]
       .filter(([, target]) => !/^https?:/.test(target!))
       .filter(([, target, anchor]) => {
         const page = target === "" ? file : path.join(path.dirname(file), target!);
