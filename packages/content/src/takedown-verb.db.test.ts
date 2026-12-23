@@ -291,7 +291,11 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     ).toBe(0);
     const denialId = idsOf(root)[0]!;
 
+    expect(out.join("")).toContain("no surface serves it from this request on");
+
     expect(await run(root, "--actor", ACTOR, "--revoke", denialId, "--reason", "cleared")).toBe(0);
+    expect(out.join(""), "a lift says what a lift does").toContain("agents can get it again");
+    expect(out.join("")).not.toContain("no surface serves");
     const lifted = await rows();
     expect(lifted, "the row is MARKED, never deleted — the ledger holds the history").toHaveLength(
       1,
@@ -314,6 +318,18 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     );
   });
 
+  it("a lift that another entry overrides says that the document stays withdrawn", async () => {
+    const root = record(true);
+    process.env[DSN_ENV] = dsn;
+    const deny = (...rest: string[]): Promise<number> =>
+      run(root, "--actor", ACTOR, "--reason", "legal", ...rest);
+    expect(await deny("--scope", "subtree", "knowledge/policies")).toBe(0);
+    expect(await deny("knowledge/policies/current")).toBe(0);
+    expect(await run(root, "--actor", ACTOR, "--revoke", idsOf(root)[1]!)).toBe(0);
+    expect(out.join("")).toContain("another entry still withdraws it");
+    expect(out.join("")).not.toContain("agents can get it again");
+  });
+
   it("--removed records that a denied document was deleted, and moves no row", async () => {
     const root = record(true);
     process.env[DSN_ENV] = dsn;
@@ -323,6 +339,7 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     const denialId = idsOf(root)[0]!;
     const before = await rows();
     expect(await run(root, "--actor", ACTOR, "--removed", denialId, "--reason", "deleted")).toBe(0);
+    expect(out.join("")).toContain("it stays withdrawn");
     const parsed = ledgerOf(root);
     expect(parsed.ok && parsed.ledger.entries[1]).toMatchObject({
       kind: "amendment",

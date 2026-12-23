@@ -6,3 +6,5 @@
 
 - **Please check your record once.** Run `ksor takedown --ledger` and look at each name. If one is not the page you meant, withdraw the right one now. Entries with `expected: removed` in `.ksor/takedowns.yaml` are the ones to look at first.
 - **If the page was deleted earlier** and must stay withdrawn, say so: add `--already-removed`.
+
+**Lifting a takedown says so.** `ksor takedown --revoke` used to end with "no surface serves it from this request on", the opposite of what it had done.

@@ -46,9 +46,12 @@ import {
 } from "./takedown-ops.js";
 import { applyLedger, unmergedLines } from "./ingest/ledger-apply.js";
 import {
+  denies,
+  inForce,
   mintLedgerId,
   parseLedger,
   type Expected,
+  type Ledger,
   type LedgerEntry,
   type LedgerResult,
 } from "./record/ledger.js";
@@ -1288,7 +1291,7 @@ async function takedownCommand(args: string[]): Promise<number> {
     process.stdout.write(
       applied.changed === 0
         ? "  the denylist row already said exactly this — no surface changed\n"
-        : "  the row is written — no surface serves it from this request on\n",
+        : `  ${outcomeOf(entry, reparsed.ledger)}\n`,
     );
     for (const line of unmergedLines(applied.unmerged)) process.stderr.write(line + "\n");
   } catch (exc) {
@@ -1305,6 +1308,24 @@ async function takedownCommand(args: string[]): Promise<number> {
     );
   }
   return 0;
+}
+
+/** What the act changed for readers — a lift must not be reported in a denial's words. */
+function outcomeOf(entry: LedgerEntry, ledger: Ledger): string {
+  if (entry.kind === "denial") {
+    return "the row is written — no surface serves it from this request on";
+  }
+  if (entry.kind === "amendment") {
+    return "the row says so too — nothing changes for readers, it stays withdrawn";
+  }
+  const lifted = ledger.entries.find((e) => e.id === entry.revokes);
+  const id =
+    lifted?.kind === "denial"
+      ? lifted.stableId.replace(/^knowledge\//, "").replace(/#section$/, "")
+      : "";
+  return denies(inForce(ledger), id)
+    ? "another entry still withdraws it, so nothing changes for readers — see `ksor takedown --list`"
+    : "the denial is lifted — agents can get it again from this request on, and the website shows it from its next build";
 }
 
 /** One line naming the act, for the operator watching. */
