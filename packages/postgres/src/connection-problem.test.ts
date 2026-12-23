@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { connectionProblem, dsnProblem } from "./connection-problem.js";
+import { connectionProblem, databaseIn, dsnProblem } from "./connection-problem.js";
 
 const coded = (message: string, code: string): Error => Object.assign(new Error(message), { code });
 
@@ -85,4 +85,27 @@ describe("a connection string that cannot work", () => {
       expect(dsnProblem(dsn), dsn).toBeNull();
     }
   });
+});
+
+describe("the database a connection string names", () => {
+  it.each([
+    ["postgres://u:p@localhost:5432/app", "app on localhost"],
+    [
+      "postgresql://u:p%40ss@ep-x.aws.example.com/my%20app?sslmode=require&options=endpoint%3Dx",
+      "my app on ep-x.aws.example.com",
+    ],
+    ["postgres://u:p@[::1]:5432/app", "app on [::1]"],
+    ["postgres://u:p@localhost/app?host=/var/run/postgresql", "app on /var/run/postgresql"],
+    ["postgres:///app", "app"],
+  ])("%s", (dsn, named) => {
+    expect(databaseIn(dsn)).toBe(named);
+  });
+
+  // The driver falls back to the user's name there, and that is not ours to print.
+  it.each(["postgres://u:p@localhost", "/var/run/postgresql app", "postgres://u:p#w@h/db", ""])(
+    "says nothing for %s",
+    (dsn) => {
+      expect(databaseIn(dsn)).toBeNull();
+    },
+  );
 });

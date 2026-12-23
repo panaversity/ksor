@@ -15,10 +15,10 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { parseArgs } from "node:util";
+import { parseArgs, parseEnv } from "node:util";
 import pg from "pg";
 
-import { connectionProblem, dsnProblem } from "@panaversity/ksor-postgres";
+import { connectionProblem, databaseIn, dsnProblem } from "@panaversity/ksor-postgres";
 
 import { contentPool, ContentStoreError, INGEST_ROLE, runAuditRead, runIngest } from "./db.js";
 import { assertGovernanceServable } from "./governance-gate.js";
@@ -320,7 +320,33 @@ function resolveDsn(instance: ContentInstance): string | number {
   if (problem !== null) {
     return fail(ENVIRONMENT, `error: ksor-dsn-invalid\n${instance.dsnEnv}: ${problem}`);
   }
+  const file = inDotEnv(instance.dsnEnv);
+  if (file !== "" && file !== dsn) {
+    process.stderr.write(
+      `note: ${instance.dsnEnv} is set in this shell, and that is used instead of the other value in .env\n`,
+    );
+  }
   return dsn;
+}
+
+/** What the project's `.env` gives a variable, or "". */
+function inDotEnv(name: string): string {
+  try {
+    return parseEnv(readFileSync(join(process.cwd(), ".env"), "utf8"))[name] ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The database a command has just used, in words. In CI only the variable: the
+ * log of a public repository is public, and an address is part of the secret.
+ */
+function databaseUsed(dsn: string, instance: ContentInstance): string {
+  const database = (process.env["CI"] ?? "") === "" ? databaseIn(dsn) : null;
+  return database === null
+    ? `database named by ${instance.dsnEnv}`
+    : `database ${database}, named by ${instance.dsnEnv}`;
 }
 
 /** The ingest composition root's provider step (oracle cli.py:58-74). */
@@ -481,6 +507,7 @@ async function schemaCommand(args: string[]): Promise<number> {
   // DDL over live data; and any recorded version, however old, reported
   // "nothing to do" while `serve` refused the same database (review 2026-08-20).
   const required = schemaVersion();
+  const used = databaseUsed(dsn, instance);
   const state = await withPool(dsn, async (pool) => {
     const found = await readSchemaState(pool);
     // `applySchema` asks for itself, once the extension exists.
@@ -491,7 +518,7 @@ async function schemaCommand(args: string[]): Promise<number> {
     await withPool(dsn, (pool) => applySchema(pool, dim, tsConfig));
     process.stdout.write(
       `schema: applied ${required} at dim ${dim}, text search ${tsConfig ?? "english"} ` +
-        `(database named by ${instance.dsnEnv})\n`,
+        `(${used})\n`,
     );
     return 0;
   }
@@ -499,7 +526,7 @@ async function schemaCommand(args: string[]): Promise<number> {
   const cmp = compareSchemaVersion(state.version, required);
   if (cmp === 0) {
     process.stdout.write(
-      `schema: already applied (schema_meta ${state.version}) — nothing to do\n`,
+      `schema: already applied (schema_meta ${state.version}) — nothing to do (${used})\n`,
     );
     return 0;
   }
@@ -524,7 +551,7 @@ async function schemaCommand(args: string[]): Promise<number> {
   process.stdout.write(
     `schema: migrated ${report.from} -> ${report.to} ` +
       `(${report.applied.length} step${report.applied.length === 1 ? "" : "s"}: ` +
-      `${report.applied.join(", ")})\n`,
+      `${report.applied.join(", ")}; ${used})\n`,
   );
   return 0;
 }
@@ -663,6 +690,7 @@ async function ingestCommand(args: string[]): Promise<number> {
     }
     throw exc;
   }
+  process.stdout.write(`${databaseUsed(dsn, instance)}\n`);
   if (report.unchanged) {
     // The record already serves these exact bytes at this commit: no
     // generation consumed, nothing embedded. Re-running ingest is the ordinary

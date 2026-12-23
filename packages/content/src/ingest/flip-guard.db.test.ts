@@ -29,7 +29,7 @@ import { profileDoc, writeRecord } from "./fixtures/record-fixture.js";
 import type pg from "pg";
 
 const adminDsn = process.env["KSOR_DB_URL"] ?? "";
-const DB = `ksor_flip_guard_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
+const DB = `ksor_shrink_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
 
 let work = "";
 let dsn = "";
@@ -44,7 +44,7 @@ const note = (i: number): string =>
     body: `# Note ${i}\n\nA guard-fixture note, number ${i}, written past the navigation floor so it is\nindexed as prose rather than skipped as structure.\n`,
   });
 
-const INSTANCE = `---\nformat: 2\nname: guard\ntitle: Guard\ndescription: The guard record.\ndatabase:\n  dsn_env: KSOR_FLIP_GUARD_DSN\nembedding:\n  provider: fake\n---\n\nThis record exists to drive the ingest command's pre-flip guards.\n`;
+const INSTANCE = `---\nformat: 2\nname: guard\ntitle: Guard\ndescription: The guard record.\ndatabase:\n  dsn_env: KSOR_SHRINK_DSN\nembedding:\n  provider: fake\n---\n\nThis record exists to drive the ingest command's pre-flip guards.\n`;
 
 const STARTER = "ksor-starter/0.0.77";
 const policy = `version: "0.1"\napproval_authorities:\n  - actors: [human:cfo, ${STARTER}]\ntakedown_authorities:\n  actors: [human:ciso]\n`;
@@ -103,11 +103,11 @@ describe.runIf(adminDsn !== "")("ksor ingest --flip refuses what serving would (
     await grantIngest(pool, "guard");
 
     work = await mkdtemp(join(tmpdir(), "ksor-flip-guard-"));
-    process.env["KSOR_FLIP_GUARD_DSN"] = dsn;
+    process.env["KSOR_SHRINK_DSN"] = dsn;
   }, 300_000);
 
   afterAll(async () => {
-    delete process.env["KSOR_FLIP_GUARD_DSN"];
+    delete process.env["KSOR_SHRINK_DSN"];
     await pool?.end().catch(() => undefined);
     await admin?.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`).catch(() => undefined);
     await admin?.end().catch(() => undefined);
