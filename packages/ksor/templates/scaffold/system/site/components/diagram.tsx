@@ -26,7 +26,6 @@ export function Diagram({
       className="ksor-diagram not-prose"
       style={{ "--diagram-width": width } as CSSProperties}
       tabIndex={0}
-      role="group"
       aria-label="Diagram"
     >
       <div aria-hidden="true" className="dark:hidden" dangerouslySetInnerHTML={{ __html: light }} />

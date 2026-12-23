@@ -23,11 +23,13 @@ export function renderBadge(name: ReactNode, badge: LifecycleBadge): ReactElemen
   // earlier hand-rolled version pinned the chip right with `truncate`, which
   // clipped the title AND the chip to "sup…" (seen in Chromium, 2026-08-21) —
   // the marker has to fit around the name, not fight it.
+  //
+  // Full ink on the open page's row: the grey is 4.35:1 on that row's tint.
   return (
     <>
       {name}
       <span
-        className={`ms-1.5 inline-block rounded border border-fd-border px-1 py-px align-middle text-[0.6rem] font-medium whitespace-nowrap text-fd-muted-foreground ${badgeTone(badge)}`}
+        className={`ms-1.5 inline-block rounded border border-fd-border px-1 py-px align-middle text-[0.6rem] font-medium whitespace-nowrap text-fd-muted-foreground in-data-[active=true]:text-fd-foreground ${badgeTone(badge)}`}
       >
         {badgeLabel(badge)}
       </span>

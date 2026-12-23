@@ -162,8 +162,11 @@ Each is separately observable on the built output:
 - `C24` **Per-card content hash.** A card whose text changed resets **that
   card**, and the deck says so accurately. Progress on untouched cards
   survives. No deck-wide version key (§7 B).
-- `C25` Keyboard, on the deck: Space/Enter reveals and hides, `1` and `2`
-  grade, `←`/`→` step between cards without grading. On the tab strip: `←`/`→`
+- `C25` Keyboard, on the deck: Space/Enter on the card reveals and hides, and on
+  any other button does what that button says; `1` and `2` grade, `←`/`→` step
+  between cards without grading. The card's accessible name is the side facing
+  the reader, a flip announces what it showed, and copying is a button of its
+  own beside the card. On the tab strip: `←`/`→`
   cycle, `Home`/`End` jump, with a roving `tabIndex` so the strip is one tab
   stop rather than two. Every control is reachable and shows focus.
 

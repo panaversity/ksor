@@ -2,7 +2,7 @@
 name: site-design
 description: How to design or restyle the scaffolded KSoR site — its home page, document pages, theme tokens, typography and components. Use it before changing anything under packages/ksor/templates/scaffold/system/site, whenever the task mentions the site, the home page, the theme, dark mode, layout, spacing, a component's look, "make it modern/professional", or a screenshot of the site. It carries the design language, the constraints that are not negotiable here (no web fonts, no authored content, static export), the traps this shell has already sprung, and the review a design change must pass before it ships.
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
   origin: written 2026-08-22 from a full redesign pass — every trap below was hit live
 ---
 
@@ -100,6 +100,12 @@ hides things: the Next dev-tools badge, un-minified CSS, hot-reload state.
 
 - Both themes, at a wide window and a narrow one.
 - Keyboard focus is visible on every control you added; motion is behind `motion-safe:`.
+- WCAG 2.2 AA holds: 4.5:1 for text against the surface it is really on, 24px for anything
+  pressed, a name for every control. The browser suite below runs axe over the home page, a
+  document with every attachment, search and the 404 page, and prints the rule, the element and
+  the measured value. `packages/ksor/src/e2e-axe.ts` holds the few failures that stand, each with
+  its reason; a new one is fixed, not added there. A program sees only part of what a reader
+  meets, so go through the page with the Tab key as well.
 - `site.governance: false` still renders (governance keys disappear, the record still lists).
 - The static export carries what you designed: `grep` the built HTML for the thing you added.
 - `pnpm fmt lint guard check:corpus typecheck test:unit test:integration` — and for anything the

@@ -299,11 +299,13 @@ html > body[data-scroll-locked] {
    in two different strengths, so the block says which tool you are reading at
    any scroll position and the strip still reads as a distinct band.
 
-   Each tool declares ONE value and shared rules do the rest, so adding a tool
-   is a line rather than a set. `:has()` lifts the active tab's colour onto the
-   container, which is what lets the panel follow the tab.
+   Each tool declares its colour and the ink that reads on it, and shared rules
+   do the rest, so adding a tool is two lines rather than a set. `:has()` lifts
+   the active tab's colour onto the container, which is what lets the panel
+   follow the tab.
 
-   Keyed on `data-tab-value`, which `components/mdx.tsx` puts on the trigger.
+   Keyed on `data-tab-value`, which `components/code-tabs.tsx` puts on the
+   trigger.
    Radix also encodes the value in its generated id, but that is a private
    format and keying on it would drop the branding silently if it changed.
 
@@ -312,12 +314,19 @@ html > body[data-scroll-locked] {
    is the right default for a record whose tabs are npm/pnpm or US/EU. Add
    your own, or delete the block — nothing else depends on it. Values are the
    vendors' own. */
+.prose [data-orientation]:has([data-tab-value][data-state="active"]) {
+  --ksor-tool: var(--color-fd-primary);
+  --ksor-tool-ink: var(--color-fd-primary-foreground);
+}
+
 .prose [data-orientation]:has([data-tab-value="Claude Code"][data-state="active"]) {
   --ksor-tool: #da7756;
+  --ksor-tool-ink: #fff;
 }
 
 .prose [data-orientation]:has([data-tab-value="OpenCode"][data-state="active"]) {
   --ksor-tool: #6366f1;
+  --ksor-tool-ink: #fff;
 }
 
 /* A decorative mark per tool. Purely visual — the label beside it is the
@@ -333,7 +342,7 @@ html > body[data-scroll-locked] {
   letter-spacing: -0.05em;
 }
 
-/* Everything below is shared, and applies only where a tool was recognised. */
+/* Everything below is shared by every tab, whichever colour it was given. */
 .prose [data-orientation]:has([data-tab-value][data-state="active"]) {
   background-color: color-mix(in oklab, var(--ksor-tool) 7%, transparent);
   border-color: color-mix(in oklab, var(--ksor-tool) 28%, transparent);
@@ -362,7 +371,12 @@ html > body[data-scroll-locked] {
 
 .prose [role="tab"][data-tab-value][data-state="active"] {
   background-color: var(--ksor-tool);
-  color: #fff;
+  color: var(--ksor-tool-ink);
+}
+
+/* Full ink on the tinted strip: the shell's grey is too faint against it. */
+.prose [role="tab"][data-tab-value][data-state="inactive"] {
+  color: var(--color-fd-foreground);
 }
 
 .prose [role="tab"][data-tab-value][data-state="inactive"]:hover {
@@ -1086,6 +1100,9 @@ html > body[data-scroll-locked] {
 .ksor-breadcrumb-home {
   display: inline-flex;
   align-items: center;
+  /* 24px to press around a 16px icon, taken back so the trail does not move. */
+  padding: 0.25rem;
+  margin: -0.25rem;
 }
 
 .ksor-breadcrumb-home:hover,
@@ -1169,4 +1186,76 @@ html > body[data-scroll-locked] {
 .ksor-result p {
   unicode-bidi: plaintext;
   text-align: left;
+}
+
+/* ── Touch ───────────────────────────────────────────────────────────────────
+   On a touch screen a control that stands alone answers across 44px, through an
+   edge nobody sees: nothing is drawn, and nothing moves.
+
+   ONLY controls that stand alone. The rows of a list, tabs and the two buttons
+   on a code block sit against each other, so a grown edge there would lie over
+   the neighbour and open the wrong one. Where two do stand side by side —
+   search and the menu, Back and Next — each grows away from the other. The
+   theme switch is one button; set to three ways it is a box of them, left be. */
+@media (pointer: coarse) {
+  :is(#nd-nav, #nd-subnav) [data-search],
+  #nd-nav [data-search] + div > button,
+  [aria-controls="nd-sidebar-mobile"],
+  button[data-theme-toggle],
+  .ksor-breadcrumb-home,
+  .ksor-export,
+  .ksor-deck-back,
+  .ksor-deck-next {
+    position: relative;
+    /* The theme switch clips what is outside its border. */
+    overflow: visible;
+  }
+
+  :is(#nd-nav, #nd-subnav) [data-search]::after,
+  #nd-nav [data-search] + div > button::after,
+  [aria-controls="nd-sidebar-mobile"]::after,
+  button[data-theme-toggle]::after,
+  .ksor-breadcrumb-home::after,
+  .ksor-export::after,
+  .ksor-deck-back::after,
+  .ksor-deck-next::after {
+    content: "";
+    position: absolute;
+    inset-block: -5px;
+    inset-inline: 0;
+  }
+
+  :is(#nd-nav, #nd-subnav) [data-search]::after {
+    inset-inline-start: -10px;
+  }
+
+  #nd-nav [data-search] + div > button::after,
+  [aria-controls="nd-sidebar-mobile"]::after {
+    inset-inline-end: -10px;
+  }
+
+  /* Into the margin and up, away from the trail and a second row of it. */
+  .ksor-breadcrumb-home::after {
+    inset-block: -14px -6px;
+    inset-inline: -16px -4px;
+  }
+
+  .ksor-export::after {
+    inset-block: -10px;
+  }
+
+  .ksor-deck-back::after {
+    inset-block: -6px;
+    inset-inline: -6px -2px;
+  }
+
+  .ksor-deck-next::after {
+    inset-block: -6px;
+    inset-inline: -2px -6px;
+  }
+}
+
+/* Where "Skip to the document" lands, clear of the bars that stay at the top. */
+#nd-page {
+  scroll-margin-top: 7rem;
 }

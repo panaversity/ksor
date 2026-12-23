@@ -210,7 +210,8 @@ record.
 
 A tool the site knows gets its own colour and mark on its tab; anything else
 renders in the site's accent. The list lives in `system/site/app/global.css`
-and is yours — adding a tool is one colour and one mark.
+and is yours — adding a tool is its colour, the ink that reads on it
+(`--ksor-tool-ink`), and one mark.
 
 ## Callouts
 

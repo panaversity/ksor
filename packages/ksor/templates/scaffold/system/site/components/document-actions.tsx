@@ -82,7 +82,7 @@ export function DocumentActions({ href }: { readonly href: string }): ReactEleme
         <Button
           variant="ghost"
           size="sm"
-          className="h-auto gap-1.5 px-2 py-1 font-mono text-[0.6875rem] tracking-[0.14em] text-fd-muted-foreground uppercase hover:text-fd-foreground"
+          className="ksor-export h-auto gap-1.5 px-2 py-1 font-mono text-[0.6875rem] tracking-[0.14em] text-fd-muted-foreground uppercase hover:text-fd-foreground"
         >
           {/* "Export", not "Markdown": the word appeared three times in one
             small control, and naming the FORMAT locks the trigger to it — a

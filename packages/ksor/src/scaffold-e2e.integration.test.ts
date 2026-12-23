@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { alreadyFixed, audit, unexpected, type Failure } from "./e2e-axe.js";
 import { buildScaffold } from "./e2e-build.js";
 import { e2eSkipNote } from "./e2e-gate.js";
 import { cleanupLocalKsor, expectLocalKsorResolved, injectLocalKsor } from "./e2e-local-ksor.js";
@@ -2230,6 +2231,393 @@ questions:
       writeFileSync(instance, instanceBefore);
     }
   }, 600_000);
+
+  /**
+   * The site in the hands of somebody using a keyboard, a screen reader or a
+   * finger. axe judges what a program can judge, on every kind of page and in
+   * every state a reader puts it in; the rest is asserted by using the page.
+   * It is not a screen reader, and passing it is not a claim that one was tried.
+   */
+  it("can be used by keyboard, screen reader and touch: axe, names, live answers, 24px targets", async () => {
+    const knowledge = path.join(project, "knowledge");
+    const written = {
+      "everything.md": concept({
+        title: "Everything at once",
+        description: "Every attachment and every kind of block.",
+        order: 39,
+        extra: 'sources:\n  - { id: src-one, resource: "https://example.com/one", title: One }\n',
+        body: `First claim.[^src-one] And [a link](https://example.com/two) with \`inline code\`.
+
+## Code
+
+\`\`\`ts
+// A comment, a keyword, a string, a number and a function.
+export async function approve(id: string, count = 42): Promise<boolean> {
+  return \`document \${id}\`.length > count && /^[a-z]+$/.test(id) && check({ id, "key": true });
+}
+\`\`\`
+
+\`\`\`diff
+- the old line
++ the new line
+\`\`\`
+
+\`\`\`
+A passage to paste, exactly as written.
+\`\`\`
+
+\`\`\`bash tab="Alpha Tool"
+alpha --version
+\`\`\`
+
+\`\`\`bash tab="Beta Tool"
+beta --version
+\`\`\`
+
+Or with a tool the site has a colour for.
+
+\`\`\`bash tab="Claude Code"
+claude --version
+\`\`\`
+
+\`\`\`bash tab="OpenCode"
+opencode --version
+\`\`\`
+
+## Blocks
+
+| Role | Limit | Reviewed |
+| ---- | ----: | -------- |
+| Manager | 5,000 | Yearly |
+| Director | 50,000 | Quarterly |
+
+- [x] Write the rule
+- [ ] Approve the rule
+
+> [!WARNING]
+> A warning the reader must not miss.
+
+\`\`\`mermaid
+flowchart TB
+  Q[Question] --> A[Answer]
+\`\`\`
+
+[^src-one]: Footnote words, 2026.`,
+      }),
+      "everything.summary.md": "---\ntype: Summary\n---\n\nThe short version.\n",
+      "everything.flashcards.yaml": `deck:
+  title: Recall deck
+cards:
+  - front: Which copy governs a dispute?
+    back: The system of record.
+    why: Think about who wins.
+  - front: Who approves a document?
+    back: An approver the policy names.
+`,
+      "everything.quiz.yaml": `quiz:
+  title: Check yourself
+questions:
+  - question: Who approves?
+    options: [Any manager, An approver]
+    answer: 1
+    explanation: Only a named approver may.
+  - question: Who withdraws?
+    options: [The policy names them, Any reader]
+    answer: 0
+    explanation: The policy names them.
+`,
+      "everything.slides.yaml": `slides:
+  title: The deck
+deck:
+  - heading: First slide
+    bullets: [One point, Another point]
+    note: Say hello.
+  - heading: Second slide
+    lead: The end.
+`,
+      "long-talk.md": concept({
+        title: "A long talk",
+        description: "More slides than fit as dots, and not in force yet.",
+        order: 40,
+        ksor: "  effective_from: 2030-01-01T00:00:00Z\n",
+        body: "Text.",
+      }),
+      "long-talk.slides.yaml": `slides:\n  title: Thirteen slides\ndeck:\n${Array.from(
+        { length: 13 },
+        (_, i) => `  - heading: Slide ${i + 1}\n    bullets: [A point]\n`,
+      ).join("")}`,
+    };
+    try {
+      for (const [name, text] of Object.entries(written)) {
+        writeFileSync(path.join(knowledge, name), text);
+      }
+      const build = buildScaffold(project);
+      expect(build.status, (build.stdout + build.stderr).slice(-2000)).toBe(0);
+      const outDir = path.join(project, "system", "site", "out");
+
+      for (const page of ["index", "docs/index", "docs/everything/index", "404"]) {
+        const html = readFileSync(path.join(outDir, `${page}.html`), "utf8");
+        expect(html.match(/<main[\s>]/g)?.length, `<main> in ${page}.html`).toBe(1);
+      }
+
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch();
+      type Options = NonNullable<Parameters<typeof browser.newContext>[0]>;
+      const open = async (options: Options) => {
+        const context = await browser.newContext({ reducedMotion: "reduce", ...options });
+        await context.route("**/*", async (route) => {
+          const { pathname } = new URL(route.request().url());
+          const target = path.resolve(outDir, `.${decodeURIComponent(pathname)}`);
+          const index = path.join(target, "index.html");
+          const file = existsSync(index) ? index : target;
+          const found = existsSync(file);
+          const served = found ? file : path.join(outDir, "404.html");
+          await route.fulfill({
+            status: found ? 200 : 404,
+            body: readFileSync(served),
+            contentType: mimeOf(served),
+          });
+        });
+        const tab = await context.newPage();
+        const go = (route: string) =>
+          tab.goto(`http://ksor.test${route}`, { waitUntil: "networkidle" });
+        return { context, tab, go };
+      };
+      // The drawer slides in, so it is measured once it has stopped.
+      const openMenu = async (tab: Awaited<ReturnType<typeof open>>["tab"]): Promise<void> => {
+        await tab.getByRole("button", { name: "Open Sidebar" }).first().click();
+        await tab
+          .locator('#nd-sidebar-mobile[data-state="open"]')
+          .evaluate((el) => Promise.all(el.getAnimations().map((slide) => slide.finished)));
+      };
+
+      try {
+        const failures: Failure[] = [];
+        for (const colorScheme of ["light", "dark"] as const) {
+          for (const width of [1280, 390]) {
+            const { context, tab, go } = await open({
+              colorScheme,
+              viewport: { width, height: 844 },
+            });
+            const check = async (state: string): Promise<void> => {
+              failures.push(...(await audit(tab, `${state}, ${width} wide, ${colorScheme}`)));
+            };
+
+            await go("/");
+            await check("home");
+            await go("/no-such-page");
+            await check("not found");
+            await go("/docs/everything/");
+            await check("document");
+
+            await tab.getByRole("button", { name: "Which copy governs a dispute?" }).click();
+            await tab.getByRole("button", { name: "An approver" }).click();
+            await tab.getByRole("tab", { name: "OpenCode" }).click();
+            await check("document, card turned, question answered, other tool chosen");
+
+            await tab.keyboard.press("Control+k");
+            await tab.getByRole("dialog").getByRole("textbox").fill("record");
+            await tab.getByRole("dialog").locator("[aria-selected]").first().waitFor();
+            await check("search");
+            await tab.keyboard.press("Escape");
+
+            if (width === 390) {
+              await openMenu(tab);
+              await check("menu");
+            }
+
+            await go("/docs/long-talk/");
+            await check("document not in force yet");
+            await context.close();
+          }
+        }
+        expect(unexpected(failures).join("\n\n")).toBe("");
+        expect(alreadyFixed(failures), "fixed: delete these from e2e-axe.ts").toEqual([]);
+
+        const { context, tab, go } = await open({ viewport: { width: 1280, height: 844 } });
+        await go("/docs/everything/");
+
+        // The first Tab offers the way past the menu, and it goes to the text.
+        const focusIn = (selector: string): Promise<boolean> =>
+          tab.evaluate((within) => document.activeElement?.closest(within) != null, selector);
+        await tab.keyboard.press("Tab");
+        const skip = tab.getByRole("link", { name: "Skip to the document" });
+        expect(await skip.evaluate((el) => el === document.activeElement)).toBe(true);
+        expect((await skip.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(24);
+        await tab.keyboard.press("Enter");
+        await tab.keyboard.press("Tab");
+        expect(await focusIn("#nd-page"), "Tab after skipping lands in the document").toBe(true);
+
+        // A flashcard says its question, and the answer is announced on a flip.
+        const deck = tab.getByRole("region", { name: "Study aids" });
+        const answer = deck.getByRole("status").filter({ hasText: "The system of record." });
+        expect(await answer.count(), "announced before anybody asked").toBe(0);
+        await deck.getByRole("button", { name: "Which copy governs a dispute?" }).focus();
+        await tab.keyboard.press("Enter");
+        expect(await answer.count(), "the answer, announced").toBe(1);
+
+        // Every control in the deck does its own job from the keyboard.
+        await tab.evaluate(() => {
+          const state = window as unknown as { copied: string | null };
+          state.copied = null;
+          Object.defineProperty(navigator, "clipboard", {
+            value: { writeText: async (words: string) => void (state.copied = words) },
+          });
+        });
+        await deck.getByRole("button", { name: "Copy this card" }).focus();
+        await tab.keyboard.press("Enter");
+        expect(
+          await tab.evaluate(() => (window as unknown as { copied: string | null }).copied),
+        ).toBe("Which copy governs a dispute?\n\nThe system of record.");
+        expect(await answer.count(), "copying turned the card back").toBe(1);
+        await deck.getByRole("button", { name: "Got it" }).focus();
+        await tab.keyboard.press("Space");
+        const second = deck.getByRole("button", { name: "Who approves a document?" });
+        expect(await second.evaluate((el) => el === document.activeElement)).toBe(true);
+
+        // The bar says how far, as a number.
+        await tab.getByRole("button", { name: "An approver" }).click();
+        const bar = tab.getByRole("progressbar", { name: "1 of 2 answered" });
+        expect(await bar.getAttribute("aria-valuenow")).toBe("50");
+
+        // A tab nobody gave a colour to is still legible when it is selected.
+        const [ink, paper] = await tab.locator('[data-tab-value="Alpha Tool"]').evaluate((el) => {
+          const style = getComputedStyle(el);
+          return [style.color, style.backgroundColor];
+        });
+        expect(paper, `${ink} on ${paper}`).not.toBe("rgba(0, 0, 0, 0)");
+
+        const dots = tab.getByRole("button", { name: /^Slide \d+: / });
+        expect(await dots.count()).toBe(2);
+        await go("/docs/long-talk/");
+        expect(await dots.count(), "dots for thirteen slides").toBe(0);
+        await tab.getByRole("button", { name: "Next" }).click();
+        expect(await tab.getByText("2 / 13", { exact: true }).count()).toBeGreaterThan(1);
+
+        // axe cannot judge words over the cover's gradient. The cards behind the
+        // first are faded, so a count on one is written in the card's full ink.
+        await go("/");
+        const [card, count] = await tab
+          .locator('main a[style*="opacity"]', { hasText: /\d docs?$/ })
+          .first()
+          .evaluate((el) =>
+            [el, el.querySelector(".tabular-nums")!].map((at) => getComputedStyle(at).color),
+          );
+        expect(count, "a folder's count on the home page").toBe(card);
+        await context.close();
+
+        // Touch. No button is under 24px; those that stand alone reach 44px
+        // with an edge nobody sees; and no such edge lies over a neighbour.
+        const phone = await open({
+          viewport: { width: 390, height: 844 },
+          isMobile: true,
+          hasTouch: true,
+        });
+        const reach = async (route: string, name: string, control: string): Promise<void> => {
+          const size = await phone.tab
+            .locator(control)
+            .filter({ visible: true })
+            .first()
+            .evaluate((el) => {
+              el.scrollIntoView({ block: "center" });
+              const box = el.getBoundingClientRect();
+              const x = box.x + box.width / 2;
+              const y = box.y + box.height / 2;
+              const run = (dx: number, dy: number): number => {
+                let step = 0;
+                while (el.contains(document.elementFromPoint(x + dx * step, y + dy * step))) {
+                  step += 1;
+                }
+                return step;
+              };
+              return [run(-1, 0) + run(1, 0), run(0, -1) + run(0, 1)];
+            });
+          expect(Math.min(...size), `${name} on ${route} is ${size.join("x")}`).toBeGreaterThan(43);
+        };
+        const crowded = () =>
+          phone.tab.evaluate(() => {
+            const wrong: string[] = [];
+            for (const el of document.querySelectorAll(
+              "#nd-page :is(a, button), header button, [data-toc-popover] button",
+            )) {
+              if (el.getClientRects().length === 0 || el.closest("[hidden]") !== null) continue;
+              el.scrollIntoView({ block: "center" });
+              const box = el.getClientRects()[0]!;
+              const label = el.getAttribute("aria-label") ?? el.textContent;
+              if (el.tagName === "BUTTON" && Math.min(box.width, box.height) < 24) {
+                wrong.push(`${label} is ${box.width}x${box.height}`);
+              }
+              for (const [x, y] of [
+                [box.x + 2, box.y + box.height / 2],
+                [box.right - 2, box.y + box.height / 2],
+                [box.x + box.width / 2, box.y + 2],
+                [box.x + box.width / 2, box.bottom - 2],
+              ] as const) {
+                const hit = document.elementFromPoint(x, y)?.closest("a, button");
+                if (hit != null && hit !== el) {
+                  wrong.push(
+                    `${hit.getAttribute("aria-label") ?? hit.textContent} covers ${label}`,
+                  );
+                }
+              }
+            }
+            return wrong;
+          });
+
+        await phone.go("/");
+        await reach("/", "search", "#nd-nav [data-search]");
+        await reach("/", "menu", '#nd-nav [aria-label="Toggle Menu"]');
+        await phone.go("/docs/everything/");
+        // Skipping lands clear of the two bars a phone keeps at the top.
+        await phone.tab.keyboard.press("Tab");
+        await phone.tab.keyboard.press("Enter");
+        const titleInSight = await phone.tab.locator("#nd-page h1").evaluate((el) => {
+          const { x, y, height } = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(x + 8, y + height / 2));
+        });
+        expect(titleInSight, "the title, after skipping to the document").toBe(true);
+        expect(await crowded()).toEqual([]);
+        await reach("the document", "search", "#nd-subnav [data-search]");
+        await reach("the document", "menu", '#nd-subnav [aria-label="Open Sidebar"]');
+        await reach("the document", "home", ".ksor-breadcrumb-home");
+        await reach("the document", "Export", 'button:has-text("Export")');
+        await phone.tab.getByRole("button", { name: "Slide 2: Second slide" }).click();
+        await reach("the document", "Back", 'section[aria-label="Teaching aid"] button >> nth=0');
+        await phone.go("/docs/everything/");
+        await reach("the document", "Next", 'section[aria-label="Teaching aid"] button >> nth=1');
+        await openMenu(phone.tab);
+        await reach("the menu", "theme", "#nd-sidebar-mobile [data-theme-toggle]");
+        await reach("the menu", "close", '#nd-sidebar-mobile [aria-label="Close Sidebar"]');
+
+        // The shell's other theme switch is one option away in the owner's own
+        // layout: three buttons in a box, where an edge on the box covers them.
+        const covered = await phone.tab.evaluate(() => {
+          const box = document.createElement("div");
+          box.dataset["themeToggle"] = "";
+          box.style.cssText = "position: fixed; inset: 200px auto auto 100px; z-index: 999";
+          const buttons = ["Light", "Dark", "System"].map((name) => {
+            const button = document.createElement("button");
+            button.textContent = name;
+            return button;
+          });
+          box.append(...buttons);
+          document.body.append(box);
+          return buttons
+            .filter((button) => {
+              const { x, y, width, height } = button.getBoundingClientRect();
+              return document.elementFromPoint(x + width / 2, y + height / 2) !== button;
+            })
+            .map((button) => button.textContent);
+        });
+        expect(covered, "theme buttons that cannot be pressed").toEqual([]);
+        await phone.context.close();
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      for (const name of Object.keys(written)) rmSync(path.join(knowledge, name), { force: true });
+    }
+  }, 900_000);
 
   /**
    * Search as a reader meets it (specs/ksor/search/spec.md §5): the ranking is

@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import type { DeckSlide } from "@/lib/attachments";
 import type { Language } from "@/record/language";
 
+const MOST_DOTS = 12;
+
 /**
  * A presentation the RECORD owns, rendered in the page.
  *
@@ -152,11 +154,23 @@ export function DeckViewer({
 
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" onClick={() => go(-1)} disabled={index === 0}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => go(-1)}
+            disabled={index === 0}
+            className="ksor-deck-back"
+          >
             <ChevronLeft aria-hidden className="size-4" />
             <span className="sr-only sm:not-sr-only">Back</span>
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => go(1)} disabled={index === total - 1}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => go(1)}
+            disabled={index === total - 1}
+            className="ksor-deck-next"
+          >
             <span className="sr-only sm:not-sr-only">Next</span>
             <ChevronRight aria-hidden className="size-4" />
           </Button>
@@ -164,23 +178,36 @@ export function DeckViewer({
 
         {/* Jump to any slide. Dots rather than a list, because a deck this
             size is scanned rather than read, and they double as the shape of
-            how much is left. */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5">
-          {slides.map((slide, i) => (
-            <button
-              key={`dot-${slide.heading}-${i}`}
-              type="button"
-              onClick={() => setIndex(i)}
-              aria-label={`Slide ${i + 1}: ${slide.heading}`}
-              aria-current={i === index ? "true" : undefined}
-              className={`h-1.5 rounded-full transition-all motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring ${
-                i === index
-                  ? "w-5 bg-fd-primary"
-                  : "w-1.5 bg-fd-border hover:bg-fd-muted-foreground"
-              }`}
-            />
-          ))}
-        </div>
+            how much is left. Each is a small mark inside 24px to press, so a
+            long deck would fill several rows with them: it says its position
+            in numbers instead. */}
+        {total > MOST_DOTS ? (
+          <p className="font-mono text-xs tabular-nums text-fd-muted-foreground">
+            {index + 1} / {total}
+          </p>
+        ) : (
+          <div className="flex flex-wrap items-center justify-center">
+            {slides.map((slide, i) => (
+              <button
+                key={`dot-${slide.heading}-${i}`}
+                type="button"
+                onClick={() => setIndex(i)}
+                aria-label={`Slide ${i + 1}: ${slide.heading}`}
+                aria-current={i === index ? "true" : undefined}
+                className="group flex size-6 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-fd-ring"
+              >
+                <span
+                  aria-hidden
+                  className={`h-1.5 rounded-full transition-all motion-reduce:transition-none ${
+                    i === index
+                      ? "w-5 bg-fd-primary"
+                      : "w-1.5 bg-fd-border group-hover:bg-fd-muted-foreground"
+                  }`}
+                />
+              </button>
+            ))}
+          </div>
+        )}
 
         <Button variant="ghost" size="sm" onClick={present}>
           <Maximize2 aria-hidden className="size-3.5" />

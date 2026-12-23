@@ -293,14 +293,11 @@ export function Flashcards({
     const onKey = (event: KeyboardEvent) => {
       // Only when the deck owns the focus: these are single-letter shortcuts,
       // and stealing "1" from the search box would be a bug.
+      //
+      // Space and Enter are not among them. The card is a button, so they turn
+      // it already; caught here they turned it from every other button in the
+      // deck too, and none of those could be pressed from a keyboard.
       if (!node.contains(document.activeElement)) return;
-      if (event.key === " " || event.key === "Enter") {
-        if (card !== undefined) {
-          event.preventDefault();
-          setRevealed((r) => !r);
-        }
-        return;
-      }
       if (event.key === "ArrowLeft") {
         event.preventDefault();
         move(-1);
@@ -345,6 +342,13 @@ export function Flashcards({
         </p>
       ) : null}
 
+      {/* What a flip shows, said aloud: the card turns under a reader who is
+        listening rather than looking. Always here and empty until then, because
+        a screen reader announces a change to a region it has already met. */}
+      <p role="status" className="sr-only">
+        {revealed && card !== undefined ? card.back : null}
+      </p>
+
       {done || total === 0 ? (
         <DeckDone deck={deck} schedules={schedules} reviewed={total} onRestart={restart} />
       ) : card === undefined ? null : (
@@ -372,7 +376,7 @@ export function Flashcards({
               above it; at 3200px the turn still reads as depth without the
               card lunging at the reader. */}
             <div
-              className="relative w-full max-w-2xl"
+              className="group/card relative w-full max-w-2xl"
               style={{ perspective: "3200px", perspectiveOrigin: "50% 50%" }}
             >
               <button
@@ -380,8 +384,9 @@ export function Flashcards({
                 ref={cardRef}
                 type="button"
                 onClick={() => setRevealed((r) => !r)}
+                // No `aria-label`: its name is the side facing the reader, so
+                // the question is what a screen reader hears.
                 aria-expanded={revealed}
-                aria-label={revealed ? "Hide the answer" : "Reveal the answer"}
                 // The focus ring is drawn on the FACES, not here: an outline on
                 // a preserve-3d element rotates with it and renders as a
                 // sheared rectangle mid-flip.
@@ -405,8 +410,6 @@ export function Flashcards({
                   why={card.why}
                   language={language}
                   hint="Click to flip"
-                  onCopy={() => copyCard(card)}
-                  copied={copied}
                 />
                 <CardFace
                   back
@@ -414,9 +417,18 @@ export function Flashcards({
                   text={card.back}
                   language={language}
                   hint="Click to flip back"
-                  onCopy={() => copyCard(card)}
-                  copied={copied}
                 />
+              </button>
+              {/* Beside the card's button, not inside it: a button in a button
+                is one a screen reader cannot reach. It copies both sides, so one
+                serves both, and it lifts with the card. */}
+              <button
+                type="button"
+                aria-label={copied ? "Copied" : "Copy this card"}
+                onClick={() => copyCard(card)}
+                className="absolute top-[21px] left-[21px] rounded p-1 text-muted-foreground transition-[color,transform] duration-200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-primary motion-safe:group-hover/card:-translate-y-0.5"
+              >
+                {copied ? <ClipboardCheck className="size-4" /> : <Copy className="size-4" />}
               </button>
             </div>
 
@@ -516,9 +528,10 @@ export function Flashcards({
  * One side of the card.
  *
  * Built to the reference the owner supplied: a tall, quiet card carrying the
- * question in the interface's own sans, a copy action in the top-left corner,
- * and the flip hint centred at the foot. Nothing else on the face — the tab and
- * the catalogue number an earlier pass added were mine, not the brief's.
+ * question in the interface's own sans and the flip hint centred at the foot,
+ * with the copy action laid over the top-left corner. Nothing else on the face
+ * — the tab and the catalogue number an earlier pass added were mine, not the
+ * brief's.
  *
  * The front sits in flow and therefore SETS the height; the back is absolutely
  * positioned over it, pre-rotated so it reads the right way round once the card
@@ -532,8 +545,6 @@ function CardFace({
   why,
   language,
   hint,
-  onCopy,
-  copied,
 }: {
   readonly back?: boolean;
   readonly hidden: boolean;
@@ -541,8 +552,6 @@ function CardFace({
   readonly why?: string | undefined;
   readonly language: Language | undefined;
   readonly hint: string;
-  readonly onCopy: () => void;
-  readonly copied: boolean;
 }): ReactElement {
   return (
     <Card
@@ -552,7 +561,7 @@ function CardFace({
         // The lift is gated on motion-safe rather than overridden under
         // motion-reduce: a reader who asked for less motion gets no travel at
         // all, instead of travel plus a rule trying to cancel it.
-        "transition-[border-color,transform] duration-200 group-hover:border-fd-primary/40 motion-safe:group-hover:-translate-y-0.5",
+        "transition-[border-color,transform] duration-200 group-hover/card:border-fd-primary/40 motion-safe:group-hover/card:-translate-y-0.5",
         "group-focus-visible:border-fd-primary group-focus-visible:ring-2 group-focus-visible:ring-fd-primary/30",
         back ? "absolute inset-0" : "relative",
       ].join(" ")}
@@ -562,28 +571,6 @@ function CardFace({
         ...(back ? { transform: "rotateY(180deg)" } : {}),
       }}
     >
-      {/* Nested inside the card's own button, so it stops the click that would
-        otherwise flip the card out from under the reader. */}
-      <span
-        role="button"
-        tabIndex={0}
-        aria-label={copied ? "Copied" : "Copy this card"}
-        onClick={(event) => {
-          event.stopPropagation();
-          onCopy();
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.stopPropagation();
-            event.preventDefault();
-            onCopy();
-          }
-        }}
-        className="absolute left-5 top-5 rounded p-1 text-muted-foreground/40 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-primary"
-      >
-        {copied ? <ClipboardCheck className="size-4" /> : <Copy className="size-4" />}
-      </span>
-
       <CardContent className="flex flex-1 flex-col items-center justify-center px-8 py-12 text-center sm:px-12">
         {/* Tracking tightened a hair and leading opened: at display sizes the
           interface face sets loose, and the default 1.5 leading pulls a
@@ -610,7 +597,7 @@ function CardFace({
         )}
       </CardContent>
 
-      <span className="absolute inset-x-0 bottom-6 text-[0.8125rem] tracking-wide text-muted-foreground/80">
+      <span className="absolute inset-x-0 bottom-6 text-[0.8125rem] tracking-wide text-muted-foreground">
         {hint}
       </span>
     </Card>
@@ -645,7 +632,7 @@ function StepButton({
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      className={`my-auto h-16 w-11 shrink-0 rounded-lg border-border/70 text-muted-foreground/70 transition-colors hover:text-foreground disabled:opacity-25 ${className}`}
+      className={`my-auto h-16 w-11 shrink-0 rounded-lg border-border/70 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-25 ${className}`}
     >
       {children}
     </Button>
@@ -679,7 +666,7 @@ function GradeButton({
       ].join(" ")}
     >
       {children}
-      <kbd className="ml-1 font-mono text-[10px] opacity-60">{hint}</kbd>
+      <kbd className="ml-1 font-mono text-[10px]">{hint}</kbd>
     </Button>
   );
 }
