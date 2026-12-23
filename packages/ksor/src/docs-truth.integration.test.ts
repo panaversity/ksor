@@ -1441,6 +1441,7 @@ describe("deploying.md opens with the whole order, zero to live", () => {
       "KSOR_DB_URL",
       "pnpm provision",
       "ksor calibrate",
+      "git push",
       "docker build",
       "/ready",
       "secrets",
@@ -1497,6 +1498,28 @@ describe("deploying.md opens with the whole order, zero to live", () => {
     const files = [...own.matchAll(/env_file: (\S+)/g)].map((m) => m[1]!);
     expect(files).toEqual(["agent.env", "db.env"]);
     for (const file of files) expect(own).toContain(`chmod 600 my-record/${file}`);
+  });
+
+  /**
+   * The agent server answers in events, so a reader saw `event: message` and JSON
+   * inside JSON, and `jq` stopped at the first word of it (2026-12-23).
+   */
+  it("prints a search reply that a reader can read", () => {
+    const check = fencedBlocks(page).find((block) => block.includes("tools/call"))!;
+    const reader = /node -p '(.+)'\n/.exec(check)![1]!;
+    const strip = /sed -n '(.+)'/.exec(check)![1]!;
+    const shown = (reply: unknown): string => {
+      const sent = `event: message\ndata: ${JSON.stringify(reply)}\n\n`;
+      const data = spawnSync("sed", ["-n", strip], { input: sent, encoding: "utf8" }).stdout;
+      return spawnSync(process.execPath, ["-p", reader], { input: data, encoding: "utf8" }).stdout;
+    };
+    const hits = [{ provenance: { stable_id: "knowledge/leave" } }];
+    const reply = shown({ id: 1, result: { structuredContent: { ok: true, hits } } });
+    expect(reply).toContain('"ok": true');
+    expect(reply).toContain('"stable_id": "knowledge/leave"');
+    // A refusal has no `structuredContent`, and it is the one a reader must see.
+    const text = "Error: ksor-uncalibrated";
+    expect(shown({ id: 1, result: { isError: true, content: [{ text }] } })).toContain(text);
   });
 
   it("names every setting the Vercel import needs", () => {
