@@ -1465,6 +1465,26 @@ describe("deploying.md opens with the whole order, zero to live", () => {
     for (const command of commands) expect(command).toContain("--allow-unverifiable-ledger");
   });
 
+  /**
+   * Followed on a test server (2026-12-23): the ssh line for "another terminal" used a
+   * name set in the first one, and the file with the database password was open to every
+   * account on the machine.
+   */
+  it("gives commands for a server of your own that work in a new terminal", () => {
+    const own = /## Your own server\n([\s\S]*?)\n## /.exec(page)?.[1] ?? "";
+    const staff = /### A staff site behind a password\n([\s\S]*?)\n### /.exec(page)?.[1] ?? "";
+    const using = fencedBlocks(own + staff).filter((block) => block.includes("$S"));
+    expect(using.length).toBeGreaterThan(2);
+    for (const block of using) expect(block).toMatch(/^\s*S=you@records\.example\.com$/m);
+  });
+
+  it("closes every settings file on that server to other accounts", () => {
+    const own = /## Your own server\n([\s\S]*?)\n## /.exec(page)?.[1] ?? "";
+    const files = [...own.matchAll(/env_file: (\S+)/g)].map((m) => m[1]!);
+    expect(files).toEqual(["agent.env", "db.env"]);
+    for (const file of files) expect(own).toContain(`chmod 600 my-record/${file}`);
+  });
+
   it("names every setting the Vercel import needs", () => {
     const vercel = /## Vercel: both from one import\n([\s\S]*?)\n## /.exec(page)?.[1] ?? "";
     for (const name of ["KSOR_DB_URL", "GEMINI_API_KEY", "KSOR_SNAPSHOT_KEYS", "KSOR_AUTH"])

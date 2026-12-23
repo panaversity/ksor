@@ -322,15 +322,21 @@ even where a firewall program such as ufw closes it.
 **To go back** to the website and the agent server as they were before the last step 3:
 
 ```sh
+S=you@records.example.com
 ssh $S 'cd my-record && rsync -a --delete before/www before/agent . && docker compose up -d --build'
 ```
 
 The documents agents are given are in the database, and go back with
 [`ksor rollback`](./ingesting.md#undoing-a-publish).
 
-**After you withdraw a page or give it fewer readers**, do step 3, then
-`ssh $S 'rm -r my-record/before'`. That copy still holds the page, and going back would put
-it online again.
+**After you withdraw a page or give it fewer readers**, do step 3, and send
+[the staff site](#a-staff-site-behind-a-password) again if you have one. Then delete the
+copy in `before/`. It still holds the page, and going back would put it online again:
+
+```sh
+S=you@records.example.com
+ssh $S 'rm -r my-record/before'
+```
 
 ### The database on the same server
 
@@ -351,7 +357,8 @@ volumes:
 ```
 
 In step 2, write a second file, `my-record/db.env`, with a password you make with
-`openssl rand -hex 24`, and give `agent.env` the address that goes with it:
+`openssl rand -hex 24`. Close it to other accounts, as you did `agent.env`, with
+`chmod 600 my-record/db.env`. Then give `agent.env` the address that goes with it:
 
 ```sh
 # my-record/db.env
@@ -365,6 +372,7 @@ After step 3 the agent server starts again and again, because nothing is publish
 Publish from your own machine, through `ssh`. Leave this running in one terminal:
 
 ```sh
+S=you@records.example.com
 ssh -N -L 15432:127.0.0.1:5432 $S
 ```
 
@@ -378,6 +386,10 @@ pnpm provision
 pnpm refresh
 ```
 
+- **Pasted the measured block into `instance.md`?** Do step 3 again. Until then the server
+  answers every question, also one your record does not cover.
+- **Open that connection again** each time you publish, withdraw or roll back. Without it
+  a withdrawal is written in your project only, and the server goes on giving the text out.
 - **The publishing job on GitHub cannot reach this database.** Publish as above.
 - **If the database is lost**, the same two commands fill it again from your documents. Only
   the history of who read what is gone. To keep that too, save
@@ -619,6 +631,7 @@ This adds a staff site to [Your own server](#your-own-server), for a group you n
    a withdrawal above all:
 
    ```sh
+   S=you@records.example.com
    KSOR_AUDIENCE=public,staff pnpm build && rsync -a --delete system/site/out/ $S:my-record/www/staff/
    pnpm build && rsync -a --delete system/site/out/ $S:my-record/www/public/
    ```
