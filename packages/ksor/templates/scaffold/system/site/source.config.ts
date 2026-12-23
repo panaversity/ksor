@@ -205,6 +205,13 @@ export default defineConfig({
      */
     rehypeCodeOptions: {
       ...rehypeCodeDefaultOptions,
+      // The defaults' own palettes, `github-light` and `github-dark`, are drawn
+      // for a white page and a black one. A code block here sits on `--muted`
+      // (app/global.css), where their comments and keywords fall under the
+      // 4.5:1 a reader needs. This pair is GitHub's newer one and clears it, all
+      // but its light comment grey, which takes the palette's next grey down.
+      themes: { light: "github-light-default", dark: "github-dark-default" },
+      colorReplacements: { "#6e7781": "#57606a" },
       lazy: true,
       fallbackLanguage: "text",
     },

@@ -28,13 +28,14 @@ export default function HomePage(): ReactElement {
   const pages = getSortedPages();
   const [first] = pages;
 
+  // A `div`, twice: the home layout around this page is already its `main`.
   if (first === undefined) {
     return (
-      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-20">
+      <div className="mx-auto w-full max-w-6xl flex-1 px-6 py-20">
         <p className="text-fd-muted-foreground">
           the record is empty — add a document to <code>knowledge/</code>
         </p>
-      </main>
+      </div>
     );
   }
 
@@ -48,7 +49,7 @@ export default function HomePage(): ReactElement {
   const behind = entries.filter((entry) => entry.url !== lead.url).slice(0, 3);
 
   return (
-    <main className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col">
       <HomeCover
         mark={mark}
         name={appName}
@@ -73,6 +74,6 @@ export default function HomePage(): ReactElement {
           </p>
         }
       />
-    </main>
+    </div>
   );
 }

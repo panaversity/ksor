@@ -1,30 +1,16 @@
 import defaultMdxComponents from "fumadocs-ui/mdx";
 
 import { WrappableCodeBlock } from "@/components/code-block";
+import { CodeBlockTab, CodeBlockTabs, CodeBlockTabsTrigger } from "@/components/code-tabs";
 import { Diagram } from "@/components/diagram";
 import { Embed } from "@/components/embed";
-import { CodeBlockTabsTrigger } from "fumadocs-ui/components/codeblock";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import type { MDXComponents } from "mdx/types";
 import type * as React from "react";
 
-/**
- * A tab trigger that says WHICH tab it is, in an attribute we own.
- *
- * Radix already encodes the value in its generated `id`
- * (`radix-…-trigger-Claude Code`), and styling could key on that — but that is
- * a private format, so a change upstream would drop the branding silently and
- * nothing would go red. One attribute of our own costs a few lines and cannot
- * be taken away.
- *
- * `app/global.css` uses it to give a known tool its own colour; a tab value it
- * does not recognise simply renders in the site's own accent.
- */
-function BrandedTabsTrigger({
-  value,
-  ...props
-}: React.ComponentProps<typeof CodeBlockTabsTrigger>): React.ReactElement {
-  return <CodeBlockTabsTrigger data-tab-value={value} value={value} {...props} />;
+/** A task-list box. Markdown gives it no name, so it says what it shows. */
+function TaskBox(props: React.ComponentProps<"input">): React.ReactElement {
+  return <input aria-label={props.checked ? "done" : "not done"} {...props} />;
 }
 
 export function getMDXComponents(components?: MDXComponents) {
@@ -48,7 +34,11 @@ export function getMDXComponents(components?: MDXComponents) {
     // that declare `tab="…"` into these, for the same reason.
     Tabs,
     Tab,
-    CodeBlockTabsTrigger: BrandedTabsTrigger,
+    // components/code-tabs.tsx: the shell's code tabs, with ids that hold.
+    CodeBlockTabs,
+    CodeBlockTabsTrigger,
+    CodeBlockTab,
+    input: TaskBox,
     ...components,
   } satisfies MDXComponents;
 }
