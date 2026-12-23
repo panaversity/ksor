@@ -37,6 +37,14 @@ export function connectionProblem(error: unknown): ConnectionProblem | null {
         "database that has TLS.",
     };
   }
+  if ((error as { code?: unknown }).code === "28P01") {
+    return {
+      said,
+      fix:
+        "correct the user name or the password in the connection string. A password that holds " +
+        "@ : / ? # or % is written encoded there: @ is %40, / is %2F, # is %23.",
+    };
+  }
   if (!isOperationalError(error)) return null;
   if (/ECONNREFUSED (127\.|::1)/.test(said)) {
     return {

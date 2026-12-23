@@ -78,6 +78,7 @@ import {
   buildPendingSql,
   drain,
   FAIL_SQL,
+  failureReason,
   rowsToInputs,
   WRITE_BATCH_SQL,
 } from "./worker.js";
@@ -1092,10 +1093,18 @@ export async function buildGeneration(
     await runIngest(pool, tenant, (c) => reap(c, { tenantId: tenant, generation }));
   };
 
+  let refused: unknown = null;
   const { embedded, failed, firstError } = await drain(pending, {
-    embedBatch: async (texts) =>
+    embedBatch: async (texts) => {
       // Document INTENT, said as an intent; same patient retry as the oracle door.
-      (await embedIntent(texts, { provider, intent: "document" })).map(vlit),
+      const vectors = await embedIntent(texts, { provider, intent: "document" }).catch(
+        (error: unknown) => {
+          refused = error;
+          throw error;
+        },
+      );
+      return vectors.map(vlit);
+    },
     writeBatch: (rows) =>
       runIngest(pool, tenant, async (c) => {
         await c.query(WRITE_BATCH_SQL, [
@@ -1121,7 +1130,8 @@ export async function buildGeneration(
     // What stopped the run is what the operator needs to read, and `gc` collects
     // a generation this could not.
     await clearIfEmpty().catch(() => undefined);
-    throw error;
+    if (error !== refused || error instanceof ProviderKeyRejectedError) throw error;
+    throw new EmbeddingStopped(provider.providerId, error);
   });
   log(
     `embedded ${embedded}, failed ${failed}` +
@@ -1175,6 +1185,22 @@ export async function buildGeneration(
     health: fin.health,
     unchanged: false,
   };
+}
+
+/** The provider would not go on, so the run ended with passages it never tried. */
+class EmbeddingStopped extends Error {
+  readonly slug = "ksor-embedding-failed";
+
+  constructor(providerId: string, cause: unknown) {
+    // `fetch` says only "fetch failed"; which host, and why, is one level down.
+    const why = cause instanceof Error && cause.cause instanceof Error ? cause.cause.message : "";
+    super(
+      `the embedding provider "${providerId}" would not go on, so nothing was published and readers keep what they had\n` +
+        `  it said: ${failureReason(cause)}${why === "" ? "" : ` (${why})`}\n` +
+        "  fix: put right what it says, or wait if it is busy, then run this again",
+      { cause },
+    );
+  }
 }
 
 /** Why a finished build cannot be served, led by what the provider said. */

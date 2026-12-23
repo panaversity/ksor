@@ -376,6 +376,12 @@ async function withPool<T>(dsn: string, op: (pool: pg.Pool) => Promise<T>): Prom
   const pool = contentPool(dsn, 4);
   try {
     return await op(pool);
+  } catch (exc) {
+    // A read keeps the driver's words to itself, because a server's log is read
+    // by people the record is not for. This is the operator's own terminal, so
+    // ask once more, and let the driver say what is missing.
+    if (exc instanceof ContentStoreError) await pool.query("SELECT 'schema_meta'::regclass");
+    throw exc;
   } finally {
     await pool.end();
   }
@@ -1180,10 +1186,11 @@ async function takedownCommand(args: string[]): Promise<number> {
 
   // ── the writing modes ───────────────────────────────────────────────────
   let expected: Expected = "present";
+  let untouched: readonly string[] = [];
   if (mode.kind === "deny") {
     const decided = decideExpected(mode, treeShapeOf(loadRecord(root)));
     if (!decided.ok) return refuseVerb(decided.refusal);
-    expected = decided.expected;
+    ({ expected, untouched } = decided);
   }
 
   const dsnEnv = instance?.dsnEnv ?? "the DSN variable";
@@ -1194,6 +1201,10 @@ async function takedownCommand(args: string[]): Promise<number> {
     fileOnly: values["file-only"],
   });
   if (!step.ok) return refuseVerb(step.refusal);
+  // Before the entry is written: a value that cannot be a DSN is put right and
+  // run again, not left as an act the server was never told about.
+  const dsn = step.step === "entry-only" ? null : resolveDsn(instance!);
+  if (typeof dsn === "number") return dsn;
 
   const actor = values.actor!.trim();
 
@@ -1282,14 +1293,17 @@ async function takedownCommand(args: string[]): Promise<number> {
   process.stdout.write(
     `takedown: ${describe(entry)}\n  recorded as \`${entry.id}\` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger\n`,
   );
+  if (untouched.length > 0) {
+    process.stdout.write(
+      `  this does NOT withdraw what the record still holds: ${untouched.join(", ")}\n`,
+    );
+  }
 
   if (step.step === "entry-only") {
     process.stdout.write(`  ${step.why}\n`);
     return 0;
   }
 
-  const dsn = resolveDsn(instance!);
-  if (typeof dsn === "number") return dsn;
   if (!reparsed.ok) {
     return fail(
       ENVIRONMENT,
@@ -1298,7 +1312,7 @@ async function takedownCommand(args: string[]): Promise<number> {
     );
   }
   try {
-    const applied = await withPool(dsn, (pool) =>
+    const applied = await withPool(dsn!, (pool) =>
       runIngest(pool, instance!.tenantId, (c) => applyLedger(c, instance!, reparsed.ledger)),
     );
     process.stdout.write(
@@ -1326,7 +1340,7 @@ async function takedownCommand(args: string[]): Promise<number> {
 /** What the act changed for readers — a lift must not be reported in a denial's words. */
 function outcomeOf(entry: LedgerEntry, ledger: Ledger): string {
   if (entry.kind === "denial") {
-    return "the row is written — no surface serves it from this request on";
+    return "the row is written — no agent is served it from this request on, and the website drops it at its next build";
   }
   if (entry.kind === "amendment") {
     return "the row says so too — nothing changes for readers, it stays withdrawn";
@@ -1338,7 +1352,7 @@ function outcomeOf(entry: LedgerEntry, ledger: Ledger): string {
       : "";
   return denies(inForce(ledger), id)
     ? "another entry still withdraws it, so nothing changes for readers — see `ksor takedown --list`"
-    : "the denial is lifted — agents can get it again from this request on, and the website shows it from its next build";
+    : "the denial is lifted — what it withdrew can be served again: to agents from this request on, on the website from its next build";
 }
 
 /** One line naming the act, for the operator watching. */

@@ -107,6 +107,11 @@ describe("a denial's arguments", () => {
     }
   });
 
+  it.each(["./knowledge/policies/x.md", "/knowledge/policies/x"])("reads %s as a path", (typed) => {
+    const p = planTakedown(args({ stableId: typed, reason: "r" }));
+    expect(p.ok && p.mode.kind === "deny" && p.mode.stableId).toBe("knowledge/policies/x");
+  });
+
   it("refuses a scope that is not one of the two", () => {
     const p = planTakedown(args({ stableId: "knowledge/x", reason: "r", scope: "everything" }));
     expect(p.ok).toBe(false);
@@ -318,9 +323,9 @@ describe("what a denial names must be there, or be said to be gone", () => {
   };
 
   it("present, by scope", () => {
-    expect(deny("knowledge/policies/refunds")).toEqual({ ok: true, expected: "present" });
-    expect(deny("knowledge/policies/refunds.md")).toEqual({ ok: true, expected: "present" });
-    expect(deny("knowledge/policies", { scope: "subtree" })).toEqual({
+    expect(deny("knowledge/policies/refunds")).toMatchObject({ ok: true, expected: "present" });
+    expect(deny("knowledge/policies/refunds.md")).toMatchObject({ ok: true, expected: "present" });
+    expect(deny("knowledge/policies", { scope: "subtree" })).toMatchObject({
       ok: true,
       expected: "present",
     });
@@ -366,12 +371,24 @@ describe("what a denial names must be there, or be said to be gone", () => {
     expect(deny("knowledge/policies/gone", { alreadyRemoved: true })).toEqual({
       ok: true,
       expected: "removed",
+      untouched: [],
     });
-    expect(deny("knowledge/embargo", { scope: "subtree", alreadyRemoved: true })).toEqual({
+    expect(deny("knowledge/embargo", { scope: "subtree", alreadyRemoved: true })).toMatchObject({
       ok: true,
       expected: "removed",
     });
     const there = deny("knowledge/policies/refunds", { alreadyRemoved: true });
     expect(!there.ok && there.refusal.slug).toBe("ksor-takedown-not-removed");
+  });
+
+  it("a page said to be deleted leaves the ones like it named, because a slip looks the same", () => {
+    expect(deny("knowledge/policies/refund", { alreadyRemoved: true })).toMatchObject({
+      ok: true,
+      untouched: expect.arrayContaining(["knowledge/policies/refunds"]),
+    });
+    expect(deny("knowledge/policies", { alreadyRemoved: true })).toMatchObject({
+      ok: true,
+      untouched: ["knowledge/policies/"],
+    });
   });
 });

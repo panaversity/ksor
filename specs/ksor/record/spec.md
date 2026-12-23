@@ -433,7 +433,8 @@ the entry, then the row, and a row failure exits `3` naming the entry already
 written and `--apply` (idempotent: apply every unapplied entry under its
 recorded actor, no `--actor` needed — ingest's step, on demand) as the fix;
 `database:` and no DSN → refused (`ksor-takedown-dsn-missing`) unless
-`--file-only`. `--reason` is REQUIRED on a denial: `takedown_denylist.reason`
+`--file-only`; a DSN that cannot be one → refused before the entry is written
+(`ksor-dsn-invalid`, exit `3`). `--reason` is REQUIRED on a denial: `takedown_denylist.reason`
 is `NOT NULL`, and the entry is the only place the withdrawal is ever
 explained. `--scope subtree` appends the `#section` anchor when the operator
 named the bare directory, and refuses one at the default scope. It refuses the
@@ -450,8 +451,8 @@ directory — is normalized away on both sides of the anchor before any of this
 is read, rather than recorded: `knowledge/policies/x/` matched no concept while
 recording `expected: removed`, which AGREES with "no such concept" and so left
 the checker green over a hold that denied nothing, and
-`knowledge/policies/#section` recorded the directory `policies//`. One trailing
-`.md` comes off the same way, because a person names the file they see.
+`knowledge/policies/#section` recorded the directory `policies//`. A leading
+`./` or `/` and one trailing `.md` come off the same way, because a person names the file they see.
 
 **A denial that names nothing is refused and nothing is written**
 (`ksor-takedown-unmatched`, exit `1`), at both scopes: the refusal names the
