@@ -509,7 +509,7 @@ gateway` package, serve-by-spawn) is superseded._
     `ksor-content`, exact-pinned and MIT: the parser the page is built on, so
     that what counts as a note is what the page does not show. They are bundled
     into the CLI and absent from the Worker and the gateway. The emitted site
-    declares them too. The licence of every package inlined into `dist/` ships
+    declares them too. The licence of every package inlined into the CLI ships
     in `dist/THIRD-PARTY-LICENSES.txt`, written from what was bundled._
 
 13. **The content gateway's HTTP door composes the SDK's Web-standard
@@ -1740,10 +1740,12 @@ gateway` package, serve-by-spawn) is superseded._
     hold keeps a correct record from publishing.
 
     _Revision 2026-12-23: `ksor-rollback-widens` also covers a page that was
-    moved and narrowed. A moved page has a new id, so the text is compared as
-    well. A page moved, narrowed AND edited is not caught, and the docs say so.
-    Editors' notes in the older generation are counted and never refused: a
-    wrong page out now is worse than an old comment (decision 40)._
+    moved and then narrowed or withdrawn, whatever has its old address now. A
+    moved page has a new id, so every page the older generation serves is
+    compared by its text as well. A page that was moved AND edited is not
+    caught, and the docs say so. Editors' notes in the older generation are
+    counted and never refused: a wrong page out now is worse than an old
+    comment (decision 40)._
 
 38. **Reader history may expire; the record's own acts may not** (owner,
     2026-12-23). `retrieval_log` names people, and nothing could delete a row of
@@ -1768,30 +1770,33 @@ gateway` package, serve-by-spawn) is superseded._
     be throttled by a default; an unreadable value refuses to start. Reversed to
     a shared counter if an exact ceiling is ever what somebody needs.
 
-40. **An editor's note is never published** (owner, 2026-12-23, from the
+40. **An editor's note is not published** (owner, 2026-12-23, from the
     AgentFactory v2 team's review). A page never showed `<!-- … -->`, an unused
     `[//]: # (…)` or a `#` comment in the frontmatter, but the Markdown copies,
-    `llms-full.txt`, the search index, the bundles and the agent server all
-    carried them, so an agent could pass on an editor's open question as the
-    record's word.
+    `llms-full.txt`, the search index, the bundles and the agent server carried
+    them, so an agent could pass on an editor's open question as the record's
+    word.
 
     **Emptied, not cut.** The mark stays (`<!-- -->`), because it can hold two
-    lists apart; in a heading it goes whole, where any comment stops the site
-    build. Withheld where a publication is made, at decision 33's three places.
-    Notes are found by the parsers that read the page and the frontmatter,
-    never by a pattern, so a comment in a code sample stays.
+    lists apart; in a heading the comment goes whole, because any comment there
+    stops the site build. Withheld where a publication is made, at decision
+    33's three places. Notes are found by the parsers that read the page and
+    the frontmatter, never by a pattern over the whole text, so a comment in a
+    code sample stays.
 
     **What `read` promises changed with it:** the author's bytes less the notes
     and the private keys, where it said byte-exact.
 
-    Measured on a copy of a 723-file book: 120 files hold notes, and every one
-    compiles to the same page as before. Costs: an agent no longer sees
+    Measured on a copy of a book of 803 Markdown files: 120 hold notes, and
+    every one parses to the same page as before. Costs: an agent no longer sees
     anything written in a comment; the CLI grows by about 340 KB; a server goes
-    on serving the old text until the record is published again;
-    `instance.md`'s body is sent as written. It is publication, not secrecy: a
-    clone still holds every note. Contract: `specs/ksor/record/spec.md` §4.
-    Reversed if records turn out to need comments that agents read, which would
-    be a key of their own and not a comment.
+    on serving the old text until the record is published again, and for up to
+    30 minutes more to a conversation already under way. **One exception:** the
+    body of `instance.md` is the agent server's instructions and is sent as
+    written. It is publication, not secrecy: a clone still holds every note.
+    Contract: `specs/ksor/record/spec.md` §4. Reversed if records turn out to
+    need comments that agents read, which would be a key of their own and not a
+    comment.
 
 41. **A page the record carries runs apart from the site that serves it**
     (2026-12-23). An `x.sim.html` runs its author's scripts, and a record can

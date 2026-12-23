@@ -445,19 +445,21 @@ from this file.
 ### Editors' notes are not published (after 0.0.74)
 
 Decision 40. `<!-- … -->`, unused `[//]: # (…)` lines and `#` comments in
-frontmatter or a companion file are withheld at site staging, `ksor build
---bundles` and `ksor ingest`. A server published by an older ksor goes on
-serving them until the record is published again; an existing site needs `ksor
-migrate --write-site` and an install. A comment in a heading no longer breaks
+frontmatter or a YAML companion file reach no page, Markdown copy, search
+index, bundle or database row. A server published by an older ksor goes on
+serving them until the record is published again. An existing site must be
+updated with `ksor migrate --write-site --write` and an install; until then its
+build refuses (`ksor-site-outdated`). A comment in a heading no longer breaks
 the site build. Not covered: the body of `instance.md`, which is sent to agents
 as written.
 
 **`ksor ingest`** publishes a frontmatter-only change under the same commit. It
 used to report `unchanged`.
 
-**`ksor rollback`** refuses a page that was moved and narrowed since, by
-comparing its text, and says how many documents in the older version hold
-notes. A page also edited is not caught.
+**`ksor rollback`** refuses to bring back a page that was moved and then
+narrowed or withdrawn, also when another page has its old address now. It knows
+the page by its text, so one that was also edited is not caught. It says how
+many documents in the older version hold notes.
 
 ### A record of 800 documents (after 0.0.73)
 
