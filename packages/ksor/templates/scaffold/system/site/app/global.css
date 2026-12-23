@@ -887,7 +887,8 @@ html > body[data-scroll-locked] {
    says "reproduce this exactly", which is the one thing these blocks have in
    common. */
 #nd-page .prose figure.shiki:not(:has(code span[style*="--shiki-light"])) {
-  border-left: 3px solid color-mix(in oklab, var(--color-fd-primary) 55%, var(--color-fd-border));
+  border-inline-start: 3px solid
+    color-mix(in oklab, var(--color-fd-primary) 55%, var(--color-fd-border));
 }
 
 #nd-page .prose figure.shiki:not(:has(code span[style*="--shiki-light"])) code {
@@ -917,7 +918,7 @@ html > body[data-scroll-locked] {
   overflow-wrap: anywhere;
   /* The hang, plus the gutter below — so a continuation is indented from the
      text, not from the block's edge. */
-  padding-left: calc(1rem + 2ch);
+  padding-inline-start: calc(1rem + 2ch);
   text-indent: -2ch;
 }
 
@@ -969,7 +970,8 @@ html > body[data-scroll-locked] {
 
      In the kind's own colour, which for a Note — much the commonest — is the
      accent, so the standard case is the blue line. */
-  border-left: 3px solid color-mix(in oklab, var(--callout-color) 65%, var(--color-fd-border));
+  border-inline-start: 3px solid
+    color-mix(in oklab, var(--callout-color) 65%, var(--color-fd-border));
 }
 
 /* And the inner bar goes, now that the edge carries it. Two rules for the same
@@ -1122,4 +1124,49 @@ html > body[data-scroll-locked] {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--color-fd-primary);
+}
+
+/* ── Text that reads right to left ───────────────────────────────────────────
+   A document's `language:` puts `dir="rtl"` on its author's text (app/docs),
+   and the layout follows by itself. What follows is what must NOT turn round,
+   and what the layout does not know.
+
+   A formula, a diagram and a command are written left to right in every
+   language. */
+[dir="rtl"] :is(.katex, .ksor-diagram, :not(pre) > code) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* A block with no language is a passage to reproduce (see above): sentences,
+   so they read the way the page does, and the buttons move to where a line now
+   ends: on a phone they covered its first word (seen live). Code keeps the
+   direction the shell gives it. */
+#nd-page [dir="rtl"] figure.shiki:not(:has(code span[style*="--shiki-light"])) {
+  direction: rtl;
+
+  & > .absolute {
+    right: auto;
+    left: calc(var(--spacing) * 2);
+  }
+
+  &:not([data-wrapped]) .line {
+    padding-left: var(--padding-right);
+    padding-right: var(--padding-left);
+  }
+}
+
+/* Arabic letters join, and space between them breaks the words apart. */
+#nd-page [dir="rtl"],
+#nd-page [dir="rtl"] :is(h1, h2, h3, h4, h5, h6, thead th) {
+  letter-spacing: normal;
+}
+
+/* Titles in the site's own furniture carry no language, so each one reads from
+   its own first letter. The rows keep one left edge, beside their marker. */
+:is(#nd-sidebar, #nd-sidebar-mobile, #nd-toc, [data-toc-popover]) :is(a, button, span),
+.ksor-breadcrumb :is(a, span),
+.ksor-result p {
+  unicode-bidi: plaintext;
+  text-align: left;
 }

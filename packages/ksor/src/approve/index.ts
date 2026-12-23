@@ -15,6 +15,7 @@ import {
   formatRefusal,
   loadRecord,
   normalizeText,
+  ownApprovalNotice,
   parseInstant,
   reviewNotice,
   splitFrontmatter,
@@ -221,9 +222,11 @@ export function runApprove(args: readonly string[], cwd: string, io: BuildIo): n
     history.versions === null || !history.born
       ? "  history: not read, so an edited text could not be told from an unedited one — pass --generated-by if the text changed\n"
       : "";
+  const approved = checked.concepts.filter((c) => targets.includes(c.path));
   io.out(
     `ksor approve: ${targets.length} document(s) approved by ${parsed.by} at ${now}\n${lines.join("")}${unread}` +
-      reviewNotice(checked.concepts.filter((c) => targets.includes(c.path))) +
+      reviewNotice(approved) +
+      ownApprovalNotice(approved) +
       "  next: `ksor build`, then commit both\n",
   );
   return 0;
@@ -286,6 +289,11 @@ function approvedBlock(
     };
   }
   lines.push(`  ${rel}${draft ? ": draft → stable" : ""}${dated ? `, text dated ${now}` : ""}\n`);
+  if (moved && generatedBy === null) {
+    lines.push(
+      `    the text changed, and the record still says ${String(generated["by"])} wrote it — if someone else changed it, approve it again with --generated-by\n`,
+    );
+  }
   return next;
 }
 

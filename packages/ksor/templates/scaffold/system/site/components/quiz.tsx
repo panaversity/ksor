@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import type { QuizEntry, QuizQuestion } from "@/lib/attachments";
 import { type Answer, answersOf, hasMoreRounds, isRight, roundOf } from "@/lib/quiz-round";
+import type { Language } from "@/record/language";
 
 /**
  * Taking a quiz on the document you just read.
@@ -79,7 +80,14 @@ function lettersOf(indices: readonly number[]): string {
   return letters.length === 0 ? last : `${letters.join(", ")} and ${last}`;
 }
 
-export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
+export function Quiz({
+  quiz,
+  language,
+}: {
+  quiz: QuizEntry;
+  /** The author's: on the questions and answers, never on the site's own words. */
+  language: Language | undefined;
+}): ReactElement {
   const size = quiz.questionsPerRound;
   const banked = quiz.questions.length;
   const canRedraw = hasMoreRounds(banked, size);
@@ -158,7 +166,7 @@ export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
   if (done) {
     return (
       <section aria-label="Quiz results">
-        <StudyAidHeader title={quiz.title} description={quiz.description} />
+        <StudyAidHeader title={quiz.title} description={quiz.description} language={language} />
         <Card className="mx-auto max-w-2xl">
           <CardContent className="flex flex-col items-center gap-6 py-12 text-center">
             <p className="font-(family-name:--font-display) text-5xl font-semibold tabular-nums text-fd-foreground">
@@ -194,7 +202,7 @@ export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
 
   return (
     <section aria-label="Quiz">
-      <StudyAidHeader title={quiz.title} description={quiz.description} />
+      <StudyAidHeader title={quiz.title} description={quiz.description} language={language} />
 
       <div className="mx-auto max-w-2xl">
         <div className="mb-4 flex items-baseline justify-between gap-4">
@@ -210,14 +218,17 @@ export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
 
         <Card>
           <CardContent className="flex flex-col gap-6 py-8">
-            <h3 className="text-lg leading-snug font-medium text-balance text-fd-foreground">
+            <h3
+              className="text-lg leading-snug font-medium text-balance text-fd-foreground"
+              {...language}
+            >
               {current.question}
             </h3>
             {several ? (
               <p className="-mt-3 text-sm text-fd-muted-foreground">Choose {right.length}.</p>
             ) : null}
 
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-2" dir={language?.dir}>
               {current.options.map((option, i) => {
                 const isAnswer = right.includes(i);
                 const isChoice = mine.includes(i);
@@ -262,12 +273,14 @@ export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
                         else if (!full) setPicked([...picked, i]);
                       }}
                       aria-pressed={isChoice}
-                      className={`flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left text-sm transition-colors motion-safe:duration-150 ${tone}${ring} ${answered || full ? "cursor-default" : "cursor-pointer"}`}
+                      className={`flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-start text-sm transition-colors motion-safe:duration-150 ${tone}${ring} ${answered || full ? "cursor-default" : "cursor-pointer"}`}
                     >
                       <span className="mt-px font-mono text-xs text-fd-muted-foreground">
                         {letterOf(i)}
                       </span>
-                      <span className="flex-1 text-fd-foreground">{option}</span>
+                      <span className="flex-1 text-fd-foreground" {...language}>
+                        {option}
+                      </span>
                       {answered && isAnswer ? (
                         <Check
                           aria-label={
@@ -322,19 +335,21 @@ export function Quiz({ quiz }: { quiz: QuizEntry }): ReactElement {
                 {mine.map((i) => {
                   const reason = current.reasons?.[String(i)];
                   return reason === undefined ? null : (
-                    <p key={i} className="leading-relaxed text-fd-foreground">
+                    <p key={i} className="leading-relaxed text-fd-foreground" {...language}>
                       <span className="font-mono text-xs">{letterOf(i)}</span> — {reason}
                     </p>
                   );
                 })}
-                <p className="leading-relaxed text-fd-muted-foreground">{current.explanation}</p>
+                <p className="leading-relaxed text-fd-muted-foreground" {...language}>
+                  {current.explanation}
+                </p>
                 {current.source === undefined ? null : (
                   // "In the document", never "Source": a citation in this
                   // product carries a generation, and an attachment has no id
                   // to pin — calling this a source would sell provenance that
                   // is not here (spec §3).
                   <p className="font-mono text-xs text-fd-muted-foreground">
-                    In the document: {current.source}
+                    In the document: <span {...language}>{current.source}</span>
                   </p>
                 )}
               </div>

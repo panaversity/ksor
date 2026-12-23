@@ -155,7 +155,7 @@ describe("ksor approve", () => {
     const first = ksor(root, "approve", DOC, "--by", "human:kim");
     expect(first.status, first.stderr).toBe(0);
     expect(first.stdout).not.toContain("latest review");
-    expect(JSON.parse(ksor(root, "build", "--json").stdout).notices.join()).not.toContain("review");
+    expect(ksor(root, "build", "--json").stdout).not.toContain("latest review");
     git(root, "commit", "-qam", "approved");
 
     writeFileSync(path.join(root, DOC), read(root).replace("thirty", "sixty"));
@@ -166,6 +166,34 @@ describe("ksor approve", () => {
     expect(built.ok).toBe(true);
     expect(built.notices.join("\n")).toContain("human-reviewed by human:ada at 2026-08-02");
     expect(ksor(root, "build").stdout).toContain("changed after their latest review");
+  });
+
+  it("says when the approver wrote the text, and so does the build; neither refuses", () => {
+    const root = repo();
+    const other = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(other.stdout).not.toContain("who wrote them");
+
+    const own = ksor(root, "approve", DOC, "--by", "human:kim", "--generated-by", "human:kim");
+    expect(own.status, own.stderr).toBe(0);
+    expect(own.stdout).toContain("human:kim — approved 1\n");
+    const built = JSON.parse(ksor(root, "build", "--json").stdout);
+    expect(built).toMatchObject({ ok: true, admitted: 1 });
+    expect(built.notices.join("\n")).toContain("human:kim — approved 1");
+    expect(ksor(root, "build").stdout).toContain("human:kim — approved 1\n");
+  });
+
+  it("says whose name it kept when the text changed and nobody said who changed it", () => {
+    const root = repo();
+    const first = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(first.stdout, "an unchanged text").not.toContain("--generated-by");
+    git(root, "commit", "-qam", "approved");
+    writeFileSync(path.join(root, DOC), read(root).replace("thirty", "sixty"));
+    const kept = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(kept.status, kept.stderr).toBe(0);
+    expect(kept.stdout).toContain("still says human:ada wrote it");
+    expect(kept.stdout).toContain("--generated-by");
+    const named = ksor(root, "approve", DOC, "--by", "human:kim", "--generated-by", "scribe/1.2.0");
+    expect(named.stdout).not.toContain("still says");
   });
 
   it("records who wrote the text when told", () => {

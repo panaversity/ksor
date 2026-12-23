@@ -8,6 +8,7 @@ import { ATTACHMENT_SUFFIXES, attachmentKindOf, parentDocumentOf } from "../lib/
 import { mayReach } from "../lib/audience-rule.js";
 import { checkFootnotes, linkTargets, resolveLink } from "./citations.js";
 import { splitFrontmatter } from "./frontmatter.js";
+import { checkHeadingLinks, pageHeadings } from "./headings.js";
 import { checkHygiene } from "./hygiene.js";
 import { generateIndexes } from "./index-file.js";
 import { parseInstanceDocument } from "./instance.js";
@@ -91,6 +92,8 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
   const unreadable = new Set<string>();
   const concepts = new Map<string, Concept>();
   const bodies = new Map<string, string>();
+  /** By the concept each belongs to: a page is a document and its summary. */
+  const summaries = new Map<string, { readonly path: string; readonly body: string }>();
   for (const path of paths) {
     if (!path.startsWith(KNOWLEDGE)) continue;
     const name = path.slice(path.lastIndexOf("/") + 1);
@@ -195,7 +198,10 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
       });
     }
     if (kind !== "summary") continue;
-    const split = splitFrontmatter(record.files.get(path) ?? "", path);
+    const text = record.files.get(path) ?? "";
+    const split = splitFrontmatter(text, path);
+    // One that does not parse still has the headings a link may name.
+    summaries.set(parentId, { path, body: split.ok ? split.body : text });
     if (!split.ok) {
       refusals.push(split.refusal);
       continue;
@@ -227,10 +233,21 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
   );
 
   // ── rules that need the policy ─────────────────────────────────────────
+  const headings = pageHeadings((id) => ({
+    body: bodies.get(id) ?? "",
+    summary: summaries.get(id)?.body ?? null,
+  }));
   for (const concept of concepts.values()) {
     const body = bodies.get(concept.id) ?? "";
     refusals.push(...checkFootnotes(concept.path, body, concept.sourceIds));
     checkLinks(concept.path, concept.audience, body, concept.id, targets, refusals);
+    const opens = (id: string): boolean => {
+      const target = concepts.get(id);
+      return target !== undefined && mayReach(concept.audience, target.audience);
+    };
+    const summary = summaries.get(concept.id);
+    for (const text of [{ path: concept.path, body }, ...(summary === undefined ? [] : [summary])])
+      refusals.push(...checkHeadingLinks(text.path, text.body, concept.id, opens, headings));
     checkSupersession(concept, concepts, unreadable, refusals);
     if (policy !== null) checkAgainstPolicy(concept, policy, refusals);
   }

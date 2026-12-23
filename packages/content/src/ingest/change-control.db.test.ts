@@ -22,6 +22,7 @@ import { FAKE_EMBED_MODEL } from "../lib/providers/fake.js";
 import { buildGeneration, RecordRefused } from "./build.js";
 import {
   instanceOf as fixtureInstance,
+  APPROVER,
   profileDoc,
   writeIndexesAndLock,
   writeRecord,
@@ -46,12 +47,13 @@ describe.runIf(adminDsn !== "")("ksor ingest verifies generated.at against histo
     expect(r.status, `git ${args.join(" ")}: ${r.stderr}`).toBe(0);
   };
 
-  const fresh = async (): Promise<string> => {
+  const ALPHA = profileDoc({ title: "Alpha", body: BODY });
+  const fresh = async (alpha = ALPHA): Promise<string> => {
     const root = await mkdtemp(join(tmpdir(), "ksor-change-control-"));
     roots.push(root);
     writeRecord(root, {
       name: TENANT,
-      docs: { "notes/alpha.md": profileDoc({ title: "Alpha", body: BODY }) },
+      docs: { "notes/alpha.md": alpha },
     });
     return root;
   };
@@ -101,6 +103,13 @@ describe.runIf(adminDsn !== "")("ksor ingest verifies generated.at against histo
     await expect(ingest(root, reports)).resolves.toBeGreaterThan(0);
     expect(reports.join("\n")).toContain("change-control: not checked");
     expect(reports.join("\n")).toContain("not in a git repository");
+  });
+
+  it("publishes a document its own author approved, and reports who", async () => {
+    const reports: string[] = [];
+    const root = await fresh(ALPHA.replace('by: "fixture/1"', `by: "${APPROVER}"`));
+    await expect(ingest(root, reports)).resolves.toBeGreaterThan(0);
+    expect(reports.join("\n")).toContain(`${APPROVER} — approved 1`);
   });
 
   it("a committed stable body edited without a bump is refused ksor-generated-stale, before any write", async () => {

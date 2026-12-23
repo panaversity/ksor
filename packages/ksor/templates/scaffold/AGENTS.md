@@ -30,10 +30,11 @@ even if `system/` is deleted. Dependency flows one way — the system reads the
 record; the record never references the system.
 
 `instance.md` (`format: 2`) carries a closed key set: `name` (the machine
-identity), `title` (the display title), `description`, `toolchain`, `site`,
-`mcp_url`, `version`, and, once you serve agents, `database` / `embedding` /
-`retrieval` / `budgets`. `pnpm check` refuses any other key. It is read when the
-server or build STARTS, so restart `pnpm dev` after changing it.
+identity), `title` (the display title), `description`, `language` (the default
+for its documents), `toolchain`, `site`, `mcp_url`, `version`, and, once you
+serve agents, `database` / `embedding` / `retrieval` / `budgets`. `pnpm check`
+refuses any other key. It is read when the server or build STARTS, so restart
+`pnpm dev` after changing it.
 
 Authority lives in `.ksor/governance.yaml`: the audiences a document may name
 (`public` is implicit), who may approve one, and who may take one down.
@@ -116,7 +117,9 @@ say how to fix it.
   the review keeps the tier, and `ksor build` names the document: have it read
   again, or remove the entry.
 - **Optional:** `order` (reading position), `sources`
-  (`{ id, resource, title }`), `stale_after`, `ksor.effective_from`.
+  (`{ id, resource, title }`), `stale_after`, `ksor.effective_from`, `language`
+  (`ur`, `en`: a short code, for a document in a language other than the one in
+  `instance.md`; Urdu, Arabic and Hebrew then read from right to left).
 - **Actors** are `human:<id>`, `process:<id>` or `<producer>/<version>`.
   `ksor.owner` is not checked for its shape: write an actor or `team:<id>`,
   because a bare word can never deprecate the document.
@@ -126,6 +129,9 @@ say how to fix it.
   team only (`editors:`) goes in `private_keys:` in `.ksor/governance.yaml`;
   never put a secret in one. `id`, `name`, `visibility`, `owner` and `sor_id` at
   the top level are refused by name.
+- **A link to a heading** (`[fees](returns.md#late-fees)`) is refused when that
+  page has no such heading (`ksor-link-heading-missing`). Reword a heading, and
+  fix the links to it in the same change.
 - **Notes to the team are not published:** `<!-- … -->` in the text and `# …` in
   the frontmatter. Anyone who can clone the repository still reads them, and
   the body of `instance.md` is sent to agents whole, notes included.
@@ -165,6 +171,9 @@ look fuller. Ask, and when they say yes, write down what they said:
 ```sh
 pnpm exec ksor approve knowledge/policies/refunds.md --by human:<owner>
 ```
+
+If you wrote or edited the text, add `--generated-by <you>/<version>`, so the
+record does not say the owner wrote it.
 
 Always through the command: never type `ksor.approval` into a document. Started
 in this folder, Claude Code asks the owner before it runs this, `ksor takedown`

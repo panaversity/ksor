@@ -173,6 +173,24 @@ edit" beside the review's date, and the markdown copies agents fetch carry
 `review_outdated: true`. A search with `min_trust_tier: human-reviewed` still
 returns the document; its `verified.at` is then earlier than its `generated.at`.
 
+## When the author approved their own text
+
+`ksor build`, `ksor approve` and `ksor ingest` say when the same actor wrote a
+published document and approved it, or was its only reviewer:
+
+```
+  documents approved or reviewed only by the actor who wrote them, by the names in the record, which are not proof:
+    human:you — approved 4, only reviewer of 1
+```
+
+Nothing is refused. If you work alone, that is simply how it is. If a second
+person should read each text, have them approve it. If no AI may approve, list
+only `human:` actors under `approval_authorities` in `.ksor/governance.yaml`: any
+other approval is then refused.
+
+A new project says it about its own samples, which the starter wrote and approved.
+The line goes when you delete them.
+
 ## For a program: `--json`
 
 `ksor build --json` prints one JSON object on stdout instead of the report.

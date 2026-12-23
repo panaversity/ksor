@@ -27,6 +27,15 @@ function slugs(text: string): string[] {
 }
 
 describe("parseInstanceDocument — instance.md format 2 (record spec §3)", () => {
+  it("takes the language its documents are in, and refuses one that is not a language code", () => {
+    const said = (value: string): string =>
+      BASE.replace("toolchain:", `language: ${value}\ntoolchain:`);
+    expect(slugs(said("ur"))).toEqual([]);
+    expect(slugs(said("urdu"))).toEqual([
+      expect.stringContaining("ksor-language-unknown: `language: urdu`"),
+    ]);
+  });
+
   it("reads identity, display title, description, the stamp, the deployment keys and the WHOLE body", () => {
     const r = parseInstanceDocument(BASE);
     expect(r.ok).toBe(true);

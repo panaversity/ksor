@@ -461,7 +461,7 @@ narrowed or withdrawn, also when another page has its old address now. It knows
 the page by its text, so one that was also edited is not caught. It says how
 many documents in the older version hold notes.
 
-### Claude Code asks before it approves (after 0.0.74)
+### Claude Code asks before it approves (after 0.0.75)
 
 A new project has `.claude/settings.json`. Claude Code asks a person before it
 runs `ksor approve`, `ksor takedown` (to record one, or with `--apply`) or
@@ -486,7 +486,7 @@ build pass, an assistant typed the approval in by hand in one of two runs
 before the new wording, and in none of three after it. Not tried on Windows,
 and the GitHub settings were not set up on a repository.
 
-### The site's search on a large record (after 0.0.74)
+### The site's search on a large record (after 0.0.75)
 
 **The site's search fetches a few small files** (`specs/ksor/search/spec.md`).
 The index is cut by word at build time, and the browser reads only the files a
@@ -499,6 +499,26 @@ pages where the old one listed more. It works in every script, in `pnpm dev`
 and under `KSOR_BASE_PATH`, and says so when search cannot be reached. The
 build names any file over 20 MB. Not handled, as before: spelling mistakes and
 word endings.
+
+### Headings, languages and an author's own approval (after 0.0.75)
+
+- **Links to headings are checked.** `pnpm check`, `ksor build` and `ksor
+ingest` refuse a link whose `#heading` is not on the page it opens
+  (`ksor-link-heading-missing`) and name the closest headings. Compared with a
+  real site build of a 723-document record: the 30 links refused are exactly
+  the 30 that open nothing, and no working link is refused. A project that
+  updates sees them in `ksor build` first; its own `pnpm check` knows the rule
+  after `ksor migrate --write`.
+- **`language:` on a document or in `instance.md`.** Labels the author's text
+  with its language and direction: title, description, body, summary,
+  footnotes, quiz, flashcards and slides. Code, formulas, diagrams and the
+  site's own words keep theirs. A label only: nothing is translated, documents
+  are not linked to translations, and agent search in those languages is
+  unchanged.
+- **Own-approval notice.** `ksor build`, `ksor ingest` and `ksor approve` print
+  one line per actor who approved, or was the only reviewer of, `stable` text
+  the record says they wrote. Nothing is refused. A new project prints it on
+  every build for its starter samples, until they are deleted.
 
 ### A record of 800 documents (after 0.0.73)
 

@@ -10,6 +10,7 @@ export const REFUSAL_SLUGS = [
   "ksor-missing-key",
   "ksor-status-unknown",
   "ksor-one-line-form",
+  "ksor-language-unknown",
   "ksor-audience-missing",
   "ksor-audience-unregistered",
   "ksor-stable-ungenerated",
@@ -59,6 +60,7 @@ export const REFUSAL_SLUGS = [
   "ksor-attachment-near-miss",
   "ksor-link-dead",
   "ksor-link-escapes",
+  "ksor-link-heading-missing",
   // The project around the record (`pnpm check` only).
   "ksor-pointer-changed",
   "ksor-skill-copy-diverged",

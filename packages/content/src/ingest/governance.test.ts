@@ -30,6 +30,7 @@ const concept = (over: Partial<Concept> = {}): Concept => ({
   order: null,
   audience: ["public"],
   owner: null,
+  generatedBy: null,
   generatedAt: null,
   approval: null,
   deprecated: null,

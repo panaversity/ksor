@@ -80,7 +80,7 @@ Wider reach means weaker guarantees. Leadership decides which knowledge needs wh
 
 ### How authority gets in
 
-Serving knowledge safely is only half the problem. The other half is how anything becomes authoritative in the first place, and the answer is a workflow every manager already runs for spending. Knowledge starts as a draft, whether a person or an AI wrote it. It is reviewed by its named owner. It is approved by someone with the authority to approve it. Only then is it published, and if the content changes afterwards, the approval must be renewed or the knowledge drops back to draft. An AI can write drafts. An AI can never approve its own work or sign a human's name. Every approval is checkable against the review system, so a claimed sign-off can always be traced to a real one.
+Serving knowledge safely is only half the problem. The other half is how anything becomes authoritative in the first place, and the answer is a workflow every manager already runs for spending. Knowledge starts as a draft, whether a person or an AI wrote it. It is reviewed by its named owner. It is approved by someone with the authority to approve it. Only then is it published, and if the content changes afterwards, the approval must be renewed or the knowledge drops back to draft. An AI can write drafts. An AI can never approve work on its own authority, or sign a human's name. Every approval is checkable against the review system, so a claimed sign-off can always be traced to a real one.
 
 ### What this protects against, and what it costs
 

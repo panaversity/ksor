@@ -343,6 +343,19 @@ describe("parseConcept — the ksor block is closed, the concept is not", () => 
     expect(refusal?.why).toContain("stale_afer");
     expect(refusal?.fix).toContain("stale_after");
   });
+
+  it("takes a `language`, and refuses one that is not a language code", () => {
+    expect(slugsOf({ ...STABLE, language: "ur" })).toEqual([]);
+    expect(slugsOf({ ...STABLE, language: "Urdu" })).toEqual(["ksor-language-unknown"]);
+    expect(slugsOf({ ...STABLE, language: null })).toEqual(["ksor-language-unknown"]);
+    expect(slugsOf({ ...STABLE, langage: "ur" })).toEqual(["ksor-key-near-miss"]);
+  });
+
+  it("keeps a list called `languages`, which a record may already have for its own use", () => {
+    expect(slugsOf({ ...STABLE, languages: ["en", "ur"] })).toEqual([]);
+    // One value there is somebody trying to say what `language` says.
+    expect(slugsOf({ ...STABLE, languages: "ur" })).toEqual(["ksor-key-near-miss"]);
+  });
 });
 
 /**

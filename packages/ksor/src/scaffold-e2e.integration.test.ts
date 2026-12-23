@@ -21,6 +21,8 @@ import { cleanupLocalKsor, expectLocalKsorResolved, injectLocalKsor } from "./e2
 import { starterApprover } from "./e2e-starter.js";
 import { recordSearch } from "../templates/scaffold/system/site/lib/search-rule.js";
 
+import { headingIds } from "@panaversity/ksor-content/record";
+
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 
@@ -1099,6 +1101,196 @@ ${body}
       for (const file of [doc, summary, deck, sim]) rmSync(file, { force: true });
     }
   }, 300_000);
+
+  it("gives headings the addresses the record checker says they have", () => {
+    const outDir = path.join(project, "system", "site", "out");
+    const doc = path.join(project, "knowledge", "headed.md");
+    const summary = path.join(project, "knowledge", "headed.summary.md");
+    const picture = path.join(project, "knowledge", "dot.png");
+    const body = [
+      "# Returns & refunds: 1.2 - what's new?",
+      "## Same",
+      "## Same",
+      "## Same 1",
+      "### Why `max_tokens` is _hard_ and **[linked](https://x.example)**",
+      "## Terms &amp; Q\\&A",
+      "## Mine [#our-own]",
+      "## A picture ![alt words](dot.png) here",
+      "## The limit $x^2$ and 100%",
+      "## Noted <!-- ask Kim --> twice",
+      "Under\n---",
+      "> ## In a quote",
+      "- ## In a list",
+      "```sh\n# no heading\n```",
+      "## واپسی کی پالیسی",
+      "## 退货 政策",
+      "## Emoji 🎉 done",
+    ].join("\n\n");
+    const short = "## In short\n\nText.\n\n## Same\n";
+    try {
+      writeFileSync(
+        doc,
+        concept({ title: "Headed", description: "Holds every kind of heading.", body }),
+      );
+      writeFileSync(summary, `---\ntype: Summary\n---\n\n${short}`);
+      const dot =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+      writeFileSync(picture, Buffer.from(dot, "base64"));
+      const built = buildScaffold(project);
+      expect(built.status, `build with headings\n${built.stderr}`).toBe(0);
+      const page = readFileSync(path.join(outDir, "docs", "headed", "index.html"), "utf8");
+      const ids = [...page.matchAll(/<h[1-6][^>]* id="([^"]*)"/g)].map((m) => m[1]);
+      const expected = [...headingIds(body).ids, ...headingIds(short).ids];
+      expect(ids.toSorted()).toEqual(expected.toSorted());
+    } finally {
+      for (const file of [doc, summary, picture]) rmSync(file, { force: true });
+    }
+  }, 300_000);
+
+  /**
+   * `language:` (record spec §2.8). The author's Urdu must read right to left
+   * and be announced as Urdu; the site's own English around it must not, and a
+   * formula, a diagram and a command look the same whichever way the page reads.
+   */
+  it("reads an Urdu document right to left, and nothing else on its page", async () => {
+    const outDir = path.join(project, "system", "site", "out");
+    const knowledge = path.join(project, "knowledge");
+    const instance = path.join(project, "instance.md");
+    const instanceBefore = readFileSync(instance, "utf8");
+    const fence = "```";
+    const drawing = [
+      "$`x^2 + \\frac{1}{2}`$",
+      "",
+      `${fence}mermaid`,
+      "flowchart LR",
+      "  Q[Question] --> A[Answer]",
+      fence,
+    ].join("\n");
+    const files: Record<string, string> = {
+      "urdu.md": concept({
+        title: "واپسی کی پالیسی",
+        description: "ہم کتنے دن میں واپسی قبول کرتے ہیں۔",
+        extra: 'language: ur\nsources:\n  - { id: one, resource: "file:policy.pdf" }\n',
+        body: [
+          "ہم `npm test` تیس دن میں واپسی قبول کرتے ہیں۔[^one]",
+          "## کتنے دن؟",
+          "> [!NOTE]\n> رسید ساتھ لائیں۔",
+          "| دن | رقم |\n| -- | -- |\n| تیس | پوری |",
+          `${fence}\nرسید دکھائیں۔\n${fence}`,
+          `${fence}sh\npnpm build\n${fence}`,
+          drawing,
+          '[مشق کریں](https://sims.example.org/x "embed")',
+          "[^one]: پالیسی، صفحہ تین۔",
+        ].join("\n\n"),
+      }),
+      "urdu.summary.md": "---\ntype: Summary\n---\n\nتیس دن میں واپسی۔\n",
+      "urdu.quiz.yaml":
+        "quiz:\n  title: مشق\nquestions:\n  - question: کتنے دن؟\n    options: [دس دن, تیس دن]\n" +
+        "    answer: 1\n    explanation: پالیسی تیس دن کہتی ہے۔\n    source: کتنے دن\n",
+      "urdu.flashcards.yaml":
+        "deck:\n  title: یاد رکھیں\ncards:\n  - front: کتنے دن؟\n    back: تیس دن\n    why: پالیسی میں لکھا ہے۔\n",
+      "urdu.slides.yaml":
+        "slides:\n  title: پیشکش\ndeck:\n  - heading: واپسی\n    bullets: [تیس دن]\n    note: رسید دکھائیں۔\n",
+      "unlabelled.md": concept({
+        title: "Unlabelled",
+        description: "Says nothing about its language.",
+        body: drawing,
+      }),
+      "own.md": concept({
+        title: "Own",
+        description: "Says it is in English.",
+        extra: "language: en\n",
+        body: "Text.",
+      }),
+    };
+    const page = (name: string): string =>
+      readFileSync(path.join(outDir, "docs", name, "index.html"), "utf8");
+    try {
+      for (const [name, text] of Object.entries(files))
+        writeFileSync(path.join(knowledge, name), text);
+      const build = buildScaffold(project);
+      expect(build.status, (build.stdout + build.stderr).slice(-2000)).toBe(0);
+      const plain = page("unlabelled").replace(/<script[\s\S]*?<\/script>/g, "");
+      expect(plain).toContain('<html lang="en"');
+      expect(plain.match(/ lang="/g), "the page's own, and no other").toHaveLength(1);
+      expect(plain).not.toContain('dir="rtl"');
+
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch();
+      try {
+        const tab = await browser.newPage();
+        await tab.route("**/*", async (route) => {
+          const { pathname } = new URL(route.request().url());
+          const target = path.resolve(outDir, `.${decodeURIComponent(pathname)}`);
+          const index = path.join(target, "index.html");
+          const file = existsSync(index) ? index : target;
+          if (!existsSync(file)) return route.fulfill({ status: 404, body: "not found" });
+          return route.fulfill({ body: readFileSync(file), contentType: mimeOf(file) });
+        });
+        /** Every run of words on the page that is announced or set the wrong way. */
+        const wrong = (): Promise<string[]> =>
+          tab.evaluate(() => {
+            const found: string[] = [];
+            const texts = document.createTreeWalker(document.querySelector("#nd-page")!, 4);
+            while (texts.nextNode()) {
+              const text = texts.currentNode.textContent ?? "";
+              const around = texts.currentNode.parentElement!;
+              if (around.closest("script, style, .ksor-breadcrumb") !== null) continue;
+              const urdu = /\p{Script=Arabic}/u.test(text);
+              if (!urdu && !/[a-z]{3}/i.test(text)) continue;
+              const lang = around.closest("[lang]")?.getAttribute("lang");
+              const { direction } = getComputedStyle(around);
+              const fine = urdu
+                ? direction === "rtl" && lang === "ur"
+                : direction === "ltr" &&
+                  (lang === "en" || around.closest("pre, code, .ksor-diagram, .katex") !== null);
+              if (!fine) found.push(`${direction} ${lang} ${text.trim()}`);
+            }
+            return found;
+          });
+        /** Where each piece of the formula and the diagram sits inside its own box. */
+        const shape = (): Promise<string[]> =>
+          tab.evaluate(() =>
+            [...document.querySelectorAll(".katex-html, .ksor-diagram svg")].flatMap((box) => {
+              const from = box.getBoundingClientRect();
+              return [...box.querySelectorAll("*")].map((part) => {
+                const at = part.getBoundingClientRect();
+                return `${Math.round(at.x - from.x)},${Math.round(at.y - from.y)} ${Math.round(at.width)}`;
+              });
+            }),
+          );
+        await tab.goto("http://ksor.test/docs/unlabelled/", { waitUntil: "networkidle" });
+        const leftToRight = await shape();
+        expect(leftToRight.length, "a formula and a diagram to compare").toBeGreaterThan(10);
+
+        await tab.goto("http://ksor.test/docs/urdu/", { waitUntil: "networkidle" });
+        expect(await shape()).toEqual(leftToRight);
+        expect(await wrong()).toEqual([]);
+        const passage = tab.locator("figure.shiki", { hasText: "رسید دکھائیں۔" });
+        const button = (await passage.getByRole("button").boundingBox())!;
+        const line = (await passage.locator("code span").last().boundingBox())!;
+        expect(button.x + button.width, "the button is not over the text").toBeLessThan(line.x);
+        await tab.getByRole("tab", { name: "Summary" }).click();
+        const quiz = tab.locator('section[aria-label="Quiz"]');
+        await quiz.getByRole("button", { name: "تیس دن" }).click();
+        await tab.getByRole("button", { name: "Reveal the answer" }).click();
+        expect(await quiz.getByRole("status").textContent()).toContain("پالیسی تیس دن کہتی ہے۔");
+        expect(await wrong(), "with a question answered and a card turned").toEqual([]);
+      } finally {
+        await browser.close();
+      }
+
+      // The instance says it for every document; a document's own word wins.
+      writeFileSync(instance, instanceBefore.replace("---\n", "---\nlanguage: ur\n"));
+      const defaulted = buildScaffold(project);
+      expect(defaulted.status, (defaulted.stdout + defaulted.stderr).slice(-2000)).toBe(0);
+      expect(page("unlabelled")).toMatch(/<h1[^>]* lang="ur" dir="rtl"/);
+      expect(page("own")).toMatch(/<h1[^>]* lang="en" dir="ltr"/);
+    } finally {
+      writeFileSync(instance, instanceBefore);
+      for (const name of Object.keys(files)) rmSync(path.join(knowledge, name), { force: true });
+    }
+  }, 600_000);
 
   it("publishes a private key on no surface at all, and says it was withheld", () => {
     const outDir = path.join(project, "system", "site", "out");

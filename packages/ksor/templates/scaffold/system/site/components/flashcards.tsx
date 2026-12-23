@@ -27,6 +27,7 @@ import {
   schedule,
   type CardSchedule,
 } from "@/lib/srs";
+import type { Language } from "@/record/language";
 
 /**
  * A document's recall deck: one large card at a time, flipped to reveal.
@@ -111,7 +112,14 @@ function untilDue(ms: number): string {
   return days === 1 ? "1 day" : `${days} days`;
 }
 
-export function Flashcards({ deck }: { deck: DeckEntry }): ReactElement {
+export function Flashcards({
+  deck,
+  language,
+}: {
+  deck: DeckEntry;
+  /** The author's: on the cards, never on the site's own words. */
+  language: Language | undefined;
+}): ReactElement {
   // Server render and first client render must agree, so the deck starts in
   // authored order with everything new; the persisted schedule is applied on
   // mount. Reading localStorage during render is the classic hydration
@@ -321,7 +329,7 @@ export function Flashcards({ deck }: { deck: DeckEntry }): ReactElement {
 
   return (
     <div ref={containerRef}>
-      <StudyAidHeader title={deck.title} description={deck.description} />
+      <StudyAidHeader title={deck.title} description={deck.description} language={language} />
 
       {/* Honest, and only when there is something to be honest about. Counts
         cards whose TEXT changed, which is the only thing that resets. */}
@@ -394,6 +402,7 @@ export function Flashcards({ deck }: { deck: DeckEntry }): ReactElement {
                   hidden={revealed}
                   text={card.front}
                   why={card.why}
+                  language={language}
                   hint="Click to flip"
                   onCopy={() => copyCard(card)}
                   copied={copied}
@@ -402,6 +411,7 @@ export function Flashcards({ deck }: { deck: DeckEntry }): ReactElement {
                   back
                   hidden={!revealed}
                   text={card.back}
+                  language={language}
                   hint="Click to flip back"
                   onCopy={() => copyCard(card)}
                   copied={copied}
@@ -519,6 +529,7 @@ function CardFace({
   hidden,
   text,
   why,
+  language,
   hint,
   onCopy,
   copied,
@@ -527,6 +538,7 @@ function CardFace({
   readonly hidden: boolean;
   readonly text: string;
   readonly why?: string | undefined;
+  readonly language: Language | undefined;
   readonly hint: string;
   readonly onCopy: () => void;
   readonly copied: boolean;
@@ -575,7 +587,10 @@ function CardFace({
         {/* Tracking tightened a hair and leading opened: at display sizes the
           interface face sets loose, and the default 1.5 leading pulls a
           two-line question apart. */}
-        <span className="mx-auto block max-w-[32rem] text-balance text-[1.35rem] font-medium leading-[1.4] tracking-[-0.011em] text-foreground sm:text-[1.5rem]">
+        <span
+          className="mx-auto block max-w-[32rem] text-balance text-[1.35rem] font-medium leading-[1.4] tracking-[-0.011em] text-foreground sm:text-[1.5rem]"
+          {...language}
+        >
           {text}
         </span>
         {why === undefined ? null : (
@@ -584,7 +599,10 @@ function CardFace({
               KIND of sentence from the question, and a gap alone did not say
               so. */}
             <span aria-hidden className="mt-7 block h-px w-10 bg-border" />
-            <span className="mt-5 block max-w-sm text-[0.9375rem] leading-relaxed text-muted-foreground">
+            <span
+              className="mt-5 block max-w-sm text-[0.9375rem] leading-relaxed text-muted-foreground"
+              {...language}
+            >
               {why}
             </span>
           </>

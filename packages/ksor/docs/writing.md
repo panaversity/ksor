@@ -16,6 +16,7 @@ spelling; your project's own `AGENTS.md` speaks its package manager.
 | show one instruction per tool, a callout or an embed      | [Tabs](#tabs), [Callouts](#callouts), [Embeds](#embeds)   |
 | use a picture                                             | [Pictures](#pictures)                                     |
 | draw a diagram, set a table, write an equation            | [Diagrams](#diagrams), [Tables](#tables), [Maths](#maths) |
+| write in a language other than English                    | [Languages](#languages)                                   |
 | know what the page and the agent files show               | [What each key does](#what-each-key-does-on-the-page)     |
 | print people's names instead of ids                       | [Names and authority](#names-and-authority)               |
 
@@ -161,6 +162,24 @@ loads on CLICK, so nothing is requested from the host until a reader asks.
 Declaring both `deck:` and `slides.url:` is refused — two presentations with
 nothing to say which one governs.
 
+## Links to a heading
+
+`[late fees](returns.md#late-fees)` opens a page at one of its headings, and
+`[late fees](#late-fees)` a heading on the same page. The address is the heading
+in small letters, without its punctuation and with a hyphen for each space:
+
+| Heading                      | Address                     |
+| ---------------------------- | --------------------------- |
+| `## Late fees`               | `#late-fees`                |
+| `## What's new in 1.2?`      | `#whats-new-in-12`          |
+| `## Late fees`, a second one | `#late-fees-1`              |
+| `## واپسی کی پالیسی`         | `#واپسی-کی-پالیسی`          |
+| `## Late fees [#fees]`       | `#fees`, a name of your own |
+
+A link to a heading that is not there is refused (`ksor-link-heading-missing`),
+and the message names the closest ones. Give a heading a name of its own when
+other pages link to it and its words may change.
+
 ## Tabs
 
 **One instruction per tool, as tabs.** When a document has to say the same
@@ -264,6 +283,34 @@ TeX, so check the build before handing off a document with maths in it.
 **A long line is the reader's to unwrap.** Nothing to author — a fenced block
 wider than the column gets a button beside its copy button that wraps it, and
 a block that fits gets no button at all.
+
+## Languages
+
+You can write a document in any language. Say which one, and the page tells the
+browser and a screen reader, and Urdu, Arabic, Persian or Hebrew reads from right
+to left:
+
+```yaml
+language: ur
+```
+
+Put it in a document's frontmatter, or in `instance.md` for the whole record. A
+document's own key wins, so one English page in an Urdu record says
+`language: en`. A summary, quiz, flashcards and slides follow their document.
+
+Write the short code: `en` for English, `ur` for Urdu, `ar` for Arabic,
+`zh-Hant` for Traditional Chinese. `Urdu` and `en_US` are refused
+(`ksor-language-unknown`), and the message says what to write.
+
+- **It is a label, not a translation.** Nothing is translated, and a document
+  is not linked to its version in another language.
+- **The site's own buttons and labels stay in English**, and code, formulas and
+  diagrams still read from left to right.
+- **Adding the key needs no new approval**, because the text did not change.
+- **Agents see a document's own key, not the one in `instance.md`.** Search by an
+  agent works no better in Urdu than before.
+- An older ksor refuses an `instance.md` that has the key. Raise
+  `toolchain.requires` there when you add it.
 
 ## Embeds
 

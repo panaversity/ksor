@@ -225,6 +225,33 @@ that supplies it. Two you will meet often:
   approves them in the same act. Approval is a human act and a migration is not
   a human.
 
+### Links to a heading that is gone
+
+A link whose `#…` names no heading of the page it opens is refused
+(`ksor-link-heading-missing`). An older record can hold many, because a heading
+was reworded and nothing said so. `pnpm exec ksor build` lists them all, each
+with the closest headings. `pnpm check` does too, once step 3 has updated your
+project's own checker. Fixing one edits the document, so a `stable` one is then
+approved again:
+
+```sh
+pnpm exec ksor approve knowledge/returns.md --by human:<your-id>
+```
+
+The rule knows the addresses ksor's own site gives headings. If you changed your
+site to make them another way, links to those addresses are refused.
+
+### A `language:` key of your own
+
+`language` now means the language a document is written in, as a short code
+(`ur`, `en`). A record that already used the key for something else, or wrote
+`language: Urdu`, is refused (`ksor-language-unknown`). Write the code, or rename
+your key, for example to `doc_language`. A list called `languages` is still
+yours; a single value there is refused, because it looks like a misspelling.
+
+A document page you changed yourself gets the new attributes from
+`ksor migrate --write-site`, like any other change to the site.
+
 ## After it applies
 
 `pnpm build` regenerates every index and writes a fresh `build.lock.json`; `pnpm check`

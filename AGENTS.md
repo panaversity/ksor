@@ -1833,7 +1833,37 @@ gateway` package, serve-by-spawn) is superseded._
     §6. Reversed if browsers offer a way to serve one page of a site as another
     origin without a frame.
 
-42. **The site's search is our own index, split by word** (2026-12-23).
+42. **An author may approve their own text, and the tools say so** (owner,
+    2026-12-23). `ksor build`, `ksor ingest` and `ksor approve` print one line
+    per actor who approved, or was the only reviewer of, `stable` text that
+    `generated.by` says they wrote. It is a notice, never a refusal: a
+    one-person record is a record too (principle 7). There is no `independent`
+    key, because an owner who wants no AI approvals already lists only people
+    in `approval_authorities`. It compares the names in the record, which are
+    not proof (decision 21). When the text changed and `--generated-by` was not
+    given, `ksor approve` says whose name it kept. Reversed to a rule an owner
+    can switch on if a record needs a second person enforced and its repository
+    host cannot do it.
+
+43. **A document may say what language it is in; it is a label, not a
+    translation** (owner, 2026-12-23). `language: ur` on a document, or in
+    `instance.md` as the default, puts `lang` and `dir` on the author's text
+    and never on the site's own English words. The two-letter codes and the
+    right-to-left languages and scripts are FIXED tables in the record module,
+    not the machine's language data, so one record is judged the same
+    everywhere. A value that is not shaped like a code, a two-letter code that
+    does not exist, and a three-letter code that has a two-letter form are
+    refused (`ksor-language-unknown`). Other three-letter codes, and scripts,
+    are not looked up: one the tables do not know is accepted and reads from
+    left to right. A list called `languages:` stays the record's own key.
+    Costs: a record that already used `language:` for something else must
+    rename it; an older ksor refuses an `instance.md` that carries the key;
+    nothing links a document to its translation; and agent search in such a
+    language is no better than before. Contract: `specs/ksor/record/spec.md`
+    §2.8. Reversed if records need translations of one document tied together,
+    which is a different key and not a wider meaning for this one.
+
+44. **The site's search is our own index, split by word** (2026-12-23).
     Fumadocs' engine has one shape: the browser downloads the whole index, then
     searches. On a real 723-document record that was one file of 71 MB, which
     Cloudflare Pages refuses and every reader paid for. The build now writes
@@ -1862,7 +1892,7 @@ gateway` package, serve-by-spawn) is superseded._
     a burden to maintain, in which case Pagefind is the first thing to weigh
     again.
 
-43. **Claude Code asks a person before it records a decision** (owner,
+45. **Claude Code asks a person before it records a decision** (owner,
     2026-12-23). Approving, withdrawing and rolling back are a person's acts
     (decisions 21, 34, 37), and an assistant could run all three unasked. `ksor
 init` now emits `.claude/settings.json` with two lists and nothing else:

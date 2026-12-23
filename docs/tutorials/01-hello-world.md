@@ -136,6 +136,11 @@ changing anything and the id is identical both times. Same record, same
 toolchain, same `build_id` is a property this project tests itself on rather
 than asserts.
 
+A later ksor also prints `ksor-starter/… — approved 5`: the same tool wrote the
+five samples and approved them, and the build says so. It will say the same of
+you once you approve your own policy. Nothing is wrong and nothing is refused. It
+is there so that a team notices when nobody else read a text.
+
 The `source: unspecified` line is the record telling you it cannot trace this
 build back to a reviewed commit, because you have not made one yet. We fix that
 in a moment.
