@@ -532,9 +532,7 @@ publishes the originals; with no `sharp` binary on the machine at all, Next
 stops the build, as before. An upgraded project installs and commits its
 lockfile after `ksor migrate --write-site --write`; a host that installs with
 `--frozen-lockfile` refuses to build until it has. Built with pictures under pnpm and npm on Linux, as new projects
-with pnpm and as upgrades from 0.0.74 with both; not under bun. Known gap: a
-picture written in reference form (`![alt][ref]`) does not show on the site and
-breaks its page in the preview. Contract: `specs/ksor/pictures/spec.md`.
+with pnpm and as upgrades from 0.0.74 with both; not under bun. Contract: `specs/ksor/pictures/spec.md`.
 
 ### A moved document keeps its old address (after 0.0.75)
 
@@ -614,6 +612,44 @@ the white labels on the Claude Code and OpenCode tabs. axe cannot judge text
 over a gradient, so the words on the home page's cover were measured by hand on
 2026-12-23, and only the folder count there has a test. It has run in Chromium
 only, and nobody has yet tried the site with a screen reader.
+
+### Upgrades, pictures and builds say more (after 0.0.75)
+
+**`ksor migrate --write-site`** names every file outside the website that ksor
+changed since the project's version, and whether the owner has it and ever
+changed it. With `--write` it adds `.ksor/people.yaml`, `.gemini/settings.json`
+and the `add-sources` checker where the project never had them, un-ignores
+`.ksor/people.yaml` in an older `.gitignore`, and gives the root `package.json`
+the `preview` script and, for npm and bun, `overrides`. It asks for `--actor`
+only when what it would write needs a name, and ends with the next steps in the
+project's own package manager.
+
+**The website build** ends with how many documents it published, for which
+readers, how many were left out (for other readers, drafts, withdrawn) and the
+folder. It says when `KSOR_AUDIENCE` stands in `.env` and was not used. `pnpm
+dev` names withdrawn documents as well as restricted ones, once.
+
+**A picture in reference form** (`![alt][name]`) is shown, checked, staged and
+given a light copy like an inline one. On a phone a slide grows to hold its
+text instead of running into its footer.
+
+### Withdrawing a document that has moved (after 0.0.75)
+
+- The newest withdrawal of a document stays in force until it is lifted itself,
+  whichever checkout applies an older lift.
+- `ksor takedown` looks at what is being served, in the same transaction, and
+  names any other address the text is still served at
+  (`ksor-takedown-still-served`), with the command that withdraws it there. It
+  says when the entry it wrote will stop the next `ksor build`.
+- A page that moved twice is withdrawn at the address in between as well, also
+  when `ksor.moved_from` names only the first.
+- `ksor rollback` also refuses a text that was withdrawn, replaced, and its
+  withdrawal then lifted. It cannot tell that from a mistaken withdrawal, so it
+  stops there too and prints the way on.
+- `ksor build` says, on every build, when a withdrawn text is published at
+  another address. A notice, not a refusal, and it needs git history.
+- Not caught: a page moved without `ksor.moved_from`, given fewer readers
+  **and** edited, in a rollback.
 
 ### A record of 800 documents (after 0.0.73)
 

@@ -203,6 +203,18 @@ reverse it, and a reversed decision keeps its entry with a revision note.
    came from (`npm pack`, read and never run) and leaves conflict markers where
    both sides changed the same lines. "Applied only by explicit overwrite" still
    holds: nothing is written without `--write`, and never over uncommitted work._
+
+   _Revision 2026-12-23: `ksor migrate --write-site` also NAMES what it does
+   not carry. An owner who came from 0.0.41 found about eleven kinds of file
+   ksor had changed, by comparing with a new project; the tool had mentioned
+   none. It lists each file outside `system/site` that differs between the
+   project's version and this one, and says whether the owner has it and ever
+   changed it. It adds only a file that sits there until somebody uses it
+   (`.ksor/people.yaml`, `.gemini/settings.json`, the `add-sources` checker),
+   and only where git shows the project never had it. A workflow that would
+   start to run, a list of servers an assistant would connect to, and a file a
+   host builds from are named and never added._
+
 5. **Toolchain** per the `research/base-environment.md` §2 ledger: TS 7 native
    (never depend on its compiler API before 7.1 — guard rule 6), Node ≥24,
    pnpm exact-pinned, pure ESM, tsdown with `isolatedDeclarations` (explicit
@@ -1417,6 +1429,15 @@ gateway` package, serve-by-spawn) is superseded._
     record still holds. Cost: withdrawing a page that was deleted earlier takes
     one more flag._
 
+    _Revision 2026-12-23 (takedown): three things were found by reviewing
+    moves, withdrawals and rollbacks together. The newest withdrawal of a
+    document stays until IT is lifted, whichever checkout applies an older
+    lift. `ksor takedown` looks at what is being served before it says nobody
+    is served it, and names any other address. And `ksor build` says when a
+    withdrawn text is published at another address. That last one is a notice
+    and not a refusal: a text may be published again on purpose, and nothing in
+    the files says which it is. Making it a refusal is an owner decision._
+
 28. **A retired surface is REMOVED, never deprecated** (owner, 2026-08-26).
     Pre-1.0, and the whole population of built records is ours — `migrate` has
     never shipped at all (`docs/status.md`) — **false; see the 2026-08-27
@@ -1988,6 +2009,12 @@ gateway` package, serve-by-spawn) is superseded._
     picture gets the copy. Contract: `specs/ksor/pictures/spec.md`. Reversed if
     the export gains an image server, or if readers need the original often
     enough that the copy is in their way.
+
+    _Revision 2026-12-23: a picture in reference form (`![alt][name]`) is the
+    same picture. Fumadocs reads only the inline form, so the reference is
+    resolved at parse time, before any plugin, and the record rule reads
+    definitions with the Markdown parser instead of a line pattern. `ksor
+build` may now name a missing picture it did not see before._
 
 47. **Claude Code asks a person before it records a decision** (owner,
     2026-12-23). Approving, withdrawing and rolling back are a person's acts
