@@ -770,6 +770,51 @@ ${body}
   }, 300_000);
 
   /**
+   * Why validate.yml has a second job. Both faults below pass the format
+   * checker, which reads neither document history nor a quiz, and used to be
+   * found only after the merge, by whoever built the site.
+   */
+  it("refuses on a pull request what the format checker lets through", () => {
+    const starter = path.join(project, "knowledge", "what-is-a-ksor.md");
+    const quizFile = path.join(project, "knowledge", "what-is-a-ksor.quiz.yaml");
+    const committed = readFileSync(starter, "utf8");
+    const check = (): ReturnType<typeof spawnSync> =>
+      spawnSync(process.execPath, [".agents/skills/format-checker/check.mjs"], {
+        cwd: project,
+        encoding: "utf8",
+      });
+    const quiz = (length: number): string =>
+      `quiz:\n  title: Too long\nquestions:\n` +
+      `  - question: ${"q".repeat(length)}\n` +
+      `    options: ["option alpha", "option gamma"]\n` +
+      `    answer: 0\n    explanation: It follows from the document.\n`;
+    try {
+      // The control for both: 400 characters is the site's limit, not over it.
+      writeFileSync(quizFile, quiz(400));
+      const control = buildScaffold(project);
+      expect(control.status, `${control.stdout}${control.stderr}`.slice(-2000)).toBe(0);
+
+      writeFileSync(quizFile, quiz(401));
+      const quick = check();
+      expect(quick.status, `${quick.stdout}${quick.stderr}`).toBe(0);
+      const long = buildScaffold(project);
+      expect(long.status, "a question over the limit must refuse the build").not.toBe(0);
+      expect(`${long.stdout}${long.stderr}`).toContain("questions.0.question");
+      rmSync(quizFile);
+
+      writeFileSync(starter, `${committed}\nOne sentence nobody approved.\n`);
+      const again = check();
+      expect(again.status, `${again.stdout}${again.stderr}`).toBe(0);
+      const stale = buildScaffold(project);
+      expect(stale.status, "an unapproved edit must refuse the build").not.toBe(0);
+      expect(`${stale.stdout}${stale.stderr}`).toContain("ksor-generated-stale");
+    } finally {
+      rmSync(quizFile, { force: true });
+      writeFileSync(starter, committed);
+    }
+  }, 300_000);
+
+  /**
    * A presentation the record OWNS. The attachment guarantees are inherited
    * from the one rule and proved for the quiz already; what is new here is
    * that a deck must ship WHOLE in the html — a reader without JavaScript, a

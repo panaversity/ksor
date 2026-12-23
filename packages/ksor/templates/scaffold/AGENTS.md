@@ -163,6 +163,9 @@ look fuller. Ask, and when they say yes, write down what they said:
 pnpm exec ksor approve knowledge/policies/refunds.md --by human:<owner>
 ```
 
+On GitHub a pull request is also built (`Full build`), so an edit to an approved
+document needs its new approval in that same pull request.
+
 **The five starter documents publish until you replace them.** They are approved
 by `ksor-starter/KSOR-STAMP-VERSION`, a producer and not a person, and they
 describe KSoR rather than this organisation. Replacing them is the owner's first
