@@ -45,19 +45,24 @@ import {
   type TakedownRow,
 } from "./takedown-ops.js";
 import { applyLedger, unmergedLines } from "./ingest/ledger-apply.js";
-import { mintLedgerId, parseLedger, type LedgerEntry, type LedgerResult } from "./record/ledger.js";
+import {
+  mintLedgerId,
+  parseLedger,
+  type Expected,
+  type LedgerEntry,
+  type LedgerResult,
+} from "./record/ledger.js";
 import { LedgerLocked, withLedgerLock, writeLedgerEntry } from "./ledger-file.js";
-import { resolveInstanceDir } from "./record/load.js";
+import { treeShapeOf } from "./record/check.js";
+import { loadRecord, resolveInstanceDir } from "./record/load.js";
 import type { Refusal } from "./record/refusal.js";
 import { parsePolicy } from "./record/policy.js";
 import {
   authorizeActor,
   checkActorNamed,
-  conceptPathOf,
+  decideExpected,
   decideRowStep,
-  expectedFor,
   planTakedown,
-  subtreeDirOf,
   writesLedger,
   type VerbRefusal,
 } from "./takedown-verb.js";
@@ -122,15 +127,19 @@ Usage:
       Authorize ingest for the instance's tenant (the row row-level security
       requires), or withdraw it. Idempotent; reports the state it established.
   ksor takedown --actor ACTOR [--instance PATH] [--scope node|subtree]
-                --reason TEXT [--file-only] <stable-id>
+                --reason TEXT [--file-only] [--already-removed] <stable-id>
                 --actor ACTOR (--revoke ENTRY-ID | --removed ENTRY-ID) [--reason TEXT]
                 --apply | --list | --ledger        (read or replay; no --actor)
       Withdraw a document from EVERY surface, ledger first: the act is appended
       to .ksor/takedowns.yaml — committed, append-only, read by the site — and
       then, when the record declares a database and its DSN is present, written
       as the denylist row the door reads. A record with no database gets
-      takedown through the ledger alone. --scope subtree denies a directory and
-      every descendant; --file-only records the entry without the row;
+      takedown through the ledger alone. <stable-id> is the document's path
+      without .md: knowledge/policies/refunds. An id that names nothing in the
+      record is refused and nothing is written; --already-removed says that the
+      file was deleted earlier and must stay withdrawn. --scope subtree denies
+      a directory and every descendant; --file-only records the entry without
+      the row;
       --revoke lifts a denial by naming its entry id (never by deleting a line)
       and --removed records that a denied document was deleted; --apply writes
       every unapplied entry's row under its own recorded actor. --list shows
@@ -986,6 +995,7 @@ async function takedownCommand(args: string[]): Promise<number> {
       scope: { type: "string" },
       revoke: { type: "string" },
       removed: { type: "string" },
+      "already-removed": { type: "boolean", default: false },
       apply: { type: "boolean", default: false },
       "file-only": { type: "boolean", default: false },
       list: { type: "boolean", default: false },
@@ -1002,6 +1012,7 @@ async function takedownCommand(args: string[]): Promise<number> {
     reason: values.reason,
     revoke: values.revoke,
     removed: values.removed,
+    alreadyRemoved: values["already-removed"],
     apply: values.apply,
     list: values.list,
     ledger: values.ledger,
@@ -1152,6 +1163,13 @@ async function takedownCommand(args: string[]): Promise<number> {
   }
 
   // ── the writing modes ───────────────────────────────────────────────────
+  let expected: Expected = "present";
+  if (mode.kind === "deny") {
+    const decided = decideExpected(mode, treeShapeOf(loadRecord(root)));
+    if (!decided.ok) return refuseVerb(decided.refusal);
+    expected = decided.expected;
+  }
+
   const dsnEnv = instance?.dsnEnv ?? "the DSN variable";
   const step = decideRowStep({
     declaresDatabase,
@@ -1187,7 +1205,6 @@ async function takedownCommand(args: string[]): Promise<number> {
       const at = new Date().toISOString();
       let entry: LedgerEntry;
       if (mode.kind === "deny") {
-        const target = conceptPathOf(mode.stableId) ?? subtreeDirOf(mode.stableId)!;
         entry = {
           kind: "denial",
           id: mintLedgerId(at),
@@ -1196,10 +1213,9 @@ async function takedownCommand(args: string[]): Promise<number> {
           reason,
           stableId: mode.stableId,
           scope: mode.scope,
-          // What the verb SAW: a denial may precede the document it names
-          // (decision 14), and `expected` is how the checker later tells a
-          // deliberate removal from a rename that would republish.
-          expected: expectedFor(existsSync(join(root, target))),
+          // How the checker later tells a deliberate removal from a rename
+          // that would republish.
+          expected,
         };
       } else {
         const target = held.ledger.entries.find((e) => e.id === mode.target);

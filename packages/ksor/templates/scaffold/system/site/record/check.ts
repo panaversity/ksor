@@ -18,6 +18,7 @@ import {
   ledgerDigests,
   parseLedger,
   type LedgerBaseline,
+  type TreeShape,
 } from "./ledger";
 import { parsePolicy, resolveApprovers, resolveOwner, type Policy } from "./policy";
 import { conceptIdOf, parseConcept, type Concept } from "./profile";
@@ -66,6 +67,31 @@ interface LinkTargets {
   readonly directories: ReadonlySet<string>;
 }
 
+/** Reserved names are the profile's, `index.md` is generated, a companion is its parent's, and any other extension is a stray. */
+function isDocumentName(name: string): boolean {
+  if (name === "log.md" || name === "README.md" || name === "index.md") return false;
+  return name.endsWith(".md") && attachmentKindOf(name) === null;
+}
+
+/**
+ * What the tree holds, as the ledger asks about it: every document, readable or
+ * not, and every directory. ONE definition, so `ksor takedown` cannot accept an
+ * id that the next build says is not there.
+ */
+export function treeShapeOf(record: Pick<RecordFiles, "files" | "dirs">): TreeShape {
+  return {
+    documentIds: new Set(
+      [...record.files.keys()]
+        .filter((p) => p.startsWith(KNOWLEDGE))
+        .filter((p) => isDocumentName(p.slice(p.lastIndexOf("/") + 1)))
+        .map(conceptIdOf),
+    ),
+    dirs: new Set(
+      record.dirs.filter((d) => d.startsWith(KNOWLEDGE)).map((d) => d.slice(KNOWLEDGE.length)),
+    ),
+  };
+}
+
 export function checkRecord(record: RecordFiles, options: CheckOptions): CheckResult {
   const refusals: Refusal[] = [];
   const paths = [...record.files.keys()].sort();
@@ -103,7 +129,7 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
       });
       continue;
     }
-    if (name === "index.md" || attachmentKindOf(name) !== null || !name.endsWith(".md")) continue;
+    if (!isDocumentName(name)) continue;
     // `.mdx` and every other stray are the hygiene rules' to name.
     const text = record.files.get(path) ?? "";
     const split = splitFrontmatter(text, path);
@@ -281,12 +307,7 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
     if (policy !== null) {
       refusals.push(...checkLedgerActors(ledger, policy.takedownActors, options.ledgerBaselines));
     }
-    refusals.push(
-      ...checkLedgerAgainstTree(ledger, {
-        documentIds: new Set([...concepts.keys(), ...unreadable]),
-        dirs: new Set(dirs),
-      }),
-    );
+    refusals.push(...checkLedgerAgainstTree(ledger, treeShapeOf(record)));
     refusals.push(...checkLedgerAppendOnly(ledger, options.ledgerBaselines));
   }
 

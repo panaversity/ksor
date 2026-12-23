@@ -12,7 +12,14 @@
  */
 
 import { isIndividualActor } from "./record/actor.js";
-import { RECORD_ROOT_DENIAL, type Expected, type Scope } from "./record/ledger.js";
+import {
+  RECORD_ROOT_DENIAL,
+  targetPresent,
+  type Expected,
+  type Scope,
+  type TreeShape,
+} from "./record/ledger.js";
+import { distance } from "./record/near-miss.js";
 import type { Policy } from "./record/policy.js";
 
 /** A refusal from the verb: the slug is the first thing on stderr (product principle 4). */
@@ -22,8 +29,16 @@ export interface VerbRefusal {
   readonly fix: string;
 }
 
+export interface DenyMode {
+  readonly kind: "deny";
+  readonly stableId: string;
+  readonly scope: Scope;
+  /** The operator SAID the file is gone (`--already-removed`); its absence is never read as that. */
+  readonly alreadyRemoved: boolean;
+}
+
 export type TakedownMode =
-  | { readonly kind: "deny"; readonly stableId: string; readonly scope: Scope }
+  | DenyMode
   | { readonly kind: "revoke"; readonly target: string }
   | { readonly kind: "removed"; readonly target: string }
   | { readonly kind: "apply" }
@@ -36,6 +51,7 @@ export interface TakedownArgs {
   readonly reason: string | undefined;
   readonly revoke: string | undefined;
   readonly removed: string | undefined;
+  readonly alreadyRemoved: boolean;
   readonly apply: boolean;
   readonly list: boolean;
   readonly ledger: boolean;
@@ -76,6 +92,13 @@ export function planTakedown(args: TakedownArgs): Planned {
       "ksor-takedown-ambiguous",
       "more than one act was named in one invocation",
       "run one act at a time: a denial, --revoke, --removed, --apply, --list or --ledger",
+    );
+  }
+  if (args.alreadyRemoved && (args.stableId ?? "") === "") {
+    return refuse(
+      "ksor-takedown-ambiguous",
+      "--already-removed says that the document being withdrawn was deleted earlier, and no document is being withdrawn here",
+      "name the document's stable_id beside it; for a denial already in the ledger, use --removed <entry id>",
     );
   }
 
@@ -124,9 +147,12 @@ export function planTakedown(args: TakedownArgs): Planned {
   // Slashes are trimmed on BOTH sides of the anchor, and the outer trim comes
   // first: a completion can leave one after the anchor too, and testing for the
   // anchor before trimming misses it and leaves it buried inside the path.
+  // `.md` comes off once, for the same reason: a person names the file they see.
   const cleaned = typed.replace(/\/+$/, "");
   const anchored = cleaned.endsWith(ANCHOR);
-  const path = (anchored ? cleaned.slice(0, -ANCHOR.length) : cleaned).replace(/\/+$/, "");
+  const path = (anchored ? cleaned.slice(0, -ANCHOR.length) : cleaned)
+    .replace(/\/+$/, "")
+    .replace(/\.md$/, "");
   // The record ROOT, in every shape a shell can hand it over, refused at the
   // ACT rather than at the entry it would write — the ledger is append-only, so
   // the anchored spelling used to exit 0 and leave an entry every subsequent
@@ -163,7 +189,11 @@ export function planTakedown(args: TakedownArgs): Planned {
   // the node the walk starts from. Appending it is not a guess: with
   // `--scope subtree` the operator has already said the id names a directory.
   const stableId = scope === "subtree" ? `${path}${ANCHOR}` : path;
-  return { ok: true, mode: { kind: "deny", stableId, scope }, reason };
+  return {
+    ok: true,
+    mode: { kind: "deny", stableId, scope, alreadyRemoved: args.alreadyRemoved },
+    reason,
+  };
 }
 
 /** Does the mode WRITE the ledger? Read-only modes need no actor (decision 21's last clause). */
@@ -266,19 +296,71 @@ export function decideRowStep(opts: {
   };
 }
 
-/** `expected` is what the verb SAW: `present` when the file (or directory) is there, `removed` when it is not. */
-export function expectedFor(exists: boolean): Expected {
-  return exists ? "present" : "removed";
+/** How many near misses a refusal names before it stops helping. */
+const NEAREST_SHOWN = 3;
+
+/**
+ * The ids closest to one that names nothing. The same last name in another
+ * folder counts as closest, because a page looked for in the wrong folder is as
+ * common a slip as a mistyped one and is far away by edit distance.
+ */
+function closest(id: string, ids: Iterable<string>): string[] {
+  const leaf = (p: string): string => p.slice(p.lastIndexOf("/") + 1);
+  return [...ids]
+    .map((other) => ({ other, far: leaf(other) === leaf(id) ? 0 : distance(id, other) }))
+    .filter(({ far }) => far <= Math.max(2, Math.floor(id.length / 4)))
+    .sort((a, b) => a.far - b.far || (a.other < b.other ? -1 : 1))
+    .slice(0, NEAREST_SHOWN)
+    .map(({ other }) => other);
 }
 
-/** The bundle-relative path a node denial's stable_id names, or null for a section anchor. */
-export function conceptPathOf(stableId: string): string | null {
-  if (stableId.endsWith(ANCHOR) || !stableId.startsWith(BUNDLE)) return null;
-  return `${stableId}.md`;
-}
+export type ExpectedDecision =
+  | { readonly ok: true; readonly expected: Expected }
+  | { readonly ok: false; readonly refusal: VerbRefusal };
 
-/** The record-relative directory a subtree denial's stable_id names, or null. */
-export function subtreeDirOf(stableId: string): string | null {
-  if (!stableId.endsWith(ANCHOR) || !stableId.startsWith(BUNDLE)) return null;
-  return stableId.slice(0, -ANCHOR.length);
+/**
+ * What the entry's `expected` says, or why there is no entry.
+ *
+ * A denial that names nothing withdraws nothing, on either surface, for good:
+ * so it is refused here, where the person is still reading. `removed` was once
+ * inferred from the absence, which made a typing slip look like a deliberate
+ * deletion to every later check. It is recorded only when the operator says it.
+ */
+export function decideExpected(mode: DenyMode, tree: TreeShape): ExpectedDecision {
+  const refuse = (slug: string, why: string, fix: string): ExpectedDecision => ({
+    ok: false,
+    refusal: { slug, why, fix },
+  });
+  const there = targetPresent(mode, tree);
+  if (mode.alreadyRemoved) {
+    if (!there) return { ok: true, expected: "removed" };
+    return refuse(
+      "ksor-takedown-not-removed",
+      `\`${mode.stableId}\` is still in this record, and --already-removed says it was deleted — nothing was written`,
+      "leave --already-removed out to withdraw it as it stands, or delete the file first",
+    );
+  }
+  if (there) return { ok: true, expected: "present" };
+
+  const subtree = mode.scope === "subtree";
+  const path = subtree ? mode.stableId.slice(0, -ANCHOR.length) : mode.stableId;
+  const id = path.slice(BUNDLE.length);
+  if (subtree ? tree.documentIds.has(id) : tree.dirs.has(id)) {
+    return refuse(
+      "ksor-takedown-unmatched",
+      `\`${path}\` is a ${subtree ? "document, and --scope subtree withdraws a folder" : "folder, and a denial withdraws one document unless told otherwise"} — nothing was written`,
+      subtree
+        ? "use --scope node, the default, to withdraw this document"
+        : "add --scope subtree to withdraw the folder and everything in it",
+    );
+  }
+  const near = closest(id, subtree ? tree.dirs : tree.documentIds).map((n) => `${BUNDLE}${n}`);
+  return refuse(
+    "ksor-takedown-unmatched",
+    `\`${path}\` names no ${subtree ? "folder" : "document"} in this record, so nothing would be withdrawn — nothing was written`,
+    (near.length > 0
+      ? `name one that is there — the closest: ${near.join(", ")}`
+      : "name one that is there (search and read report a document's id as provenance.stable_id)") +
+      `\n       if it was deleted earlier and must stay withdrawn, add --already-removed`,
+  );
 }

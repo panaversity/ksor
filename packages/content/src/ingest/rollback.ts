@@ -216,7 +216,7 @@ export async function assertRollbackAllowed(
       "ksor-rollback-widens",
       `generation ${plan.to} would show ${widened.length} document(s) to readers the current one keeps them from: ${widened.join(", ")}\n` +
         "  why: their `ksor.audience` was narrowed since, and the older generation carries the older list\n" +
-        "  fix: withdraw them first (`ksor takedown`, by the old address if a page moved), or put the text right in git and run your `refresh` script",
+        "  fix: withdraw them first with `ksor takedown` (for a page that moved: its old address, and `--already-removed`), or put the text right in git and run your `refresh` script",
     );
   }
   if (plan.exposed.length > 0) {
