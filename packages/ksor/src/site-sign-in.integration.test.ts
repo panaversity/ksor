@@ -6,6 +6,9 @@
  * to try every refusal. That Next.js serves them as written is
  * `site-server.integration.test.ts`'s job.
  */
+import { once } from "node:events";
+import { type AddressInfo, createServer } from "node:net";
+
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CLIENT_ID, CLIENT_SECRET, type Provider, startProvider } from "./test-provider.js";
@@ -119,6 +122,15 @@ class Browser {
   signOut(headers: Record<string, string> = { origin: SITE }): Promise<Response> {
     return this.send(handlers.logout, `${basePath}/auth/logout/`, { method: "POST", headers });
   }
+}
+
+/** An address on this computer where nothing listens. */
+async function nobodyThere(): Promise<string> {
+  const server = createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  await new Promise((resolve) => server.close(resolve));
+  return `http://127.0.0.1:${port}`;
 }
 
 const ZOE = {
@@ -424,6 +436,31 @@ describe("a sign-in is refused", () => {
     const text = await answer.text();
     expect(text).toContain("did not answer");
     expect(text).toContain("/auth/login/?returnTo=%2Fdocs%2Fleave%2F");
+  });
+
+  // `fetch` says "fetch failed" for a wrong name, a proxy in the way and a
+  // certificate alike, and an owner can act only on which one it was.
+  it("and the log says what stood in the way", async () => {
+    settings({ KSOR_SSO_URL: await nobodyThere() });
+    const answer = await new Browser().send(handlers.login, "/auth/login/");
+    expect(answer.status).toBe(502);
+    expect(logged.join("\n")).toContain("ECONNREFUSED");
+  });
+
+  it.each<[string, () => Promise<void> | void]>([
+    ["answer with an error", () => void (provider.behaviour.fail = ["/jwks"])],
+    [
+      "cannot be reached",
+      async () => {
+        provider.behaviour.document = { jwks_uri: `${await nobodyThere()}/jwks` };
+      },
+    ],
+  ])("and calls it down, not the reader's fault, when only its keys %s", async (_, change) => {
+    await change();
+    const answer = await new Browser().signIn("/docs/leave/");
+    expect(answer.status, logged.join("\n")).toBe(502);
+    expect(await answer.text()).toContain("did not answer");
+    expect(logged.join("\n")).toMatch(/jwks answered 500|ECONNREFUSED/);
   });
 });
 

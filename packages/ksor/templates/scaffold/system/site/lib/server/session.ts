@@ -8,8 +8,8 @@
  * when the owner turned KSOR_SITE_KEEP_TOKENS on.
  *
  * Keeping nothing on the server has a limit an owner should know: a copy of
- * the cookie works until it expires, sign-out or not. Changing the secret ends
- * every session at once.
+ * the cookie works for as long as somebody uses it, sign-out or not. Changing
+ * the secret ends every session at once.
  */
 import { hkdfSync, randomBytes } from "node:crypto";
 
