@@ -19,6 +19,7 @@ import path from "node:path";
 
 import {
   admittedViewersOf,
+  approveTogether,
   canonicalViewers,
   checkChangeControl,
   checkRecord,
@@ -100,6 +101,8 @@ export interface BuildOptions {
   readonly version: string;
   /** `KSOR_DRAFTS=show` admits drafts to human surfaces; recorded in the lock. */
   readonly drafts: "hidden" | "shown";
+  /** How this person types `ksor` (local-command.ts). */
+  readonly command: string;
 }
 
 export const BUILD_USAGE = `Usage: ksor build [--instance <path>] [--as-of <instant>] [--strict] [--allow-unverifiable-ledger] [--bundles] [--json]
@@ -399,6 +402,7 @@ export function runBuild(
     io.err(`error: ${refusals[0]?.slug ?? "ksor-refused"}\n`);
     io.err(`ksor build: ${refusals.length} problem(s) — nothing written:\n\n`);
     for (const r of refusals) io.err(`  ${formatRefusal(r)}\n\n`);
+    io.err(approveTogether(refusals, options.command));
     io.json?.({
       format: 1,
       ok: false,

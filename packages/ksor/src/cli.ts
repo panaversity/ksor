@@ -205,7 +205,11 @@ async function main(args: readonly string[]): Promise<number> {
       args.slice(args.indexOf("build") + 1),
       process.cwd(),
       { out: (text) => process.stdout.write(text), err: (text) => process.stderr.write(text) },
-      { version: pkg.version, drafts: process.env["KSOR_DRAFTS"] === "show" ? "shown" : "hidden" },
+      {
+        version: pkg.version,
+        drafts: process.env["KSOR_DRAFTS"] === "show" ? "shown" : "hidden",
+        command: here ?? "ksor",
+      },
     );
   }
 

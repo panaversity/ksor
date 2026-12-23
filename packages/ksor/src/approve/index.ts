@@ -9,8 +9,9 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import {
-  checkChangeControl,
+  changedSinceApproval,
   checkRecord,
+  checkStillApproved,
   committedVersions,
   formatRefusal,
   loadRecord,
@@ -32,6 +33,10 @@ Writes an approval into each document: \`ksor.approval\` becomes that actor and
 this instant, and a draft becomes stable. \`generated.at\` moves to this instant
 when the text differs from a committed version carrying the same stamp, which
 is what \`ksor build\` refuses otherwise (ksor-generated-stale).
+
+A new title, a new description or more readers need an approval too
+(ksor-approval-outdated). The text did not change, so its date stays, and the
+command prints what the approval now covers.
 
 It approves only what it is given, as the actor it is given. The policy decides
 whether that actor may: .ksor/governance.yaml, \`approval_authorities\`. If any
@@ -146,8 +151,6 @@ export function runApprove(
   }
 
   const record = loadRecord(root);
-  // Milliseconds are noise in a file a person reads.
-  const now = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
   const targets: string[] = [];
   for (const given of parsed.documents) {
     const rel = path.relative(root, path.resolve(cwd, given)).split(path.sep).join("/");
@@ -173,6 +176,13 @@ export function runApprove(
   }
 
   const history = committedVersions(root, targets);
+  const versionsOf = (rel: string): readonly CommittedVersion[] => history.versions?.get(rel) ?? [];
+  // Milliseconds are noise in a file a person reads, until a commit already
+  // holds an act of this same second: this one has to be the later of the two.
+  const instant = new Date().toISOString();
+  const second = instant.replace(/\.\d{3}Z$/, "Z");
+  const taken = targets.some((rel) => versionsOf(rel).some((v) => v.text.includes(second)));
+  const now = taken ? instant : second;
   const files = new Map(record.files);
   const lines: string[] = [];
   for (const rel of targets) {
@@ -200,7 +210,7 @@ export function runApprove(
       by: parsed.by,
       generatedBy: parsed.generatedBy,
       now,
-      versions: history.versions?.get(rel) ?? [],
+      versions: versionsOf(rel),
       lines,
     });
     if (typeof block !== "string") return refuse(io, block.slug, block.why, block.fix);
@@ -211,10 +221,13 @@ export function runApprove(
   // these documents' refusals stop it: a defect elsewhere in the record is not
   // a reason to lose an approval, and the build will name it.
   const checked = checkRecord({ ...record, files }, { mode: "build", ledgerBaselines: [] });
-  const change = checkChangeControl(root, checked.concepts, files);
-  const mine = [...checked.refusals, ...change.refusals].filter(
-    (r) => targets.includes(r.path) || r.slug.startsWith("ksor-policy-"),
-  );
+  const approved = checked.concepts.filter((c) => targets.includes(c.path));
+  const mine = [
+    ...checked.refusals.filter(
+      (r) => targets.includes(r.path) || r.slug.startsWith("ksor-policy-"),
+    ),
+    ...checkStillApproved(approved, files, history.versions ?? new Map()),
+  ];
   if (mine.length > 0) {
     io.err(`error: ${mine[0]?.slug ?? "ksor-refused"}\n`);
     io.err(`ksor approve: ${mine.length} problem(s) — nothing written:\n\n`);
@@ -227,7 +240,6 @@ export function runApprove(
     parsed.generatedBy === null && (history.versions === null || !history.born)
       ? "  git has no history to compare with, so ksor cannot see whether the text changed: if it did, add --generated-by and who wrote it\n"
       : "";
-  const approved = checked.concepts.filter((c) => targets.includes(c.path));
   io.out(
     `ksor approve: ${targets.length} document(s) approved by ${parsed.by} at ${now}\n${lines.join("")}${unread}` +
       reviewNotice(approved) +
@@ -295,6 +307,8 @@ function approvedBlock(
     };
   }
   lines.push(`  ${rel}${draft ? ": draft → stable" : ""}${dated ? `, text dated ${now}` : ""}\n`);
+  // Against the approval this one replaces: what readers were told until now.
+  for (const change of changedSinceApproval(rel, data, versions)) lines.push(`    ${change}\n`);
   if (moved && generatedBy === null) {
     lines.push(
       `    the text changed, and the record still says ${String(generated["by"])} wrote it — if someone else changed it, approve it again with --generated-by\n`,

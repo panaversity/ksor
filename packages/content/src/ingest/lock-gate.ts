@@ -27,6 +27,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import { approveTogether } from "../record/change-control.js";
 import type { RecordFiles } from "../record/check.js";
 import type { Refusal, RefusalSlug } from "../record/refusal.js";
 import { attachmentKindOf } from "../lib/attachment-rule.js";
@@ -47,7 +48,12 @@ export interface IngestRefusal {
 
 /** One line per refusal, the slug FIRST on the first line (product principle 4). */
 export function formatRefusals(refusals: readonly (Refusal | IngestRefusal)[]): string {
-  return refusals.map((r) => `${r.slug}: ${r.path}\n  why: ${r.why}\n  fix: ${r.fix}`).join("\n");
+  return [
+    ...refusals.map((r) => `${r.slug}: ${r.path}\n  why: ${r.why}\n  fix: ${r.fix}`),
+    approveTogether(refusals, "ksor").trimEnd(),
+  ]
+    .filter((part) => part !== "")
+    .join("\n");
 }
 
 export const LOCK_PATH = "build.lock.json";

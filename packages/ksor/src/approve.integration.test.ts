@@ -118,10 +118,14 @@ describe("ksor approve", () => {
     ["ksor-generated-after-approval", approved("human:kim", "2026-07-01T00:00:00Z")],
     ["ksor-approver-unauthorised", approved("human:eve", "2026-08-02T00:00:00Z")],
     ["ksor-generated-stale", approved("human:kim", "2026-08-02T00:00:00Z")],
+    ["ksor-approval-outdated", approved("human:kim", "2026-08-02T00:00:00Z")],
   ])("%s is answered by the command it names", (slug, text) => {
     const root = repo({ "refunds.md": text });
     if (slug === "ksor-generated-stale") {
       writeFileSync(path.join(root, DOC), read(root).replace("thirty", "sixty"));
+    }
+    if (slug === "ksor-approval-outdated") {
+      writeFileSync(path.join(root, DOC), read(root).replace('"Refunds"', '"Returns"'));
     }
     const refused = JSON.parse(ksor(root, "build", "--json").stdout);
     expect(refused.refusals.map((r: { slug: string }) => r.slug)).toEqual([slug]);
@@ -144,6 +148,70 @@ describe("ksor approve", () => {
       expect(ksor(root, "approve", DOC, "--by", "human:kim").status).toBe(0);
       expect(ksor(root, "build").status).toBe(0);
     }
+  });
+
+  it("approves a new title without touching the text's date or its author, and says what it covered", () => {
+    const text = approved("human:kim", "2026-08-02T00:00:00Z");
+    const root = repo({ "refunds.md": text });
+    writeFileSync(path.join(root, DOC), text.replace('"Refunds"', '"Returns"'));
+    const r = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('the title was "Refunds" in commit ');
+    expect(r.stdout).toContain('and is "Returns" now');
+    // The title is not the text: nobody is asked who wrote it.
+    expect(r.stdout).not.toMatch(/text dated|--generated-by/);
+    expect(read(root)).toContain('generated: { by: "human:ada", at: 2026-08-01T00:00:00Z }');
+    expect(ksor(root, "build").status).toBe(0);
+    git(root, "commit", "-qam", "approved");
+    expect(ksor(root, "approve", DOC, "--by", "human:kim").stdout).not.toContain("the title was");
+  });
+
+  // The date was moved by hand, so the build names the text and nothing else.
+  it("says that it opened a page, whatever the build had refused it for", () => {
+    const text = approved("human:kim", "2026-08-02T00:00:00Z").replace("[public]", "[staff]");
+    const root = repo({ "refunds.md": text });
+    writeFileSync(
+      path.join(root, ".ksor/governance.yaml"),
+      `${readFileSync(path.join(root, ".ksor/governance.yaml"), "utf8")}audiences:\n  staff:\n    description: Staff\n`,
+    );
+    writeFileSync(
+      path.join(root, DOC),
+      text
+        .replace("[staff]", "[public]")
+        .replace("2026-08-01", "2026-08-03")
+        .replace("thirty", "sixty"),
+    );
+    expect(ksor(root, "build").stderr).toMatch(/^error: ksor-generated-after-approval/);
+    const r = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("it was for staff, and now it is for everyone");
+    expect(ksor(root, "build").status).toBe(0);
+  });
+
+  it("settles several pages with the one command the build ends with", () => {
+    const text = approved("human:kim", "2026-08-02T00:00:00Z");
+    const names = ["a.md", "b.md", "c.md"];
+    const root = repo(Object.fromEntries(names.map((n) => [n, text])));
+    for (const [i, name] of names.entries()) {
+      const to = i === 0 ? ["thirty", "sixty"] : ['"Refunds"', `"Returns ${i}"`];
+      writeFileSync(path.join(root, "knowledge", name), text.replace(to[0] ?? "", to[1] ?? ""));
+    }
+    const refused = ksor(root, "build");
+    expect(refused.stderr).toContain("ksor build: 3 problem(s)");
+    const command = /^ {4}ksor (approve .+)$/m.exec(refused.stderr)?.[1] ?? "";
+    const typed = command.replace("human:<you>", "human:kim").split(" ");
+    expect(typed).toEqual(["approve", ...names.map((n) => `knowledge/${n}`), "--by", "human:kim"]);
+    const r = ksor(root, ...typed);
+    expect(r.status, r.stderr).toBe(0);
+    expect(ksor(root, "build").status).toBe(0);
+    // Again, at once: an approval has whole seconds, and this one must be later.
+    git(root, "commit", "-qam", "approved");
+    writeFileSync(
+      path.join(root, "knowledge/a.md"),
+      read(root, "knowledge/a.md").replace('"Refunds"', '"Money"'),
+    );
+    expect(ksor(root, "approve", "knowledge/a.md", "--by", "human:kim").status).toBe(0);
+    expect(ksor(root, "build").status).toBe(0);
   });
 
   it("says when the approved text is newer than its review, and so does the build", () => {
