@@ -8,3 +8,5 @@
 - **If the page was deleted earlier** and must stay withdrawn, say so: add `--already-removed`.
 
 **Lifting a takedown says so.** `ksor takedown --revoke` used to end with "no surface serves it from this request on", the opposite of what it had done.
+
+**`ksor init` starts the project on a branch called `main`**, whatever your git calls a first branch. The publishing job runs on `main`, so a project that began on `master` never published. A repository that already exists is not touched. In a project you made before: `git branch -m main` before the first push.
