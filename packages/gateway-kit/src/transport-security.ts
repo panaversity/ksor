@@ -50,7 +50,17 @@ export function transportSecurityFromEnv(env: Env = process.env): TransportSecur
       .split(",")
       .map((item) => item.trim().toLowerCase())
       .filter((item) => item !== "");
-  const allowedHosts = split(env.KSOR_ALLOWED_HOSTS);
+  const allowedHosts = split(env.KSOR_ALLOWED_HOSTS).map((value) => {
+    // A Host header holds neither, so this entry would match no request, and a
+    // server that says it is ready would refuse every client.
+    if (!value.includes("/")) return value;
+    const name = value.replace(/^[^/]*:\/\//, "").replace(/\/.*$/, "");
+    throw new TransportSecurityError(
+      `KSOR_ALLOWED_HOSTS contains ${JSON.stringify(value)}, which is an address and not a host ` +
+        "name, so it would match no request and every client would be refused. " +
+        `Write ${name === "" ? "the name alone, for example `records.example.com`" : `\`${name}\``}.`,
+    );
+  });
   // An origin is scheme + host + port and NOTHING else, so it is normalised
   // through the parser rather than by string handling. `https://a.com/` — the
   // form anyone copies out of a browser bar — became the allowlist entry
@@ -61,15 +71,14 @@ export function transportSecurityFromEnv(env: Env = process.env): TransportSecur
   // setting either way. A value that is not a URL at all is refused here rather
   // than silently never matching.
   const allowedOrigins = split(env.KSOR_ALLOWED_ORIGINS).map((value) => {
-    try {
-      return new URL(value).origin.toLowerCase();
-    } catch {
-      throw new TransportSecurityError(
-        `KSOR_ALLOWED_ORIGINS contains ${JSON.stringify(value)}, which is not an origin. ` +
-          "Each entry is scheme://host[:port] — for example https://app.example.com — with no " +
-          "path; an unparseable entry would match nothing and refuse every browser client.",
-      );
-    }
+    // `app.example.com:8443` parses, as a scheme, and its origin is the string "null".
+    const origin = URL.canParse(value) ? new URL(value).origin.toLowerCase() : "null";
+    if (origin !== "null") return origin;
+    throw new TransportSecurityError(
+      `KSOR_ALLOWED_ORIGINS contains ${JSON.stringify(value)}, which is not an origin. ` +
+        "Each entry is scheme://host[:port] — for example https://app.example.com — with no " +
+        "path; an unparseable entry would match nothing and refuse every browser client.",
+    );
   });
   if (allowedHosts.length === 0 && allowedOrigins.length === 0) return null;
   return { enableDnsRebindingProtection: true, allowedHosts, allowedOrigins };

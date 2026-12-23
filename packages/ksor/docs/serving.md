@@ -271,7 +271,10 @@ bind refuses to boot unless auth is configured (`KSOR_SSO_URL` +
 `KSOR_MCP_RESOURCE_URL` + `KSOR_JWT_ALLOWED_AUDIENCES`, making it an OAuth
 Resource Server) OR you deliberately set `KSOR_AUTH=disabled-public`.
 Never let a dropped auth variable silently ship an open door. On a non-loopback
-bind, set `KSOR_ALLOWED_HOSTS` / `KSOR_ALLOWED_ORIGINS` (the origins listed are
+bind, set `KSOR_ALLOWED_HOSTS` to the name clients use, without `https://`
+(`records.example.com`), and `KSOR_ALLOWED_ORIGINS` to the web pages that may call
+the server, with it (`https://app.example.com`). The server does not start with either
+written the other way. The origins listed are
 also the only ones granted CORS, which is what a browser-based MCP client needs;
 unset, the door sends none); on more than one
 replica, set a shared `KSOR_SNAPSHOT_KEYS` (unset ⇒ a per-process key, so a

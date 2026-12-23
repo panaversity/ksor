@@ -170,6 +170,12 @@ answers (a 401 and a 503 must be readable), and exposes `WWW-Authenticate`.
 With no allow-list it sends none, and a request carrying no `Origin` is
 untouched either way. Held by `cors.test.ts` and `cors.integration.test.ts`.
 
+**A list that could match nothing refuses the start.** An entry of
+`KSOR_ALLOWED_HOSTS` is a host name with or without a port, and one with a `/` in
+it is an address; an entry of `KSOR_ALLOWED_ORIGINS` is an origin. Either one
+written as the other stops both hosts, and the message says what to write. Held by
+`transport-security.test.ts` and `worker-host.db.test.ts`.
+
 **The protocol revision is 2026-07-28** (SDK v2's `createMcpHandler`;
 decision 13 revision 2026-08-20): handshake-free, with `server/discover` in
 place of `initialize` and the per-request `_meta` envelope. 2025-era clients
