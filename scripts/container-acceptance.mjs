@@ -129,6 +129,16 @@ try {
   pkg.dependencies["@panaversity/ksor"] = "file:./ksor-local.tgz";
   writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n");
 
+  // The lock file an adopter commits after their first install, so the image is
+  // built from the versions in it, as a real deploy is. The 48-hour quarantine
+  // is right for an adopter and non-deterministic for CI.
+  const workspacePath = path.join(project, "pnpm-workspace.yaml");
+  const workspace = readFileSync(workspacePath, "utf8");
+  const quarantine = "minimumReleaseAge: 2880";
+  if (!workspace.includes(quarantine)) fail("the scaffold no longer ships the quarantine");
+  writeFileSync(workspacePath, workspace.replace(quarantine, "minimumReleaseAge: 0"));
+  run("pnpm", ["install", "--lockfile-only", "--no-frozen-lockfile"], { cwd: project });
+
   // 4. Publish a generation. This is a DEPLOY step, never something the
   //    container does at boot — the whole point of the serve/ingest split.
   // `ksor build` FIRST: ingest publishes only a tree the record checker has
@@ -174,8 +184,8 @@ try {
   // 5. Build the emitted Dockerfile, plus exactly one line for the tarball.
   const emitted = readFileSync(path.join(project, "Dockerfile"), "utf8");
   const INSERT = "COPY ksor-local.tgz ./\n";
-  const anchor = "RUN npm install";
-  if (!emitted.includes(anchor)) fail("the emitted Dockerfile no longer installs with npm");
+  const anchor = "RUN if [ -f package-lock.json ]";
+  if (!emitted.includes(anchor)) fail("the emitted Dockerfile installs some other way now");
   const overlay = emitted.replace(anchor, INSERT + anchor);
   if (overlay.replace(INSERT, "") !== emitted) fail("the overlay changed more than one line");
   writeFileSync(path.join(project, "Dockerfile.citest"), overlay);
@@ -253,6 +263,10 @@ try {
   if (!health) fail(`the container never answered ${base}/health`);
   console.log("health:", JSON.stringify(health));
   if (health.corpus_id !== "demo") fail(`served the wrong corpus: ${health.corpus_id}`);
+  const uid = run("docker", ["exec", container, "id", "-u"]).trim();
+  if (uid === "0") fail("the server runs as root inside the container");
+  // pnpm keeps its store here and npm does not, so this says which one installed.
+  run("docker", ["exec", container, "test", "-d", "node_modules/.pnpm"]);
 
   // 7. Ask it a real question over MCP.
   const mcp = async (body) => {

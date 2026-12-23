@@ -14,8 +14,15 @@
 # So: nothing ships unless it is named here.
 *
 
-# The manifest, which pins @panaversity/ksor and is what `npm install` reads.
+# What the install reads: the manifest, which pins @panaversity/ksor, the lock
+# file, and the package manager's own settings. Never write a token into .npmrc:
+# it would travel inside the image.
 !package.json
+!.npmrc
+!package-lock.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!bun.lock
 
 # The record's identity and configuration. Its prose is the MCP server's
 # instructions, so the door genuinely needs the file.
