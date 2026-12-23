@@ -1892,7 +1892,43 @@ gateway` package, serve-by-spawn) is superseded._
     a burden to maintain, in which case Pagefind is the first thing to weigh
     again.
 
-45. **Claude Code asks a person before it records a decision** (owner,
+45. **A picture is published twice: a light copy for the page, and the author's
+    own file** (2026-12-23). A static export has no image server, so every
+    reader was sent the author's file whole. The site build now makes one WebP
+    copy of each PNG and JPEG, at most 1344 pixels wide, and offers it first. A
+    picture whose copy would not be smaller, and an animated PNG, get none.
+
+    **`sharp` 0.35.6 is a dependency of the emitted site only**, exact-pinned,
+    never of `@panaversity/ksor`, like KaTeX and `mermaid`. Next already
+    installs it, so the scaffold's lockfile gains no package. It is declared
+    because pnpm hides a package nobody declares. Both licences, because they
+    differ: `sharp` is Apache-2.0, and the `libvips` binary it loads is
+    LGPL-3.0-or-later. Both run at build time only, and neither is published
+    with the site.
+
+    **The original stays.** It is what the record holds, and what a browser
+    without WebP is sent. The Markdown an agent reads is untouched.
+
+    **Copies are made from the STAGE, never from `knowledge/`**, so the one
+    exclusion decision 24 asks for covers them: a picture a build leaves out
+    has no published copy either, with a warm cache too
+    (`visibility-conformance.integration.test.ts`).
+
+    **A copy that cannot be made is said, and the original is published**, as a
+    diagram that cannot be drawn stays a code block (decision 35). That covers
+    a site whose own `sharp` is not installed, and a picture WebP cannot hold.
+    It does not cover a machine with no `sharp` binary at all: Next's own
+    picture step needs one and stops the build, as it did before this.
+
+    Costs: the first build is slower (51 pictures, 61 MB, took 10 to 26 seconds
+    on four busy cores; the next build made none), a CI job with no cache pays
+    that every time, the output grows by the copies, old copies stay in the
+    build's own folders until somebody deletes them, and a reader who saves a
+    picture gets the copy. Contract: `specs/ksor/pictures/spec.md`. Reversed if
+    the export gains an image server, or if readers need the original often
+    enough that the copy is in their way.
+
+46. **Claude Code asks a person before it records a decision** (owner,
     2026-12-23). Approving, withdrawing and rolling back are a person's acts
     (decisions 21, 34, 37), and an assistant could run all three unasked. `ksor
 init` now emits `.claude/settings.json` with two lists and nothing else:

@@ -520,6 +520,22 @@ ingest` refuse a link whose `#heading` is not on the page it opens
   the record says they wrote. Nothing is refused. A new project prints it on
   every build for its starter samples, until they are deleted.
 
+### Light pictures (after 0.0.75)
+
+Decision 46. The scaffold's site makes one WebP copy of each PNG and JPEG while
+it builds, at most 1344 pixels wide, and offers it before the author's file,
+which is still published. `/md/`, `llms-full.txt` and the MCP server are
+unchanged. Page scripts no longer list the record's pictures. `pnpm dev` shows
+the same copies; a picture added while it runs shows at full size until a
+restart. If the site's own `sharp` is not installed, the build says so once and
+publishes the originals; with no `sharp` binary on the machine at all, Next
+stops the build, as before. An upgraded project installs and commits its
+lockfile after `ksor migrate --write-site`; with pnpm, CI refuses to build
+until it has. Built with pictures under pnpm and npm on Linux, as new projects
+with pnpm and as upgrades from 0.0.74 with both; not under bun. Known gap: a
+picture written in reference form (`![alt][ref]`) does not show on the site and
+breaks its page in the preview. Contract: `specs/ksor/pictures/spec.md`.
+
 ### A record of 800 documents (after 0.0.73)
 
 Tried on a copy of a real book: 723 documents, 7,820 passages, the test embedder,

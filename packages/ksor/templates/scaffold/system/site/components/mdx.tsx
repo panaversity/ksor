@@ -3,6 +3,7 @@ import defaultMdxComponents from "fumadocs-ui/mdx";
 import { WrappableCodeBlock } from "@/components/code-block";
 import { Diagram } from "@/components/diagram";
 import { Embed } from "@/components/embed";
+import { Picture } from "@/components/picture";
 import { CodeBlockTabsTrigger } from "fumadocs-ui/components/codeblock";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import type { MDXComponents } from "mdx/types";
@@ -44,6 +45,8 @@ export function getMDXComponents(components?: MDXComponents) {
     Embed,
     // `rehypeMermaid` turns a `mermaid` fence into this.
     Diagram,
+    // Offers the light copy `remarkPictures` found. Replaces fumadocs' own `img`.
+    img: Picture,
     // `remarkCodeTab` (source.config.ts) rewrites consecutive fenced blocks
     // that declare `tab="…"` into these, for the same reason.
     Tabs,

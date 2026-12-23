@@ -248,6 +248,19 @@ One the site cannot draw is shown as its source, and the build names the file
 and line, so read the build's output. Say in the text what the diagram shows:
 a passage an agent cites is prose, not a picture.
 
+## Pictures
+
+**Keep a picture beside the document that uses it**, linked by a relative path,
+at the size you have it: `![How a claim is approved](./approval.png)`. The site
+sends readers a lighter copy of a PNG or JPEG, at most 1344 pixels wide, and
+still publishes your file. Agents get your link unchanged, so say in the text
+what the picture shows.
+
+The first build after you add many pictures takes longer. If the build says
+`sharp could not be loaded`, run your install command, then build again: that
+build made no new light copies. A picture you add while the preview is running
+is shown at full size until you restart it.
+
 ## Tables
 
 **A table of three or more columns** becomes one card per row on a phone, each
