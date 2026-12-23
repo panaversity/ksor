@@ -13,6 +13,11 @@
  * is node:child_process and nothing else — no dependency, works everywhere
  * node does — and every argument passes through to next unchanged.
  *
+ * `dev` listens on this machine only, where Next's own default is every network
+ * the machine is on: it shows drafts, and documents for some readers only.
+ * `KSOR_DEV_HOST` opens it, as `KSOR_PREVIEW_HOST` opens `preview`. `start` is
+ * for a server, and keeps Next's default.
+ *
  * After a build it also says what was built, and names any file so large that
  * some hosts refuse it: the alternative is finding out from a failed upload.
  */
@@ -24,7 +29,11 @@ import { parseEnv } from "node:util";
 
 const next = fileURLToPath(new URL("dist/bin/next", import.meta.resolve("next/package.json")));
 
-const child = spawn(process.execPath, [next, ...process.argv.slice(2)], {
+const [command, ...rest] = process.argv.slice(2);
+// Before the owner's own arguments, because Next takes the last --hostname it is given.
+const host =
+  command === "dev" ? ["--hostname", process.env.KSOR_DEV_HOST?.trim() || "127.0.0.1"] : [];
+const child = spawn(process.execPath, [next, command, ...host, ...rest], {
   stdio: "inherit",
   env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
 });
@@ -33,7 +42,7 @@ const child = spawn(process.execPath, [next, ...process.argv.slice(2)], {
 // server would go on holding its port.
 process.on("SIGTERM", () => child.kill("SIGTERM"));
 child.on("exit", (status) => {
-  if (process.argv[2] === "build" && status === 0) sayWhatWasBuilt();
+  if (command === "build" && status === 0) sayWhatWasBuilt();
   process.exit(status ?? 1);
 });
 

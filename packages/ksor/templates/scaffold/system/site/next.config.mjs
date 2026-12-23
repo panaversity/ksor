@@ -2,6 +2,7 @@ import { createMDX } from "fumadocs-mdx/next";
 import { PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from "next/constants.js";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
@@ -64,9 +65,19 @@ function subPath() {
 }
 const basePath = subPath();
 
+/**
+ * The addresses a phone or a colleague opens `dev` at, once `KSOR_DEV_HOST`
+ * lets them in. Next refuses its own scripts to a page at an address it was not
+ * told of, and there search and the theme button do nothing.
+ */
+const devAddresses = process.env.KSOR_DEV_HOST?.trim()
+  ? Object.values(networkInterfaces()).flatMap((all) => (all ?? []).map(({ address }) => address))
+  : [];
+
 /** @type {import('next').NextConfig} */
 const shared = {
   reactStrictMode: true,
+  allowedDevOrigins: devAddresses,
   // Emit docs/example/index.html rather than docs/example.html — the layout
   // every static file host serves correctly, GitHub Pages included.
   trailingSlash: true,

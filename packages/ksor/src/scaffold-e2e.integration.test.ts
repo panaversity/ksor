@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -547,6 +547,15 @@ ${body}
         // the log exists — so the evidence is attached here instead.
         throw new Error(
           `${(error as Error).message}\nlast status ${lastStatus}; dev server said:\n${devLog.slice(-4000)}`,
+        );
+      }
+      // Drafts are on this page, so nobody else on the network may open it.
+      const elsewhere = Object.values(networkInterfaces())
+        .flatMap((all) => all ?? [])
+        .find(({ family, internal }) => family === "IPv4" && !internal);
+      if (elsewhere !== undefined) {
+        await expect(fetch(`http://${elsewhere.address}:3217/`), elsewhere.address).rejects.toThrow(
+          "fetch failed",
         );
       }
       // Proof we reached OUR server: the record's MACHINE identity, which is
