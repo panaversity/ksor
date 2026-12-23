@@ -358,7 +358,7 @@ that nobody but the owner may reverse it.
   reach the install step. Without a database secret it passes and says that
   nothing was published.
 - **37.** `ksor rollback` only shows what readers gain and lose, until `--apply`
-  with `--actor`. It refuses to widen who may see a document, moved ones included,
+  with an `--actor` the policy names. It refuses to widen who may see a document, moved ones included,
   or to publish a key made private since; takedowns hold throughout. The rollback
   stays until the record changes or somebody passes `--republish`.
 - **38.** `budgets.log_retention_days` lets `ksor gc` delete the history of
