@@ -461,6 +461,29 @@ narrowed or withdrawn, also when another page has its old address now. It knows
 the page by its text, so one that was also edited is not caught. It says how
 many documents in the older version hold notes.
 
+### Sign-in on the website runs on a server (after 0.0.76)
+
+`KSOR_SITE_CLIENT_ID` builds the site as a Node.js server that signs readers in with
+the owner's OpenID provider (`specs/ksor/server-sign-in/spec.md`). `pnpm start` runs
+it. Without that setting the site is the static export it was. The browser sign-in of
+0.0.35 is removed: a build that finds its settings stops with `ksor-sign-in-moved`.
+No page is made private.
+
+A server starts only with the sims its build published (`ksor-site-changed`), and
+takes its sub-path from the build. After a change or a takedown it needs a build and
+a restart. Search, light pictures, sims, language labels and links to headings work
+on it as they do on a site that is files.
+
+Held by `site-sign-in.integration.test.ts` (the rules, against a test provider that
+signs real tokens), `site-server.integration.test.ts` (a built site over HTTP and in
+a browser, in the CI browser job) and `scripts/upgrade-acceptance.mjs`, which upgrades
+a 0.0.60 project that used the old sign-in.
+
+**Not done:** a walk by hand with two real providers, which the spec asks for before
+release; renewal between several servers, which rests on the provider's reuse window
+and was not run; the Vercel form (in use on another team's site, never deployed by
+ksor); `pnpm start` on Windows; Cloudflare Workers (not tried).
+
 ### Claude Code asks before it approves (after 0.0.75)
 
 A new project has `.claude/settings.json`. Claude Code asks a person before it
@@ -645,7 +668,10 @@ page on an unlisted origin was blocked by the browser's own CORS check, and a
 client sending no `Origin` received no CORS header. Not yet exercised with a
 real browser-based MCP client application.
 
-### The site names its reader (0.0.35)
+### The site names its reader (0.0.35, SUPERSEDED)
+
+**Superseded** by "Sign-in on the website runs on a server", above: what this section
+describes is removed. It stays as the record of what 0.0.35 shipped.
 
 The scaffolded site gains an optional sign-in control: OAuth 2.0
 Authorization Code + PKCE against a public client, endpoints discovered (RFC

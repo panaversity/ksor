@@ -145,8 +145,9 @@ while the provider cannot be reached. Key on `id`: names and emails change hands
 - The cookie also goes to the MCP server when both share a domain. It opens nothing
   there.
 - A script in `system/site` runs as the site and can ask `/api/me` as the reader's
-  page can. Embedded pages must therefore be isolated, which is a separate change
-  this one relies on.
+  page can. A page the record carries runs apart from the site for that reason
+  (`x.sim.html`; held by `sim-isolation.integration.test.ts`, and on a server by
+  `site-server.integration.test.ts`).
 
 ## Upgrading
 

@@ -203,6 +203,10 @@ reverse it, and a reversed decision keeps its entry with a revision note.
    came from (`npm pack`, read and never run) and leaves conflict markers where
    both sides changed the same lines. "Applied only by explicit overwrite" still
    holds: nothing is written without `--write`, and never over uncommitted work._
+   _Revision 2026-12-23: `migrate --write-site` may also DELETE a site file ksor no
+   longer ships, when it is exactly what ksor shipped and git has a copy. One the
+   owner changed, or git does not have, is kept and named. Without this, a removed
+   feature's files stay in every upgraded project for ever._
 5. **Toolchain** per the `research/base-environment.md` §2 ledger: TS 7 native
    (never depend on its compiler API before 7.1 — guard rule 6), Node ≥24,
    pnpm exact-pinned, pure ESM, tsdown with `isolatedDeclarations` (explicit
@@ -354,6 +358,12 @@ reverse it, and a reversed decision keeps its entry with a revision note.
    never satisfy a Next-server contract. That reversal is now CHEAPER, not
    decided — it still contradicts `specs/ksor/visibility/spec.md`, and site
    auth does not authorize it (issue #130)._
+   _Revision 2026-12-23, with "Sign-in on the website runs on a server":
+   `output: "export"` holds while sign-in is off, which is the default. With
+   sign-in on, the same files are built as a Next.js server. Its routes end in
+   `.server.ts`, an ending Next.js is told about only then, so a static export
+   cannot contain one. Issue #130's question, filtering pages per reader, is still
+   not decided: the server build makes every page ahead and serves it to anyone._
 
 10. **Scaffold templates are MIT-0** (owner, 2026-08-18): init's output
     lands in the adopter's proprietary repo free of attribution
@@ -1462,6 +1472,12 @@ gateway` package, serve-by-spawn) is superseded._
     event — and this is recorded so the next removal under this rule is made
     knowing what actually backs it._
 
+    _Revision 2026-12-23: the browser sign-in is removed under this rule. For a
+    project that can run a server, `migrate --write-site` removes the old files and
+    the build prints the new settings with the old values in them; the owner sets
+    them and registers the site's two addresses. For one on a static host there is no
+    migration, which this decision says stops for a human; the owner accepted it._
+
 29. **The deploy REGENERATES the lock; it does not verify it** (owner,
     2026-08-26). `vercel.json` builds the site with `pnpm build`, which is
     `ksor build && <site build>`, so a host regenerates every `index.md` and
@@ -1956,6 +1972,40 @@ init` now emits `.claude/settings.json` with two lists and nothing else:
     Code's file tools cannot write `.env`, so it adds a line from the shell.
     Contract: `specs/ksor/init/spec.md`. Reversed if people answer yes without
     reading, which would make it noise in front of the act it protects.
+
+47. **Sign-in on the website runs on a server; the browser sign-in is removed**
+    (owner, 2026-12-23). The old one kept the reader's token where any script on
+    the page could read it, never checked the identity, and ended with the tab.
+    Now the site's own server does the exchange, verifies the ID token, and keeps
+    who the reader is in a sealed cookie. Any OpenID provider that publishes a
+    discovery document, no vendor named.
+
+    **It needs a server, so a static host can no longer offer sign-in.** There is
+    no way round that for GitHub Pages or S3, and the owner accepted it: the build
+    refuses the old settings by name and says so (`ksor-sign-in-moved`).
+
+    **By default no access or refresh token is kept.** ksor shows a name and needs
+    neither, so nothing is renewed. `KSOR_SITE_KEEP_TOKENS=1` is for a project's
+    own routes, on the condition that the provider accepts a refresh token twice
+    within a short time, or never replaces one: a sealed cookie gives several
+    servers nothing to coordinate through.
+
+    **Thirty days from the last visit, because no page is private.** Somebody
+    removed at the provider keeps their name on the page until the cookie ends, and
+    a copied cookie works that long. Private pages must set their own rule and
+    cannot rest on this one.
+
+    **A server is held to what its build published.** It answers 404 for an address
+    the build did not make, tells shared caches to ask again, and does not start when
+    `public/sims` holds anything the build did not put there (`ksor-site-changed`),
+    because `pnpm dev` puts drafts' sims in that folder.
+
+    Costs: a server to run and patch for whoever turns it on; a takedown reaches it
+    only with a build and a restart; `jose` 6.2.9 in the scaffold's site, a library
+    the MCP server already uses; one session cannot be ended from the server, only
+    all of them, by changing the secret. Contract:
+    `specs/ksor/server-sign-in/spec.md`. Reversed if owners turn out to need
+    sign-in on static hosts more than they need the token kept off the page.
 
 **Open questions — decide independently when the work arrives:** ~~how
 retrieval and abstention are implemented for `serve`~~ — decided 2026-08-19,
