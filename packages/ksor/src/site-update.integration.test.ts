@@ -268,7 +268,7 @@ beforeAll(async () => {
 afterAll(() => {
   registry?.close();
   if (work !== undefined) rmSync(work, { recursive: true, force: true });
-});
+}, 60_000);
 
 describe("updating a site its owner has changed", () => {
   it("keeps a version they raised past ksor's, and says so", async () => {
@@ -333,7 +333,7 @@ describe("updating a site its owner has changed", () => {
     // Said once, and only after what comes first.
     expect(r.text).not.toContain("Next:");
     expect(r.text).toMatch(
-      /fix: 1\. [^\n]*<<<<<<< yours[\s\S]*git grep -n '\^<<<<<<< ' -- system\/site[\s\S]*2\. no marks show what is twice in system\/site\/components\/ui\/progress\.tsx: [^\n]*\n +3\. pnpm install\n +4\. \(pnpm -C system\/site typecheck\)[^\n]*\n +5\. ksor build\n/,
+      /fix: 1\. [^\n]*<<<<<<< yours[\s\S]*git grep -n '\^<<<<<<< ' -- system\/site\n +2\. keep one [^\n]*progress\.tsx\n +3\. pnpm install\n +4\. \(pnpm -C system\/site typecheck\)[^\n]*\n +5\. ksor build\n/,
     );
 
     // With the marks still there, there is something to do.
@@ -774,6 +774,10 @@ describe("updating a site its owner has changed", () => {
     const stopped = await migrate(unknown, "--write");
     expect(stopped.code, stopped.text).toBe(1);
     expect(stopped.text).toContain("error: ksor-site-uncommitted");
+    rmSync(path.join(unknown, ".git"), { recursive: true });
+    const nowhere = await migrate(unknown, "--write");
+    expect(nowhere.code, nowhere.text).toBe(1);
+    expect(nowhere.text).toContain("put the project in git");
 
     const outside = project(() => undefined);
     put(outside, "README.md", "# committed\n");

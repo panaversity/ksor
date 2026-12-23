@@ -1,6 +1,6 @@
 /** Reading and writing an owner's package.json, which is formatted as their repository is. */
 
-/** Some editors on Windows put this first, and npm, pnpm and bun read past it. */
+/** Some editors on Windows put this first, and npm reads past it. */
 const MARK = "\uFEFF";
 
 type Table = Record<string, unknown>;

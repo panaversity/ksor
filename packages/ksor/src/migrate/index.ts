@@ -591,15 +591,18 @@ export async function runMigrate(
       began?.dispose();
     }
     if (site.changes.length > 0 && parsed.write) {
-      const dirty = uncommitted(
+      const held = uncommitted(
         root,
         site.changes.map((c) => c.path),
       );
+      // With no git and no old version, whole files would go for good.
+      const lost = recorded !== null ? [] : site.changes.filter((c) => c.before !== null);
+      const dirty = held ?? lost.map((c) => c.path);
       if (dirty.length > 0) {
         io.err(
           `error: ksor-site-uncommitted\nthese files have uncommitted changes: ${dirty.slice(0, 5).join(", ")}\n` +
             "  why: the update writes into your files in place, and git is how you would get the old ones back\n" +
-            "  fix: commit or stash them, then run this again\n",
+            `  fix: ${held === null ? "put the project in git and commit it" : "commit or stash them"}, then run this again\n`,
         );
         return exitCodes.refused;
       }
@@ -695,12 +698,14 @@ function conflictsLeft(
     ...(marked.length === 0
       ? []
       : [
-          "settle those files. Each `<<<<<<< yours` block shows your lines, then ksor's; keep what\n" +
+          "settle the marked files. Each `<<<<<<< yours` block shows your lines, then ksor's; keep what\n" +
             "          you want of the two. This finds them: git grep -n '^<<<<<<< ' -- system/site",
         ]),
     ...(twice.length === 0
       ? []
-      : [`no marks show what is twice in ${twice.join(", ")}: the list above names it, keep one`]),
+      : [
+          `keep one of what the list above says is there twice. No marks show it: ${twice.join(", ")}`,
+        ]),
     ...nextSteps(root, changes, true),
   ];
   io.err(

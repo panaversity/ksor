@@ -407,7 +407,8 @@ pnpm exec ksor approve knowledge/returns.md --by human:<you>
   one back: that needs no approval. If something else is wrong, correct the page, then
   run the command.
 - **All of its history counts.** A page that was closed to some readers while it was
-  `stable`, and is opened again, needs an approval. So does a page whose old title came back after a newer one was approved.
+  `stable`, and is opened again, needs an approval. So does a page whose old title came
+  back after a newer one was approved.
 - **Only `stable` pages are compared.** A `deprecated` page is still on the website, so look
   at its title and its readers yourself when somebody changes it. The same goes for a page
   that was a draft for a time, and says something else when it comes back.

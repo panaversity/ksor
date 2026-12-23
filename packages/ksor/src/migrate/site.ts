@@ -164,14 +164,14 @@ export function baseTemplates(
 
 /**
  * Files under system/site, and any of these, that git has not got a copy of.
- * Empty outside a repository.
+ * Null outside a repository.
  */
-export function uncommitted(root: string, also: readonly string[]): string[] {
+export function uncommitted(root: string, also: readonly string[]): string[] | null {
   const r = spawnSync("git", ["status", "--porcelain", "--", SITE, ...also], {
     cwd: root,
     encoding: "utf8",
   });
-  if (r.status !== 0) return [];
+  if (r.status !== 0) return null;
   return r.stdout
     .split("\n")
     .filter((line) => line !== "")
