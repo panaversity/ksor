@@ -136,7 +136,8 @@ export {
 } from "./calibrate/run.js";
 export {
   buildReport,
-  renderReport,
+  renderBlock,
+  renderStatistics,
   BUILT_IN_OOC,
   type CalibrationReport,
   type ScoredQuery,

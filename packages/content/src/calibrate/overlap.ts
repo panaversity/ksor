@@ -15,13 +15,13 @@
  * immediately — `separable: max OOC 0.676 < min in-corpus 0.680` — and the floor
  * then held 10/10 against live questions.
  *
- * This lives beside `math.ts` rather than inside it because `renderReport` is
+ * This lives beside `math.ts` rather than inside it because what that renders is
  * pinned byte-exact to the Python oracle's output (`fixtures/math.ts`, a
  * generated capture). The oracle governs the measurement; operator guidance is
  * ours to improve without regenerating it.
  */
 
-import type { CalibrationReport, ScoredQuery } from "./math.js";
+import { renderBlock, renderStatistics, type CalibrationReport, type ScoredQuery } from "./math.js";
 
 /**
  * Out-of-corpus probes scoring at or above the weakest in-corpus question,
@@ -37,19 +37,48 @@ export function overlappingProbes(report: CalibrationReport): readonly ScoredQue
     .toSorted((a, b) => b.score - a.score);
 }
 
+/** What `ksor calibrate` prints: the answer and the block to paste, then the statistics behind them. */
+export function calibrationText(
+  report: CalibrationReport,
+  viewer: readonly string[],
+  predicateDigest: string,
+): string {
+  const advice = overlapAdvice(report);
+  return (
+    `${plainResult(report, viewer)}\n` +
+    (advice === null ? "" : `${advice}\n`) +
+    `${renderBlock(report, predicateDigest)}\n` +
+    `The measurement behind this:\n${renderStatistics(report)}`
+  );
+}
+
 /**
  * The outcome in one sentence, above the statistics it comes from, and who the
  * measurement was made for: a floor is one number for every reader, so it is
  * measured over everything any of them may open, whatever `KSOR_AUDIENCE` says.
+ *
+ * The two reasons a floor can flatter the record are said here in plain words
+ * as well as in full among the statistics, because the block to paste comes in
+ * between.
  */
 export function plainResult(report: CalibrationReport, viewer: readonly string[]): string {
   const over = overlappingProbes(report).length;
+  const unrelated = report.detail.filter((d) => !d.in_corpus).map((d) => d.score);
   return (
     (report.separable
-      ? "result: a floor was found. The block to paste is at the end.\n"
+      ? `result: a floor was found. Questions your record covers scored ${report.low_tail[0]?.score.toFixed(3)} or more, ` +
+        `and other questions ${Math.max(...unrelated).toFixed(3)} or less.\n`
       : `result: NO usable floor. ${over} question${over === 1 ? "" : "s"} your record does not cover ` +
         "scored as high as one it does.\n") +
-    `measured as a reader who may open everything (${viewer.join(", ")})\n`
+    `measured as a reader who may open everything (${viewer.join(", ")})\n` +
+    (report.door === "synthesized"
+      ? "note: the questions were made from your own pages, so they are easier than a reader's. Before you\n" +
+        "  rely on this, measure with real ones: --queries-file <file>, one question on each line.\n"
+      : "") +
+    (report.ooc_source === "built-in"
+      ? "note: the questions your record does not cover were ksor's own, and far from your subject. Measure\n" +
+        "  with some that are near it: --ooc-file <file>, one question on each line.\n"
+      : "")
   );
 }
 

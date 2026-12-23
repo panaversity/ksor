@@ -287,7 +287,7 @@ export const BUILT_IN_OOC = [
 export const SYNTHESIZED_CAVEAT: string =
   "CAVEAT: synthesized queries are written FROM the passages they are then scored against, so " +
   "they share vocabulary a reader's question will not. This door measures an UPPER BOUND on " +
-  "separation — treat the floor below as provisional until it has been checked against questions " +
+  "separation — treat this floor as provisional until it has been checked against questions " +
   "the corpus did not write (--queries-file), and re-run if real questions score under it.";
 
 /**
@@ -418,34 +418,13 @@ export function buildReport(
 const PASTE_INSTRUCTION =
   "paste this into instance.md's frontmatter (merge it into `retrieval:` if the file already has one):";
 
-export function renderReport(
-  report: CalibrationReport,
-  /**
-   * The digest of the retrieval predicate this measurement ran under
-   * (`GATE_PREDICATE_DIGEST`), written beside the floor so the door can tell a
-   * floor measured on ITS candidate set from one measured on another's.
-   *
-   * REQUIRED and not defaulted: the caller that renders for an operator must
-   * name the predicate, and a default would let the one caller that matters
-   * silently omit it. `null` is the oracle-parity rendering — used by the
-   * fixture comparison, whose bytes come from a Python run that had no such
-   * concept.
-   */
-  predicateDigest: string | null,
-): string {
+/** The measurement, for whoever checks it. `calibrationText` puts it after the block. */
+export function renderStatistics(report: CalibrationReport): string {
   const lines: string[] = [];
   const z = report.zero_fa;
   const how = report.pinned ? "PINNED" : "served";
-  // The generation this was measured against. The oracle printed Python's
-  // `None` literal when it had none and ksor replicated the bytes; that put
-  // the string "None" into the provenance comment an operator pastes beside
-  // the floor, which is the one place the invariant "record the measurement
-  // beside the number" is implemented. Byte-fidelity to the oracle is for
-  // ALGORITHMS, never for reporting (review 2026-08-20).
-  const gen =
-    report.generation === null ? "unknown (no generation pinned)" : String(report.generation);
   lines.push(
-    `\nmeasured on generation ${gen} (${how}), model ${report.model}, door: ${report.door}`,
+    `\nmeasured on generation ${generationOf(report)} (${how}), model ${report.model}, door: ${report.door}`,
   );
   lines.push(report.door === "queries-file" ? QUERIES_FILE_CAVEAT : SYNTHESIZED_CAVEAT);
   if (report.ooc_source === "built-in") lines.push(BUILT_IN_OOC_CAVEAT);
@@ -479,6 +458,36 @@ export function renderReport(
     lines.push(`  ${pythonFormatFixed(d.score, 3)}  ${d.query}`);
   }
   lines.push(`\n${report.paste_why}`);
+  return lines.join("\n") + "\n";
+}
+
+/**
+ * The generation this was measured against. The oracle printed Python's `None`
+ * literal when it had none and ksor replicated the bytes; that put the string
+ * "None" into the provenance comment an operator pastes beside the floor, which
+ * is the one place the invariant "record the measurement beside the number" is
+ * implemented. Byte-fidelity to the oracle is for ALGORITHMS, never for
+ * reporting (review 2026-08-20).
+ */
+const generationOf = (report: CalibrationReport): string =>
+  report.generation === null ? "unknown (no generation pinned)" : String(report.generation);
+
+/** The block to paste, or why there is no floor to paste and what to choose instead. */
+export function renderBlock(
+  report: CalibrationReport,
+  /**
+   * The digest of the retrieval predicate this measurement ran under
+   * (`GATE_PREDICATE_DIGEST`), written beside the floor so the door can tell a
+   * floor measured on ITS candidate set from one measured on another's.
+   *
+   * REQUIRED and not defaulted: the caller that renders for an operator must
+   * name the predicate, and a default would let the one caller that matters
+   * silently omit it. `null` is the oracle-parity rendering — used by the
+   * fixture comparison, whose bytes come from a Python run that had no such
+   * concept.
+   */
+  predicateDigest: string | null,
+): string {
   if (!report.separable) {
     // NO paste-ready number. The measurement just said this corpus does not
     // separate in-corpus from out-of-corpus at the floor it found — handing
@@ -486,25 +495,24 @@ export function renderReport(
     // intended operator is a coding agent that will paste it (review
     // 2026-08-20). `uncalibrated` is representable and REFUSES every serve,
     // which is the honest state until the measurement succeeds.
-    lines.push(
+    return (
       "NOT pasting a floor: this measurement did not separate, so any number here " +
-        "would be one that is known to leak.\n" +
-        "More questions of either kind can only bring the two sides closer. What helps is putting\n" +
-        "right the ones that overlap: look at the weakest questions above, and at any named below.\n" +
-        "Until then, choose. To let the server answer everything, and say in every answer that it\n" +
-        "has no floor, leave `retrieval:` out. To have a server that refuses every question until\n" +
-        "there is a floor, " +
-        PASTE_INSTRUCTION +
-        "\nretrieval:\n  vector_floor: uncalibrated",
+      "would be one that is known to leak.\n" +
+      "More questions of either kind can only bring the two sides closer. What helps is putting\n" +
+      "right the ones that overlap: look at the questions named above, and at the weakest in the list below.\n" +
+      "Until then, choose. To let the server answer everything, and say in every answer that it\n" +
+      "has no floor, leave `retrieval:` out. To have a server that refuses every question until\n" +
+      "there is a floor, " +
+      PASTE_INSTRUCTION +
+      "\nretrieval:\n  vector_floor: uncalibrated\n"
     );
-    return lines.join("\n") + "\n";
   }
-  lines.push(
+  return (
     `${PASTE_INSTRUCTION[0]!.toUpperCase()}${PASTE_INSTRUCTION.slice(1)}\nretrieval:\n` +
-      `  vector_floor: ${pythonFormatFixed(report.paste, 3)}   # calibrated ${report.measured_at} on generation ${gen}, model ${report.model}/d${report.dim}, door: ${report.door}` +
-      (predicateDigest === null ? "" : `\n  floor_digest: ${predicateDigest}`),
+    `  vector_floor: ${pythonFormatFixed(report.paste, 3)}   # calibrated ${report.measured_at} on generation ${generationOf(report)}, model ${report.model}/d${report.dim}, door: ${report.door}` +
+    (predicateDigest === null ? "" : `\n  floor_digest: ${predicateDigest}`) +
+    "\n"
   );
-  return lines.join("\n") + "\n";
 }
 
 // ---------------------------------------------------------------------------
