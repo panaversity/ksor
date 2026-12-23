@@ -20,7 +20,7 @@
  * caching headers. Put the directory behind a real web server or a static
  * host for anything else.
  */
-import { createReadStream, statSync } from "node:fs";
+import { createReadStream, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import process from "node:process";
@@ -59,11 +59,29 @@ try {
   process.exit(3);
 }
 
+/**
+ * The path the export was built to be served under, "" for the root. Read from
+ * the export, whose pages name it, so nobody has to say it twice.
+ */
+const BASE = (() => {
+  try {
+    const home = readFileSync(path.join(ROOT, "index.html"), "utf8");
+    return /(?:src|href)="((?:\/[\w.~-]+)*)\/_next\//.exec(home)?.[1] ?? "";
+  } catch {
+    return "";
+  }
+})();
+
 /** The file a request resolves to, or null when it escapes the export. */
-function resolve(urlPath) {
+function resolve(requested) {
+  let urlPath = requested.split("?")[0];
+  if (BASE !== "") {
+    if (urlPath !== BASE && !urlPath.startsWith(`${BASE}/`)) return null;
+    urlPath = urlPath.slice(BASE.length) || "/";
+  }
   let decoded;
   try {
-    decoded = decodeURIComponent(urlPath.split("?")[0]);
+    decoded = decodeURIComponent(urlPath);
   } catch {
     // `decodeURIComponent` THROWS on a malformed escape — `/%`, `/%zz`, a
     // truncated multi-byte sequence. Thrown from a request listener that is an
@@ -224,6 +242,7 @@ server.on("error", (error) => {
 server.listen(PORT, HOST, () => {
   listening = true;
   const shown = HOST === "127.0.0.1" ? "localhost" : HOST;
-  console.log(`preview: serving ${path.relative(process.cwd(), ROOT)} on http://${shown}:${PORT}`);
+  const address = `http://${shown}:${PORT}${BASE === "" ? "" : `${BASE}/`}`;
+  console.log(`preview: serving ${path.relative(process.cwd(), ROOT)} on ${address}`);
   console.log("  this is the STATIC EXPORT — the same bytes a host would serve.");
 });

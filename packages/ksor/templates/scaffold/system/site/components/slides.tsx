@@ -6,6 +6,8 @@ import { useState, type ReactElement } from "react";
 import { DeckViewer } from "@/components/deck-viewer";
 import { Button } from "@/components/ui/button";
 import type { SlidesEntry } from "@/lib/attachments";
+import { SITE_LANGUAGE } from "@/lib/site-language";
+import type { Language } from "@/record/language";
 
 /**
  * The presentation that teaches this document.
@@ -32,12 +34,22 @@ import type { SlidesEntry } from "@/lib/attachments";
  * rather than a compromise — the reader who only wanted the policy never
  * announces themselves to a slide host.
  */
-export function Slides({ slides }: { slides: SlidesEntry }): ReactElement {
+export function Slides({
+  slides,
+  language,
+}: {
+  slides: SlidesEntry;
+  language: Language | undefined;
+}): ReactElement {
   const [loaded, setLoaded] = useState(false);
   const provider = slides.provider ?? slides.derivedProvider;
 
   return (
-    <section aria-label="Teaching aid" className="not-prose mt-8 mb-12">
+    <section
+      aria-label="Teaching aid"
+      className="not-prose mt-8 mb-12"
+      {...(language && SITE_LANGUAGE)}
+    >
       {/* A section heading, in the record's own language for one.
 
           An earlier version dropped the accent bar and greyed the label, on
@@ -49,17 +61,22 @@ export function Slides({ slides }: { slides: SlidesEntry }): ReactElement {
           and the title sits one step below the document's. */}
       <header className="mb-6">
         <p className="ksor-section-label">Teaching aid</p>
-        <h2 className="mt-2 font-(family-name:--font-display) text-2xl font-semibold tracking-tight text-fd-foreground">
+        <h2
+          className="mt-2 font-(family-name:--font-display) text-2xl font-semibold tracking-tight text-fd-foreground"
+          {...language}
+        >
           {slides.title}
         </h2>
         {/* The record's own marker for "a new region starts here": a short
             accent bar riding a full-width hairline. Every study-aid header
             uses it, so a reader has met it before. */}
-        <div className="mt-3 h-px w-full bg-fd-border">
+        <div className="mt-3 h-px w-full bg-fd-border" dir={language?.dir}>
           <div className="h-[3px] w-24 -translate-y-px bg-fd-primary" />
         </div>
         {slides.description === undefined ? null : (
-          <p className="mt-4 text-sm text-fd-muted-foreground">{slides.description}</p>
+          <p className="mt-4 text-sm text-fd-muted-foreground" {...language}>
+            {slides.description}
+          </p>
         )}
       </header>
 
@@ -68,7 +85,7 @@ export function Slides({ slides }: { slides: SlidesEntry }): ReactElement {
             presentation. The linked mode below is for an adopter who already
             has one somewhere else. */}
         {slides.deck !== undefined && slides.deck.length > 0 ? (
-          <DeckViewer slides={slides.deck} title={slides.title} />
+          <DeckViewer slides={slides.deck} title={slides.title} language={language} />
         ) : null}
 
         {slides.url === undefined ? null : (

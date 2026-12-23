@@ -28,6 +28,8 @@ export interface StagePage {
   readonly status: string;
   /** The successor's concept id, as `ksor.superseded_by` names it. */
   readonly supersededBy: string | null;
+  /** The addresses it had before (`ksor.moved_from`): each answers with a pointer to this page. */
+  readonly movedFrom: readonly string[];
   readonly audience: readonly string[];
 }
 
@@ -52,6 +54,12 @@ export interface StageManifest {
   readonly stamps: StageStamps;
   /** Keyed by bundle-relative path (`policies/x.md`), the shape `page.path` carries. */
   readonly pages: Readonly<Record<string, StagePage>>;
+  /** How many documents this viewer's site leaves out. Counts, never names: a page may read this file. */
+  readonly leftOut: {
+    readonly restricted: number;
+    readonly drafts: number;
+    readonly withdrawn: number;
+  };
 }
 
 let cached: StageManifest | null = null;

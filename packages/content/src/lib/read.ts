@@ -1,8 +1,8 @@
 /**
  * The read path — slug resolution, document chunks, unit tree, outline
- * (oracle SC/lib/read.py; v2 semantics: generation pinning, `slug_aliases`
- * flattening on read, and the takedown predicate — outline and direct slug
- * resolution are ARMS in the generations inventory).
+ * (oracle SC/lib/read.py; v2 semantics: generation pinning, the addresses a
+ * document had before it moved, and the takedown predicate — outline and direct
+ * slug resolution are ARMS in the generations inventory).
  *
  * Resolution carries the legacy contract: a document address is a bare slug
  * or a '/'-path; candidates match on the LEAF slug; an ambiguous leaf fails
@@ -123,11 +123,6 @@ JOIN content_nodes now ON now.tenant_id = $1 AND now.generation = live.gen
 WHERE n.slug = $4 AND ${DENY} AND ${ADMITTED_LIVE}
 ORDER BY n.path`;
 
-export const ALIAS_SQL: string = `
-WITH ${GEN}
-SELECT a.canonical_slug FROM slug_aliases a JOIN g ON a.generation = g.gen
-WHERE a.tenant_id = $1 AND a.alias_slug = $4`;
-
 /**
  * Exact canonical stable_id match ($4) — for callers that hold a node's
  * stable_id (a path-form id like 'getting-started/foundations') rather than
@@ -145,6 +140,32 @@ JOIN content_nodes now ON now.tenant_id = $1 AND now.generation = live.gen
                       AND now.stable_id = n.stable_id
 WHERE n.tenant_id = $1 AND n.stable_id = $4 AND n.status = 'published' AND ${DENY}
   AND ${ADMITTED_LIVE}`;
+
+/**
+ * The document that was once at $4 (`ksor.moved_from`), by its FULL old
+ * stable_id: a part of an old address must never stand in for a live document.
+ *
+ * Live on both sides, whatever is pinned: a move is what the record says today,
+ * and the version before it has no such document. The document passes the
+ * checks every read passes, and the OLD address is asked about too, because a
+ * takedown may name it before the next publication does — as a row for the page
+ * or for the folder it was in, neither of which is a node here.
+ */
+export const NODE_BY_OLD_ID_SQL: string = `
+WITH RECURSIVE ${GEN}, ${ADMITTED_LIVE_CTE}
+SELECT now.node_id, now.slug, now.title, now.stable_id, now.stable_id::text AS path,
+       now.generation, now.permalink,
+       ${GOVERNANCE}
+FROM slug_aliases a
+JOIN live ON a.generation = live.gen
+JOIN content_nodes now ON now.tenant_id = $1 AND now.generation = live.gen
+                      AND now.stable_id = a.canonical_slug
+WHERE a.tenant_id = $1 AND a.alias_slug = $4 AND ${ADMITTED_LIVE}
+  AND NOT EXISTS (SELECT 1 FROM takedown_denylist d
+                   WHERE d.tenant_id = $1 AND d.corpus_id = $2 AND d.revoked_at IS NULL
+                     AND (d.stable_id = $4
+                          OR (d.scope = 'subtree' AND starts_with(
+                                $4 || '/', regexp_replace(d.stable_id, '#section$', '/')))))`;
 
 export const DOCUMENT_CHUNKS_SQL: string = `
 WITH ${GEN}
@@ -409,8 +430,9 @@ async function arrayQuery(client: pg.PoolClient, args: QueryArgs): Promise<pg.Qu
 }
 
 /**
- * Resolve an address: an exact canonical stable_id first, then
- * alias-flatten the leaf + resolve by slug suffix.
+ * Resolve an address: a document's own stable_id, then the stable_id one had
+ * before it moved, then the leaf by slug suffix. In that order, so an old
+ * address never takes the place of a document that is there.
  */
 export async function findDocument(
   client: pg.PoolClient,
@@ -418,37 +440,26 @@ export async function findDocument(
   address: string,
 ): Promise<DocumentNode> {
   const base = [scope.tenantId, scope.corpusId, scope.pinnedGeneration];
-  let leaf = leafSlug(address);
   const exactQuery = { text: NODE_BY_STABLE_ID_SQL, values: [...base, address] };
-  const aliasQuery = { text: ALIAS_SQL, values: [...base, leaf] };
-  const slugQuery = { text: NODE_BY_SLUG_SQL, values: [...base, leaf] };
+  const movedQuery = { text: NODE_BY_OLD_ID_SQL, values: [...base, address] };
+  const slugQuery = { text: NODE_BY_SLUG_SQL, values: [...base, leafSlug(address)] };
   // Pipelined, the three lookups are asked TOGETHER and read in the same
   // precedence as before: an agent reads by slug far more often than by
   // stable id, and asked one at a time that is three round trips to find one
-  // row. None of them needs another's answer except after an alias hit, which
-  // re-asks the last. Unpipelined they stay sequential with the early return,
-  // so `KSOR_DB_PIPELINE=0` costs exactly what it did.
+  // row. None of them needs another's answer. Unpipelined they stay sequential
+  // with the early return, so `KSOR_DB_PIPELINE=0` costs exactly what it did.
   const together = isPipelined(client)
     ? await Promise.all([
         arrayQuery(client, exactQuery),
-        arrayQuery(client, aliasQuery),
+        arrayQuery(client, movedQuery),
         arrayQuery(client, slugQuery),
       ])
     : null;
-  const exact = together?.[0] ?? (await arrayQuery(client, exactQuery));
-  const exactNode = nodeRows(exact)[0];
-  if (exactNode !== undefined) return exactNode;
-  const alias = together?.[1] ?? (await arrayQuery(client, aliasQuery));
-  const aliasRow = alias.rows[0];
-  let candidates = together?.[2];
-  if (aliasRow !== undefined) {
-    leaf = String(aliasRow[0]);
-    address = address.includes("/")
-      ? address.slice(0, address.lastIndexOf("/")) + "/" + leaf
-      : leaf;
-    candidates = undefined;
-  }
-  candidates ??= await arrayQuery(client, { text: NODE_BY_SLUG_SQL, values: [...base, leaf] });
+  const exact = nodeRows(together?.[0] ?? (await arrayQuery(client, exactQuery)))[0];
+  if (exact !== undefined) return exact;
+  const moved = nodeRows(together?.[1] ?? (await arrayQuery(client, movedQuery)))[0];
+  if (moved !== undefined) return moved;
+  const candidates = together?.[2] ?? (await arrayQuery(client, slugQuery));
   return resolveDocumentNode(nodeRows(candidates), address);
 }
 

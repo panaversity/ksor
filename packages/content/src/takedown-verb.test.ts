@@ -7,15 +7,16 @@
 
 import { describe, expect, it } from "vitest";
 
+import type { Denial, TreeShape } from "./record/ledger.js";
 import { parsePolicy, type Policy } from "./record/policy.js";
 import {
   authorizeActor,
+  buildAhead,
   checkActorNamed,
-  conceptPathOf,
+  checkMovedTarget,
+  decideExpected,
   decideRowStep,
-  expectedFor,
   planTakedown,
-  subtreeDirOf,
   writesLedger,
   type TakedownArgs,
 } from "./takedown-verb.js";
@@ -26,6 +27,7 @@ const ARGS: TakedownArgs = {
   reason: undefined,
   revoke: undefined,
   removed: undefined,
+  alreadyRemoved: false,
   apply: false,
   list: false,
   ledger: false,
@@ -73,7 +75,14 @@ describe("which act was asked for", () => {
   });
 
   it("only the three writing acts need an actor", () => {
-    expect(writesLedger({ kind: "deny", stableId: "knowledge/x", scope: "node" })).toBe(true);
+    expect(
+      writesLedger({
+        kind: "deny",
+        stableId: "knowledge/x",
+        scope: "node",
+        alreadyRemoved: false,
+      }),
+    ).toBe(true);
     expect(writesLedger({ kind: "revoke", target: "e" })).toBe(true);
     expect(writesLedger({ kind: "removed", target: "e" })).toBe(true);
     expect(writesLedger({ kind: "apply" })).toBe(false);
@@ -99,6 +108,11 @@ describe("a denial's arguments", () => {
       expect(p.refusal.slug).toBe("ksor-takedown-stable-id");
       expect(p.refusal.fix).toContain("knowledge/policies/x");
     }
+  });
+
+  it.each(["./knowledge/policies/x.md", "/knowledge/policies/x"])("reads %s as a path", (typed) => {
+    const p = planTakedown(args({ stableId: typed, reason: "r" }));
+    expect(p.ok && p.mode.kind === "deny" && p.mode.stableId).toBe("knowledge/policies/x");
   });
 
   it("refuses a scope that is not one of the two", () => {
@@ -156,6 +170,32 @@ describe("a denial's arguments", () => {
         args({ stableId: "knowledge/policies/#section/", reason: "r", scope: "subtree" }),
       ),
     ).toMatchObject({ mode: { stableId: "knowledge/policies#section", scope: "subtree" } });
+  });
+
+  it("takes `.md` off once, as it does a trailing slash — a person names the file they see", () => {
+    for (const [typed, id] of [
+      ["knowledge/policies/x.md", "knowledge/policies/x"],
+      ["knowledge/policies/x.md/", "knowledge/policies/x"],
+      ["knowledge/policies/x.md.md", "knowledge/policies/x.md"],
+    ] as const) {
+      expect(planTakedown(args({ stableId: typed, reason: "r" })), typed).toMatchObject({
+        mode: { kind: "deny", stableId: id, scope: "node" },
+      });
+    }
+    expect(
+      planTakedown(args({ stableId: "knowledge/policies.md", reason: "r", scope: "subtree" })),
+    ).toMatchObject({ mode: { stableId: "knowledge/policies#section" } });
+  });
+
+  it("--already-removed belongs to a denial, and to nothing else", () => {
+    expect(
+      planTakedown(args({ stableId: "knowledge/x", reason: "r", alreadyRemoved: true })),
+    ).toMatchObject({ mode: { kind: "deny", alreadyRemoved: true } });
+    for (const act of [{ revoke: "e1" }, { removed: "e1" }, { apply: true }, { list: true }]) {
+      const p = planTakedown(args({ ...act, alreadyRemoved: true }));
+      expect(p.ok, JSON.stringify(act)).toBe(false);
+      if (!p.ok) expect(p.refusal.slug).toBe("ksor-takedown-ambiguous");
+    }
   });
 
   /**
@@ -269,16 +309,180 @@ describe("the entry, and whether a row follows it (record spec §5)", () => {
   });
 });
 
-describe("what the verb SAW", () => {
-  it("`expected` records presence, so a denial may precede the document it names", () => {
-    expect(expectedFor(true)).toBe("present");
-    expect(expectedFor(false)).toBe("removed");
+describe("what a denial names must be there, or be said to be gone", () => {
+  const tree = {
+    documentIds: new Set([
+      "policies/refunds",
+      "policies/returns",
+      "guides/setup",
+      "archive/2024/refunds",
+    ]),
+    dirs: new Set(["policies", "guides", "archive", "archive/2024"]),
+  };
+  const deny = (typed: string, over: Partial<TakedownArgs> = {}) => {
+    const p = planTakedown(args({ stableId: typed, reason: "r", ...over }));
+    if (!p.ok || p.mode.kind !== "deny") throw new Error(JSON.stringify(p));
+    return decideExpected(p.mode, tree);
+  };
+
+  it("present, by scope", () => {
+    expect(deny("knowledge/policies/refunds")).toMatchObject({ ok: true, expected: "present" });
+    expect(deny("knowledge/policies/refunds.md")).toMatchObject({ ok: true, expected: "present" });
+    expect(deny("knowledge/policies", { scope: "subtree" })).toMatchObject({
+      ok: true,
+      expected: "present",
+    });
   });
 
-  it("resolves the path a denial's stable_id names, by scope", () => {
-    expect(conceptPathOf("knowledge/policies/x")).toBe("knowledge/policies/x.md");
-    expect(conceptPathOf("knowledge/policies#section")).toBeNull();
-    expect(subtreeDirOf("knowledge/policies#section")).toBe("knowledge/policies");
-    expect(subtreeDirOf("knowledge/policies/x")).toBeNull();
+  it("refuses an id that names nothing, and names the closest ones first", () => {
+    const slip = deny("knowledge/policies/refund");
+    expect(slip.ok).toBe(false);
+    if (slip.ok) return;
+    expect(slip.refusal.slug).toBe("ksor-takedown-unmatched");
+    expect(slip.refusal.why).toContain("`knowledge/policies/refund`");
+    expect(slip.refusal.fix).toMatch(/knowledge\/policies\/refunds/);
+    expect(slip.refusal.fix, "the honest case is named too").toContain("--already-removed");
+
+    // The right page name under the wrong folder is a near miss, however far apart the two paths are.
+    const elsewhere = deny("knowledge/refunds");
+    expect(!elsewhere.ok && elsewhere.refusal.fix).toMatch(
+      /knowledge\/archive\/2024\/refunds.*knowledge\/policies\/refunds|knowledge\/policies\/refunds.*knowledge\/archive\/2024\/refunds/,
+    );
+
+    const nothing = deny("knowledge/entirely-unrelated-thing");
+    expect(
+      !nothing.ok && nothing.refusal.fix,
+      "no guess is offered when none is close",
+    ).not.toMatch(/policies|guides|archive/);
+  });
+
+  it("the same rule for a folder, and says which of the two it is", () => {
+    const slip = deny("knowledge/polices", { scope: "subtree" });
+    expect(!slip.ok && slip.refusal.slug).toBe("ksor-takedown-unmatched");
+    expect(!slip.ok && slip.refusal.fix).toContain("knowledge/policies");
+
+    const folder = deny("knowledge/policies");
+    expect(!folder.ok && folder.refusal.why).toContain("folder");
+    expect(!folder.ok && folder.refusal.fix).toContain("--scope subtree");
+
+    const page = deny("knowledge/policies/refunds", { scope: "subtree" });
+    expect(!page.ok && page.refusal.why).toContain("document");
+    expect(!page.ok && page.refusal.fix).toContain("--scope node");
+  });
+
+  it("`expected: removed` is recorded only when it is said, and only when it is true", () => {
+    expect(deny("knowledge/policies/gone", { alreadyRemoved: true })).toEqual({
+      ok: true,
+      expected: "removed",
+      untouched: [],
+    });
+    expect(deny("knowledge/embargo", { scope: "subtree", alreadyRemoved: true })).toMatchObject({
+      ok: true,
+      expected: "removed",
+    });
+    const there = deny("knowledge/policies/refunds", { alreadyRemoved: true });
+    expect(!there.ok && there.refusal.slug).toBe("ksor-takedown-not-removed");
+  });
+
+  it("a page said to be deleted leaves the ones like it named, because a slip looks the same", () => {
+    expect(deny("knowledge/policies/refund", { alreadyRemoved: true })).toMatchObject({
+      ok: true,
+      untouched: expect.arrayContaining(["knowledge/policies/refunds"]),
+    });
+    expect(deny("knowledge/policies", { alreadyRemoved: true })).toMatchObject({
+      ok: true,
+      untouched: ["knowledge/policies/"],
+    });
+  });
+});
+
+describe("a denial of an address its page has left", () => {
+  const moves = new Map([
+    ["money/refunds", ["policies/refunds", "old/refunds"]],
+    ["money/fees", ["policies/fees"]],
+    ["welcome", []],
+  ]);
+  const node = (stableId: string) => checkMovedTarget({ stableId, scope: "node" }, moves);
+
+  it("is refused, naming where the page is now", () => {
+    const r = node("knowledge/policies/refunds");
+    expect(r?.slug).toBe("ksor-takedown-moved");
+    expect(r?.why).toContain("moved to `knowledge/money/refunds`");
+    expect(r?.fix).toContain("ksor takedown --actor <who> --reason <why> knowledge/money/refunds");
+  });
+
+  it("names every page that left a folder, and no other", () => {
+    const folder = { stableId: "knowledge/policies#section", scope: "subtree" } as const;
+    const r = checkMovedTarget(folder, moves);
+    expect(r?.why).toContain("2 document(s)");
+    expect(r?.fix).toContain("knowledge/money/refunds");
+    expect(r?.fix).toContain("knowledge/money/fees");
+  });
+
+  it("is not in the way of any other denial", () => {
+    expect(node("knowledge/policies/gone")).toBeNull();
+    expect(node("knowledge/money/refunds")).toBeNull();
+    expect(
+      checkMovedTarget({ stableId: "knowledge/polic#section", scope: "subtree" }, moves),
+    ).toBeNull();
+  });
+
+  it("is refused in those words even where the operator says the page was deleted", () => {
+    const tree = { documentIds: new Set(["money/refunds"]), dirs: new Set(["money"]) };
+    const deny = (stableId: string) =>
+      decideExpected({ kind: "deny", stableId, scope: "node", alreadyRemoved: true }, tree, moves);
+    const left = deny("knowledge/policies/refunds");
+    expect(!left.ok && left.refusal.slug).toBe("ksor-takedown-moved");
+    expect(deny("knowledge/policies/gone")).toMatchObject({ ok: true, expected: "removed" });
+  });
+});
+
+describe("buildAhead — an act names the build refusal it causes, and the way out", () => {
+  const tree: TreeShape = {
+    documentIds: new Set(["money/refunds", "policies/fees"]),
+    dirs: new Set(["money", "policies"]),
+  };
+  const denial = (stableId: string, over: Partial<Denial> = {}): Denial => ({
+    kind: "denial",
+    id: "e1",
+    by: "human:ciso",
+    at: "2026-12-01T09:00:00Z",
+    reason: null,
+    stableId,
+    scope: "node",
+    expected: "present",
+    ...over,
+  });
+  const none = { standing: [], tree, moves: new Map<string, string[]>(), older: false };
+
+  it("a removal recorded while the file or the folder is there", () => {
+    const say = (target: Denial): string[] => buildAhead({ ...none, kind: "removed", target });
+    expect(say(denial("knowledge/money/refunds"))[0]).toContain("ksor-takedown-readded");
+    expect(say(denial("knowledge/money#section", { scope: "subtree" }))).toHaveLength(1);
+    expect(say(denial("knowledge/policies/refunds"))).toEqual([]);
+  });
+
+  it("a lift that leaves an older entry on an address the page had", () => {
+    const moves = new Map([["money/refunds", ["policies/refunds", "older/refunds"]]]);
+    const target = denial("knowledge/money/refunds", { id: "e2" });
+    const standing = [denial("knowledge/policies/refunds")];
+    const lift = { ...none, kind: "revoke", target, moves } as const;
+    expect(buildAhead({ ...lift, standing })).toEqual([
+      expect.stringContaining("ksor takedown --actor <who> --revoke e1"),
+    ]);
+    expect(buildAhead(lift), "nothing else holds it").toEqual([]);
+    const withdrawn = [...standing, denial("knowledge/money#section", { scope: "subtree" })];
+    expect(buildAhead({ ...lift, standing: withdrawn }), "still withdrawn itself").toEqual([]);
+  });
+
+  it("a denial written in a checkout older than the page", () => {
+    const target = denial("knowledge/policies/refunds");
+    const deny = { ...none, kind: "deny", target } as const;
+    expect(buildAhead(deny)).toEqual([]);
+    expect(buildAhead({ ...deny, older: true })[0]).toContain("--removed e1");
+    const gone = denial("knowledge/money/refunds", { expected: "removed" });
+    expect(buildAhead({ ...deny, target: gone, older: true })[0]).toContain(
+      "ksor-takedown-readded",
+    );
   });
 });

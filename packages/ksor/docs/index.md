@@ -9,6 +9,13 @@ These docs ship inside the npm package (`node_modules/@panaversity/ksor/docs/`)
 so that coding agents read documentation matching the **installed** version
 instead of their training memory. The corpus grows with each implemented verb.
 
+| you want to…                             | open                                                    |
+| ---------------------------------------- | ------------------------------------------------------- |
+| go from an empty folder to a live record | [deploying.md](./deploying.md#zero-to-live)             |
+| see the agent server work, with no key   | [serving.md](./serving.md#try-it-without-a-key)         |
+| connect an assistant                     | [serving.md](./serving.md#connecting-an-assistant)      |
+| find out why it said it does not know    | [ingesting.md](./ingesting.md#it-says-it-does-not-know) |
+
 ## What exists in this build
 
 - **`ksor init <name>` works.** One command emits a complete governed
@@ -38,14 +45,16 @@ instead of their training memory. The corpus grows with each implemented verb.
   its retention) and `ksor rollback` (serve the previous generation again). `ksor build`
   (check the record, generate its indexes, write `build.lock.json`),
   `ksor approve` (write a named actor's approval into a document) and
-  `ksor migrate` (rewrite a pre-profile record into the KSoR Profile — a diff
+  `ksor migrate` (bring a project made by an older ksor up to this one — a diff
   first, `--write` to apply) need no database. Only `ksor dev` remains designed, not implemented: it prints an
   honest notice and exits `2`.
   - **[writing.md](./writing.md)** — what a document can hold beyond prose:
     summaries, flashcards, quizzes, slides, tabs, callouts, diagrams, tables,
-    maths and embeds, and what each frontmatter key does on the page.
+    maths and embeds, what each frontmatter key does on the page, and how to make
+    approval hold on GitHub.
   - **[serving.md](./serving.md)** — standing the MCP server up for the first
-    time: the database, the key, the three commands, and the abstention gate.
+    time: the database, the key, the commands, the abstention gate, and
+    connecting an assistant to it.
   - **[tool-surface.md](./tool-surface.md)** — shaping what agents see.
     `system/gateways/content.ts` is emitted, adopter-owned and deletable; it
     decides tool names, what the record says it covers, and how much of the
@@ -54,31 +63,35 @@ instead of their training memory. The corpus grows with each implemented verb.
     bundle per viewer under `.ksor/out/bundles/`, holding only what that
     viewer's machine surfaces publish, for handing the record to another
     system with no ksor in the loop. Includes how the lock records each one.
-  - **[deploying.md](./deploying.md)** — getting both surfaces onto a host. The
-    scaffold emits a `Dockerfile` that names no vendor, and a `vercel.json` that
-    points at it to put the site and the MCP door behind one domain. Includes
-    what a cold start costs, measured.
+  - **[deploying.md](./deploying.md)** — getting both surfaces onto a host, as one
+    numbered list, then each part in detail: which host, the container, Vercel,
+    any static host, the settings, keeping people out, and checking that it works.
   - **[deploying-workers.md](./deploying-workers.md)** — the MCP door on
     Cloudflare Workers instead of a container: opt-in, with what it costs.
   - **[ingesting.md](./ingesting.md)** — publishing the record and keeping it
     current. Serving does not publish, so a first deploy with no ingest serves
     an empty record; this is the page that explains why, where ingest belongs
     (never inside the container), how to undo a publish, how to publish without
-    GitHub, and how the abstention gate gets turned on.
+    GitHub, how the abstention gate gets turned on, how to withdraw a document,
+    and what to check when it says it does not know.
   - **[upgrading.md](./upgrading.md)** — moving an existing record onto a newer
     ksor. `ksor migrate` offers a diff and changes nothing without `--write`;
     `--write-site` is the one flag to remember, because it is the only path by
     which a dependency bump reaches a project already scaffolded. Includes the
-    list of files migrate does NOT carry, so you know what to diff by hand.
+    files migrate leaves to you, which it names.
   - **[authorization.md](./authorization.md)** — putting the record behind an
     authorization server, with worked recipes for four of them — two self-hosted,
     one hosted, one an organisation's own — executed rather than written. `ksor serve` refuses to boot unauthenticated on a public bind,
     so this is the last step of a deployment, not an optional hardening pass.
 - Exit codes are a contract: `1` refused (first stderr line is a stable
-  slug such as `error: bad-name`, followed by a remedy), `2` designed but
+  slug such as `error: bad-name`, followed by a remedy; the last line may say how
+  `ksor` is typed in this project), `2` designed but
   not implemented, `3` the environment cannot run ksor
   (`error: unsupported-platform`, `error: broken-install`,
-  `error: ksor-provider-key-missing`, `error: environment`).
+  `error: environment`, and for the served record: `error: ksor-dsn-missing`,
+  `error: ksor-dsn-invalid`, `error: ksor-database-unreachable`,
+  `error: ksor-database-missing`, `error: ksor-provider-key-missing`,
+  `error: ksor-provider-key-rejected`, `error: ksor-embedding-failed`).
 - The package root exports the CLI contract: `exitCodes`, `verbs`, and
   `resolveCommand`.
 

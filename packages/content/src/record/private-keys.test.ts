@@ -102,15 +102,21 @@ describe("private_keys in the policy", () => {
 
   // `status` hidden is a draft nobody can tell from an approved page; `ksor`
   // hidden is governance hidden. The profile's keys are the record's public word.
-  it.each(["status", "ksor", "sources", "verified", "generated", "build_id", "ksor.owner"])(
-    "refuses `%s`: governance is never private",
-    (key) => {
-      const result = policy(`private_keys: [${key}]`);
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.refusals[0]?.slug).toBe("ksor-policy-invalid");
-        expect(result.refusals[0]?.why).toContain(key);
-      }
-    },
-  );
+  it.each([
+    "status",
+    "ksor",
+    "sources",
+    "verified",
+    "generated",
+    "language",
+    "build_id",
+    "ksor.owner",
+  ])("refuses `%s`: governance is never private", (key) => {
+    const result = policy(`private_keys: [${key}]`);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.refusals[0]?.slug).toBe("ksor-policy-invalid");
+      expect(result.refusals[0]?.why).toContain(key);
+    }
+  });
 });

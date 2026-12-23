@@ -121,10 +121,29 @@ function walkFiles(dir: string): string[] {
   });
 }
 
-/** Files whose bytes contain the probe (works for text and binary). */
+/** Published pictures made from the restricted document's one: the original, and its light copy. */
+function chartFiles(root: string): string[] {
+  return walkFiles(root)
+    .map((file) => path.basename(file))
+    .filter((name) => name.startsWith("comp-chart"))
+    .map((name) => path.extname(name))
+    .sort();
+}
+
+/**
+ * Files whose bytes contain the probe (works for text and binary). A canary is
+ * looked for as its one made-up word in lower case, because the search files
+ * hold every word alone and so.
+ */
 function filesContaining(root: string, probe: string | Buffer): string[] {
-  const needle = typeof probe === "string" ? Buffer.from(probe) : probe;
-  return walkFiles(root).filter((file) => readFileSync(file).includes(needle));
+  if (typeof probe !== "string") {
+    return walkFiles(root).filter((file) => readFileSync(file).includes(probe));
+  }
+  const words = probe.toLowerCase();
+  const needle = Buffer.from(/\w*canary\w*/.exec(words)?.[0] ?? words).toString("latin1");
+  return walkFiles(root).filter((file) =>
+    readFileSync(file, "latin1").toLowerCase().includes(needle),
+  );
 }
 
 /** A stable, approved concept in the profile's shape (record spec §2). */
@@ -383,6 +402,7 @@ takedown_authorities:
         filesContaining(outDir, RESTRICTED_BODY).length,
         "control: restricted content present before the rebuild",
       ).toBeGreaterThan(0);
+      expect(chartFiles(outDir), "control: its picture and the copy").toEqual([".png", ".webp"]);
       // The attachment canaries need their own control, or the sweep below
       // passes for the wrong reason: an attachment that is published NOWHERE,
       // at any audience, would satisfy every "did not leak" assertion in this
@@ -428,6 +448,8 @@ takedown_authorities:
           `stale "${canary.slice(0, 24)}…" survived the rebuild in: ${hits.join(", ")}`,
         ).toEqual([]);
       }
+      // The copy was made and kept by the wider build, and still must not ship.
+      expect(chartFiles(outDir), "a restricted picture, or its copy").toEqual([]);
       expect(assetHits(outDir), "stale asset bytes survived the rebuild").toEqual([]);
     }, 300_000);
 

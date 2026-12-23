@@ -9,6 +9,7 @@
  */
 
 import { type ServerType } from "@hono/node-server";
+import { carriesStarterText } from "@panaversity/ksor-content";
 import { envInt } from "@panaversity/ksor-gateway-kit";
 
 import { listenOrExplain } from "./bind.js";
@@ -17,6 +18,7 @@ import {
   authPosture,
   bootLine,
   snapshotPosture,
+  STARTER_RECORD,
   UNDESCRIBED_RECORD,
 } from "./boot-report.js";
 import type { Composition } from "./compose.js";
@@ -57,14 +59,15 @@ export async function runHttp(composition: Composition): Promise<ServerType> {
   // next, said plainly: who may ask, and what the record will refuse.
   if (recordIsUndescribed(instance.instructions)) {
     console.error(bootLine("identity", UNDESCRIBED_RECORD));
+  } else if (carriesStarterText(instance.instructions)) {
+    console.error(bootLine("identity", STARTER_RECORD));
   }
   console.error(
     bootLine(
       "auth",
       authPosture(
-        auth.mode,
-        bind.host,
-        auth.mode === "disabled" && auth.publicAllowed && !loopback,
+        auth,
+        { host: bind.host, loopback },
         // The ASK, not `ctx.viewer`: a cold start holds the fail-closed
         // `[public]` until the boot checks pass, and a warning that quietly
         // downgraded itself because the database happened to be asleep is the

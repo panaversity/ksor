@@ -6,6 +6,7 @@
  * fenced and indented code checked as real; a document-wide span strip
  * pairing stray backticks pages apart) are ours to keep closed.
  */
+import { parseBody, type MarkdownNode } from "./notes.js";
 import type { Refusal } from "./refusal.js";
 
 const FOOTNOTE_REF = /\[\^([^\]\s]+)\](?!:)/g;
@@ -36,9 +37,24 @@ export function checkFootnotes(
   return refusals;
 }
 
-// The reference definitions that inline `[text][label]` links point at.
-const REFERENCE_DEFINITION =
-  /^[ \t]{0,3}\[[^\]^]+\]:[ \t]*(<[^<>\n]*>|\S+)[ \t]*(?:"[^"]*"|'[^']*'|\([^)]*\))?[ \t]*$/gm;
+/** Something that may be a `[label]: address` line. Most bodies hold none, and are not parsed. */
+const MAYBE_DEFINITION = /\[(?!\^)(?:\\.|[^\\[\]])+\]:/s;
+
+/**
+ * The addresses that `[text][label]` and `![alt][label]` point at. Found by the
+ * parser the page is built with: such a line may stand in a quote or a list, or
+ * run over two lines, and a pattern read one that did none of these.
+ */
+function definedDestinations(body: string): string[] {
+  if (!MAYBE_DEFINITION.test(body)) return [];
+  const found: string[] = [];
+  const walk = (node: MarkdownNode): void => {
+    if (node.type === "definition") found.push(node.url ?? "");
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(parseBody(body));
+  return found;
+}
 
 /**
  * Every inline destination in a body, scanned rather than matched, because
@@ -120,18 +136,22 @@ function destinationAt(prose: string, start: number): { target: string; end: num
   return { target, end: i + 1 };
 }
 
-/** The record's own link destinations in a body: no scheme, no `//host`, no bare fragment. */
+/** Every destination in a body that stays inside the record: no scheme, no `//host`. */
+export function destinations(body: string): string[] {
+  const inline = inlineDestinations(stripCode(body)).map((t) =>
+    t.startsWith("<") && t.endsWith(">") ? t.slice(1, -1).trim() : t,
+  );
+  return [...inline, ...definedDestinations(body)].filter(staysInside);
+}
+
+/** Whether a destination is the record's own, rather than an address elsewhere. */
+export function staysInside(target: string): boolean {
+  return target !== "" && !target.startsWith("//") && !/^[a-z][a-z0-9+.-]*:/i.test(target);
+}
+
+/** The files a body links to: its destinations, less those on the same page. */
 export function linkTargets(body: string): string[] {
-  const prose = stripCode(body);
-  const raw: string[] = [];
-  raw.push(...inlineDestinations(prose));
-  for (const m of prose.matchAll(REFERENCE_DEFINITION)) raw.push(m[1] ?? "");
-  return raw
-    .map((t) => (t.startsWith("<") && t.endsWith(">") ? t.slice(1, -1).trim() : t))
-    .filter(
-      (t) =>
-        t !== "" && !t.startsWith("#") && !t.startsWith("//") && !/^[a-z][a-z0-9+.-]*:/i.test(t),
-    );
+  return destinations(body).filter((t) => !t.startsWith("#"));
 }
 
 /**
@@ -241,6 +261,14 @@ function fenceCloses(
  * a link never checked is a governance hole nothing reports.
  */
 export function stripCode(text: string): string {
+  return withoutCodeBlocks(text)
+    .split(/\n{2,}/)
+    .map((paragraph) => paragraph.replace(/(`+)[^`]*?\1/g, " "))
+    .join("\n\n");
+}
+
+/** The half of `stripCode` that drops fenced and indented blocks, and leaves code spans. */
+export function withoutCodeBlocks(text: string): string {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const kept: string[] = [];
   /** The content columns of the list items currently open, outermost first. */
@@ -304,9 +332,5 @@ export function stripCode(text: string): string {
     blank = false;
     kept.push(line);
   }
-  return kept
-    .join("\n")
-    .split(/\n{2,}/)
-    .map((paragraph) => paragraph.replace(/(`+)[^`]*?\1/g, " "))
-    .join("\n\n");
+  return kept.join("\n");
 }

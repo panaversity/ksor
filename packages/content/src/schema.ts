@@ -13,6 +13,7 @@ import type pg from "pg";
 
 import { EMBED_DIM } from "./config.js";
 import { ContentStoreError } from "./db.js";
+import { provisionStep } from "./lib/next-command.js";
 import { VECTOR_TXN_GUCS } from "./lib/search.js";
 
 /**
@@ -149,10 +150,11 @@ export class SchemaStateError extends ContentStoreError {
  * otherwise answer /live and /health while erroring PER-REQUEST on a missing
  * table or column. Moving the database forward is a deliberate operator act
  * (`ksor schema --apply`, see migrate.ts). Queried with the pool's OWN role (schema_meta has no
- * RLS) so the raw SQLSTATE is visible: a missing schema_meta table (42P01) or
- * database (3D000) is "reachable but uninitialized" — the COMMON case, and it
- * refuses. A genuine connection failure is NOT this error's concern; it
- * propagates, and the caller treats an unreachable store as a warning.
+ * RLS) so the raw SQLSTATE is visible: a missing schema_meta table (42P01) is
+ * "reachable but uninitialized" — the COMMON case — and a missing database
+ * (3D000) is a wrong name; each refuses in its own words. A genuine connection
+ * failure is NOT this error's concern; it propagates, and the caller treats an
+ * unreachable store as a warning.
  */
 export async function assertSchemaCompatible(pool: pg.Pool): Promise<void> {
   const required = SCHEMA_REQUIRED;
@@ -164,10 +166,17 @@ export async function assertSchemaCompatible(pool: pg.Pool): Promise<void> {
     dbVersion = (r.rows[0] as { schema_version?: string } | undefined)?.schema_version;
   } catch (error) {
     const code = (error as { code?: unknown }).code;
-    if (code === "42P01" || code === "3D000") {
+    // Without the database's name: this text can reach a caller of a public door.
+    if (code === "3D000") {
       throw new SchemaVersionError(
-        "the content schema was never applied to this database — run the schema step " +
-          "(ksor schema --apply) before serving.",
+        "the database named at the end of the connection string does not exist on that server\n" +
+          `  fix: create it, or correct the name; then run \`${provisionStep()}\` once`,
+      );
+    }
+    if (code === "42P01") {
+      throw new SchemaVersionError(
+        "the content schema was never applied to this database\n" +
+          `  fix: run \`${provisionStep()}\` once, and publish the record`,
       );
     }
     throw error; // a genuine connection failure — the caller treats it as unreachable

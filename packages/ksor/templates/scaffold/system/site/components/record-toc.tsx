@@ -81,17 +81,18 @@ export function RecordToc(): ReactElement | null {
     // the popover. Replacing a slot means supplying what the slot supplied —
     // a first version rendered only the list and the rail escaped its column,
     // laying 1156px wide across the page (found live, 2026-08-22).
-    <div
+    <nav
       id="nd-toc"
+      aria-label="On this page"
       className="sticky top-(--fd-docs-row-1) flex h-[calc(var(--fd-docs-height)-var(--fd-docs-row-1))] w-(--fd-toc-width) flex-col [grid-area:toc] pt-12 pe-4 pb-2 max-xl:hidden xl:layout:[--fd-toc-width:268px]"
     >
       <p className="mb-3 ps-4 font-mono text-[0.6875rem] tracking-[0.16em] text-fd-muted-foreground uppercase">
         On this page
       </p>
-      <nav aria-label="On this page" className="flex flex-col overflow-y-auto text-sm">
+      <div className="flex flex-col overflow-y-auto text-sm">
         <TocRows items={items} activeId={activeId} />
-      </nav>
-    </div>
+      </div>
+    </nav>
   );
 }
 
@@ -233,7 +234,8 @@ function useReachedHeading(
  * project, 2026-12-22). Above the first heading this names the page.
  *
  * The frame is the shell's `TOCPopover`, every class kept so it looks and sits
- * the same; the list inside is the rail's own rows. Compare it with fumadocs-ui
+ * the same, but a `nav` where the shell has a second page `header`; the list
+ * inside is the rail's own rows. Compare it with fumadocs-ui
  * `dist/layouts/docs/page/slots/toc.js` when fumadocs is upgraded.
  */
 export function RecordTocPopover(): ReactElement | null {
@@ -266,8 +268,9 @@ export function RecordTocPopover(): ReactElement | null {
       data-toc-popover=""
       className="sticky top-(--fd-docs-row-2) z-10 h-(--fd-toc-popover-height) [grid-area:toc-popover] xl:hidden max-xl:layout:[--fd-toc-popover-height:--spacing(10)]"
     >
-      <header
+      <nav
         ref={ref}
+        aria-label="On this page"
         className={cn(
           "border-b backdrop-blur-sm transition-colors",
           (!isNavTransparent || open) && "bg-fd-background/80",
@@ -287,14 +290,11 @@ export function RecordTocPopover(): ReactElement | null {
           />
         </CollapsibleTrigger>
         <CollapsibleContent data-toc-popover-content="">
-          <nav
-            aria-label="On this page"
-            className="flex max-h-[50vh] flex-col overflow-y-auto px-4 pb-3 text-sm md:px-6"
-          >
+          <div className="flex max-h-[50vh] flex-col overflow-y-auto px-4 pb-3 text-sm md:px-6">
             <TocRows items={items} activeId={reached} onPick={() => setOpen(false)} />
-          </nav>
+          </div>
         </CollapsibleContent>
-      </header>
+      </nav>
     </Collapsible>
   );
 }

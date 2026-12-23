@@ -190,6 +190,124 @@ describe("a changed or invented value fails, and is named", () => {
   });
 });
 
+/**
+ * Reported by an agent that used the skill on 0.0.74 (2026-12-23): it changed
+ * every figure in a leave policy and the check passed all of them, because each
+ * wrong figure was a piece of a longer right one. 20 is in 2026, 2 is in 12,
+ * 9:30 is in 09:30.
+ */
+describe("a value is compared whole, never as a piece of a longer one", () => {
+  const LEAVE = `LEAVE POLICY 2026
+Full-time staff get 24 working days of paid leave a year. Up to 5 unused
+days may be carried into the next year. Sick leave is 12 days a year.
+Parental leave is 16 weeks. Unpaid leave of up to 30 days needs a
+director's approval. Requests are answered by 09:30 the next working day.
+`;
+  const doc = (body: string): string => `---\ntitle: x\n---\n\n${body}\n`;
+
+  it("reports every wrong figure of the reported example, and none of the right ones", () => {
+    const wrong = verify(
+      LEAVE,
+      doc(
+        "Staff get 26 days and carry 3. Sick leave is 2 days, parental leave 20 " +
+          "weeks, unpaid leave 0 days. Answers come by 9:30.",
+      ),
+    );
+    expect(wrong.missing).toEqual(["0", "2", "20", "26", "3", "9:30"]);
+    expect(wrong.status).toBe(1);
+
+    const right = verify(
+      LEAVE,
+      doc(
+        "Staff get 24 days and carry 5. Sick leave is 12 days, parental leave 16 " +
+          "weeks, unpaid leave 30 days. Answers come by 09:30.",
+      ),
+    );
+    expect(right.missing).toEqual([]);
+    expect(right.status).toBe(0);
+  });
+
+  it("a piece of a date is not a value the source gave, but its year is", () => {
+    const source = "Approved on 2025-03-01, replaced on 14/06/2026.";
+    expect(verify(source, doc("In force from 2025 to 2026.")).missing).toEqual([]);
+    expect(verify(source, doc("Valid for 14 days, or 03 weeks.")).missing).toEqual(["03", "14"]);
+  });
+
+  it("both ends of a range are values the source gave, whatever dash it printed", () => {
+    const source = "Allow 10\u201320 working days, between 09:00-17:30.";
+    expect(verify(source, doc("From 10 to 20 days (10-20), from 09:00 to 17:30.")).missing).toEqual(
+      [],
+    );
+    expect(verify(source, doc("Within 1 day, or 30.")).missing).toEqual(["1", "30"]);
+  });
+
+  it("the number that opens a list item is a position, not a value", () => {
+    const source = "Ask your manager. Then tell the office.";
+    expect(verify(source, doc("1. Ask your manager.\n2. Tell the office.")).missing).toEqual([]);
+  });
+
+  // The commonest way a policy states a date, and the check read only its
+  // figures: 1 January copied as 1 July passed.
+  it("a date written with its month's name is one value", () => {
+    const source = "In force from 1 January 2026 until March 2027. Reviewed on June 5th, 2026.";
+    expect(
+      verify(source, doc("In force from 1 January 2026 until March 2027, reviewed June 5th."))
+        .missing,
+    ).toEqual([]);
+    expect(
+      verify(source, doc("In force from 1 July 2026 until May 2027, reviewed June 15th.")).missing,
+    ).toEqual(["1 July", "15", "June 15th", "May 2027"]);
+    // A piece of a longer one, again: "1 June" is in "11 June".
+    expect(verify("Due on 11 June, or 1 day later.", doc("Due on 1 June.")).missing).toEqual([
+      "1 June",
+    ]);
+    // A paragraph wraps inside a date, and "may" is a verb too.
+    expect(verify("Due on 1 June.", doc("Due on 1\nJuly.")).missing).toEqual(["1 July"]);
+    expect(verify("Level 3 can approve.", doc("Level 3 may approve.")).missing).toEqual([]);
+  });
+
+  it("a code is one value, letters and figure together", () => {
+    const source = "Send form HR-14 for grade A2.";
+    expect(verify(source, doc("Form HR-14, grade A2.")).missing).toEqual([]);
+    expect(verify(source, doc("Form FIN-14, grade B2.")).missing).toEqual(["B2", "FIN-14"]);
+    // A PDF sets the hyphen of a code as another character.
+    expect(verify("Send form HR\u201114.", doc("Form HR-14.")).missing).toEqual([]);
+  });
+
+  it("the file a relative link or picture names is not a value", () => {
+    const text = "Pay as shown.\n\n![The steps](./steps-7.png) and [the rest](../pay/part-9.md)";
+    expect(verify("Pay as shown. The steps and the rest.", doc(text)).missing).toEqual([]);
+    expect(verify("Read it online.", doc("[Read it](https://example.com/v3).")).missing).toEqual([
+      "3",
+    ]);
+  });
+
+  it("frontmatter stays exempt in a file with Windows line endings", () => {
+    expect(
+      verify(
+        "Pay within 5 days.",
+        doc("Pay within 5 days.").replaceAll("\n", "\r\n").replace("title: x", "title: 2026"),
+      ).missing,
+    ).toEqual([]);
+  });
+
+  it("a name is whole too: Ann Lee is not in Joann Leeson", () => {
+    expect(verify("Signed by Joann Leeson.", doc("Signed by Ann Lee.")).missing).toEqual([
+      "Ann Lee",
+    ]);
+  });
+
+  it("reads names and digits that are not plain English letters and figures", () => {
+    // The second spelling of é is e and an accent, as many PDFs store it.
+    const source = "Approved by Jose\u0301 Garci\u0301a. \u06F3\u06F0 days.";
+    expect(verify(source, doc("Approved by José García. \u06F3\u06F0 days.")).missing).toEqual([]);
+    expect(verify(source, doc("Approved by José Núñez. \u06F4\u06F0 days.")).missing).toEqual([
+      "José Núñez",
+      "\u06F4\u06F0",
+    ]);
+  });
+});
+
 describe("what it does not claim", () => {
   it("cannot see a value that was DROPPED — a shorter document passes", () => {
     // Stated in the script's header. A check that passes says every value

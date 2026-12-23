@@ -103,6 +103,8 @@ export interface DrainIo {
 export interface DrainResult {
   readonly embedded: number;
   readonly failed: number;
+  /** Why the first quarantined passage failed; null when none did. */
+  readonly firstError: string | null;
 }
 
 /**
@@ -113,6 +115,7 @@ export interface DrainResult {
 export async function drain(pending: readonly PendingRow[], io: DrainIo): Promise<DrainResult> {
   let embedded = 0;
   let failed = 0;
+  let firstError: string | null = null;
   const queue: (readonly PendingRow[])[] = [];
   for (let i = 0; i < pending.length; i += BATCH) queue.push(pending.slice(i, i + BATCH));
   while (queue.length > 0) {
@@ -126,8 +129,10 @@ export async function drain(pending: readonly PendingRow[], io: DrainIo): Promis
       // a re-run after the account is fixed embeds what this run did not.
       if (io.isFatal?.(exc) === true) throw exc;
       if (batch.length === 1) {
-        await io.markFailed(failureReason(exc), batch[0]![0]);
+        const reason = failureReason(exc);
+        await io.markFailed(reason, batch[0]![0]);
         failed += 1;
+        firstError ??= reason;
         continue;
       }
       const [front, back] = binarySplit(batch);
@@ -145,5 +150,5 @@ export async function drain(pending: readonly PendingRow[], io: DrainIo): Promis
     );
     embedded += batch.length;
   }
-  return { embedded, failed };
+  return { embedded, failed, firstError };
 }

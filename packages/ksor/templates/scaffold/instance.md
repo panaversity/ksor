@@ -26,6 +26,11 @@ database:
 # the server is actually published: an invented URL is worse than none.
 # mcp_url: https://records.example.com/mcp
 # version: 0.1.0
+# The website's own public address, once it has one. Without it the site still
+# works, but /sitemap.xml is published empty, so search engines are not told
+# which pages there are.
+# site:
+#   url: https://records.example.com
 ---
 
 This record is authoritative for what a Knowledge System of Record is, how a

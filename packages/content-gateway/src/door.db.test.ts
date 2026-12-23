@@ -13,7 +13,12 @@ import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { applySchema, contentPool, runIngest } from "@panaversity/ksor-content";
+import {
+  applySchema,
+  contentPool,
+  runIngest,
+  type EmbeddingState,
+} from "@panaversity/ksor-content";
 
 import { composeFrom, type Composition } from "./compose.js";
 import buildDefaultGateway from "./default-gateway.js";
@@ -147,6 +152,44 @@ describe.runIf(adminDsn !== "")("the door as a fetch handler (no file, no socket
       new Request("http://evil.example/health", { headers: { host: "evil.example" } }),
     );
     expect(response.status, await response.clone().text()).toBe(421);
+  });
+
+  it("answers a platform's probe whatever Host it sends, and nothing else", async () => {
+    // A platform checks an instance by its address, not by the public name in
+    // KSOR_ALLOWED_HOSTS, and a refused check keeps a healthy server out of use.
+    const at = (path: string): Promise<Response> =>
+      Promise.resolve(
+        door.fetch(new Request(`http://10.0.0.9:8790${path}`, { headers: { host: "10.0.0.9" } })),
+      );
+    expect(await (await at("/live")).json()).toEqual({ live: true });
+    expect(await (await at("/ready")).json()).toEqual({ ready: true });
+    expect((await at("/health")).status).toBe(421);
+    expect((await at("/.well-known/oauth-protected-resource/mcp")).status).toBe(421);
+  });
+
+  it("keeps the Origin check on a probe: a web page may not ask", async () => {
+    const response = await door.fetch(
+      new Request(`http://${HOST}/ready`, {
+        headers: { host: HOST, origin: "https://evil.example" },
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  it("/health says what the embedding provider last answered", async () => {
+    const health = async (state: EmbeddingState): Promise<string> => {
+      const at = await createDoor({ ...composition, embeddingState: () => state } as Composition, {
+        bind: { host: "127.0.0.1", port: 8790 },
+      });
+      const response = await at.fetch(
+        new Request(`http://${HOST}/health`, { headers: { host: HOST } }),
+      );
+      return ((await response.json()) as { embedding_provider: string }).embedding_provider;
+    };
+    expect(await health("not-asked")).toBe("not asked yet");
+    expect(await health("ok")).toBe("ok");
+    expect(await health("key-refused")).toMatch(/KEY REFUSED/);
+    expect(await health("unavailable")).toMatch(/NOT ANSWERING/);
   });
 
   it("refuses a public bind with local-only auth, exactly as the Node host does", async () => {

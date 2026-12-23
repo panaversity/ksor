@@ -11,18 +11,21 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { runContentCli } from "./commands.js";
-import { contentPool, runIngest } from "./db.js";
+import { contentPool, runIngest, runRead } from "./db.js";
 import { grantIngest } from "./grant.js";
+import { WHOLE_RECORD_SCOPE } from "./lib/audience.js";
+import { findDocument } from "./lib/read.js";
+import { keywordSearch } from "./lib/search.js";
 import { instanceText, policyText, writeRecord } from "./ingest/fixtures/record-fixture.js";
 import { profileDoc } from "./ingest/fixtures/record-fixture.js";
-import { parseLedger } from "./record/ledger.js";
+import { denies, inForce, parseLedger } from "./record/ledger.js";
 import { applySchema } from "./schema.js";
 import type pg from "pg";
 
@@ -213,6 +216,19 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     ).toThrow();
   });
 
+  it("a DSN that cannot be one: refused by slug, and nothing is written", async () => {
+    // Read after the entry was written, it left a ledger that said "denied" and
+    // a server that went on serving, under a message about quotation marks.
+    const root = record(true);
+    process.env[DSN_ENV] = `"${dsn}"`;
+    expect(await run(root, "--actor", ACTOR, "--reason", "x", "knowledge/policies/current")).toBe(
+      3,
+    );
+    expect(err.join("").split("\n")[0]).toBe("error: ksor-dsn-invalid");
+    expect(out.join("")).toBe("");
+    expect(existsSync(join(root, ".ksor", "takedowns.yaml"))).toBe(false);
+  });
+
   it("--file-only records the entry deliberately and leaves the row to --apply", async () => {
     const root = record(true);
     process.env[DSN_ENV] = dsn;
@@ -288,7 +304,13 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     ).toBe(0);
     const denialId = idsOf(root)[0]!;
 
+    expect(out.join(""), "each surface by its own clock").toMatch(
+      /no agent is served it from this request on, and the website drops it at its next build/,
+    );
+
     expect(await run(root, "--actor", ACTOR, "--revoke", denialId, "--reason", "cleared")).toBe(0);
+    expect(out.join(""), "a lift says what a lift does").toContain("can be served again");
+    expect(out.join("")).not.toContain("no agent is served");
     const lifted = await rows();
     expect(lifted, "the row is MARKED, never deleted — the ledger holds the history").toHaveLength(
       1,
@@ -311,6 +333,18 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     );
   });
 
+  it("a lift that another entry overrides says that the document stays withdrawn", async () => {
+    const root = record(true);
+    process.env[DSN_ENV] = dsn;
+    const deny = (...rest: string[]): Promise<number> =>
+      run(root, "--actor", ACTOR, "--reason", "legal", ...rest);
+    expect(await deny("--scope", "subtree", "knowledge/policies")).toBe(0);
+    expect(await deny("knowledge/policies/current")).toBe(0);
+    expect(await run(root, "--actor", ACTOR, "--revoke", idsOf(root)[1]!)).toBe(0);
+    expect(out.join("")).toContain("another entry still withdraws it");
+    expect(out.join("")).not.toContain("can be served again");
+  });
+
   it("--removed records that a denied document was deleted, and moves no row", async () => {
     const root = record(true);
     process.env[DSN_ENV] = dsn;
@@ -320,6 +354,7 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     const denialId = idsOf(root)[0]!;
     const before = await rows();
     expect(await run(root, "--actor", ACTOR, "--removed", denialId, "--reason", "deleted")).toBe(0);
+    expect(out.join("")).toContain("it stays withdrawn");
     const parsed = ledgerOf(root);
     expect(parsed.ok && parsed.ledger.entries[1]).toMatchObject({
       kind: "amendment",
@@ -335,21 +370,91 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     expect(err.join("").split("\n")[0]).toBe("error: ksor-takedown-unknown-entry");
   });
 
-  it("`expected` is what the verb SAW: `removed` when the file is already gone", async () => {
-    const root = record(false);
-    rmSync(join(root, "knowledge", "policies", "old-threshold.md"));
+  /**
+   * The act a person performs from the file they can see, and what it has to
+   * achieve: not an entry, but a page no surface serves. An id that matched
+   * nothing used to be recorded, reported as a denial and never carried out.
+   */
+  it("naming the file withdraws the document: search and read lose it, and the site's rule agrees", async () => {
+    const root = record(true);
+    process.env[DSN_ENV] = dsn;
+    // The row the suite shares calls generation 1 live with nothing published
+    // behind it, and an ingest would believe it.
+    await runIngest(pool, TENANT, (c) =>
+      c.query("UPDATE corpora SET active_generation = 0 WHERE tenant_id = $1", [TENANT]),
+    );
     expect(
-      await run(
-        root,
-        "--actor",
-        ACTOR,
-        "--reason",
-        "already deleted",
-        "knowledge/policies/old-threshold",
-      ),
+      await runContentCli(["ingest", "--instance", join(root, "instance.md"), "--flip"]),
+      out.join("") + err.join(""),
+    ).toBe(0);
+    const scope = { tenantId: TENANT, corpusId: TENANT, kinds: null, pinnedGeneration: null };
+    const found = (): Promise<string[]> =>
+      runRead(
+        pool,
+        TENANT,
+        (c) => keywordSearch(c, scope, "threshold superseded", 10),
+        WHOLE_RECORD_SCOPE,
+      ).then((hits) => hits.map((h) => h.stableId));
+    const read = (): Promise<string> =>
+      runRead(
+        pool,
+        TENANT,
+        (c) => findDocument(c, scope, "knowledge/policies/old-threshold"),
+        WHOLE_RECORD_SCOPE,
+      ).then((d) => d.stableId);
+    expect(await found()).toContain("knowledge/policies/old-threshold");
+    expect(await read()).toBe("knowledge/policies/old-threshold");
+
+    const deny = (id: string): Promise<number> =>
+      run(root, "--actor", ACTOR, "--reason", "legal", id);
+    expect(await deny("knowledge/policies/old-treshold")).toBe(1);
+    expect(err.join("").split("\n")[0]).toBe("error: ksor-takedown-unmatched");
+    expect(err.join(""), "the page that was meant is named").toContain(
+      "knowledge/policies/old-threshold",
+    );
+    expect(existsSync(join(root, ".ksor", "takedowns.yaml")), "nothing was written").toBe(false);
+    expect(await rows()).toEqual([]);
+
+    expect(await deny("knowledge/policies/old-threshold.md"), err.join("")).toBe(0);
+    expect(await found()).not.toContain("knowledge/policies/old-threshold");
+    await expect(read()).rejects.toThrow("no document with slug");
+    const parsed = ledgerOf(root);
+    expect(parsed.ok && denies(inForce(parsed.ledger), "policies/old-threshold")).toBe(true);
+  });
+
+  it("a document already deleted is withdrawn only when the operator says it is gone", async () => {
+    const root = record(false);
+    const gone = "knowledge/policies/old-threshold";
+    rmSync(join(root, `${gone}.md`));
+    expect(await run(root, "--actor", ACTOR, "--reason", "already deleted", gone)).toBe(1);
+    expect(err.join("").split("\n")[0]).toBe("error: ksor-takedown-unmatched");
+    expect(err.join("")).toContain("--already-removed");
+    expect(existsSync(join(root, ".ksor", "takedowns.yaml"))).toBe(false);
+
+    expect(
+      await run(root, "--actor", ACTOR, "--reason", "already deleted", "--already-removed", gone),
+      err.join(""),
     ).toBe(0);
     const parsed = ledgerOf(root);
     expect(parsed.ok && parsed.ledger.entries[0]).toMatchObject({ expected: "removed" });
+
+    const slip = "knowledge/policies/curent";
+    expect(await run(root, "--actor", ACTOR, "--reason", "r", "--already-removed", slip)).toBe(0);
+    expect(out.join("")).toContain(
+      "does NOT withdraw what the record still holds: knowledge/policies/current",
+    );
+  });
+
+  it("a file attached to a document is no document: the id it would make names nothing", async () => {
+    const root = record(false);
+    writeFileSync(
+      join(root, "knowledge", "policies", "current.summary.md"),
+      "---\ntype: Summary\n---\n\nShort.\n",
+    );
+    expect(
+      await run(root, "--actor", ACTOR, "--reason", "r", "knowledge/policies/current.summary.md"),
+    ).toBe(1);
+    expect(err.join("").split("\n")[0]).toBe("error: ksor-takedown-unmatched");
   });
 
   it("a subtree denial names the directory's section anchor, and the ledger reader agrees", async () => {

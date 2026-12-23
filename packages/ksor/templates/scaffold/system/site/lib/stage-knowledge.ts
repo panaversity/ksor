@@ -64,6 +64,10 @@ interface StageEntry {
 interface StagePlan {
   readonly entries: readonly StageEntry[];
   readonly manifest: StageManifest;
+  /** Documents this viewer may not read, and who may. */
+  readonly restricted: readonly { readonly path: string; readonly audience: readonly string[] }[];
+  /** Documents a takedown keeps from every viewer. */
+  readonly withdrawn: readonly string[];
 }
 
 /** The checker's refusals, printed the way every refusal here is: slug first, then the remedy. */
@@ -256,6 +260,9 @@ function planStage(recordDir: string, development: boolean): StagePlan {
   const assets = new Set<string>();
   const pages: Record<string, StagePage> = {};
   const admitted: { id: string; title: string; description: string; order: number | null }[] = [];
+  const restricted: { path: string; audience: readonly string[] }[] = [];
+  const withdrawn: string[] = [];
+  let drafted = 0;
   const copy = (rel: string, from: string): void => {
     entries.set(rel, { rel, bytes: () => readFileSync(from) });
   };
@@ -263,14 +270,23 @@ function planStage(recordDir: string, development: boolean): StagePlan {
   for (const concept of checked.concepts) {
     // A takedown beats every other consideration, on every surface and for
     // every viewer; then the overlap rule; then the §2.5 table.
-    if (denies(denials, concept.id)) continue;
-    if (!overlaps(audiences, concept.audience)) continue;
+    if (denies(denials, concept.id)) {
+      withdrawn.push(concept.path);
+      continue;
+    }
+    if (!overlaps(audiences, concept.audience)) {
+      restricted.push({ path: concept.path, audience: concept.audience });
+      continue;
+    }
     const doc = {
       status: concept.status,
       effectiveFrom: concept.effectiveFrom,
       staleAfter: concept.staleAfter,
     };
-    if (!admitsLifecycle(doc, "human", asOf, drafts)) continue;
+    if (!admitsLifecycle(doc, "human", asOf, drafts)) {
+      drafted += 1;
+      continue;
+    }
 
     const rel = concept.path.slice(KNOWLEDGE.length);
     pages[rel] = {
@@ -278,6 +294,7 @@ function planStage(recordDir: string, development: boolean): StagePlan {
       badge: lifecycleBadge(doc, asOf),
       status: concept.status,
       supersededBy: concept.supersededBy,
+      movedFrom: concept.movedFrom,
       audience: concept.audience,
     };
     admitted.push({
@@ -349,6 +366,8 @@ function planStage(recordDir: string, development: boolean): StagePlan {
   for (const [rel, text] of indexes) entries.set(rel, { rel, bytes: () => Buffer.from(text) });
 
   return {
+    restricted,
+    withdrawn,
     entries: [...entries.values()],
     manifest: {
       format: 1,
@@ -360,6 +379,11 @@ function planStage(recordDir: string, development: boolean): StagePlan {
       drafts,
       stamps,
       pages,
+      leftOut: {
+        restricted: restricted.length,
+        drafts: drafted,
+        withdrawn: withdrawn.length,
+      },
     },
   };
 }
@@ -375,7 +399,8 @@ function planStage(recordDir: string, development: boolean): StagePlan {
  *
  * History it cannot read is SAID, not assumed away. A build that refused every
  * shallow CI checkout would be turned off, and `ksor build` refuses that state
- * outright — so this is a note beside the verdict, not a second refusal.
+ * unless it is told to go on — so this is a note beside the verdict, not a
+ * second refusal.
  */
 function ledgerBaselines(fromLock: readonly LedgerBaselineEntry[]): LedgerBaseline[] {
   // Accepted: a passing `ksor build` wrote this lock, so its entries were
@@ -388,16 +413,18 @@ function ledgerBaselines(fromLock: readonly LedgerBaselineEntry[]): LedgerBaseli
   };
   const history = historicLedger(projectRoot);
   if (!history.repository) return [lockBaseline];
-  if (history.entries === null) {
+  if (history.unreadable !== null) {
     console.error(
-      "ksor-ledger-unverifiable: .ksor/takedowns.yaml — the ledger's history could not be read " +
-        `(${history.unreadable === "shallow" ? "this is a shallow clone" : "git could not read the file's log"}), ` +
-        "so this build checked the ledger against the committed lock alone — an artefact that travels in the same change.\n" +
-        "  fix: `git fetch --unshallow` (or check out with fetch-depth: 0) and build again; `ksor build` refuses this state outright",
+      "ksor-ledger-unverifiable: .ksor/takedowns.yaml — " +
+        (history.unreadable === "shallow"
+          ? "this is a shallow clone, so this build checked the ledger against the commits it holds and the committed lock, and not against the rest of its history.\n"
+          : "git could not read the file's log, so this build checked the ledger against the committed lock alone — an artefact that travels in the same change.\n") +
+        "  fix: `git fetch --unshallow` (or check out with fetch-depth: 0) and build again; `ksor build` refuses this unless told --allow-unverifiable-ledger",
     );
-    return [lockBaseline];
   }
-  return [{ source: "git history", entries: history.entries }, lockBaseline];
+  return history.entries === null
+    ? [lockBaseline]
+    : [{ source: "git history", entries: history.entries }, lockBaseline];
 }
 
 function walkFiles(dir: string): string[] {
@@ -655,6 +682,55 @@ function writeManifest(stageDir: string, manifest: StageManifest): void {
   );
 }
 
+/**
+ * Development only: say why a page the owner just wrote is not there. Its
+ * address answers with an error of the framework's that names no document
+ * (reported 2026-12-23, by someone who guessed at KSOR_AUDIENCE). Once per
+ * change: a dev server loads this file more than once, and starts processes
+ * that load it too, so the first one marks itself in the environment those
+ * inherit, and only that one speaks.
+ */
+function say(about: "refused" | "restricted" | "withdrawn", text: string): void {
+  const me = String(process.pid);
+  if ((process.env.KSOR_DEV_VOICE ??= me) !== me) return;
+  const said = ((globalThis as { ksorSaid?: Record<string, string> }).ksorSaid ??= {});
+  if (text !== "" && said[about] !== text) console.error(text);
+  said[about] = text;
+}
+
+const NAMED_AT_MOST = 20;
+
+function named(lines: readonly string[]): string[] {
+  const more = lines.length - NAMED_AT_MOST;
+  return [...lines.slice(0, NAMED_AT_MOST), ...(more > 0 ? [`and ${more} more`] : [])].map(
+    (line) => `  ${line}`,
+  );
+}
+
+function sayLeftOut({ restricted, withdrawn, manifest }: StagePlan): void {
+  const wider = new Set(["public", ...manifest.viewer, ...restricted.flatMap((d) => d.audience)]);
+  say(
+    "restricted",
+    restricted.length === 0
+      ? ""
+      : [
+          `ksor: not in this preview, which shows what [${manifest.viewer.join(", ")}] may read:`,
+          ...named(restricted.map((d) => `${d.path} (for ${d.audience.join(", ")})`)),
+          `  to see ${restricted.length === 1 ? "it" : "them"}, start the preview with KSOR_AUDIENCE=${[...wider].join(",")}`,
+        ].join("\n"),
+  );
+  say(
+    "withdrawn",
+    withdrawn.length === 0
+      ? ""
+      : [
+          "ksor: withdrawn in .ksor/takedowns.yaml, so in no preview:",
+          ...named(withdrawn),
+          "  to bring one back: ksor takedown --revoke <the id of its entry there> --actor human:<you>",
+        ].join("\n"),
+  );
+}
+
 /** Fill a clean stage with exactly the set this build may publish. */
 function fillStage(recordDir: string, stageDir: string, development: boolean): void {
   withStageLock(stageDir, () => {
@@ -679,6 +755,7 @@ function fillStage(recordDir: string, stageDir: string, development: boolean): v
     // The manifest carries `as_of`, which moves in development, so it is
     // written on every evaluation — cheap, and never the reason a stage is.
     writeManifest(stageDir, plan.manifest);
+    if (development) sayLeftOut(plan);
     // A sim is SERVED, not bundled: `public/` is where a framed page needs a
     // url. Published on both paths — a held stage still has to have them.
     publishSims(stageDir);
@@ -749,6 +826,8 @@ function refreshStage(recordDir: string, stageDir: string): void {
     // deleted, moved, or withdrawn from this viewer, and is not the record.
     pruneExcept(stageDir, new Set(plan.entries.map((e) => path.resolve(stageDir, e.rel))));
     writeManifest(stageDir, plan.manifest);
+    say("refused", "");
+    sayLeftOut(plan);
   });
 }
 
@@ -784,10 +863,18 @@ function watchRecord(recordDir: string, stageDir: string): void {
     pending = setTimeout(() => {
       try {
         refreshStage(recordDir, stageDir);
-      } catch {
+      } catch (error) {
         // An editor saving atomically, or a file being moved, is a record
         // that is briefly incomplete — the next event re-runs this, and a
-        // dev-only refresh must never take the dev server down with it.
+        // dev-only refresh must never take the dev server down with it. A
+        // refusal is the record's own, and nothing else would say it.
+        const why = error instanceof Error ? error.message : "";
+        if (why.startsWith("ksor-")) {
+          say(
+            "refused",
+            `ksor: the preview still shows the record as it was. It now breaks a rule:\n${why}`,
+          );
+        }
       }
     }, 50);
     pending.unref();

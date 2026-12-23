@@ -103,6 +103,8 @@ export {
 export type { EmbeddingProvider, Intent, TextGenerator } from "./lib/embedding.js";
 export {
   embedQueryVlit,
+  embeddingState,
+  type EmbeddingState,
   EmptyQueryError as QueryEmbedEmptyError,
   QueryEmbedTimeoutError,
   QueryEmbedUnavailable,
@@ -139,6 +141,8 @@ export {
   type CalibrationReport,
   type ScoredQuery,
 } from "./calibrate/math.js";
+export { howToSet, projectScript } from "./lib/next-command.js";
+export { carriesStarterText } from "./lib/starter-text.js";
 export { GeminiTextGenerator } from "./lib/providers/gemini.js";
 
 export { instancePathOf, runContentCli } from "./commands.js";
@@ -184,3 +188,4 @@ export { buildManifestFromRecord, BUNDLE } from "./ingest/adapters/plain-tree.js
 export { manifestToJson, type Manifest, type ManifestNode } from "./ingest/manifest.js";
 export { governanceOf, sectionGovernance, type NodeGovernance } from "./ingest/governance.js";
 export { applyLedger, foldLedger, unmergedLines } from "./ingest/ledger-apply.js";
+export { withdrawnElsewhere, withdrawnLines, type WithdrawnText } from "./withdrawn-text.js";

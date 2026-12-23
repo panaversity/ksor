@@ -2,7 +2,7 @@
 name: intake-interview
 description: The first conversation with the owner of this Knowledge System of Record — three questions that define what it is authoritative for, who may read it and who may approve it, then write instance.md together. Use when the owner asks to set up, configure, or "get started with" this project, when instance.md still contains its scaffold placeholder text, or when the scope of the corpus is unclear.
 metadata:
-  version: "1.6.0"
+  version: "1.6.1"
 ---
 
 # Intake interview
@@ -167,7 +167,7 @@ never an email address.
   approval nobody gave, and never write a `verified` entry: the approval is not
   a review, and inventing one would retire the tier that exists to say nobody
   has checked this.
-- Run `ksor build` afterwards: it regenerates every folder's `index.md` from
+- Run `pnpm exec ksor build` afterwards: it regenerates every folder's `index.md` from
   the new title and refuses anything the profile does not accept.
 - Restart `pnpm dev` afterwards so the site picks the new title up, and
   show the owner their name on the page.

@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { inForce, parseLedger } from "../record/ledger.js";
-import { foldLedger, unmergedForGeneration, unmergedLines } from "./ledger-apply.js";
+import {
+  deniedOldAddresses,
+  foldLedger,
+  leftElsewhere,
+  unmergedForGeneration,
+  unmergedLines,
+} from "./ledger-apply.js";
 
 const ENTRY = (id: string, rest: string): string =>
   `- id: ${id}\n  by: human:ciso\n  at: 2026-08-25T10:00:00Z\n${rest}`;
@@ -98,11 +104,14 @@ describe("foldLedger — the state each stable_id ends in", () => {
 });
 
 describe("unmergedLines", () => {
-  it("names the id and both fixes, slug first", () => {
+  // `--revoke d9` cannot be one of them: the verb knows only the entries of the
+  // file, and this line is printed because d9 is not in it.
+  it("names the id and two ways out that work from here, slug first", () => {
     const [line] = unmergedLines([{ stableId: "knowledge/x", ledgerId: "d9" }]);
     expect(line?.split("\n")[0]).toMatch(/^ksor-takedown-unmerged: knowledge\/x .*`d9`/);
     expect(line).toMatch(/merge the change/);
-    expect(line).toMatch(/--revoke d9/);
+    expect(line).toMatch(/withdraw the document again/);
+    expect(line).not.toContain("--revoke d9");
   });
 });
 
@@ -124,7 +133,7 @@ describe("unmergedLines", () => {
 describe("the unmerged report says what it actually compared", () => {
   const row = [{ stableId: "knowledge/comp/nightjar", ledgerId: "2026-08-25T10:00:00Z-a6c248" }];
 
-  it("the FILE check names the file, and offers merge-or-revoke", () => {
+  it("the FILE check names the file, and offers merging or a new entry to revoke", () => {
     const [line] = unmergedLines(row);
     expect(line).toContain("ksor-takedown-unmerged");
     expect(line).toContain(".ksor/takedowns.yaml does not contain");
@@ -141,5 +150,64 @@ describe("the unmerged report says what it actually compared", () => {
     expect(line, "the generation it is actually about").toContain("generation 7");
     expect(line, "the remedy that works").toMatch(/ksor ingest/);
     expect(line, "merging a branch is the OTHER check's remedy").not.toContain("merge the change");
+  });
+});
+
+describe("deniedOldAddresses — a withdrawn document's old addresses go with it", () => {
+  const FOLDER = ENTRY(
+    "f1",
+    "  stable_id: knowledge/money#section\n  scope: subtree\n  expected: present\n",
+  );
+  const moves = new Map([
+    ["x", ["old/x", "older/x"]],
+    ["money/fees", ["policies/fees"]],
+    ["moneys/other", ["policies/other"]],
+  ]);
+  const denied = (text: string): string[][] =>
+    deniedOldAddresses(fold(text), moves).map((s) => [
+      s.stableId,
+      s.denial.scope,
+      s.expected,
+      s.denial.id,
+    ]);
+
+  it("one row each, under the entry that withdrew the document or its folder", () => {
+    expect(denied(D1 + FOLDER)).toEqual([
+      ["knowledge/old/x", "node", "removed", "d1"],
+      ["knowledge/older/x", "node", "removed", "d1"],
+      ["knowledge/policies/fees", "node", "removed", "f1"],
+    ]);
+  });
+
+  it("none once the entry is revoked, and never over an entry naming the address itself", () => {
+    expect(denied(D1 + R1)).toEqual([]);
+    const itself = ENTRY(
+      "o1",
+      "  stable_id: knowledge/old/x\n  scope: node\n  expected: removed\n",
+    );
+    expect(denied(itself + D1)).toEqual([["knowledge/older/x", "node", "removed", "d1"]]);
+  });
+});
+
+describe("leftElsewhere — a denial does not reach a document that had left", () => {
+  const moves = new Map([
+    ["money/fees", ["policies/fees", "old/fees"]],
+    ["policies/pay", ["policies/wages"]],
+  ]);
+  const missed = (stableId: string, scope: "node" | "subtree"): unknown => {
+    const text = `  stable_id: ${stableId}\n  scope: ${scope}\n  expected: present\n`;
+    const parsed = parseLedger(ENTRY("d9", text), ".ksor/takedowns.yaml");
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.refusals));
+    return leftElsewhere(inForce(parsed.ledger), moves);
+  };
+
+  it("names it where it is now, and says nothing of one the same denial covers there", () => {
+    expect(missed("knowledge/policies#section", "subtree")).toEqual([
+      { old: "knowledge/policies/fees", id: "knowledge/money/fees" },
+    ]);
+    expect(missed("knowledge/old/fees", "node")).toEqual([
+      { old: "knowledge/old/fees", id: "knowledge/money/fees" },
+    ]);
+    expect(missed("knowledge/money/fees", "node")).toEqual([]);
   });
 });

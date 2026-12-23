@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(*ksor* approve *--by*)",
+      "Bash(*ksor* takedown *--actor*)",
+      "Bash(*ksor* takedown *--apply*)",
+      "Bash(*ksor* rollback *--apply*)",
+      "PowerShell(*ksor* approve *--by*)",
+      "PowerShell(*ksor* takedown *--actor*)",
+      "PowerShell(*ksor* takedown *--apply*)",
+      "PowerShell(*ksor* rollback *--apply*)"
+    ],
+    "deny": ["Read(.env)", "Read(.env.local)"]
+  }
+}

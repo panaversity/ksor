@@ -933,6 +933,8 @@ export async function readDocument(
   if (chunks.length === 0) {
     throw new Error(`document ${JSON.stringify(slug)} has no readable content`);
   }
+  // An old address leads to the page as it is now, not as it was at the pin.
+  if (pinned !== null && node.generation !== pinned) refreshed = "refreshed (moved)";
 
   // A continuation cursor carries its OWN scope (SCOPEcursor): the
   // window is a position in a SCOPED subset, and nothing else on the wire

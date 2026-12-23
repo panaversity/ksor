@@ -4,9 +4,11 @@ import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
 import type { Node, Root } from "fumadocs-core/page-tree";
 import type { ReactNode } from "react";
 
+import { displayActor } from "./actor-display";
 import { agentFrontmatter, badgeLabel, readGovernance, stampLines } from "./governance";
 import { dirOfRoute, listingOf, readingOrder } from "./index-routes";
 import type { LifecycleBadge } from "./lifecycle-rule";
+import { peopleBook } from "./people";
 import { appName, appTitle, appDescription, showGovernance } from "./shared";
 import {
   readStagedIndex,
@@ -232,9 +234,10 @@ export interface RecordEntry {
   /** Why the machine surfaces decline it, when they do; else null. */
   readonly badge: LifecycleBadge | null;
   /**
-   * Who stands behind it. Null when the record declares no owner — and null
-   * for every document when `site.governance` is off, because an owner is a
-   * governance fact and that key turns the pages plain.
+   * Who stands behind it, printed as the document's own page prints them. Null
+   * when the record declares no owner — and null for every document when
+   * `site.governance` is off, because an owner is a governance fact and that
+   * key turns the pages plain.
    */
   readonly owner: string | null;
   /** How many documents this entry holds below it; 0 for a leaf. */
@@ -243,12 +246,13 @@ export interface RecordEntry {
 
 /** The record's entry for one page — what any listing needs. */
 export function entryFor(page: KnowledgePage): RecordEntry {
+  const owner = showGovernance ? readGovernance(page.data, page.path).owner : null;
   return {
     url: page.url,
     title: page.data.title,
     description: page.data.description?.trim() || null,
     badge: stagePageOf(pathOf(page))?.badge ?? null,
-    owner: showGovernance ? readGovernance(page.data, page.path).owner : null,
+    owner: owner === null ? null : displayActor(owner, peopleBook()),
     documents: 0,
   };
 }
@@ -295,6 +299,29 @@ export function folderHeading(dir: string): string {
 /** Every directory the stage holds an index for, as `/docs/...` slugs — the folder routes to export. */
 export function folderSlugs(): string[][] {
   return [...stagedIndexes().keys()].map((dir) => (dir === "" ? [] : dir.split("/")));
+}
+
+/** An old address as route slugs, spelled the way the loader spells a page's own. */
+function slugsOf(address: string): string[] {
+  return address.split("/").map(encodeURI);
+}
+
+/**
+ * Every address a page of this build had before (`ksor.moved_from`), as
+ * `/docs/...` slugs. A page this viewer may not see is not in the stage, so
+ * its old addresses are not here either: they answer like any that never was.
+ */
+export function movedSlugs(pages: readonly KnowledgePage[]): string[][] {
+  return pages.flatMap((page) => (stagePageOf(pathOf(page))?.movedFrom ?? []).map(slugsOf));
+}
+
+/** The page of this build that was once at these slugs, or null. */
+export function movedPage(slug: readonly string[] = []): KnowledgePage | null {
+  const wanted = slug.join("/");
+  return (
+    source.getPages().find((page) => movedSlugs([page]).some((old) => old.join("/") === wanted)) ??
+    null
+  );
 }
 
 /** Is this route a folder page in this viewer's stage? Returns its directory. */

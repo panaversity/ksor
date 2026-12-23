@@ -66,8 +66,11 @@ const REQUIRED_IN_TARBALL = [
   "templates/scaffold/gitignore",
   "templates/scaffold/dockerignore",
   "templates/scaffold/system/site/package.json",
+  // A dotfile, and empty: the two things a packer may drop without a word.
+  "templates/scaffold/system/site/public/.nojekyll",
   "templates/scaffold/.agents/skills/format-checker/check.mjs",
   "templates/scaffold/.claude/skills/format-checker/check.mjs",
+  "templates/scaffold/.claude/settings.json",
   "templates/scaffold/.github/workflows/validate.yml",
   "templates/scaffold/.github/workflows/publish.yml",
   "templates/scaffold/.github/dependabot.yml",

@@ -97,6 +97,22 @@ describe.runIf(adminDsn !== "")("ksor migrate reads a declared database (db)", (
     return { code, out: out.join(""), err: err.join("") };
   };
 
+  /** Runs `act` with the record's variable naming a database nobody has prepared. */
+  const onEmptyDatabase = async <T>(act: () => Promise<T>): Promise<T> => {
+    const prepared = process.env[DSN_ENV];
+    const empty = `${DB}_empty`;
+    await admin.query(`CREATE DATABASE ${empty}`);
+    const url = new URL(adminDsn);
+    url.pathname = `/${empty}`;
+    process.env[DSN_ENV] = url.toString();
+    try {
+      return await act();
+    } finally {
+      process.env[DSN_ENV] = prepared;
+      await admin.query(`DROP DATABASE IF EXISTS ${empty} WITH (FORCE)`);
+    }
+  };
+
   beforeAll(async () => {
     const { Pool } = (await import("pg")).default;
     admin = new Pool({ connectionString: adminDsn });
@@ -131,6 +147,28 @@ describe.runIf(adminDsn !== "")("ksor migrate reads a declared database (db)", (
     await pool?.end().catch(() => undefined);
     await admin?.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`).catch(() => undefined);
     await admin?.end().catch(() => undefined);
+  });
+
+  /**
+   * The state of a website that is about to get an agent server: `.env` names a
+   * new database, nothing has prepared it yet, and the first upgrade step read
+   * "make the database reachable" about a database that was (2026-12-23).
+   */
+  it("updates a record in the profile whose new database has no ksor tables yet", async () => {
+    const root = record();
+    const text = readFileSync(path.join(root, "instance.md"), "utf8");
+    write(root, "instance.md", text.replace("format: 1", "format: 2"));
+    const r = await onEmptyDatabase(() => migrate(root));
+    expect(r.err).not.toContain("make the database reachable");
+    expect(r.err).toContain("has no ksor tables, so it holds no withdrawal");
+    expect(r.err).not.toContain("denials could not be read");
+  });
+
+  it("refuses an older record whose database has no ksor tables, and says that is why", async () => {
+    const r = await onEmptyDatabase(() => migrate(record()));
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("the database in KSOR_MIGRATE_TEST_DSN has no ksor tables");
+    expect(r.err).not.toContain("make the database reachable");
   });
 
   it("migrates a pre-profile record whose denylist rows are in the database", async () => {
@@ -241,7 +279,7 @@ describe.runIf(adminDsn !== "")("ksor migrate accounts for every denylist row (d
     const parsed = parseLedger(read(root, ".ksor/takedowns.yaml"), ".ksor/takedowns.yaml");
     if (!parsed.ok) throw new Error(`ledger: ${JSON.stringify(parsed.refusals)}`);
     return await runIngest(pool2, TENANT, async (client) => {
-      const report = await applyLedger(client, instance, parsed.ledger);
+      const report = await applyLedger(client, instance, parsed.ledger, new Map());
       const rows = await client.query(
         "SELECT stable_id, scope, ledger_id, expected FROM takedown_denylist" +
           " WHERE tenant_id = $1 ORDER BY stable_id",

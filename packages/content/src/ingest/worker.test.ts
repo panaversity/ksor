@@ -74,6 +74,9 @@ describe("drain", () => {
       isRetryable: () => false,
     });
     expect(result.failed, JSON.stringify(failedIds)).toBe(1);
+    expect(result.firstError, "the reason reaches the person, not only a column").toBe(
+      "degenerate embedding",
+    );
     expect(failedIds).toEqual(["id-37"]);
     expect(result.embedded, "every innocent chunk in the poisoned batch still embeds").toBe(63);
     expect(written).not.toContain("id-37");
@@ -162,7 +165,7 @@ describe("drain", () => {
       isRetryable: () => false,
     });
     expect(batchSizes).toEqual([32, 32, 6]);
-    expect(result).toEqual({ embedded: 70, failed: 0 });
+    expect(result).toEqual({ embedded: 70, failed: 0, firstError: null });
   });
 
   it("refuses a miscounting embed door (zip strict parity)", async () => {
@@ -188,7 +191,7 @@ describe("drain", () => {
       },
       isRetryable: () => false,
     });
-    expect(result).toEqual({ embedded: 0, failed: 1 });
+    expect(result).toEqual({ embedded: 0, failed: 1, firstError: "x".repeat(500) });
     expect(reasons[0]?.length, `got length ${reasons[0]?.length}`).toBe(500);
   });
 });

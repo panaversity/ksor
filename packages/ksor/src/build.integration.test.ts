@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -129,6 +130,78 @@ describe("ksor build — acceptance 1: the conformant record", () => {
   });
 });
 
+/** specs/ksor/moved-pages/spec.md §4, against the lock a build before the move committed. */
+describe("ksor build — an address that is gone", () => {
+  it("is named on every build until it is dealt with, and so is where its text went", () => {
+    const root = repo();
+    build(root);
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "published");
+    mkdirSync(path.join(root, "knowledge/money"));
+    const to = path.join(root, "knowledge/money/pay.md");
+    renameSync(path.join(root, "knowledge/policies/board-pay.md"), to);
+    const said =
+      "knowledge/policies/board-pay — its text is now at knowledge/money/pay\n    where a page moved";
+    for (const run of ["the first", "a second, over the lock the first wrote"]) {
+      const r = build(root);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout, run).toContain(said);
+    }
+    const notices = JSON.parse(build(root, "--json").stdout).notices.join("\n");
+    expect(notices).toContain("moved_from: [policies/board-pay]");
+
+    const text = readFileSync(to, "utf8");
+    writeFileSync(to, text.replace("ksor:\n", "ksor:\n  moved_from: [policies/board-pay]\n"));
+    const r = build(root);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).not.toContain("are gone");
+  });
+});
+
+/** The page is withdrawn where it moved to, and the commit that moved it is taken back. */
+describe("ksor build — withdrawn text at another address", () => {
+  it("is named on every build, with the command that withdraws it there", () => {
+    const root = repo();
+    const from = path.join(root, "knowledge/policies/board-pay.md");
+    const to = path.join(root, "knowledge/money/pay.md");
+    const original = readFileSync(from, "utf8");
+    const commit = (): void => {
+      git(root, "add", "-A");
+      git(root, "commit", "-q", "-m", "next");
+    };
+    const takedown = (...args: string[]): string => {
+      const all = ["takedown", "--file-only", "--actor", "human:ciso", ...args];
+      const r = spawnSync(process.execPath, [distCli, ...all], { cwd: root, encoding: "utf8" });
+      expect(r.status, r.stderr).toBe(0);
+      return r.stdout + r.stderr;
+    };
+    mkdirSync(path.dirname(to));
+    renameSync(from, to);
+    writeFileSync(to, original.replace("ksor:\n", "ksor:\n  moved_from: [policies/board-pay]\n"));
+    const said = takedown("--reason", "legal", "knowledge/money/pay");
+    expect(build(root).status).toBe(0);
+    commit();
+    rmSync(path.dirname(to), { recursive: true });
+    writeFileSync(from, original);
+    commit();
+
+    const again = "ksor takedown --actor <who> --reason <why> knowledge/policies/board-pay";
+    const entry = /recorded as `([^`]+)`/.exec(said)?.[1] ?? "";
+    expect(takedown("--removed", entry), "the act that lets the build through").toContain(again);
+    for (const run of ["the first", "a later one"]) {
+      const r = build(root);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout, run).toContain(
+        "knowledge/money/pay was withdrawn, and the same text is published at knowledge/policies/board-pay",
+      );
+      expect(r.stdout, run).toContain(again);
+      commit();
+    }
+    takedown("--reason", "legal", "knowledge/policies/board-pay");
+    expect(build(root).stdout).not.toContain("the same text is published");
+  });
+});
+
 describe("ksor build — acceptance 1: the emitted starter", () => {
   /**
    * The record every adopter actually gets. Its indexes are COMMITTED by hand
@@ -164,6 +237,7 @@ describe("ksor build — acceptance 1: the emitted starter", () => {
       "source: unspecified — knowledge/ is in a git repository with no commits yet",
     );
     expect(r.stdout).toContain("cannot be traced back to a reviewed commit");
+    expect(r.stdout).toContain("instance.md still carries the starter text");
     expect(r.stdout, "the remedy, not just the fault").toContain(
       "fix: commit the record (git add knowledge && git commit) and re-run",
     );
@@ -226,6 +300,26 @@ describe("ksor build — acceptance 1: the emitted starter", () => {
     const pinned = readFileSync(path.join(root, "build.lock.json"), "utf8");
     build(root, "--as-of", AS_OF);
     expect(readFileSync(path.join(root, "build.lock.json"), "utf8")).toBe(pinned);
+  });
+});
+
+describe("ksor build — what the public version leaves out", () => {
+  // The lifecycle dates have their own notice; "6 documents, 5 admitted" was all
+  // that was said about the rest, and a person looked for the sixth by hand.
+  it("names each document it held back, with the reason", () => {
+    const root = repo();
+    const r = build(root, "--as-of", AS_OF);
+    expect(r.status, r.stderr).toBe(0);
+    const said = [
+      "  3 document(s) held back from the public version, or from part of it:",
+      "    policies/board-pay.md — for internal only",
+      "    policies/old-threshold.md — deprecated",
+      "    welcome.md — draft",
+    ];
+    for (const line of said) expect(r.stdout).toContain(line);
+    expect(r.stdout, "an owner's own instance.md is not the starter's").not.toContain("starter");
+    const { notices } = JSON.parse(build(root, "--json").stdout) as { notices: string[] };
+    expect(notices.join("\n")).toContain("welcome.md — draft");
   });
 });
 
@@ -766,7 +860,9 @@ describe("ksor build — change control (KSP R23): a stable body may not change 
     expect(r.stderr).toContain(STAMP);
     expect(r.stderr).toContain("fix: ");
     expect(r.stderr).toContain("`generated.at`");
-    expect(r.stderr).toContain("`ksor.approval.at`");
+    expect(r.stderr, "one command dates the text and approves it again").toContain(
+      "`ksor approve ",
+    );
     expect(existsSync(path.join(root, "build.lock.json"))).toBe(false);
   });
 

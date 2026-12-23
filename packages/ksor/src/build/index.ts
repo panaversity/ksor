@@ -21,13 +21,16 @@ import {
   checkChangeControl,
   checkRecord,
   composeLock,
+  denies,
   formatRefusal,
+  git,
   inForce,
   loadRecord,
   parseInstant,
   parseLedger,
   parseLock,
   resolveInstanceDir,
+  ownApprovalNotice,
   reviewNotice,
   sortRefusals,
   type LedgerBaseline,
@@ -35,16 +38,21 @@ import {
 
 import {
   attachmentKindOf,
+  carriesStarterText,
   dirtyNotice,
   parseInstanceDocument,
   provenanceGap,
   provenanceNotice,
+  withdrawnElsewhere,
+  withdrawnLines,
 } from "@panaversity/ksor-content";
 
 import { exitCodes } from "../index.js";
 import { bundleDigest, planBundles, type Bundle } from "./bundles.js";
 import { gitFacts, ignoredGovernance, type GitFacts } from "./git.js";
+import { heldBackNotice } from "./held-back.js";
 import { lifecycleNotice } from "./lifecycle-notice.js";
+import { vanishedNotice } from "./vanished-notice.js";
 
 export interface BuildIo {
   readonly out: (text: string) => void;
@@ -103,8 +111,8 @@ toolchain. A refusal (exit 1, slug first on stderr) writes nothing.
                       pin it to make two builds byte-identical
   --strict            refuse when an input is uncommitted (ksor-build-dirty)
   --allow-unverifiable-ledger
-                      build on a shallow clone, where the ledger's history
-                      cannot be checked for deleted entries
+                      build on a shallow clone, where the ledger is checked
+                      for deleted entries only as far as its commits go
   --bundles           also write one OKF bundle per viewer under
                       .ksor/out/bundles/<viewer>/ — public, and [public, X]
                       for each registered audience X — holding only what that
@@ -120,6 +128,11 @@ toolchain. A refusal (exit 1, slug first on stderr) writes nothing.
 /** What `--bundles` writes, record-relative. Gitignored by the scaffold's `.ksor/*` rule. */
 const BUNDLES_DIR = ".ksor/out/bundles";
 const LOCK_NAME = "build.lock.json";
+/** The scaffold's own title, sentence and scope are about ksor, and every surface repeats them. */
+const STARTER_NOTICE =
+  "  instance.md still carries the starter text, so the website and every assistant say this\n" +
+  "  record is about ksor. Run the intake interview (.agents/skills/intake-interview) to describe\n" +
+  "  your own.\n";
 /**
  * An audience identifier that can be a directory name. The policy admits any
  * non-empty string as a registry key, and every other surface uses one only as
@@ -307,7 +320,7 @@ export function runBuild(
   }
 
   const facts = gitFacts(root);
-  if (facts.repository && facts.historicLedger === null && !parsed.allowUnverifiable) {
+  if (facts.historyUnreadable !== null && !parsed.allowUnverifiable) {
     return refuse(
       io,
       "ksor-ledger-unverifiable",
@@ -344,8 +357,9 @@ export function runBuild(
     baselines.push({ source: "git history", entries: facts.historicLedger });
   }
   const lockPath = path.join(root, "build.lock.json");
-  if (existsSync(lockPath)) {
-    const committed = parseLock(readFileSync(lockPath, "utf8"));
+  const lockOnDisk = existsSync(lockPath) ? readFileSync(lockPath, "utf8") : null;
+  if (lockOnDisk !== null) {
+    const committed = parseLock(lockOnDisk);
     if (!committed.ok) {
       return refuse(
         io,
@@ -503,16 +517,39 @@ export function runBuild(
   // publishes past a document's review date, or holds an embargoed one back,
   // has to SAY so: the number alone reads as a total, and the static artefact
   // it just wrote goes on answering at instants this run never saw.
+  const documents = result.concepts.map((c) => ({
+    path: c.path.slice("knowledge/".length),
+    status: c.status,
+    effectiveFrom: c.effectiveFrom,
+    staleAfter: c.staleAfter,
+    audience: c.audience,
+    withdrawn: denies(denials, c.id),
+  }));
+  const heldBack = heldBackNotice(documents, options.drafts);
+  // A withdrawn document has no page either, so no date changes anything for it.
   const notice = lifecycleNotice(
-    result.concepts.map((c) => ({
-      path: c.path.slice("knowledge/".length),
-      status: c.status,
-      effectiveFrom: c.effectiveFrom,
-      staleAfter: c.staleAfter,
-    })),
+    documents.filter((d) => !d.withdrawn),
     Date.parse(lock.as_of),
   );
-  const reviews = reviewNotice(result.concepts);
+  const starter = carriesStarterText(record.files.get("instance.md") ?? "") ? STARTER_NOTICE : "";
+  const reviews = reviewNotice(result.concepts) + ownApprovalNotice(result.concepts);
+  // The COMMITTED lock where there is one: every build rewrites the file, so
+  // against the file the notice would be gone the second time somebody builds.
+  const before = parseLock(git(root, ["show", `HEAD:./${LOCK_NAME}`]) ?? lockOnDisk ?? "");
+  const digests = new Map(lock.documents.map((d) => [d.path, d.sha256]));
+  const back = withdrawnElsewhere(root, record.files, denials);
+  const said = new Set(back.map((b) => `${b.was}.md`));
+  const vanished =
+    withdrawnLines(back) +
+    vanishedNotice(
+      before.ok ? before.lock.documents.filter((d) => !said.has(`knowledge/${d.path}`)) : [],
+      result.concepts.map((c) => ({
+        id: c.id,
+        sha256: digests.get(`${c.id}.md`) ?? "",
+        movedFrom: c.movedFrom,
+      })),
+      denials,
+    );
   const provenance = provenanceLine({ ...facts, dirty: lock.dirty }, root);
   const bundleText = parsed.bundles
     ? bundlesReport(bundles, viewers)
@@ -535,7 +572,10 @@ export function runBuild(
     notices: [
       lock.source_commit === null || lock.dirty ? provenance : "",
       change.notice ?? "",
+      heldBack,
       notice,
+      vanished,
+      starter,
       reviews,
       bundleText,
     ]
@@ -549,7 +589,10 @@ export function runBuild(
       // to describe what was PUBLISHED.
       `${provenance}\n` +
       (change.notice === null ? "" : `  ${change.notice}\n`) +
+      heldBack +
       notice +
+      vanished +
+      starter +
       reviews +
       `${pendingIndexes.map((w) => `  wrote ${w}\n`).join("")}${staleIndexes.map((r) => `  removed ${r} (its directory earns no index)\n`).join("")}` +
       bundleText +

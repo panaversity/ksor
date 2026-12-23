@@ -203,6 +203,18 @@ reverse it, and a reversed decision keeps its entry with a revision note.
    came from (`npm pack`, read and never run) and leaves conflict markers where
    both sides changed the same lines. "Applied only by explicit overwrite" still
    holds: nothing is written without `--write`, and never over uncommitted work._
+
+   _Revision 2026-12-23: `ksor migrate --write-site` also NAMES what it does
+   not carry. An owner who came from 0.0.41 found about eleven kinds of file
+   ksor had changed, by comparing with a new project; the tool had mentioned
+   none. It lists each file outside `system/site` that differs between the
+   project's version and this one, and says whether the owner has it and ever
+   changed it. It adds only a file that sits there until somebody uses it
+   (`.ksor/people.yaml`, `.gemini/settings.json`, the `add-sources` checker),
+   and only where git shows the project never had it. A workflow that would
+   start to run, a list of servers an assistant would connect to, and a file a
+   host builds from are named and never added._
+
 5. **Toolchain** per the `research/base-environment.md` §2 ledger: TS 7 native
    (never depend on its compiler API before 7.1 — guard rule 6), Node ≥24,
    pnpm exact-pinned, pure ESM, tsdown with `isolatedDeclarations` (explicit
@@ -324,6 +336,15 @@ reverse it, and a reversed decision keeps its entry with a revision note.
    and that gap is said rather than left silent (decision 25). No Docker entry,
    which would propose Node majors. The file cannot switch security updates on;
    the README tells the owner where._
+
+   _Revision 2026-12-23: the emitted `Dockerfile` installs from the project's
+   committed lock file (npm, pnpm or bun), with that manager's own settings,
+   and runs as the user `node`. Without a lock file it installs the newest
+   versions `package.json` allows. It still listens on port 80, which Docker
+   lets an ordinary user do; a host that does not needs `PORT=8080`, and the
+   server says so when it stops. `.gitignore` gains `.dev.vars*`, `.wrangler/`
+   and `next-env.d.ts`, which the scaffold no longer carries because each build
+   writes it again._
 
 9. **Site shell: one in core — Next.js + Fumadocs + shadcn** (owner,
    2026-08-18), replacing Docusaurus natively before v1 traffic. No shell
@@ -511,6 +532,11 @@ gateway` package, serve-by-spawn) is superseded._
     into the CLI and absent from the Worker and the gateway. The emitted site
     declares them too. The licence of every package inlined into the CLI ships
     in `dist/THIRD-PARTY-LICENSES.txt`, written from what was bundled._
+
+    _Revision 2026-12-23: an ingest that stored no vector is removed as it
+    stops. One database holds one embedding model, and the rows of a refused
+    run named theirs, so one attempt with a wrong key shut out every other
+    provider._
 
 13. **The content gateway's HTTP door composes the SDK's Web-standard
     transport, not a hand-rolled one** (owner-directed, 2026-08-19). The MCP
@@ -1312,6 +1338,12 @@ gateway` package, serve-by-spawn) is superseded._
     document carrying `sor_id` rather than dropping it, because dropping it
     silently retires an identity that takedowns and citations are keyed on.
 
+    _Revision 2026-12-23 (decision 43): `ksor.moved_from` lets a renamed
+    document keep its old address. This does not bring back an authored
+    identity: the id is still the path. The control on a renamed withdrawn
+    document is stronger, because an old address under a takedown in force now
+    refuses too (`ksor-moved-from-denied`), beside `ksor-takedown-dangling`._
+
     **`stable` needs approval and NOT verification** — a deliberate
     divergence from KSP 4.2.2.3, which requires `verified` on every stable
     concept. Coupling them manufactures the event R17 forbids deriving from
@@ -1396,6 +1428,24 @@ gateway` package, serve-by-spawn) is superseded._
     Reversed per clause with evidence, recorded here; the two clauses marked
     **owner-only** — the audience leak guarantee, and retiring `sor_id`
     against decision 14 — are not reversible without an owner decision.
+
+    _Revision 2026-12-23: a denial that names nothing in the record is refused
+    (`ksor-takedown-unmatched`) and nothing is written. An unknown id used to
+    be recorded with `expected: removed` and reported as denied, while the page
+    the person meant stayed published. `removed` is recorded now only when the
+    operator says so with `--already-removed`: absence alone is not evidence of
+    a removal. The report then lists the pages with a similar name that the
+    record still holds. Cost: withdrawing a page that was deleted earlier takes
+    one more flag._
+
+    _Revision 2026-12-23 (takedown): three things were found by reviewing
+    moves, withdrawals and rollbacks together. The newest withdrawal of a
+    document stays until IT is lifted, whichever checkout applies an older
+    lift. `ksor takedown` looks at what is being served before it says nobody
+    is served it, and names any other address. And `ksor build` says when a
+    withdrawn text is published at another address. That last one is a notice
+    and not a refusal: a text may be published again on purpose, and nothing in
+    the files says which it is. Making it a refusal is an owner decision._
 
 28. **A retired surface is REMOVED, never deprecated** (owner, 2026-08-26).
     Pre-1.0, and the whole population of built records is ours — `migrate` has
@@ -1504,6 +1554,21 @@ gateway` package, serve-by-spawn) is superseded._
     asks which commit produced a published answer. That is an observable event,
     not a forecast, and when it arrives the change is a default flip plus a
     migration note, not new machinery.
+
+    _Revision 2026-12-23: the emitted `vercel.json` runs `ksor build
+--allow-unverifiable-ledger`, then the site build. Vercel clones ten
+    commits deep and the plain build refuses a history it cannot read in full,
+    so a project stopped deploying after its tenth commit. The rule stands; the
+    host's own file is where it is told. So that telling it costs less, a short
+    clone's own commits are now read: `ksor build` with that flag, the checker
+    and the site compare the ledger with them and with the committed lock, and
+    say that the rest was not read. Still refused there: a withdrawal missing
+    from the ledger that the lock or those commits show, and an approved text
+    changed without a new approval, as far as those commits show. For anything
+    older the project relies on GitHub, where `Format checker` (pull requests
+    and `main`) and `Full build` (pull requests) fetch the whole history.
+    Vercel does not wait for them, so a project that needs that makes them
+    required before a merge._
 
 30. **The shipped DEFAULT stays `gemini-embedding-001` at 1536 dimensions**
     (2026-08-27, from the evidence in issue #49). Serves the claim that a
@@ -1747,6 +1812,10 @@ gateway` package, serve-by-spawn) is superseded._
     counted and never refused: a wrong page out now is worse than an old
     comment (decision 40)._
 
+    _Revision 2026-12-23: the preview also lists the documents whose text goes
+    back to an older version. The usual reason to roll back is one page with
+    the wrong text, and that page was not in it._
+
 38. **Reader history may expire; the record's own acts may not** (owner,
     2026-12-23). `retrieval_log` names people, and nothing could delete a row of
     it. `budgets.log_retention_days` is the owner's number, applied by `ksor gc`;
@@ -1833,6 +1902,173 @@ gateway` package, serve-by-spawn) is superseded._
     §6. Reversed if browsers offer a way to serve one page of a site as another
     origin without a frame.
 
+42. **An author may approve their own text, and the tools say so** (owner,
+    2026-12-23). `ksor build`, `ksor ingest` and `ksor approve` print one line
+    per actor who approved, or was the only reviewer of, `stable` text that
+    `generated.by` says they wrote. It is a notice, never a refusal: a
+    one-person record is a record too (principle 7). There is no `independent`
+    key, because an owner who wants no AI approvals already lists only people
+    in `approval_authorities`. It compares the names in the record, which are
+    not proof (decision 21). When the text changed and `--generated-by` was not
+    given, `ksor approve` says whose name it kept. Reversed to a rule an owner
+    can switch on if a record needs a second person enforced and its repository
+    host cannot do it.
+
+43. **A document that moved keeps its old addresses; its id is still the path**
+    (owner, 2026-12-23). Path is identity (decision 27), so moving a file broke
+    every link and citation to it. `ksor.moved_from` on the document lists the
+    addresses it had, and each leads to it: `read` with the full old id, and a
+    page on the site with an immediate refresh, a canonical link and a visible
+    link. That page is not marked `noindex`, which would drop the address from
+    a search engine instead of passing it on. A citation never carries an old
+    address, and nobody can withdraw a document by one.
+
+    **An old address never says more than the document would.** The document
+    passes the checks every read passes, and the denylist is asked about the
+    old id too. When any of them says no, the answer is the one for an address
+    that never existed. The site writes such a page only for a document in that
+    build. An old address that is in use, claimed twice or withdrawn refuses
+    the record. A document that is itself withdrawn is excused from the last
+    rule, because it would refuse the build that takes a withdrawn folder off
+    the site.
+
+    **A withdrawal follows the document.** Withdrawing it withdraws its old
+    addresses under the same ledger entry, because an older generation holds
+    its text there. `ksor takedown` on an address it has left is refused and
+    names the current one. Withdrawing a folder does not reach a document that
+    had left it: the command names that document, and the next build is refused
+    until somebody withdraws it too or drops the old address. `ksor rollback`
+    follows the move when it compares audiences, and refuses when a withdrawn
+    folder is not in the older generation, because one page saying where it was
+    does not answer for the others.
+
+    Costs: an old folder name is as public as the document. An older ksor
+    refuses a record that uses the key. While a withdrawal stands, agents are
+    given no other document at the old addresses of the withdrawn one, and
+    `ksor ingest` says so. It does not replace redirects to a section, to a
+    page that is not a document, or from an address that is a folder now.
+    Contract: `specs/ksor/moved-pages/spec.md`. Reversed if records need to
+    move addresses by rule rather than one by one, which is a host's redirects
+    and not a longer list.
+
+44. **A document may say what language it is in; it is a label, not a
+    translation** (owner, 2026-12-23). `language: ur` on a document, or in
+    `instance.md` as the default, puts `lang` and `dir` on the author's text
+    and never on the site's own English words. The two-letter codes and the
+    right-to-left languages and scripts are FIXED tables in the record module,
+    not the machine's language data, so one record is judged the same
+    everywhere. A value that is not shaped like a code, a two-letter code that
+    does not exist, and a three-letter code that has a two-letter form are
+    refused (`ksor-language-unknown`). Other three-letter codes, and scripts,
+    are not looked up: one the tables do not know is accepted and reads from
+    left to right. A list called `languages:` stays the record's own key.
+    Costs: a record that already used `language:` for something else must
+    rename it; an older ksor refuses an `instance.md` that carries the key;
+    nothing links a document to its translation; and agent search in such a
+    language is no better than before. Contract: `specs/ksor/record/spec.md`
+    §2.8. Reversed if records need translations of one document tied together,
+    which is a different key and not a wider meaning for this one.
+
+45. **The site's search is our own index, split by word** (2026-12-23).
+    Fumadocs' engine has one shape: the browser downloads the whole index, then
+    searches. On a real 723-document record that was one file of 71 MB, which
+    Cloudflare Pages refuses and every reader paid for. The build now writes
+    small files by word and one per page, and a search fetches the few it
+    needs: about 90 KB compressed for a short first question there, against 11
+    MB. That grows slowly, because a common word is on every page: up to three
+    times as much on 14 copies of the same record.
+
+    **One path for every size of record, and no word dropped for being
+    common.** A small mode and a large mode would be two searches to keep true,
+    and a capped word loses pages with nothing going red. `/api/search` keeps
+    its address as the manifest, because `ksor migrate` does not delete files
+    and an upgraded project would otherwise go on building the old index.
+
+    **Not Pagefind, and not a service.** Pagefind adds a 13.5 MB program per
+    platform and does not run in `pnpm dev`; a service would send the record to
+    a third party.
+
+    Decision 20 stands: it covers the agent server, whose search and abstention
+    are Postgres. This is the box on the website, which has always run in the
+    browser and never abstains. Costs: about 500 lines of our own, comments
+    included; one more file per document; an adopter who changed the search box
+    must merge it; the box lists ten pages where the old one listed more; and
+    long questions made of common words can rank worse than before. Contract
+    and measurements: `specs/ksor/search/spec.md`. Reversed if ranking becomes
+    a burden to maintain, in which case Pagefind is the first thing to weigh
+    again.
+
+46. **A picture is published twice: a light copy for the page, and the author's
+    own file** (2026-12-23). A static export has no image server, so every
+    reader was sent the author's file whole. The site build now makes one WebP
+    copy of each PNG and JPEG, at most 1344 pixels wide, and offers it first. A
+    picture whose copy would not be smaller, and an animated PNG, get none.
+
+    **`sharp` 0.35.6 is a dependency of the emitted site only**, exact-pinned,
+    never of `@panaversity/ksor`, like KaTeX and `mermaid`. Next already
+    installs it, so the scaffold's lockfile gains no package. It is declared
+    because pnpm hides a package nobody declares. Both licences, because they
+    differ: `sharp` is Apache-2.0, and the `libvips` binary it loads is
+    LGPL-3.0-or-later. Both run at build time only, and neither is published
+    with the site.
+
+    **The original stays.** It is what the record holds, and what a browser
+    without WebP is sent. The Markdown an agent reads is untouched.
+
+    **Copies are made from the STAGE, never from `knowledge/`**, so the one
+    exclusion decision 24 asks for covers them: a picture a build leaves out
+    has no published copy either, with a warm cache too
+    (`visibility-conformance.integration.test.ts`).
+
+    **A copy that cannot be made is said, and the original is published**, as a
+    diagram that cannot be drawn stays a code block (decision 35). That covers
+    a site whose own `sharp` is not installed, and a picture WebP cannot hold.
+    It does not cover a machine with no `sharp` binary at all: Next's own
+    picture step needs one and stops the build, as it did before this.
+
+    Costs: the first build is slower (51 pictures, 61 MB, took 10 to 26 seconds
+    on four busy cores; the next build made none), a CI job with no cache pays
+    that every time, the output grows by the copies, old copies stay in the
+    build's own folders until somebody deletes them, and a reader who saves a
+    picture gets the copy. Contract: `specs/ksor/pictures/spec.md`. Reversed if
+    the export gains an image server, or if readers need the original often
+    enough that the copy is in their way.
+
+    _Revision 2026-12-23: a picture in reference form (`![alt][name]`) is the
+    same picture. Fumadocs reads only the inline form, so the reference is
+    resolved at parse time, before any plugin, and the record rule reads
+    definitions with the Markdown parser instead of a line pattern. `ksor
+build` may now name a missing picture it did not see before._
+
+47. **Claude Code asks a person before it records a decision** (owner,
+    2026-12-23). Approving, withdrawing and rolling back are a person's acts
+    (decisions 21, 34, 37), and an assistant could run all three unasked. `ksor
+init` now emits `.claude/settings.json` with two lists and nothing else:
+    `ask`, for `ksor approve`, `ksor takedown` and `ksor rollback --apply`, and
+    `deny`, for reading `.env` and `.env.local`. `.claude/` was already in the
+    closed root set (decision 8).
+
+    **Few patterns, each ending in a flag the command does not act without:**
+    `--by`, `--actor`, `--apply`. `takedown` has two, because `--apply` brings
+    recorded entries into force and names no actor. So every runner is covered,
+    and a preview, a list, `build`, `check`, `refresh` and `serve` never ask.
+    Each is written for Bash and for PowerShell, because a Bash rule does not
+    reach the shell Claude Code uses on Windows.
+
+    **It is a question, not a lock.** Only Claude Code reads the file, only
+    when started in the project's own folder, and some cloud sessions ignore
+    it. An approval can still be typed into a document, so a refusal about an
+    approval names `ksor approve` and never the keys: an assistant that obeyed
+    the old wording typed the approval in and was not asked (found live). The
+    lock is review on GitHub (`docs/writing.md`), which a free private
+    repository cannot have.
+
+    `ksor migrate --write-site` adds the file where there is none and never
+    touches one that exists. Costs: `claude -p` cannot approve, and Claude
+    Code's file tools cannot write `.env`, so it adds a line from the shell.
+    Contract: `specs/ksor/init/spec.md`. Reversed if people answer yes without
+    reading, which would make it noise in front of the act it protects.
+
 **Open questions — decide independently when the work arrives:** ~~how
 retrieval and abstention are implemented for `serve`~~ — decided 2026-08-19,
 decision 11: the predecessor kernel converts (revision trail: recorded as
@@ -1881,6 +2117,9 @@ floor package; neither blocks the content SoR, both must be answered before
    exception is the INSTANCE: `instance.md` carries `name`, the machine
    identity citations and `llms.txt` use, because the record itself has no
    path to derive one from._
+   _Revision 2026-12-23 (decision 43): a concept may name the addresses it had
+   before, in `ksor.moved_from`. They lead to it and are never its id: the id
+   is still the path._
 4. **Errors are documentation.** Every failure states what is wrong, why the
    rule exists, and how to fix it. The CLI's exit codes are a contract
    (1 refused, 2 not implemented, 3 environment), and when refusals gain

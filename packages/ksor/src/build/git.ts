@@ -43,11 +43,11 @@ export interface GitFacts {
   /**
    * Every ledger entry any committed version of the file has carried — id and,
    * where that version parses, the digest of its text — or null when history is
-   * unreadable.
+   * unreadable. On a shallow clone, only what its own commits carry.
    */
   readonly historicLedger: readonly LedgerBaselineEntry[] | null;
   /**
-   * Why `historicLedger` is null, in the caller's words. Two different states
+   * Why `historicLedger` is null or not all of history, in the caller's words. Two different states
    * reached one refusal that asserted "this is a shallow clone" as fact — the
    * same mistake a repository with no commit already cost us once (27352a4):
    * a diagnosis stated for a state nobody distinguished.

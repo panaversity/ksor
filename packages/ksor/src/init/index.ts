@@ -107,25 +107,33 @@ function gitInit(dir: string, io: InitIo): void {
   const inRepo =
     spawnSync("git", ["rev-parse", "--git-dir"], { cwd: dir, stdio: "ignore" }).status === 0;
   if (inRepo) return;
-  const result = spawnSync("git", ["init", "--quiet"], {
-    cwd: dir,
-    stdio: ["ignore", "ignore", "pipe"],
-    encoding: "utf8",
-  });
-  if (result.error !== undefined) {
-    io.err(
-      errnoCode(result.error) === "ENOENT"
-        ? "note: git was not found — initialize the repository yourself when convenient\n"
-        : `note: git init failed: ${result.error.message}\n`,
-    );
-    return;
-  }
-  if (result.status !== 0) {
-    // found live: a git that exists but fails — corrupt GIT_CONFIG_GLOBAL, no
-    // disk space — was reported as "git was not found", sending the operator
-    // to install software they already had (attack run, 2026-08-18).
-    const detail = (result.stderr ?? "").trim().split("\n")[0] || `git exited ${result.status}`;
-    io.err(`note: git init failed: ${detail}\n`);
+  // The branch is named by its ref and not with `init -b`, which a git older
+  // than 2.28 does not have: one way that works on every git.
+  for (const args of [
+    ["init", "--quiet"],
+    ["symbolic-ref", "HEAD", "refs/heads/main"],
+  ]) {
+    const result = spawnSync("git", args, {
+      cwd: dir,
+      stdio: ["ignore", "ignore", "pipe"],
+      encoding: "utf8",
+    });
+    if (result.error !== undefined) {
+      io.err(
+        errnoCode(result.error) === "ENOENT"
+          ? "note: git was not found — initialize the repository yourself when convenient, on a branch called main\n"
+          : `note: git ${args[0]} failed: ${result.error.message}\n`,
+      );
+      return;
+    }
+    if (result.status !== 0) {
+      // found live: a git that exists but fails — corrupt GIT_CONFIG_GLOBAL, no
+      // disk space — was reported as "git was not found", sending the operator
+      // to install software they already had (attack run, 2026-08-18).
+      const detail = (result.stderr ?? "").trim().split("\n")[0] || `git exited ${result.status}`;
+      io.err(`note: git ${args[0]} failed: ${detail}\n`);
+      return;
+    }
   }
 }
 

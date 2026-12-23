@@ -8,6 +8,7 @@ import { ATTACHMENT_SUFFIXES, attachmentKindOf, parentDocumentOf } from "../lib/
 import { mayReach } from "../lib/audience-rule.js";
 import { checkFootnotes, linkTargets, resolveLink } from "./citations.js";
 import { splitFrontmatter } from "./frontmatter.js";
+import { checkHeadingLinks, pageHeadings } from "./headings.js";
 import { checkHygiene } from "./hygiene.js";
 import { generateIndexes } from "./index-file.js";
 import { parseInstanceDocument } from "./instance.js";
@@ -15,10 +16,14 @@ import {
   checkLedgerActors,
   checkLedgerAgainstTree,
   checkLedgerAppendOnly,
+  inForce,
   ledgerDigests,
   parseLedger,
+  type Denial,
   type LedgerBaseline,
+  type TreeShape,
 } from "./ledger.js";
+import { checkMoved, movedTo } from "./moved.js";
 import { parsePolicy, resolveApprovers, resolveOwner, type Policy } from "./policy.js";
 import { conceptIdOf, parseConcept, type Concept } from "./profile.js";
 import { sortRefusals, type Refusal } from "./refusal.js";
@@ -66,6 +71,31 @@ interface LinkTargets {
   readonly directories: ReadonlySet<string>;
 }
 
+/** Reserved names are the profile's, `index.md` is generated, a companion is its parent's, and any other extension is a stray. */
+function isDocumentName(name: string): boolean {
+  if (name === "log.md" || name === "README.md" || name === "index.md") return false;
+  return name.endsWith(".md") && attachmentKindOf(name) === null;
+}
+
+/**
+ * What the tree holds, as the ledger asks about it: every document, readable or
+ * not, and every directory. ONE definition, so `ksor takedown` cannot accept an
+ * id that the next build says is not there.
+ */
+export function treeShapeOf(record: Pick<RecordFiles, "files" | "dirs">): TreeShape {
+  return {
+    documentIds: new Set(
+      [...record.files.keys()]
+        .filter((p) => p.startsWith(KNOWLEDGE))
+        .filter((p) => isDocumentName(p.slice(p.lastIndexOf("/") + 1)))
+        .map(conceptIdOf),
+    ),
+    dirs: new Set(
+      record.dirs.filter((d) => d.startsWith(KNOWLEDGE)).map((d) => d.slice(KNOWLEDGE.length)),
+    ),
+  };
+}
+
 export function checkRecord(record: RecordFiles, options: CheckOptions): CheckResult {
   const refusals: Refusal[] = [];
   const paths = [...record.files.keys()].sort();
@@ -91,6 +121,8 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
   const unreadable = new Set<string>();
   const concepts = new Map<string, Concept>();
   const bodies = new Map<string, string>();
+  /** By the concept each belongs to: a page is a document and its summary. */
+  const summaries = new Map<string, { readonly path: string; readonly body: string }>();
   for (const path of paths) {
     if (!path.startsWith(KNOWLEDGE)) continue;
     const name = path.slice(path.lastIndexOf("/") + 1);
@@ -103,7 +135,7 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
       });
       continue;
     }
-    if (name === "index.md" || attachmentKindOf(name) !== null || !name.endsWith(".md")) continue;
+    if (!isDocumentName(name)) continue;
     // `.mdx` and every other stray are the hygiene rules' to name.
     const text = record.files.get(path) ?? "";
     const split = splitFrontmatter(text, path);
@@ -195,7 +227,10 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
       });
     }
     if (kind !== "summary") continue;
-    const split = splitFrontmatter(record.files.get(path) ?? "", path);
+    const text = record.files.get(path) ?? "";
+    const split = splitFrontmatter(text, path);
+    // One that does not parse still has the headings a link may name.
+    summaries.set(parentId, { path, body: split.ok ? split.body : text });
     if (!split.ok) {
       refusals.push(split.refusal);
       continue;
@@ -227,10 +262,21 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
   );
 
   // ── rules that need the policy ─────────────────────────────────────────
+  const headings = pageHeadings((id) => ({
+    body: bodies.get(id) ?? "",
+    summary: summaries.get(id)?.body ?? null,
+  }));
   for (const concept of concepts.values()) {
     const body = bodies.get(concept.id) ?? "";
     refusals.push(...checkFootnotes(concept.path, body, concept.sourceIds));
     checkLinks(concept.path, concept.audience, body, concept.id, targets, refusals);
+    const opens = (id: string): boolean => {
+      const target = concepts.get(id);
+      return target !== undefined && mayReach(concept.audience, target.audience);
+    };
+    const summary = summaries.get(concept.id);
+    for (const text of [{ path: concept.path, body }, ...(summary === undefined ? [] : [summary])])
+      refusals.push(...checkHeadingLinks(text.path, text.body, concept.id, opens, headings));
     checkSupersession(concept, concepts, unreadable, refusals);
     if (policy !== null) checkAgainstPolicy(concept, policy, refusals);
   }
@@ -265,11 +311,13 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
   // ── the ledger ─────────────────────────────────────────────────────────
   const ledgerResult = parseLedger(record.files.get(LEDGER_PATH) ?? null, LEDGER_PATH);
   let ledgerEntries: readonly { readonly id: string; readonly digest: string }[] = [];
+  let denials: readonly Denial[] = [];
   if (!ledgerResult.ok) {
     refusals.push(...ledgerResult.refusals);
   } else {
     const ledger = ledgerResult.ledger;
     ledgerEntries = ledgerDigests(ledger);
+    denials = inForce(ledger);
     // The baselines are the WHOLE of the departed-authority rule, and this call
     // used to omit them — two arguments, so `baselines` took its default and the
     // accepted set was always empty, while `options.ledgerBaselines` sat right
@@ -281,14 +329,16 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
     if (policy !== null) {
       refusals.push(...checkLedgerActors(ledger, policy.takedownActors, options.ledgerBaselines));
     }
-    refusals.push(
-      ...checkLedgerAgainstTree(ledger, {
-        documentIds: new Set([...concepts.keys(), ...unreadable]),
-        dirs: new Set(dirs),
-      }),
-    );
+    refusals.push(...checkLedgerAgainstTree(ledger, treeShapeOf(record)));
     refusals.push(...checkLedgerAppendOnly(ledger, options.ledgerBaselines));
   }
+
+  // A document that does not parse is still at its address, and so is a file
+  // that is no document: the page an old address is given would replace it.
+  const present = [...paths, ...assets.keys()]
+    .filter((p) => p.startsWith(KNOWLEDGE))
+    .map(conceptIdOf);
+  refusals.push(...checkMoved(concepts.values(), [...present, ...dirs], denials));
 
   return {
     refusals: sortRefusals(refusals),
@@ -349,11 +399,15 @@ function checkLinks(
     if (seen.has(id)) continue;
     seen.add(id);
     if (!targets.exists(id)) {
+      const moved = movedTo(targets.concepts.values(), id);
       refusals.push({
         slug: "ksor-link-dead",
         path,
         why: `dead link \`${target}\` — nothing at \`knowledge/${id}\`; a record with dead internal links serves different truths by path`,
-        fix: "fix the path (it resolves against this document's directory, or against knowledge/ when it starts with `/`) or remove the link",
+        fix:
+          moved === undefined
+            ? "fix the path (it resolves against this document's directory, or against knowledge/ when it starts with `/`) or remove the link"
+            : `that page moved: link to \`knowledge/${moved.id}.md\` instead`,
       });
       continue;
     }
@@ -530,7 +584,7 @@ function checkAgainstPolicy(concept: Concept, policy: Policy, refusals: Refusal[
         slug: "ksor-approver-unauthorised",
         path: concept.path,
         why: `\`ksor.approval.by: ${concept.approval.by}\` is not in the approval authority set the policy resolves for this concept (${approvers.actors.join(", ")})`,
-        fix: "record an approval by an authorised actor, or extend the policy in a reviewed change",
+        fix: `have an actor the policy names approve it, then run \`ksor approve ${concept.path} --by human:<you>\`, or extend the policy in a reviewed change`,
       });
     }
   }

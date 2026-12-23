@@ -16,6 +16,7 @@ import { runApprove } from "./approve/index.js";
 import { runBuild } from "./build/index.js";
 import { runMigrate } from "./migrate/index.js";
 import { runInit } from "./init/index.js";
+import { commandNote, localCommand, namesCommand } from "./local-command.js";
 import { unsupportedPlatform } from "./init/platform.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
@@ -23,6 +24,13 @@ const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url),
   version: string;
   homepage: string;
 };
+
+/** How the person running this types `ksor`, when that word alone would not be found. */
+const here = localCommand(
+  fileURLToPath(import.meta.url),
+  process.cwd(),
+  process.env.npm_config_user_agent,
+);
 
 const notice =
   "\n" +
@@ -77,7 +85,7 @@ Configured by environment — .env beside the record is read automatically:
   KSOR_AUDIENCE            who this door answers as (default: public)
   KSOR_MIN_TRUST_TIER      the lowest trust tier it will answer from
 
-Every variable, with what each one costs: the scaffold's env.example.
+Every variable, with what each one costs: the scaffold's .env.example.
 Exit codes: 1 refused · 3 environment (a held port, an unreachable store)
 `;
 
@@ -91,7 +99,7 @@ const usage =
   "  dev        run the human surface locally, watching\n" +
   "  build      check the record, generate its indexes, write build.lock.json\n" +
   "  approve    write a named actor's approval into a document\n" +
-  "  migrate    rewrite a pre-profile record into the KSoR Profile (--write applies)\n" +
+  "  migrate    bring a project made by an older ksor up to this one (--write applies)\n" +
   "  serve      start the MCP agent surface (reads ./instance.md)\n" +
   "  ingest     load / refresh the corpus into the database\n" +
   "  calibrate  measure the abstention floor\n" +
@@ -203,10 +211,12 @@ async function main(args: readonly string[]): Promise<number> {
 
   if (verb === "approve") {
     // Database-free: it edits the document's own frontmatter and nothing else.
-    return runApprove(args.slice(args.indexOf("approve") + 1), process.cwd(), {
-      out: (text) => process.stdout.write(text),
-      err: (text) => process.stderr.write(text),
-    });
+    return runApprove(
+      args.slice(args.indexOf("approve") + 1),
+      process.cwd(),
+      { out: (text) => process.stdout.write(text), err: (text) => process.stderr.write(text) },
+      here ?? "ksor",
+    );
   }
 
   if (verb === "migrate") {
@@ -286,6 +296,23 @@ async function main(args: readonly string[]): Promise<number> {
   }
   process.stdout.write(`ksor ${verb}: designed but not implemented in ${pkg.version}.\n${notice}`);
   return exitCodes.notImplemented;
+}
+
+// Every fix names the command as `ksor`. Said once, at the end, rather than
+// spelled per manager in each message; on `exit`, because `serve` leaves by
+// `process.exit`.
+if (here !== null) {
+  let named = false;
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((chunk: string | Uint8Array, ...rest: []) => {
+    named ||= namesCommand(String(chunk));
+    return write(chunk, ...rest);
+  }) as typeof process.stderr.write;
+  process.on("exit", (code) => {
+    if (named && (code === exitCodes.refused || code === exitCodes.environment)) {
+      write(`${commandNote(here)}\n`);
+    }
+  });
 }
 
 process.exitCode = await main(process.argv.slice(2));

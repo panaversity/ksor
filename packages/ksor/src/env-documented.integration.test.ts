@@ -32,6 +32,9 @@ const DOCUMENTED_ELSEWHERE = new Map([
   ["KSOR_BASE_PATH", "scaffold README + AGENTS.md — a site build flag, not a server variable"],
   ["KSOR_AUDIENCE", "scaffold README + AGENTS.md — a site build flag"],
   ["KSOR_INSTANCE", "a CLI convenience for --instance; the flag is the documented form"],
+  // Set by the site for its own processes, never by a person.
+  ["KSOR_PICTURES_READY", "a site build's mark that its pictures are prepared"],
+  ["KSOR_DEV_VOICE", "the preview's mark of which of its processes speaks"],
   // A repo-only test gate. No shipped code reads it; `e2e-gate.ts` only NAMES
   // it, in the note a skipped browser suite prints, and that file is test
   // support that happens not to end in `.test.ts`.

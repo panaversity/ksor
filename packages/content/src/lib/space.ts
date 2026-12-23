@@ -34,9 +34,10 @@ const MODELS_SQL = `SELECT DISTINCT embedding_model FROM sources
 export class EmbeddingSpaceMismatch extends Error {
   constructor(problems: string[]) {
     super(
-      "embedding-space mismatch — a different space is a NEW database " +
-        "(render its DDL at the declared dimension, ingest, recalibrate the floor); " +
-        `the in-place path is refused: ${problems.join("; ")}`,
+      "embedding-space mismatch — one database holds the vectors of one embedding model, and " +
+        `instance.md now names another: ${problems.join("; ")}\n` +
+        "  fix: put `embedding:` in instance.md back as it was; or, to change the model, publish to\n" +
+        "       a NEW, empty database and measure the floor again with `ksor calibrate`",
     );
     this.name = "EmbeddingSpaceMismatch";
   }

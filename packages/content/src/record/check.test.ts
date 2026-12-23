@@ -530,6 +530,141 @@ describe("checkRecord — one rule set (record spec §6)", () => {
   });
 });
 
+describe("checkRecord: a link to a heading (record spec §2.3)", () => {
+  const TARGET =
+    "## Returns\n\nText.\n\n## Late fees\n\nText.\n\n## Returns\n\nText.\n\n```\n# not a heading\n```\n";
+  /** `a.md` links as `body` says; `guides/b.md` has the headings. */
+  const refusals = (
+    body: string,
+    more: Record<string, string> = {},
+  ): readonly { slug: string; path: string; why: string; fix: string }[] =>
+    checkRecord(
+      record(
+        {
+          "knowledge/a.md": doc("A", PUBLIC, body),
+          "knowledge/guides/b.md": doc("B", PUBLIC, TARGET),
+          ...more,
+        },
+        ["knowledge/guides"],
+      ),
+      { mode: "build", ledgerBaselines: [] },
+    ).refusals;
+  const found = (body: string, more: Record<string, string> = {}): string[] =>
+    refusals(body, more).map((r) => `${r.slug} ${r.path}`);
+
+  it("refuses one that is not there, in every form a link takes, and names the closest", () => {
+    for (const body of [
+      "## Here\n\n[x](#none)\n",
+      "[x](guides/b.md#none)\n",
+      "[x](/guides/b#none)\n",
+      "[x][r]\n\n[r]: guides/b.md#none\n",
+    ])
+      expect(found(body), body).toEqual(["ksor-link-heading-missing knowledge/a.md"]);
+    const [r] = refusals("[x](guides/b.md#late-fee)\n");
+    expect(r?.why).toContain("`#late-fee`");
+    expect(r?.why).toContain("knowledge/guides/b.md");
+    expect(r?.fix).toMatch(/closest[^`]*`#late-fees`/);
+    expect(refusals("Text. [x](#none)\n")[0]?.fix).toContain("no headings");
+  });
+
+  it("accepts a real one, a repeat's number, the top of a page, and a browser's text mark", () => {
+    for (const link of [
+      "guides/b.md#returns",
+      "/guides/b#returns-1",
+      "guides/b.md#late-fees",
+      "guides/b.md#",
+      "guides/b.md#top",
+      "guides/b.md#:~:text=Late",
+      "#",
+      "#top",
+      "#here",
+    ])
+      expect(found(`## Here\n\n[x](${link})\n`), link).toEqual([]);
+  });
+
+  it("reads each link to a page, not only the first one", () => {
+    expect(found("[x](guides/b.md#returns) [y](guides/b.md#none)\n")).toEqual([
+      "ksor-link-heading-missing knowledge/a.md",
+    ]);
+    // Said once, however many times it is written.
+    expect(found("[x](guides/b.md#none) [y](guides/b.md#none)\n")).toHaveLength(1);
+  });
+
+  it("never refuses for a link the page does not have: code, or an editor's note", () => {
+    expect(found("`[x](#none)`\n\n```\n[x](#none)\n```\n")).toEqual([]);
+    expect(found("Text. <!-- [x](#none) -->\n")).toEqual([]);
+    expect(found("<!--\n[x](guides/b.md#none)\n-->\n")).toEqual([]);
+  });
+
+  it("does not count what only looks like a heading: code, raw HTML, a guess at one", () => {
+    expect(found("[x](guides/b.md#not-a-heading)\n")).toEqual([
+      "ksor-link-heading-missing knowledge/a.md",
+    ]);
+    expect(found("<div>\n## Dropped\n</div>\n\n[x](#dropped)\n")).toHaveLength(1);
+    expect(found("## Terms &amp; costs\n\n[x](#terms-amp-costs)\n")).toHaveLength(1);
+  });
+
+  it("finds what a quick look misses: code in a heading, a quote, an underlined heading", () => {
+    const body = "## Run `ksor build`\n\n> ## Quoted _word_\n\nUnder\n---\n\n";
+    expect(found(`${body}[x](#run-ksor-build) [y](#quoted-word) [z](#under)\n`)).toEqual([]);
+  });
+
+  it("takes an Urdu heading written raw or percent-encoded", () => {
+    const heading = "واپسی-کی-پالیسی";
+    const body = "## واپسی کی پالیسی\n\n";
+    expect(found(`${body}[x](#${heading}) [y](#${encodeURIComponent(heading)})\n`)).toEqual([]);
+    expect(found(`${body}[x](#${heading}ں)\n`)).toHaveLength(1);
+  });
+
+  it("accepts any link to a page whose letters it cannot be sure of", () => {
+    expect(found("## \u0870 new\n\n[x](#whatever)\n")).toEqual([]);
+  });
+
+  it("counts a summary's headings with its page's, and `#summary` only where there is one", () => {
+    const summary = {
+      "knowledge/guides/b.summary.md":
+        "---\ntype: Summary\n---\n\n## In short\n\n[x](#returns) [y](#in-short)\n",
+    };
+    expect(found("[x](guides/b.md#summary) [y](guides/b.md#in-short)\n", summary)).toEqual([]);
+    expect(found("[x](guides/b.md#summary)\n")).toEqual([
+      "ksor-link-heading-missing knowledge/a.md",
+    ]);
+    expect(
+      found("Text.\n", {
+        "knowledge/guides/b.summary.md": "---\ntype: Summary\n---\n\n[x](#none)\n",
+      }),
+    ).toEqual(["ksor-link-heading-missing knowledge/guides/b.summary.md"]);
+    // One whose frontmatter is wrong is one problem, not one more per link to it.
+    const broken = { "knowledge/guides/b.summary.md": "---\ntype: [\n---\n\n## In short\n" };
+    expect(found("[x](guides/b.md#in-short)\n", broken)).toEqual([
+      "ksor-frontmatter-invalid knowledge/guides/b.summary.md",
+    ]);
+  });
+
+  /** A dead link beside the one under test, so the body is read all the way. */
+  const BESIDE = "[dead](#gone)\n";
+  const beside = (body: string, more: Record<string, string> = {}): string[] =>
+    refusals(`${body} ${BESIDE}`, more).map((r) => `${r.slug} ${/`([^`]*)`/.exec(r.why)?.[1]}`);
+
+  it("leaves folders, other sites and the site's own footnote addresses alone", () => {
+    const body = "[x](guides/#none) [y](//guides/b.md#none) [z](#user-content-fn-fin)";
+    expect(beside(body)).toEqual(["ksor-link-heading-missing #gone"]);
+  });
+
+  it("a page the reader may not open is still `ksor-link-widens`, and a missing one is dead", () => {
+    const internal = { "knowledge/guides/b.md": doc("B", INTERNAL, TARGET) };
+    // And its headings are named to nobody.
+    expect(beside("[x](guides/b.md#none)", internal)).toEqual([
+      "ksor-link-heading-missing #gone",
+      "ksor-link-widens guides/b",
+    ]);
+    expect(beside("[x](guides/c.md#none)")).toEqual([
+      "ksor-link-dead guides/c.md#none",
+      "ksor-link-heading-missing #gone",
+    ]);
+  });
+});
+
 /**
  * Assets have no audience of their own, so they inherit one by POSITION — the
  * same way a companion inherits its parent's. A public concept linking

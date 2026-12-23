@@ -100,7 +100,7 @@ try {
   git("add", "-A");
   git("commit", "-qm", `a project on ksor ${from}`);
 
-  // docs/upgrading.md, "The five steps".
+  // docs/upgrading.md, "The steps".
   const manifestPath = path.join(project, "package.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   manifest.dependencies["@panaversity/ksor"] = `file:${tarball}`;
@@ -132,6 +132,12 @@ try {
   must(
     readFileSync(path.join(site, "app", "global.css"), "utf8").includes("--owner-accent"),
     "the owner's colour is gone",
+  );
+  // The old search was one file holding the whole record, at this same address.
+  const search = out("api", "search");
+  must(
+    Array.isArray(JSON.parse(search).starts),
+    `not the search manifest: ${search.slice(0, 200)}`,
   );
   const deps = JSON.parse(readFileSync(path.join(site, "package.json"), "utf8")).dependencies;
   must(deps["server-only"] === "0.0.1", "the owner's dependency is gone");

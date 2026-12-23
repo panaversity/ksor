@@ -16,6 +16,8 @@ spelling; your project's own `AGENTS.md` speaks its package manager.
 | show one instruction per tool, a callout or an embed      | [Tabs](#tabs), [Callouts](#callouts), [Embeds](#embeds)   |
 | use a picture                                             | [Pictures](#pictures)                                     |
 | draw a diagram, set a table, write an equation            | [Diagrams](#diagrams), [Tables](#tables), [Maths](#maths) |
+| write in a language other than English                    | [Languages](#languages)                                   |
+| move or rename a document                                 | [Moving a document](#moving-a-document)                   |
 | know what the page and the agent files show               | [What each key does](#what-each-key-does-on-the-page)     |
 | print people's names instead of ids                       | [Names and authority](#names-and-authority)               |
 
@@ -161,6 +163,24 @@ loads on CLICK, so nothing is requested from the host until a reader asks.
 Declaring both `deck:` and `slides.url:` is refused — two presentations with
 nothing to say which one governs.
 
+## Links to a heading
+
+`[late fees](returns.md#late-fees)` opens a page at one of its headings, and
+`[late fees](#late-fees)` a heading on the same page. The address is the heading
+in small letters, without its punctuation and with a hyphen for each space:
+
+| Heading                      | Address                     |
+| ---------------------------- | --------------------------- |
+| `## Late fees`               | `#late-fees`                |
+| `## What's new in 1.2?`      | `#whats-new-in-12`          |
+| `## Late fees`, a second one | `#late-fees-1`              |
+| `## واپسی کی پالیسی`         | `#واپسی-کی-پالیسی`          |
+| `## Late fees [#fees]`       | `#fees`, a name of your own |
+
+A link to a heading that is not there is refused (`ksor-link-heading-missing`),
+and the message names the closest ones. Give a heading a name of its own when
+other pages link to it and its words may change.
+
 ## Tabs
 
 **One instruction per tool, as tabs.** When a document has to say the same
@@ -190,7 +210,8 @@ record.
 
 A tool the site knows gets its own colour and mark on its tab; anything else
 renders in the site's accent. The list lives in `system/site/app/global.css`
-and is yours — adding a tool is one colour and one mark.
+and is yours — adding a tool is its colour, the ink that reads on it
+(`--ksor-tool-ink`), and one mark.
 
 ## Callouts
 
@@ -229,6 +250,26 @@ One the site cannot draw is shown as its source, and the build names the file
 and line, so read the build's output. Say in the text what the diagram shows:
 a passage an agent cites is prose, not a picture.
 
+## Pictures
+
+**Keep a picture beside the document that uses it**, linked by a relative path,
+at the size you have it: `![How a claim is approved](./approval.png)`. The site
+sends readers a lighter copy of a PNG or JPEG, at most 1344 pixels wide, and
+still publishes your file. Agents get your link unchanged, so say in the text
+what the picture shows.
+
+The first build after you add many pictures takes longer. If the build says
+`sharp could not be loaded`, run your install command, then build again: that
+build made no new light copies. A picture you add while the preview is running
+is shown at full size until you restart it.
+
+**An SVG must be only a picture:** one holding a script, an `on…` handler, a
+`javascript:` link or a `foreignObject` is refused as `ksor-asset-active`, because
+a browser would run that code when the file is opened. draw.io and Mermaid write text labels as
+`foreignObject`, so turn HTML labels off before exporting, or export a PNG.
+Illustrator adds one when a file is saved to be edited again: export it without
+"Preserve Illustrator Editing Capabilities".
+
 ## Tables
 
 **A table of three or more columns** becomes one card per row on a phone, each
@@ -264,6 +305,34 @@ TeX, so check the build before handing off a document with maths in it.
 **A long line is the reader's to unwrap.** Nothing to author — a fenced block
 wider than the column gets a button beside its copy button that wraps it, and
 a block that fits gets no button at all.
+
+## Languages
+
+You can write a document in any language. Say which one, and the page tells the
+browser and a screen reader, and Urdu, Arabic, Persian or Hebrew reads from right
+to left:
+
+```yaml
+language: ur
+```
+
+Put it in a document's frontmatter, or in `instance.md` for the whole record. A
+document's own key wins, so one English page in an Urdu record says
+`language: en`. A summary, quiz, flashcards and slides follow their document.
+
+Write the short code: `en` for English, `ur` for Urdu, `ar` for Arabic,
+`zh-Hant` for Traditional Chinese. `Urdu` and `en_US` are refused
+(`ksor-language-unknown`), and the message says what to write.
+
+- **It is a label, not a translation.** Nothing is translated, and a document
+  is not linked to its version in another language.
+- **The site's own buttons and labels stay in English**, and code, formulas and
+  diagrams still read from left to right.
+- **Adding the key needs no new approval**, because the text did not change.
+- **Agents see a document's own key, not the one in `instance.md`.** Search by an
+  agent works no better in Urdu than before.
+- An older ksor refuses an `instance.md` that has the key. Raise
+  `toolchain.requires` there when you add it.
 
 ## Embeds
 
@@ -314,15 +383,38 @@ option for a reason worth knowing: many hosts send `X-Frame-Options:
 SAMEORIGIN`, which forbids any other site from framing them, and a browser
 enforces that whatever this record does. Check before you rely on one.
 
-## Pictures
+## Moving a document
 
-An image sits beside the document that uses it. **An SVG must be only a
-picture:** one holding a script, an `on…` handler, a `javascript:` link or a
-`foreignObject` is refused as `ksor-asset-active`, because a browser would run
-that code when the file is opened. draw.io and Mermaid write text labels as
-`foreignObject`, so turn HTML labels off before exporting, or export a PNG.
-Illustrator adds one when a file is saved to be edited again: export it without
-"Preserve Illustrator Editing Capabilities".
+A document's address is its path, so moving the file changes the address. Write
+the old one on the document, and it goes on working:
+
+```yaml
+ksor:
+  audience: [public]
+  moved_from: [policies/refunds]
+```
+
+It is the path inside `knowledge/`, without `.md`. If the document moves again,
+add the next old address to the list and keep the first.
+
+- **On the website**, the old address opens the page where it is now. Quiz
+  answers and flashcard progress go with it.
+- **For agents**, `read` with the full old id returns the document, under its
+  current `stable_id`.
+- **Nobody learns of a document they may not read.** For them the old address
+  answers as if nothing had ever been there. But whoever can read the document
+  can see its old addresses, so an old folder name becomes as public as the
+  document is.
+
+`ksor build` names every published address that has gone since the last committed
+`build.lock.json`, and says where the text is now when it is unchanged. It
+refuses an old address that another document has (`ksor-moved-from-live`,
+`ksor-moved-from-duplicate`) or that was withdrawn (`ksor-moved-from-denied`).
+A checker, site or server older than 0.0.76 refuses a record that has the line, so
+[upgrade](./upgrading.md) all of them first.
+
+It covers documents only. For a heading inside a page, a page that is not a
+document, or an address that is a folder now, use your host's redirects.
 
 ## What each key does on the page
 
@@ -409,3 +501,56 @@ Nothing cross-checks them, deliberately: a person who leaves the authority list
 is still the recorded approver of everything they approved, and their name must
 keep rendering on those acts. A governance act is history; the policy is
 current state.
+
+## Make approval hold on GitHub
+
+In a new project, Claude Code stops and asks you before it runs `ksor approve`,
+`ksor takedown` or `ksor rollback --apply`. It also cannot open `.env` or
+`.env.local`, where your keys are. Both come from `.claude/settings.json`, and
+add to your own settings.
+
+That is a question at the right moment, not a lock:
+
+- It works in Claude Code only, started in the project's own folder. Started in a
+  folder inside it, such as `knowledge/`, Claude Code does not read the file.
+  Neither do other assistants, cloud threads of a Claude Project, or a cloud
+  session with several repositories.
+- An approval is a line of text in a document. An assistant can still write that
+  line without running the command.
+- A program that Claude Code starts can still read `.env`. `ksor` itself does.
+
+Where nobody is there to answer, as with `claude -p`, the command is refused.
+
+The lock is a review on GitHub before anything reaches `main`. In the
+repository's **Settings → Branches**, add a classic branch protection rule for
+`main` with:
+
+1. **Require a pull request before merging**. Under it, **Require approvals** (1),
+   **Dismiss stale pull request approvals when new commits are pushed**, and
+   **Require review from Code Owners**.
+2. **Require status checks to pass**: `Format checker` and `Full build`, by those
+   exact names. GitHub offers a check once it has passed in the last seven days,
+   so open one pull request first.
+3. **Do not allow bypassing the above settings.** Without it, administrators are
+   not held to the rule, and you are one.
+
+Then say who the code owners are, in `.github/CODEOWNERS`:
+
+```
+/.ksor/    @your-github-name
+/.github/  @your-github-name
+/.claude/  @your-github-name
+```
+
+Those three folders hold who may approve, what is checked, and what Claude Code
+asks about. Add `/knowledge/` if the same person must also see every document.
+
+**Nobody can approve their own pull request.** One your assistant opens with your
+login counts as yours, so give the assistant a GitHub account of its own. If you
+work alone with one login, leave out the approval and the code owners, keep the
+rest, and read each pull request yourself before you merge it.
+
+**A free private repository can do none of this.** GitHub offers branch
+protection, rulesets and code owners in public repositories on every plan, and in
+private ones only on Pro, Team and Enterprise (checked 2026-12-23). Without them
+the two checks still run and still turn red, but nothing stops the merge.

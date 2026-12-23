@@ -5,16 +5,22 @@ import {
   folderOfRoute,
   folderSlugs,
   getSortedPages,
+  entryFor,
   markdownPath,
+  movedPage,
+  movedSlugs,
   source,
+  type KnowledgePage,
 } from "@/lib/source";
 import { RecordIndex } from "@/components/record-index";
+import { Callout } from "fumadocs-ui/components/callout";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import { TOCProvider } from "fumadocs-ui/layouts/docs/page/slots/toc";
 import { notFound } from "next/navigation";
+import { Embed } from "@/components/embed";
 import { getMDXComponents } from "@/components/mdx";
 import type { Metadata } from "next";
-import type { ReactElement } from "react";
+import type { ComponentProps, ReactElement } from "react";
 import { recordLink } from "@/lib/record-link";
 import {
   DeprecatedNotice,
@@ -24,7 +30,7 @@ import {
   type Successor,
 } from "@/components/governance";
 import { predecessorsOf, readGovernance, resolveSuccessorUrl } from "@/lib/governance";
-import { showGovernance } from "@/lib/shared";
+import { instanceData, showGovernance, siteUrl } from "@/lib/shared";
 import { stagePageOf } from "@/lib/stage-manifest";
 import { RecordBreadcrumb } from "@/components/record-breadcrumb";
 import { RecordToc, RecordTocPopover, TocItems } from "@/components/record-toc";
@@ -36,6 +42,8 @@ import { Slides } from "@/components/slides";
 import { StudyAids } from "@/components/study-aids";
 import { deckFor, quizFor, slidesFor, summaryFor } from "@/lib/attachments";
 import { readingMinutes } from "@/lib/reading-time";
+import { SITE_LANGUAGE } from "@/lib/site-language";
+import { languageOf } from "@/record/language";
 
 /** The route a slug names: `/docs`, or `/docs/a/b`. */
 function routeOf(slug: readonly string[] | undefined): string {
@@ -76,16 +84,64 @@ function FolderPage({ dir }: { dir: string }): ReactElement {
   );
 }
 
+/** A page's address as a browser asks for it: nothing adds the sub-path here. */
+function addressOf(page: KnowledgePage): string {
+  return `${basePath}${page.url}/`;
+}
+
+/**
+ * What an address answers after its page has moved (`ksor.moved_from`): the
+ * browser goes on by itself, and a reader it does not take there has the link.
+ *
+ * In no list a reader or a crawler is given, because it holds nothing. Not
+ * marked `noindex` either: that would drop the old address from a search engine
+ * instead of handing what it had to the new one, which the canonical link does.
+ */
+function MovedPage({ to }: { to: KnowledgePage }): ReactElement {
+  return (
+    <TocItems items={[]}>
+      <DocsPage
+        toc={[]}
+        slots={{
+          breadcrumb: RecordBreadcrumb,
+          toc: { provider: TOCProvider, main: RecordToc, popover: RecordTocPopover },
+        }}
+      >
+        <meta httpEquiv="refresh" content={`0; url=${addressOf(to)}`} />
+        <DescribedBy />
+        <DocsTitle>This page has moved</DocsTitle>
+        <RecordIndex entries={[entryFor(to)]} heading="It is now here" />
+      </DocsPage>
+    </TocItems>
+  );
+}
+
 export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
   const params = await props.params;
   const page = source.getPage(params.slug);
   if (!page) {
     const dir = folderOfRoute(routeOf(params.slug));
-    if (dir === null) notFound();
-    return <FolderPage dir={dir} />;
+    if (dir !== null) return <FolderPage dir={dir} />;
+    const to = movedPage(params.slug);
+    if (to === null) notFound();
+    return <MovedPage to={to} />;
   }
 
   const MDX = page.data.body;
+  // The language of the AUTHOR'S text, companions included. The site's own
+  // words around it stay English, so this goes on the text and never on
+  // `DocsBody`, which holds the tabs and the reading time as well.
+  const language = languageOf(page.data.language ?? instanceData["language"]);
+  // The two blocks inside that text which also hold words of ours.
+  const mixed = {
+    Embed: (props: ComponentProps<typeof Embed>): ReactElement => (
+      <Embed {...props} language={language} />
+    ),
+    // The title is "Note", "Warning", … whatever the document is written in.
+    Callout: ({ title, ...props }: ComponentProps<typeof Callout>): ReactElement => (
+      <Callout {...props} title={language ? <span {...SITE_LANGUAGE}>{title}</span> : title} />
+    ),
+  };
   // Attachments of THIS document, found by suffix on its own path. Null is the
   // ordinary case, not an error.
   const summary = summaryFor(page.path);
@@ -161,8 +217,8 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
       >
         <DescribedBy />
         {governance.status === "deprecated" ? <DeprecatedNotice successor={successor} /> : null}
-        <DocsTitle>{page.data.title}</DocsTitle>
-        <DocsDescription>{page.data.description}</DocsDescription>
+        <DocsTitle {...language}>{page.data.title}</DocsTitle>
+        <DocsDescription {...language}>{page.data.description}</DocsDescription>
         {showGovernance ? (
           <GovernanceMeta
             governance={governance}
@@ -190,11 +246,12 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
             not the bundle runs. Presence-driven: with no summary, RecordViews
             renders the body alone and no tab strip exists. */}
           <RecordViews
+            language={language}
             documentMinutes={minutes}
             summaryMinutes={summaryMinutes ?? undefined}
             summary={
               Summary === null ? null : (
-                <Summary components={getMDXComponents({ a: recordLink(source, page) })} />
+                <Summary components={getMDXComponents({ a: recordLink(source, page), ...mixed })} />
               )
             }
           >
@@ -203,10 +260,13 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
                 // links between documents in knowledge/, in both OKF forms,
                 // resolve to their rendered pages
                 a: recordLink(source, page),
+                ...mixed,
                 // The deck, rendered where the record's own shape puts it:
                 // after the introduction, before the first section.
                 TeachingAid: () =>
-                  presentation === null ? null : <Slides slides={presentation} />,
+                  presentation === null ? null : (
+                    <Slides slides={presentation} language={language} />
+                  ),
               })}
             />
           </RecordViews>
@@ -214,8 +274,8 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
         {/* What a reader DOES with this document once they have read it.
           Renders nothing at all when the document has no study aids. */}
         <StudyAids>
-          {deck === null ? null : <Flashcards deck={deck} />}
-          {quiz === null ? null : <Quiz quiz={quiz} />}
+          {deck === null ? null : <Flashcards deck={deck} language={language} />}
+          {quiz === null ? null : <Quiz quiz={quiz} language={language} />}
         </StudyAids>
         {/* The notes always render: they are the author's own text, so
           `site.governance: false` hides the declared sources and not these —
@@ -224,6 +284,7 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
           title={showGovernance ? "Sources" : "Notes"}
           entries={showGovernance ? governance.sources : []}
           notes={notes}
+          language={language}
         />
       </DocsPage>
     </TocItems>
@@ -251,7 +312,7 @@ export async function generateStaticParams() {
       "the staged record holds neither a document nor a folder index — the stage is missing or empty; run `ksor build` and check knowledge/ (`pnpm check` says the same).",
     );
   }
-  return [...params, ...folders];
+  return [...params, ...folders, ...movedSlugs(source.getPages()).map((slug) => ({ slug }))];
 }
 
 export async function generateMetadata(props: PageProps<"/docs/[[...slug]]">): Promise<Metadata> {
@@ -259,8 +320,13 @@ export async function generateMetadata(props: PageProps<"/docs/[[...slug]]">): P
   const page = source.getPage(params.slug);
   if (!page) {
     const dir = folderOfRoute(routeOf(params.slug));
-    if (dir === null) notFound();
-    return { title: folderHeading(dir) };
+    if (dir !== null) return { title: folderHeading(dir) };
+    const to = movedPage(params.slug);
+    if (to === null) notFound();
+    const site = siteUrl();
+    // A string: given a URL object, Next puts THIS page's path on it.
+    const canonical = site === null ? addressOf(to) : new URL(addressOf(to), site).href;
+    return { title: to.data.title, alternates: { canonical } };
   }
 
   // The markdown twin, advertised rather than left to be guessed — and only

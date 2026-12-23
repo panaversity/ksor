@@ -4,6 +4,8 @@ import { ExternalLink, Play } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 
 import { Button } from "@/components/ui/button";
+import { SITE_LANGUAGE } from "@/lib/site-language";
+import type { Language } from "@/record/language";
 
 /**
  * An interactive page the document points at.
@@ -83,12 +85,15 @@ export function Embed({
   host,
   label,
   owned,
+  language,
 }: {
   readonly url: string;
   readonly host: string;
   readonly label: string;
   /** "true" when the page is carried IN the record and served from here. */
   readonly owned?: string;
+  /** The author's language, for the label; the rest is the site's own words. */
+  readonly language?: Language | undefined;
 }): ReactElement {
   const [loaded, setLoaded] = useState(false);
   const [height, setHeight] = useState<number | null>(null);
@@ -191,6 +196,7 @@ export function Embed({
       // responsive and lay themselves out at whatever width they are given, so
       // the measure costs them nothing.
       className="not-prose my-8 w-full"
+      {...(language && SITE_LANGUAGE)}
     >
       <div
         // A ratio rather than a fixed height, so the frame scales with the
@@ -255,7 +261,9 @@ export function Embed({
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
             <Play aria-hidden className="size-8 text-fd-muted-foreground" />
-            <Button onClick={() => setLoaded(true)}>{label}</Button>
+            <Button {...language} onClick={() => setLoaded(true)}>
+              {label}
+            </Button>
             <p className="max-w-sm text-xs text-fd-muted-foreground">
               {isOwned
                 ? "Part of this record, served from this site."
@@ -266,7 +274,7 @@ export function Embed({
       </div>
 
       <figcaption className="mt-2 flex items-center justify-between gap-3 text-xs text-fd-muted-foreground">
-        <span>{label}</span>
+        <span {...language}>{label}</span>
         <a
           href={url}
           target="_blank"

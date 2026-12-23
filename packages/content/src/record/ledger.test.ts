@@ -473,6 +473,9 @@ describe("checkLedgerAgainstTree", () => {
       if (slug === "ksor-takedown-readded") {
         expect(got[0]?.why).toContain("2026-08-25T12:00:00Z-abcdef");
         expect(got[0]?.fix).toContain("--revoke");
+        // A revocation alone serves the text again, so the way to keep it
+        // withdrawn where it is comes first.
+        expect(got[0]?.fix).toMatch(/--reason <why>.*and then lift this entry/);
       }
     },
   );

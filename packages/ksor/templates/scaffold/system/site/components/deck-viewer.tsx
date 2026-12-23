@@ -5,6 +5,9 @@ import { useCallback, useRef, useState, type ReactElement } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { DeckSlide } from "@/lib/attachments";
+import type { Language } from "@/record/language";
+
+const MOST_DOTS = 12;
 
 /**
  * A presentation the RECORD owns, rendered in the page.
@@ -30,9 +33,11 @@ import type { DeckSlide } from "@/lib/attachments";
 export function DeckViewer({
   slides,
   title,
+  language,
 }: {
   readonly slides: readonly DeckSlide[];
   readonly title: string;
+  readonly language: Language | undefined;
 }): ReactElement {
   const [index, setIndex] = useState(0);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -78,7 +83,7 @@ export function DeckViewer({
         aria-roledescription="presentation"
         aria-label={`${title}, slide ${index + 1} of ${total}`}
         onKeyDown={onKeyDown}
-        className="ksor-stage relative aspect-video w-full overflow-hidden rounded-xl border border-[var(--ksor-stage-rule)] shadow-[0_1px_2px_rgba(0,0,0,0.08),0_12px_28px_-12px_rgba(0,0,0,0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"
+        className="ksor-stage relative grid aspect-video w-full overflow-clip rounded-xl border border-[var(--ksor-stage-rule)] shadow-[0_1px_2px_rgba(0,0,0,0.08),0_12px_28px_-12px_rgba(0,0,0,0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"
       >
         {/* The deck's own rule across the top: a slide theme in one line, and
             the thing that stops the stage reading as a plain dark rectangle. */}
@@ -87,11 +92,13 @@ export function DeckViewer({
         {slides.map((slide, i) => (
           <article
             key={slide.heading + String(i)}
-            // Every slide is rendered; the inactive ones are hidden rather
-            // than absent, so the whole deck is in the shipped HTML.
-            hidden={i !== index}
+            // Every slide is rendered; the inactive ones are invisible rather
+            // than absent, so the whole deck is in the shipped HTML. All of
+            // them share ONE cell, which the tallest sizes: on a phone a slide
+            // needs more than 16:9 gives it, and it ran into the footer.
             aria-hidden={i !== index}
-            className="absolute inset-0 flex flex-col justify-center gap-6 px-[8%] pt-[8%] pb-[13%]"
+            className={`col-start-1 row-start-1 flex min-w-0 flex-col justify-center gap-6 px-[8%] pt-[8%] pb-[max(13%,3.25rem)] ${i === index ? "" : "invisible"}`}
+            {...language}
           >
             <h3 className="font-(family-name:--font-display) text-[clamp(1.35rem,3.1vw,2.1rem)] leading-[1.15] font-semibold tracking-tight text-balance">
               {slide.heading}
@@ -125,7 +132,10 @@ export function DeckViewer({
         {/* The stage's own footer: the deck's name and the position, in mono,
             the way a real deck carries its identity on every slide. */}
         <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-4 px-[8%] pb-[4%]">
-          <p className="ksor-stage-dim truncate font-mono text-[0.68rem] tracking-wide uppercase">
+          <p
+            className="ksor-stage-dim truncate font-mono text-[0.68rem] tracking-wide uppercase"
+            {...language}
+          >
             {title}
           </p>
           <p className="ksor-stage-dim shrink-0 font-mono text-[0.68rem] tabular-nums">
@@ -145,11 +155,23 @@ export function DeckViewer({
 
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" onClick={() => go(-1)} disabled={index === 0}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => go(-1)}
+            disabled={index === 0}
+            className="ksor-deck-back"
+          >
             <ChevronLeft aria-hidden className="size-4" />
             <span className="sr-only sm:not-sr-only">Back</span>
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => go(1)} disabled={index === total - 1}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => go(1)}
+            disabled={index === total - 1}
+            className="ksor-deck-next"
+          >
             <span className="sr-only sm:not-sr-only">Next</span>
             <ChevronRight aria-hidden className="size-4" />
           </Button>
@@ -157,23 +179,36 @@ export function DeckViewer({
 
         {/* Jump to any slide. Dots rather than a list, because a deck this
             size is scanned rather than read, and they double as the shape of
-            how much is left. */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5">
-          {slides.map((slide, i) => (
-            <button
-              key={`dot-${slide.heading}-${i}`}
-              type="button"
-              onClick={() => setIndex(i)}
-              aria-label={`Slide ${i + 1}: ${slide.heading}`}
-              aria-current={i === index ? "true" : undefined}
-              className={`h-1.5 rounded-full transition-all motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring ${
-                i === index
-                  ? "w-5 bg-fd-primary"
-                  : "w-1.5 bg-fd-border hover:bg-fd-muted-foreground"
-              }`}
-            />
-          ))}
-        </div>
+            how much is left. Each is a small mark inside 24px to press, so a
+            long deck would fill several rows with them: it says its position
+            in numbers instead. */}
+        {total > MOST_DOTS ? (
+          <p className="font-mono text-xs tabular-nums text-fd-muted-foreground">
+            {index + 1} / {total}
+          </p>
+        ) : (
+          <div className="flex flex-wrap items-center justify-center">
+            {slides.map((slide, i) => (
+              <button
+                key={`dot-${slide.heading}-${i}`}
+                type="button"
+                onClick={() => setIndex(i)}
+                aria-label={`Slide ${i + 1}: ${slide.heading}`}
+                aria-current={i === index ? "true" : undefined}
+                className="group flex size-6 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-fd-ring"
+              >
+                <span
+                  aria-hidden
+                  className={`h-1.5 rounded-full transition-all motion-reduce:transition-none ${
+                    i === index
+                      ? "w-5 bg-fd-primary"
+                      : "w-1.5 bg-fd-border group-hover:bg-fd-muted-foreground"
+                  }`}
+                />
+              </button>
+            ))}
+          </div>
+        )}
 
         <Button variant="ghost" size="sm" onClick={present}>
           <Maximize2 aria-hidden className="size-3.5" />
@@ -187,7 +222,7 @@ export function DeckViewer({
         // fullscreened, which is the whole point of a note.
         <p className="border-s-2 border-fd-border ps-3 text-sm text-fd-muted-foreground">
           <span className="font-mono text-xs tracking-wide uppercase">Say: </span>
-          {current.note}
+          {language === undefined ? current.note : <span {...language}>{current.note}</span>}
         </p>
       )}
     </div>

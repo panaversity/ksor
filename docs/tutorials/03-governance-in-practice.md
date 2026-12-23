@@ -16,9 +16,12 @@ because the first hashes the toolchain version along with the record and the
 second hashes bytes you will have typed for yourself, so neither will match
 yours. And every build prints a `source:` line naming the commit it read and a
 `wrote …` line naming what it wrote; both are shown where they are the point
-and left out where they are not. Nothing else is trimmed: the counts and the
-refusals will match yours, and timestamps and the ledger's entry ids carry the
-instant you ran them.
+and left out where they are not. The counts and the refusals will match yours, and
+timestamps and the ledger's entry ids carry the instant you ran them. ksor says more
+now than it did that day. The lines that name what a build held back from the public
+version are shown once, in the step they belong to, as they printed on 2026-12-23.
+Two are left out: which documents nobody but their writer approved, and which
+changed after somebody reviewed them.
 
 **You need** the `handbook` from tutorial 2, and nothing else — no database,
 no key. Each step gives you a prompt for your coding agent, and the same work
@@ -80,11 +83,13 @@ Then `npx ksor build`, and `npm run build` for the site.
 </details>
 
 ```
-ksor build: 3 document(s), 3 admitted to a machine surface at 2026-09-02T13:33:26.780Z
+ksor build: 3 document(s), 3 admitted to a machine surface at 2026-12-23T14:39:19.163Z
+  1 document(s) held back from the public version, or from part of it:
+    finance/late-claims.md — for internal only
 ```
 
 Still three admitted — that count is documents admitted to _some_ viewer.
-Which viewer is in the lock:
+The lock has it for every document:
 
 ```
   {
@@ -174,9 +179,9 @@ page's strip, and the twin now says `trust_tier: human-reviewed`:
 
 ```
 Status     stable
-Trust      human-reviewed   Human: Omar Haddad · 2026-09-02
-Owner      Human: Priya Patel
-Approved   Human: Priya Patel · 2026-09-02
+Trust      human-reviewed   Omar Haddad · 2026-09-02
+Owner      Priya Patel
+Approved   Priya Patel · 2026-09-02
 ```
 
 The tier is derived from `verified`, never declared: no entry is `unverified`,
@@ -195,7 +200,7 @@ ksor build: 1 problem(s) — nothing written:
   knowledge/finance/late-claims.md
     problem: ksor-stable-unapproved
     why: a `stable` concept must carry `ksor.approval: { by, at }` — the authority decision to publish
-    fix: record the approval an authorised actor gave, or keep `status: draft`
+    fix: have someone the policy names approve it, then run `ksor approve knowledge/finance/late-claims.md --by human:<you>`, or keep `status: draft`
 ```
 
 ## 3. Lifecycle: a policy that takes effect on a date
@@ -328,7 +333,10 @@ public — every reader of the old page must be able to read the new one.
 </details>
 
 ```
-ksor build: 4 document(s), 3 admitted to a machine surface at 2026-09-02T13:36:13.792Z
+ksor build: 4 document(s), 3 admitted to a machine surface at 2026-12-23T14:39:22.304Z
+  2 document(s) held back from the public version, or from part of it:
+    finance/late-claims.md — for internal only
+    refund-policy.md — deprecated: still a page, and not given to assistants
   wrote knowledge/index.md
 ```
 
@@ -342,10 +350,10 @@ This document has been replaced by Returns and refunds policy. It is kept
 because the record never deletes what it replaces.
 
 Status     deprecated
-Trust      unverified
-Owner      Human: Priya Patel
-Approved   Human: Priya Patel · 2026-09-01
-Withdrawn  Human: Priya Patel · 2026-09-02
+Trust      unverified   not independently reviewed
+Owner      Priya Patel
+Approved   Priya Patel · 2026-09-01
+Withdrawn  Priya Patel · 2026-09-02
 ```
 
 And the new page names what it replaced — derived from the pointer, never
@@ -353,9 +361,9 @@ declared:
 
 ```
 Status     stable
-Trust      unverified
-Owner      Human: Priya Patel
-Approved   Human: Priya Patel · 2026-09-02
+Trust      unverified   not independently reviewed
+Owner      Priya Patel
+Approved   Priya Patel · 2026-09-02
 Replaces   Refund policy
 ```
 
@@ -416,7 +424,10 @@ The act is a file, `.ksor/takedowns.yaml`, committed with the record:
 ```
 
 ```
-ksor build: 4 document(s), 2 admitted to a machine surface at 2026-09-02T13:36:38.298Z
+ksor build: 4 document(s), 2 admitted to a machine surface at 2026-12-23T14:39:23.760Z
+  2 document(s) held back from the public version, or from part of it:
+    finance/late-claims.md — withdrawn in .ksor/takedowns.yaml
+    refund-policy.md — deprecated: still a page, and not given to assistants
 ```
 
 Two. The procedure is `stable`, approved, and admitted to no viewer at all —
@@ -446,11 +457,11 @@ Move it back.
 
 <details><summary>Do it yourself</summary>
 
-Edit the text, move `generated.at` and `ksor.approval.at` to now (step 6 says
-why both), then lift the denial by naming its entry — never by editing the
-ledger:
+Edit the text, approve it again (step 6 says why), then lift the denial by naming
+its entry — never by editing the ledger:
 
 ```sh
+npx ksor approve knowledge/finance/late-claims.md --by human:priya
 npx ksor takedown --actor human:priya --file-only \
   --revoke 2026-09-02T13:36:37.644Z-8b7a1a --reason "Rewritten and re-approved"
 ```
@@ -484,14 +495,14 @@ ksor build: 1 problem(s) — nothing written:
   knowledge/finance/late-claims.md
     problem: ksor-generated-after-approval
     why: `generated.at` is after `ksor.approval.at` — the approved text is not the text that was generated (R23)
-    fix: re-approve in the same reviewed change, or fall back to `status: draft`
+    fix: have the new text approved, then run `ksor approve knowledge/finance/late-claims.md --by human:<you>`, or fall back to `status: draft`
 ```
 
 An approval is of a text; change the text and the record refuses until someone
-approves again, or the document goes back to `draft`. The checker compares two
-instants you wrote — whether an edit actually moved `generated.at` is your
-obligation, which is why every governance block the door serves says
-`checked: policy`.
+approves again, or the document goes back to `draft`. An edit that leaves
+`generated.at` where it was is refused too, `ksor-generated-stale`: the build
+compares the text with git's history. Who approved is checked against the policy
+alone, which is why every governance block the door serves says `checked: policy`.
 
 **A ledger line, deleted.**
 

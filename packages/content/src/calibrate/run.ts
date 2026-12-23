@@ -24,7 +24,12 @@ import { ADMITTED, ADMITTED_CTE } from "../lib/admit.js";
 // because an unbound scope now denies (the seam fails closed).
 import { audienceGucs, WHOLE_RECORD_SCOPE } from "../lib/audience.js";
 import { NO_TRUST_FLOOR } from "../lib/trust.js";
-import { embedIntent, type EmbeddingProvider, type TextGenerator } from "../lib/embedding.js";
+import {
+  embedIntent,
+  generateText,
+  type EmbeddingProvider,
+  type TextGenerator,
+} from "../lib/embedding.js";
 import { topOneScore, VECTOR_TXN_GUCS, type SearchScope } from "../lib/search.js";
 
 import { DENIED_CTE, DENY } from "../lib/takedown.js";
@@ -279,9 +284,7 @@ export async function runCalibration(
     const synthesized: string[] = [];
     for (const passage of passages) {
       const truncated = [...passage].slice(0, 1500).join(""); // code points, Python [:1500] parity
-      const generated = await generator.generate(QUERY_PROMPT(truncated), {
-        maxOutputTokens: 64,
-      });
+      const generated = await generateText(QUERY_PROMPT(truncated), { generator });
       // FIRST line only (oracle parity — review finding 2026-08-19: keeping
       // a multi-line generation whole made an unfocused query, dragged the
       // min() down, and biased the recommended floor WEAKER); empty

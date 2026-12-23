@@ -3,9 +3,10 @@
 **The Knowledge System of Record for humans and AI agents.**
 
 Knowledge you can govern. Answers you can trace. Boundaries agents can
-respect. One governed source of markdown, published as a site people read
-and an MCP surface AI agents query — with citations, and an honest refusal
-when the corpus does not cover the question.
+respect. You keep one folder of Markdown documents that somebody approved. ksor
+publishes it as a website for people and as a server your AI assistants ask. Every
+answer names the document it came from, and when no document covers the question,
+the assistant is told so.
 
 ## Start
 
@@ -21,6 +22,8 @@ Then write a document and publish it:
 ```console
 $ npx ksor build
 ksor build: 6 document(s), 5 admitted to a machine surface
+  1 document(s) held back from the public version, or from part of it:
+    refund-policy.md — draft, until somebody approves it
 ```
 
 (`npx` emits an npm project; `pnpm dlx` or `bunx` emit that manager's, and
@@ -61,6 +64,30 @@ The five so far, in reading order — pick by what you want from it:
 | [03 · Governance in practice](https://github.com/panaversity/ksor/blob/main/docs/tutorials/03-governance-in-practice.md) | you have a record of your own and want to govern it — a second audience, a review, an effective date, a takedown and the refusals that fire |
 | [04 · Serve it — with a floor](https://github.com/panaversity/ksor/blob/main/docs/tutorials/04-serve-it.md) | you want the headline claim by hand — measure the line under which your record declines, then watch an agent be refused |
 
+## Put it online
+
+The website is a folder of files, for any static host. The agent server is a container,
+or a Cloudflare Worker, beside a Postgres database.
+[Deploying](https://github.com/panaversity/ksor/blob/main/packages/ksor/docs/deploying.md)
+starts with one numbered list, from an empty folder to a live record. It is also in the
+package, at `node_modules/@panaversity/ksor/docs/deploying.md`, in the version you
+installed.
+
+## Already have a project?
+
+Take the new version, then see what it would change in your project. Nothing is
+written until you say so, and your own changes to the website are kept:
+
+```bash
+npm install @panaversity/ksor@latest
+npx ksor migrate --instance instance.md --write-site
+```
+
+[Upgrading](https://github.com/panaversity/ksor/blob/main/packages/ksor/docs/upgrading.md)
+has the rest of the steps, for npm and pnpm, and how to do it with a server running.
+
+## What you get
+
 One command emits a complete governed project: the record (`knowledge/`,
 plain CommonMark), a working documentation site with hot reload, offline
 search and `llms.txt`, adopter CI, a dependency-free format checker
@@ -69,7 +96,7 @@ operate it. Everything emitted is yours (the templates are MIT-0), the
 scaffold is deterministic and offline, and every refusal explains itself.
 
 > **`0.x` status:** `init` works, `build` checks the record and writes its
-> lock, `migrate` rewrites a pre-profile record into the profile, and `serve`
+> lock, `migrate` brings a project made by an older ksor up to this one, and `serve`
 > runs the MCP server over a built record (with `ingest`/`schema`/`calibrate`/
 > `gc` — the climbed rung, needing Postgres and a provider key). Only `dev` is
 > designed, not implemented — it prints an honest notice and exits `2` (inside

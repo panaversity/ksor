@@ -208,6 +208,10 @@ takedown_authorities:
   actors: [human:ciso]
 `,
       );
+      writeFileSync(
+        path.join(project, ".ksor", "people.yaml"),
+        `version: "0.1"\npeople:\n  "team:returns": Returns Desk\n`,
+      );
 
       // The samples go, which is what an adopter does with them — and what
       // this suite needs, because the clauses below pin the EXACT reading
@@ -234,7 +238,10 @@ takedown_authorities:
       // valid. source.config.ts now points it at the stage.
       writeFileSync(
         path.join(knowledge, "beta.md"),
-        concept("Beta policy", "first by order", "Beta body.\n\n![logo](/logo.png)", 0),
+        concept("Beta policy", "first by order", "Beta body.\n\n![logo](/logo.png)", 0).replace(
+          "ksor:\n",
+          "ksor:\n  owner: team:returns\n",
+        ),
       );
       writeFileSync(path.join(knowledge, "logo.png"), TINY_PNG);
       mkdirSync(path.join(knowledge, "hr"));
@@ -334,6 +341,22 @@ ZZPENDINGBODYZZ.
       expect(existsSync(path.join(project, "build.lock.json")), "ksor build wrote the lock").toBe(
         true,
       );
+    });
+
+    // Reported by a new owner (2026-12-23): the document's page printed the
+    // name from people.yaml, and the front page printed the identifier.
+    it("the front page names an owner as the document's own page does", () => {
+      for (const page of ["index.html", path.join("docs", "beta", "index.html")]) {
+        expect(readFileSync(path.join(outDir, page), "utf8"), page).toContain("Team: Returns Desk");
+      }
+    });
+
+    // The same owner read "TRUST UNVERIFIED" beside their own approval as a
+    // fault. The tier's name stays, and the page says what it means.
+    it("the trust tier nobody has reviewed is named, and said in plain words", () => {
+      const html = readFileSync(path.join(outDir, "docs", "beta", "index.html"), "utf8");
+      expect(html).toContain(">unverified<");
+      expect(html).toContain("not independently reviewed");
     });
 
     it("clause 2: renders every stable document at its path-derived route, and every folder at its own", () => {
@@ -577,7 +600,7 @@ ZZPENDINGBODYZZ.
         path.join(knowledge, "play.md"),
         concept("Play", "carries a page", '[Play it](loop.sim.html "embed")'),
       );
-      const result = buildScaffold(project, { KSOR_BASE_PATH: "/repo" });
+      const result = buildScaffold(project, { KSOR_BASE_PATH: "repo/" });
       expect(
         result.status,
         (result.stderr ?? String(result.error ?? "spawn failed")).slice(-2000),
@@ -592,6 +615,8 @@ ZZPENDINGBODYZZ.
         'href="/repo/sims/loop.html"',
       );
       expect(existsSync(path.join(outDir, "sims", "loop.html"))).toBe(true);
+      // GitHub Pages drops every folder that starts with _ unless this is there.
+      expect(existsSync(path.join(outDir, ".nojekyll"))).toBe(true);
     }, 300_000);
   },
 );

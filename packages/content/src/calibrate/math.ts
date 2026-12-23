@@ -489,9 +489,11 @@ export function renderReport(
     lines.push(
       "NOT pasting a floor: this measurement did not separate, so any number here " +
         "would be one that is known to leak.\n" +
-        "Widen the probe set (scope-adjacent near-misses, not only far-domain " +
-        "questions), add in-corpus questions, and re-run. Until then, put the record in " +
-        "the fail-closed state — " +
+        "More questions of either kind can only bring the two sides closer. What helps is putting\n" +
+        "right the ones that overlap: look at the weakest questions above, and at any named below.\n" +
+        "Until then, choose. To let the server answer everything, and say in every answer that it\n" +
+        "has no floor, leave `retrieval:` out. To have a server that refuses every question until\n" +
+        "there is a floor, " +
         PASTE_INSTRUCTION +
         "\nretrieval:\n  vector_floor: uncalibrated",
     );

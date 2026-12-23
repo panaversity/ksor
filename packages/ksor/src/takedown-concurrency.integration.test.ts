@@ -42,8 +42,8 @@ const distCli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 
 const LEDGER = path.join(".ksor", "takedowns.yaml");
 
-/** A record the takedown verb accepts: an instance, a policy naming the actor, some documents. */
-function record(root: string, documents: number): string {
+/** A record the takedown verb accepts: an instance, a policy naming the actor, and the documents to withdraw. */
+function record(root: string, documents: readonly string[]): string {
   mkdirSync(path.join(root, ".ksor"), { recursive: true });
   mkdirSync(path.join(root, "knowledge"), { recursive: true });
   writeFileSync(
@@ -54,10 +54,10 @@ function record(root: string, documents: number): string {
     path.join(root, ".ksor", "governance.yaml"),
     'version: "0.1"\napproval_authorities:\n  - actors: [human:kim]\ntakedown_authorities:\n  actors: [human:kim]\n',
   );
-  for (let i = 0; i < documents; i += 1) {
+  for (const name of documents) {
     writeFileSync(
-      path.join(root, "knowledge", `doc-${i}.md`),
-      `---\ntype: Document\ntitle: Doc ${i}\ndescription: Document ${i}.\nstatus: stable\ngenerated: { by: "test/1", at: 2026-08-01T00:00:00Z }\nksor:\n  approval: { by: "human:kim", at: 2026-08-02T00:00:00Z }\n---\n\nBody of document ${i}.\n`,
+      path.join(root, "knowledge", `${name}.md`),
+      `---\ntype: Document\ntitle: ${name}\ndescription: Document ${name}.\nstatus: stable\ngenerated: { by: "test/1", at: 2026-08-01T00:00:00Z }\nksor:\n  approval: { by: "human:kim", at: 2026-08-02T00:00:00Z }\n---\n\nBody of document ${name}.\n`,
     );
   }
   return root;
@@ -148,10 +148,14 @@ afterAll(() => rmSync(work, { recursive: true, force: true }));
 // spawns that a loaded Windows runner still finishes inside the timeout.
 const WORKERS = 8;
 const ROUNDS = 2;
+const named = (prefix: string, count: number): string[] =>
+  Array.from({ length: count }, (_, i) => `${prefix}-${i}`);
+const raced = (prefix: string): string[] =>
+  named(prefix, ROUNDS).flatMap((round) => named(round, WORKERS));
 
 describe("ksor takedown — concurrent acts are all recorded, or the ones that fail say so", () => {
   it(`${ROUNDS} rounds of ${WORKERS} concurrent runs: every act that claimed success is in the file`, async () => {
-    const root = record(path.join(work, "concurrent"), 4);
+    const root = record(path.join(work, "concurrent"), [...named("doc", 4), ...raced("round")]);
     // A ledger with history in it, so a run that rewrites the file from stale
     // text destroys entries that were recorded BEFORE this race started.
     const seeded: string[] = [];
@@ -197,7 +201,7 @@ describe("ksor takedown — concurrent acts are all recorded, or the ones that f
   }, 180_000);
 
   it("the file never gets SHORTER while concurrent runs write it", async () => {
-    const root = record(path.join(work, "monotonic"), 1);
+    const root = record(path.join(work, "monotonic"), [...named("seed", 10), ...raced("mono")]);
     // History to lose: every rewrite of a file this size truncates it first,
     // and the sampler is watching for exactly that dip.
     for (let i = 0; i < 10; i += 1) {
@@ -245,7 +249,7 @@ describe("ksor takedown — concurrent acts are all recorded, or the ones that f
 
 describe("ksor takedown — a ledger that reads empty is refused, never taken for `no denials`", () => {
   it("refuses to write over a ledger file that exists and is empty", () => {
-    const root = record(path.join(work, "empty"), 2);
+    const root = record(path.join(work, "empty"), named("doc", 2));
     for (let i = 0; i < 2; i += 1)
       expect(deny(root, `knowledge/doc-${i}`, `seed ${i}`).code).toBe(0);
     const file = path.join(root, LEDGER);
@@ -266,7 +270,7 @@ describe("ksor takedown — a ledger that reads empty is refused, never taken fo
   });
 
   it("refuses to READ one too — the same file, on the surfaces that only look", () => {
-    const root = record(path.join(work, "empty-read"), 1);
+    const root = record(path.join(work, "empty-read"), named("doc", 1));
     expect(deny(root, "knowledge/doc-0", "seed").code).toBe(0);
     writeFileSync(path.join(root, LEDGER), "   \n\n");
     const listed = spawnSync(
@@ -279,7 +283,7 @@ describe("ksor takedown — a ledger that reads empty is refused, never taken fo
   });
 
   it("a record with NO ledger file still records the first act — absence is not emptiness", () => {
-    const root = record(path.join(work, "absent"), 1);
+    const root = record(path.join(work, "absent"), named("doc", 1));
     expect(existsSync(path.join(root, LEDGER))).toBe(false);
     const run = deny(root, "knowledge/doc-0", "the first act");
     expect(run.code, run.out).toBe(0);

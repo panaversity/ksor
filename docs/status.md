@@ -14,7 +14,7 @@ visibility model and the deploy story — AND the bundled content kernel, so
 one `ksor` binary. The scaffold ships THREE skills — `intake-interview`,
 `add-sources`, `format-checker`; `make-slides` and `make-summary` were removed
 after 0.0.55 (they remain in the history below as what 0.0.38 added).
-`add-sources` 2.0.0 takes a file or a person as its source and ships
+`add-sources` takes a file or a person as its source and ships
 `verify.mjs`. A fourth test tier, `pnpm test:agent`, runs a skill by a real
 coding agent with and without it (decision 31); **it needs an
 `CLAUDE_CODE_OAUTH_TOKEN` repository secret (from `claude setup-token`; the
@@ -388,7 +388,7 @@ its own. Carried pages also open under `KSOR_BASE_PATH`.
 An SVG that could run code is refused as `ksor-asset-active` by `pnpm check`,
 `ksor build` and `ksor ingest`.
 
-An existing project gets the page change with `ksor migrate --write-site`. A
+An existing project gets the page change with `ksor migrate --write-site --write`. A
 site that changed `components/embed.tsx` is protected too once it has done
 that, but a component that exchanges messages with its page must change; the
 release note says how.
@@ -460,6 +460,213 @@ used to report `unchanged`.
 narrowed or withdrawn, also when another page has its old address now. It knows
 the page by its text, so one that was also edited is not caught. It says how
 many documents in the older version hold notes.
+
+### Claude Code asks before it approves (after 0.0.75)
+
+A new project has `.claude/settings.json`. Claude Code asks a person before it
+runs `ksor approve`, `ksor takedown` (to record one, or with `--apply`) or
+`ksor rollback --apply`, and it cannot open `.env` or `.env.local`. Previews,
+lists, `build`, `check`, `refresh` and `serve` run as before. `ksor migrate
+--write-site --write` adds the file to an older project that has none and never touches
+one that exists. An older project must copy the newer `add-sources` skill by
+hand.
+
+A refusal about an approval now names `ksor approve` and the document, instead
+of the dates to change. The command AGENTS.md gives for adding a key to `.env`
+no longer joins it to a last line that has no newline.
+
+It is a question, not a lock: Claude Code only, started in the project's own
+folder, and an approval can still be typed in by hand. `docs/writing.md` has
+"Make approval hold on GitHub", with what a free private repository cannot do.
+
+Tried with Claude Code 2.1.357 on 2026-12-23: with `claude -p` in Bash, and in
+PowerShell 7 on Linux, the commands were refused and the harmless ones ran; in
+a terminal the question appeared. Asked to change an approved page and make the
+build pass, an assistant typed the approval in by hand in one of two runs
+before the new wording, and in none of three after it. Not tried on Windows,
+and the GitHub settings were not set up on a repository.
+
+### The site's search on a large record (after 0.0.75)
+
+**The site's search fetches a few small files** (`specs/ksor/search/spec.md`).
+The index is cut by word at build time, and the browser reads only the files a
+question needs. On a 723-document record the one 71.5 MB file became 789 files,
+the largest 102 KB, and a short first question fetches about 90 KB compressed
+instead of 11 MB; a whole sentence about 195 KB. The right page came first on
+46 of 60 short questions, against 21 before, by our own judgement of the right
+page. Long questions made of common words can do worse, and the box lists ten
+pages where the old one listed more. It works in every script, in `pnpm dev`
+and under `KSOR_BASE_PATH`, and says so when search cannot be reached. The
+build names any file over 20 MB. Not handled, as before: spelling mistakes and
+word endings.
+
+### Headings, languages and an author's own approval (after 0.0.75)
+
+- **Links to headings are checked.** `pnpm check`, `ksor build` and `ksor
+ingest` refuse a link whose `#heading` is not on the page it opens
+  (`ksor-link-heading-missing`) and name the closest headings. Compared with a
+  real site build of a 723-document record: the 30 links refused are exactly
+  the 30 that open nothing, and no working link is refused. A project that
+  updates sees them in `ksor build` first; its own `pnpm check` knows the rule
+  after `ksor migrate --write`.
+- **`language:` on a document or in `instance.md`.** Labels the author's text
+  with its language and direction: title, description, body, summary,
+  footnotes, quiz, flashcards and slides. Code, formulas, diagrams and the
+  site's own words keep theirs. A label only: nothing is translated, documents
+  are not linked to translations, and agent search in those languages is
+  unchanged.
+- **Own-approval notice.** `ksor build`, `ksor ingest` and `ksor approve` print
+  one line per actor who approved, or was the only reviewer of, `stable` text
+  the record says they wrote. Nothing is refused. A new project prints it on
+  every build for its starter samples, until they are deleted.
+
+### Light pictures (after 0.0.75)
+
+Decision 46. The scaffold's site makes one WebP copy of each PNG and JPEG while
+it builds, at most 1344 pixels wide, and offers it before the author's file,
+which is still published. `/md/`, `llms-full.txt` and the MCP server are
+unchanged. Page scripts no longer list the record's pictures. `pnpm dev` shows
+the same copies; a picture added while it runs shows at full size until a
+restart. If the site's own `sharp` is not installed, the build says so once and
+publishes the originals; with no `sharp` binary on the machine at all, Next
+stops the build, as before. An upgraded project installs and commits its
+lockfile after `ksor migrate --write-site --write`; a host that installs with
+`--frozen-lockfile` refuses to build until it has. Built with pictures under pnpm and npm on Linux, as new projects
+with pnpm and as upgrades from 0.0.74 with both; not under bun. Contract: `specs/ksor/pictures/spec.md`.
+
+### A moved document keeps its old address (after 0.0.75)
+
+`ksor.moved_from` on a document lists the addresses it had before
+(`specs/ksor/moved-pages/spec.md`, decision 43). `read` and `outline` take the
+full old id, and `read` returns the document under its current one, and the
+site has a page at the old address that sends the reader on; quiz answers and
+flashcard progress follow. For anybody who may not read the document, the old
+address answers as if nothing had ever been there. The record is refused when
+an old address is in use, claimed twice or withdrawn.
+
+Withdrawing the document withdraws its old addresses. `ksor takedown` on an
+address it has left is refused and names the current one, and withdrawing a
+folder names each document that had left it. `ksor rollback` follows the move
+when it compares audiences, knows a moved page by its text when another page
+has its old address, and refuses when a withdrawn folder is not in the older
+version. `ksor build` names every published address that is gone since the last
+committed `build.lock.json`, and where its text is now when that did not
+change.
+
+Walked on 2026-12-23 with the built CLI, a real Postgres and a site built from
+a packed tarball in a browser, using the fake embedding provider.
+
+Not built: a `ksor move` command, redirect rules for hosts, and following an
+old path through history in the change check, so `ksor-generated-stale` does
+not see an edit made in the same change as a move. A rollback cannot recognise
+a page that was moved without `moved_from`, given fewer readers and edited.
+
+### What a command says when something is wrong (after 0.0.75)
+
+From a test with two new owners and an AI agent, 2026-12-23.
+
+- `ksor takedown` refuses an id that is not in the record and names the closest
+  ones. It accepts a leading `./` or `/` and a trailing `.md`.
+  `--already-removed` withdraws a page that was deleted earlier, and lists the
+  pages with a similar name that it does not withdraw. A connection string that
+  cannot work is refused before anything is written. The report says that
+  agents lose the page at once and the website at its next build; lifting a
+  takedown is reported as a lift.
+- `ksor init` starts a new repository on `main`.
+- `ksor ingest` and `ksor calibrate` stop at the first refusal of an embedding
+  key (`ksor-provider-key-rejected`, exit 3). Any other embedding failure that
+  stops an ingest is `ksor-embedding-failed` (exit 1), with the provider's own
+  words. A run that stored no vector leaves nothing behind.
+- `ksor serve` and the commands that use the database name the fault and a fix:
+  `ksor-dsn-missing`, `ksor-dsn-invalid`, `ksor-database-unreachable` (all exit
+  3; the last includes a refused password) and `ksor-database-missing` (exit
+  1).
+- `/health` has an `embedding_provider` line. `/live` and `/ready` answer to
+  any Host; the Origin check stays.
+- The start report warns of a secret under 32 characters in
+  `KSOR_SNAPSHOT_KEYS` and of starter text in `instance.md`. The server still
+  starts.
+- `ksor rollback` lists the documents that go back to older text.
+- `ksor build` lists what the public version leaves out, and why.
+- `ksor migrate` keeps the project's own package manager in the skill files it
+  offers. A bun project is recognised once its lock file exists.
+- `ksor calibrate` leads with its result in one sentence. It does not check
+  that the configured embedding model is the one the published generation was
+  built with; `ksor serve` does.
+- A frontmatter key in the wrong shape is refused with the right shape to copy.
+  A refusal that names a `ksor` command ends with how to type it in the
+  project; the format checker says `npx ksor`.
+
+### The site checked for accessibility (after 0.0.75)
+
+axe-core runs in the browser walkthrough over the home page, a document with
+every attachment, a document not in force yet, search, the 404 page and the
+phone menu, at 1280 and 390 wide, light and dark, against WCAG 2.2 A and AA.
+The same test uses the page by keyboard and measures touch: at least 24px for
+every button in a document and its top bars, and 44px on touch screens for the
+controls that stand alone (menu, search, theme, home, Export, and a deck's Back
+and Next).
+
+Two failures stand, listed with the reason in `packages/ksor/src/e2e-axe.ts`:
+the white labels on the Claude Code and OpenCode tabs. axe cannot judge text
+over a gradient, so the words on the home page's cover were measured by hand on
+2026-12-23, and only the folder count there has a test. It has run in Chromium
+only, and nobody has yet tried the site with a screen reader.
+
+### Upgrades, pictures and builds say more (after 0.0.75)
+
+**`ksor migrate --write-site`** names every file outside the website that ksor
+changed since the project's version, and whether the owner has it and ever
+changed it. With `--write` it adds `.ksor/people.yaml`, `.gemini/settings.json`
+and the `add-sources` checker where the project never had them, un-ignores
+`.ksor/people.yaml` in an older `.gitignore`, and gives the root `package.json`
+the `preview` script and, for npm and bun, `overrides`. It asks for `--actor`
+only when what it would write needs a name, and ends with the next steps in the
+project's own package manager.
+
+**The website build** ends with how many documents it published, for which
+readers, how many were left out (for other readers, drafts, withdrawn) and the
+folder. It says when `KSOR_AUDIENCE` stands in `.env` and was not used. `pnpm
+dev` names withdrawn documents as well as restricted ones, once.
+
+**A picture in reference form** (`![alt][name]`) is shown, checked, staged and
+given a light copy like an inline one. On a phone a slide grows to hold its
+text instead of running into its footer.
+
+### Withdrawing a document that has moved (after 0.0.75)
+
+- The newest withdrawal of a document stays in force until it is lifted itself,
+  whichever checkout applies an older lift.
+- `ksor takedown` looks at what is being served, in the same transaction, and
+  names any other address the text is still served at
+  (`ksor-takedown-still-served`), with the command that withdraws it there. It
+  says when the entry it wrote will stop the next `ksor build`.
+- A page that moved twice is withdrawn at the address in between as well, also
+  when `ksor.moved_from` names only the first.
+- `ksor rollback` also refuses a text that was withdrawn, replaced, and its
+  withdrawal then lifted. It cannot tell that from a mistaken withdrawal, so it
+  stops there too and prints the way on.
+- `ksor build` says, on every build, when a withdrawn text is published at
+  another address. A notice, not a refusal, and it needs git history.
+- Not caught: a page moved without `ksor.moved_from`, given fewer readers
+  **and** edited, in a rollback.
+
+### The files a new project is given (after 0.0.75)
+
+From a test with new owners, 2026-12-23. The Vercel build command works past
+ten commits, and a short clone's own commits are compared with the takedown
+ledger; `verify.mjs` compares whole numbers, dates with their English month,
+codes and names; `KSOR_BASE_PATH` takes `repo`, `/repo` or `/repo/`, `preview`
+serves under it, and the export carries `.nojekyll`; `pnpm dev` names a
+document it left out and why, once per change; pages print a person's name
+alone, on the front page too, and say `not independently reviewed` beside
+`unverified`; the container installs from the committed lock file and runs as
+an ordinary user (on a host that keeps port 80 from one, set `PORT=8080`); git
+ignores the Worker's local secrets. `add-sources` is 2.1.0 (approves with `ksor
+approve`, and has a step for an owner's correction), `intake-interview` 1.6.1,
+`format-checker` 3.0.1. The Vercel command was run on a clone like Vercel's,
+and the container in Docker. Not tried: Vercel itself, GitHub Pages,
+Kubernetes.
 
 ### A record of 800 documents (after 0.0.73)
 
@@ -547,7 +754,7 @@ table, two chunker tests (maths sections stay `prose` and byte-exact, so the
 door can return a worked solution), and a browser test on a built scaffold:
 both themes, KaTeX's font loaded, zero external requests, the twin byte-equal
 to the source, and a typo refused with its line. An existing project receives
-it through `ksor migrate --write-site`, which offers the new rule module, the
+it through `ksor migrate --write-site --write`, which merges in the new rule module, the
 config and layout changes, and the three dependencies.
 
 ### A browser-based client can call the door (after 0.0.63)

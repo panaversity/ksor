@@ -38,6 +38,22 @@ export function overlappingProbes(report: CalibrationReport): readonly ScoredQue
 }
 
 /**
+ * The outcome in one sentence, above the statistics it comes from, and who the
+ * measurement was made for: a floor is one number for every reader, so it is
+ * measured over everything any of them may open, whatever `KSOR_AUDIENCE` says.
+ */
+export function plainResult(report: CalibrationReport, viewer: readonly string[]): string {
+  const over = overlappingProbes(report).length;
+  return (
+    (report.separable
+      ? "result: a floor was found. The block to paste is at the end.\n"
+      : `result: NO usable floor. ${over} question${over === 1 ? "" : "s"} your record does not cover ` +
+        "scored as high as one it does.\n") +
+    `measured as a reader who may open everything (${viewer.join(", ")})\n`
+  );
+}
+
+/**
  * The guidance itself, or null when there is nothing to say.
  *
  * Deliberately names BOTH readings. The overlapping probe is sometimes a

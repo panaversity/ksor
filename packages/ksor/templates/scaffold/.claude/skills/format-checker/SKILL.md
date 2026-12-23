@@ -2,7 +2,7 @@
 name: format-checker
 description: The record's format rules as a runnable check — frontmatter, filenames, links, structure. Use before handing off any change to knowledge/, when a check fails and you need to fix it, or when unsure whether a document is well-formed. Run with `pnpm check` (or node .agents/skills/format-checker/check.mjs).
 metadata:
-  version: "3.0.0"
+  version: "3.0.1"
 ---
 
 # Format checker
@@ -20,7 +20,8 @@ not, which is how to relate to the program.
   slug (`problem: ksor-…`), why the rule exists, and the fix. If the fix does
   not resolve the problem, that is a bug worth reporting to ksor.
 - **If its refusals contradict `AGENTS.md`, the checker is older than the
-  record**: upgrade `@panaversity/ksor` and re-run `ksor migrate`. Never "fix"
+  record**: upgrade `@panaversity/ksor` and run
+  `pnpm exec ksor migrate`. Never "fix"
   the record by undoing what a migration wrote.
 - **When you edit any skill under `.agents/skills/`, re-copy it to
   `.claude/skills/`** — the checker holds the two trees byte-identical in both

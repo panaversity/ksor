@@ -244,7 +244,11 @@ function configFromEnv(env: Env): AuthConfig | null {
  * the only unauthenticated path; every other value, and the retired
  * KSOR_AUTH_DISABLED, is refused below.
  */
-export function buildAuth(env: Env = process.env, deps: VerifierDeps = {}): Auth {
+export function buildAuth(
+  env: Env = process.env,
+  /** `loopback`: only this machine can reach the server, so the local-only setting is worth naming. */
+  deps: VerifierDeps & { readonly loopback?: boolean } = {},
+): Auth {
   const warn = deps.warn ?? defaultWarn;
   const declared = (env.KSOR_AUTH ?? "").trim();
   const config = configFromEnv(env);
@@ -278,10 +282,17 @@ export function buildAuth(env: Env = process.env, deps: VerifierDeps = {}): Auth
     );
   }
   if (config === null) {
+    const signIn =
+      "to have readers sign in, set all three: KSOR_SSO_URL (your sign-in service), " +
+      "KSOR_MCP_RESOURCE_URL (this server's own address, ending in /mcp) and " +
+      "KSOR_JWT_ALLOWED_AUDIENCES (the same address)";
     throw new AuthConfigError(
-      "auth is not configured (KSOR_SSO_URL / KSOR_MCP_RESOURCE_URL unset) and KSOR_AUTH is " +
-        "unset — refusing to boot unauthenticated. Set both SSO env vars, or set " +
-        "KSOR_AUTH=disabled-local for a deliberate dev/unauthenticated run.",
+      "nobody has said who may read this record — refusing to boot unauthenticated\n" +
+        (deps.loopback === false
+          ? `  fix: ${signIn}\n` +
+            "  or, only if anyone who can reach this server may read the record: KSOR_AUTH=disabled-public"
+          : "  fix: for a server only this machine can reach, set KSOR_AUTH=disabled-local in .env\n" +
+            `  or, ${signIn}`),
     );
   }
   if (config.allowedAudiences.length === 0) {

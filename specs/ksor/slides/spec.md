@@ -120,6 +120,10 @@ Every slide is in the **server-rendered HTML**, hidden rather than absent, so a
 crawler, a reader with JavaScript off and an agent parsing the page all get the
 whole deck. Only navigation is client-side.
 
+Under the stage, a deck of up to twelve slides has a dot for each, to jump by;
+a longer one says its position instead, as `7 / 60`. Every control there is at
+least 24px to press, which is why sixty dots stopped being an option.
+
 The stage is dark in both themes. A slide is a projection and the page around
 it is a document; looking like the first thing while sitting inside the second
 is most of what makes a deck legible at a glance. On a dark ground the stage

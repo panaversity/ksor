@@ -106,6 +106,8 @@ export function defineWorker(options: WorkerOptions): WorkerHost {
       registration: options.registration,
       version: options.version ?? "0.0.0",
       dsn: database.connectionString,
+      // The platform files `console.error` as an error, and a healthy start is not one.
+      report: console.log,
     });
     try {
       return { composition, door: await createDoor(composition, { bind: PUBLIC_BIND }) };

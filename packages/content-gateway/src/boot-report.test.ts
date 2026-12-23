@@ -1,15 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+
 import {
   abstainPosture,
   authPosture,
   bootHeader,
   bootLine,
   generationPosture,
-  refreshCommand,
   SDK_RESPONSE_MODE_WARNING,
+  STARTER_RECORD,
   UNDESCRIBED_RECORD,
   snapshotPosture,
+  weakSnapshotKeys,
   withoutSdkResponseModeWarning,
 } from "./boot-report.js";
 
@@ -39,29 +42,6 @@ describe("generationPosture — what this door is serving, or that it is serving
   it("never claims a count it does not have", () => {
     const published = { generation: 3, nodes: 1, sourceCommit: "unspecified", publishedAt: AT };
     expect(generationPosture(published, "x")).toBe("3 · 1 node · source unspecified");
-  });
-});
-
-describe("refreshCommand — the publish step, spelled for the manager that ran serve", () => {
-  // `npm_config_user_agent` is set by whichever manager spawned this process,
-  // the same signal `ksor init` reads to emit the scaffold (#28). An adopter
-  // who typed `npm run serve` is told `npm run refresh`, not a pnpm spelling
-  // their scaffold does not carry.
-  it.each([
-    ["pnpm/11.22.0 npm/? node/v24.5.0 darwin arm64", "pnpm refresh"],
-    ["npm/11.4.2 node/v24.5.0 darwin arm64 workspaces/false", "npm run refresh"],
-    ["bun/1.3.6 npm/? node/v24.3.0 darwin arm64", "bun run refresh"],
-  ])("%s → %s", (agent, expected) => {
-    expect(refreshCommand(agent)).toBe(expected);
-  });
-
-  it("names the verb itself when no manager is in the loop", () => {
-    // `ksor serve` typed directly, or a container's entrypoint: the scaffold's
-    // script name would be a guess, and the verb is what every runbook here
-    // calls the step.
-    expect(refreshCommand(undefined)).toBe("ksor ingest --flip");
-    expect(refreshCommand("yarn/4.0.0 npm/? node/v24")).toBe("ksor ingest --flip");
-    expect(refreshCommand("")).toBe("ksor ingest --flip");
   });
 });
 
@@ -111,8 +91,23 @@ describe("the boot report reads as one aligned block", () => {
 });
 
 describe("authPosture", () => {
+  const LOCAL = { mode: "disabled", publicAllowed: false } as const;
+  const ANYONE = { mode: "disabled", publicAllowed: true } as const;
+  const LOOPBACK = { host: "127.0.0.1", loopback: true };
+  const OPEN = { host: "0.0.0.0", loopback: false };
+
+  it("does not promise a refusal the setting has switched off", () => {
+    // `disabled-public` on this machine's own address: the same file started in
+    // a container DOES serve the record to anyone, so "will refuse to boot" was
+    // the wrong thing to read just before deploying it.
+    const out = authPosture(ANYONE, LOOPBACK, ["public"]);
+    expect(out).toContain("127.0.0.1 only");
+    expect(out).not.toContain("refuse to boot");
+    expect(out).toContain("KSOR_AUTH=disabled-public");
+  });
+
   it("shouts DISABLED and names the bind it is survivable on", () => {
-    const out = authPosture("disabled", "127.0.0.1", false, ["public"]);
+    const out = authPosture(LOCAL, LOOPBACK, ["public"]);
     expect(out).toContain("DISABLED");
     expect(out).toContain("127.0.0.1");
     // The mitigation must travel with the scary word, or an operator reading
@@ -121,14 +116,14 @@ describe("authPosture", () => {
   });
 
   it("says what verification actually happens in public mode", () => {
-    expect(authPosture("public", "0.0.0.0", false, ["public"])).toContain("verified");
+    expect(authPosture({ mode: "public" }, OPEN, ["public"])).toContain("verified");
   });
   it("names the RESTRICTED tiers an unauthenticated public bind is handing out", () => {
     // Two green-looking lines, and never their product: `KSOR_AUTH=
     // disabled-public` printed the same sentence whatever KSOR_AUDIENCE said,
     // so a door serving the internal half to anonymous callers read exactly
     // like one serving only the public half (review finding 61).
-    const out = authPosture("disabled", "0.0.0.0", true, ["public", "internal"]);
+    const out = authPosture(ANYONE, OPEN, ["public", "internal"]);
     expect(out).toContain("UNAUTHENTICATED");
     expect(out, "the tier by name, not a count").toContain("internal");
     expect(out).toContain("RESTRICTED");
@@ -139,7 +134,7 @@ describe("authPosture", () => {
     // The overstatement in the other direction: the line said "the whole
     // record" whatever the viewer was, so the word meant nothing by the time
     // it was true.
-    const out = authPosture("disabled", "0.0.0.0", true, ["public"]);
+    const out = authPosture(ANYONE, OPEN, ["public"]);
     expect(out).toContain("UNAUTHENTICATED");
     expect(out).not.toContain("RESTRICTED");
   });
@@ -149,7 +144,7 @@ describe("authPosture", () => {
     // meant for a loopback dev run: "DISABLED — 0.0.0.0 only, and a public bind
     // will refuse to boot", which is false on both counts once
     // KSOR_AUTH=disabled-public permits exactly that bind.
-    const out = authPosture("disabled", "0.0.0.0", true, ["public"]);
+    const out = authPosture(ANYONE, OPEN, ["public"]);
     expect(out, "must not claim a public bind would refuse").not.toContain("refuse to boot");
     expect(out).toContain("UNAUTHENTICATED");
     expect(out).toContain("KSOR_AUTH=disabled-public");
@@ -192,6 +187,18 @@ describe("abstainPosture — the line that decides whether answers can be truste
 });
 
 describe("withoutSdkResponseModeWarning — narrow, and only for the call", () => {
+  it("is the sentence the installed SDK prints", () => {
+    // A copy of somebody else's sentence, so it is compared with the original:
+    // an SDK upgrade reworded it and the line came back at every start.
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      createMcpHandler(() => new McpServer({ name: "x", version: "0" }), { responseMode: "json" });
+      expect(spy.mock.calls).toEqual([[SDK_RESPONSE_MODE_WARNING]]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("swallows exactly the SDK's responseMode note", () => {
     const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
@@ -238,6 +245,26 @@ describe("UNDESCRIBED_RECORD", () => {
     expect(UNDESCRIBED_RECORD).toContain("scope is unstated");
     expect(UNDESCRIBED_RECORD).toContain("intake interview");
     expect(UNDESCRIBED_RECORD).not.toMatch(/error|must|failed/i);
+  });
+});
+
+describe("STARTER_RECORD", () => {
+  it("says what assistants are told, and what to do", () => {
+    expect(STARTER_RECORD).toMatch(/starter text/);
+    expect(STARTER_RECORD).toContain("intake interview");
+  });
+});
+
+describe("weakSnapshotKeys", () => {
+  it("names a short secret by its id, never by its value", () => {
+    const out = weakSnapshotKeys(new Map([["k1", Buffer.from("abc")]]));
+    expect(out).toContain("k1");
+    expect(out).toContain("32");
+    expect(out).not.toContain("abc");
+  });
+
+  it("says nothing about a long one", () => {
+    expect(weakSnapshotKeys(new Map([["k1", Buffer.alloc(32)]]))).toBeNull();
   });
 });
 

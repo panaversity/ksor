@@ -128,6 +128,11 @@ const refusalsOf = (root: string): readonly string[] =>
 
 const ACTOR = "human:kim";
 
+/** An instance already in the current format, so nothing about the record itself moves. */
+const INSTANCE_2 =
+  "---\nformat: 2\nname: acme\ntitle: Acme\ndescription: The acme record.\n---\n\nAnswer from the record.\n";
+const POLICY = `version: "0.1"\napproval_authorities:\n  - actors: [${ACTOR}]\ntakedown_authorities:\n  actors: [${ACTOR}]\n`;
+
 beforeAll(() => {
   expect(existsSync(distCli), `${distCli} is missing — run pnpm build first`).toBe(true);
 });
@@ -516,6 +521,31 @@ describe("ksor migrate — what it refuses to invent", () => {
     expect(refused.stderr).not.toContain("takedowns.yaml —");
   });
 
+  // `ksor build` refused the ignored file and named `ksor migrate` as the way to
+  // fix it, which answered "nothing to migrate" (an owner on 0.0.41, 2026-12-23).
+  it.each([
+    ["as 0.0.41 wrote it", "\n"],
+    ["on a Windows checkout", "\r\n"],
+  ])("un-ignores the people file in a .gitignore that has the others, %s", (_what, eol) => {
+    const before = ["out/", ".ksor/*", "!.ksor/governance.yaml", "!.ksor/takedowns.yaml", "dist/"];
+    const root = repo([
+      ["instance.md", INSTANCE_2],
+      [".ksor/governance.yaml", POLICY],
+      [".gitignore", `${before.join(eol)}${eol}`],
+      [".ksor/people.yaml", 'version: "0.1"\npeople: {}\n'],
+    ]);
+    const r = run(root, "migrate", "--write");
+    expect(r.status, r.stderr).toBe(0);
+    expect(read(root, ".gitignore")).toBe(
+      `${[...before.slice(0, 4), "!.ksor/people.yaml", "dist/"].join(eol)}${eol}`,
+    );
+    const ignored = spawnSync("git", ["check-ignore", "--no-index", "--", ".ksor/people.yaml"], {
+      cwd: root,
+    });
+    expect(ignored.status).toBe(1);
+    expect(run(root, "migrate").stdout).toContain("nothing to migrate");
+  });
+
   /**
    * The published runbook is `ksor migrate --write --actor human:<you>` then
    * `ksor build`, and on the commonest pre-profile shape — a withdrawn
@@ -578,6 +608,19 @@ describe("ksor migrate — what it refuses to invent", () => {
     expect(r.stdout).toContain("human:<you>");
     expect(r.stdout).toContain("--actor human:<id>");
     expect(tree(root)).toEqual(before);
+  });
+
+  it("does not ask for --actor when nothing in the diff names one", () => {
+    const root = repo([
+      ["instance.md", INSTANCE_2],
+      [".ksor/governance.yaml", POLICY],
+      [".gitignore", ".ksor/\n"],
+    ]);
+    const r = run(root, "migrate");
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("+++ b/.gitignore");
+    expect(r.stdout).toContain("Re-run with --write to apply.");
+    expect(r.stdout).not.toContain("--actor");
   });
 
   /**
@@ -1213,6 +1256,28 @@ describe("ksor migrate — the adopter's own gate", () => {
     expect(check.status, check.stderr).toBe(0);
   });
 
+  // An npm project made a minute earlier was offered `pnpm check` in place of
+  // the `npm run check` its own scaffold had written.
+  it.each(["pnpm/11.0.0", "npm/11.0.0"])("has nothing to offer a new project (%s)", (agent) => {
+    const parent = mkdtempSync(path.join(tmpdir(), "ksor-migrate-new-"));
+    roots.push(parent);
+    const made = spawnSync(process.execPath, [distCli, "init", "acme"], {
+      cwd: parent,
+      encoding: "utf8",
+      env: { ...process.env, npm_config_user_agent: agent },
+    });
+    expect(made.status, made.stderr).toBe(0);
+    const r = spawnSync(process.execPath, [distCli, "migrate", "--actor", ACTOR], {
+      cwd: path.join(parent, "acme"),
+      encoding: "utf8",
+      // The scaffold names this variable, and the database behind it is not this project's.
+      env: { ...process.env, KSOR_DB_URL: undefined },
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).not.toMatch(/^(---|\+\+\+) /m);
+    expect(r.stdout).toContain("nothing to migrate");
+  });
+
   it("drops the export-denylist script and the build step that called it", () => {
     const root = repo(files);
     const r = run(root, "migrate", "--write", "--actor", ACTOR);
@@ -1243,6 +1308,24 @@ describe("ksor migrate — the adopter's own gate", () => {
     // Matched by the script it CALLS, so the ingest script itself — which
     // runs `ksor ingest` directly — keeps its shape and only loses the flag.
     expect(manifest.scripts["ingest"]).toBe("ksor ingest --instance instance.md --flip");
+  });
+
+  /**
+   * The last line said only `ksor build`. An owner followed it, and the website
+   * stopped at a package nobody had installed (2026-12-23).
+   */
+  it("ends by naming the next steps, in the project's own package manager", () => {
+    const pnpm = run(repo(files), "migrate", "--write", "--actor", ACTOR);
+    expect(pnpm.status, pnpm.stderr).toBe(0);
+    expect(pnpm.stdout).toContain(
+      "file(s) written. Next:\n  1. pnpm build\n  2. pnpm check\n  3. commit the result\n",
+    );
+    const asNpm = repo([...files, ["package-lock.json", "{}\n"]]);
+    const npm = run(asNpm, "migrate", "--write", "--actor", ACTOR);
+    expect(npm.stdout).toContain("Next:\n  1. npm run build\n  2. npm run check\n");
+    // A record with no scripts of its own.
+    const bare = run(repo(files.slice(0, 2)), "migrate", "--write", "--actor", ACTOR);
+    expect(bare.stdout).toContain("Next:\n  1. ksor build\n  2. commit the result\n");
   });
 
   /**

@@ -24,6 +24,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { contentPool } from "../db.js";
 import { grantIngest } from "../grant.js";
 import { buildGeneration } from "../ingest/build.js";
+import { ProviderKeyRejectedError } from "../lib/embedding.js";
 import { buildShippedProvider } from "../lib/providers/registry.js";
 import { applySchema } from "../schema.js";
 import { runCalibration } from "./run.js";
@@ -130,6 +131,22 @@ describe.runIf(adminDsn !== "")("runCalibration against a real store (db)", () =
     await expect(runCalibration(pool, { ...base, generation: 99 })).rejects.toThrow(
       /no embedded chunks in generation 99/,
     );
+  });
+
+  it("names a refused key when it writes its own questions, as when it scores yours", async () => {
+    const refused = new Error("API key not valid");
+    const run = runCalibration(pool, {
+      ...base,
+      queries: null,
+      textGenerator: {
+        providerId: "gemini",
+        generate: () => Promise.reject(refused),
+        isRetryable: () => false,
+        isKeyRejected: (exc) => exc === refused,
+        reset: () => undefined,
+      },
+    });
+    await expect(run).rejects.toBeInstanceOf(ProviderKeyRejectedError);
   });
 
   it("refuses the synthesized door with no text generator, and names the zero-LLM way out", async () => {

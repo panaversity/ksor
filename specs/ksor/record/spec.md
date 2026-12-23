@@ -60,6 +60,7 @@ type: Policy # required; reserved or custom (§2.1)
 title: Purchase approval # required, one line
 description: Who may approve … # required, one sentence, one line
 status: draft # required: draft | stable | deprecated
+language: ur # KSoR extension, optional (§2.8)
 order: 2 # KSoR extension, optional
 generated: { by: "claude-code/1.0", at: 2026-08-20T09:00:00Z } # required when stable
 sources: # required on reserved types
@@ -73,6 +74,7 @@ ksor:
   approval: { by: "human:cfo", at: 2026-08-22T10:00:00Z } # required when stable
   effective_from: 2026-09-01T00:00:00Z
   superseded_by: policies/purchase-approval-v2 # KSoR extension; with deprecated
+  moved_from: [finance/approvals] # addresses it had before (specs/ksor/moved-pages)
   deprecated: { by: "human:cfo", at: … } # required when deprecated
 ---
 
@@ -114,8 +116,9 @@ edit (a `verified` entry, a re-approval) is not a change to the text the stamp
 dates. Every committed version is read, not HEAD's alone: an edit committed
 without a bump matches HEAD and it is the version behind it that tells — and
 a body committed under a stamp and then reverted still refuses, because that
-stamp now names two texts; the printed remedy (move the stamp, re-approve)
-clears it, and rewriting history is never asked for. A path
+stamp now names two texts; the printed remedy (`ksor approve`, which dates
+the text now and approves it again) clears it, and rewriting history is never
+asked for. A path
 with no committed stable version passes — stable for the first time, or
 renamed, since path is identity. The check is run beside the checker by the
 two publishing verbs — `ksor build` and `ksor ingest` — and never by the
@@ -185,7 +188,12 @@ twins and `llms-full.txt` carry `review_outdated: true` (a derived key, like
 `trust_tier`), and the door's `verified` is the act of the kind that set the
 tier, for an agent to compare with `generated.at`. `min_trust_tier` still
 admits it: a floor on the tier is not a floor on its age. Held to
-`REVIEW_AGE_CASES`. **`verified` is a claim gated by pull-request review, NOT by
+`REVIEW_AGE_CASES`. The same three commands say which actors approved, or were
+the only reviewer of, `stable` text that `generated.by` says they wrote: one line
+per actor, with the counts. It is a notice and never a refusal. The policy decides
+who may approve, and a one-person record is a record too; an owner who wants no
+AI to approve lists only people in `approval_authorities`. It compares the names
+the record gives, which are not proof (decision 21). **`verified` is a claim gated by pull-request review, NOT by
 the policy** — the Governance Policy has no verification family, so
 `verified[].by` is checked for its actor FORM and for nothing else, and any
 well-formed `human:` actor promotes the tier. This is asymmetric with
@@ -205,6 +213,17 @@ parent's audience) may reach a target whose audience list contains `public`
 or contains every identifier in the source's — then every reader of the
 source can read the target. `[internal]` → `[public]` passes; `[public]` →
 `[internal]` refuses (`ksor-link-widens`, `ksor-supersession-strands`).
+
+**Links to a heading.** The `#…` of a link must name a heading of the page it
+opens: this one, or another concept its readers may open. The headings are the
+ones the site gives an address, in the document's text and its summary's, read as
+they are published (§4: without editors' notes). `#`, `#top`, `#summary` where
+the page has one, a footnote's own address, and a link to a folder, a picture or
+an embedded page are left alone. A link that works is never refused: the page's
+own parser has the last word, and a heading with a letter the site's version of
+the rule may not know makes its page accept every link. The addresses are the
+emitted site's: a project that changed how its site makes them is still judged by
+these.
 
 **2.5 Lifecycle, by surface.** Human surfaces are the page, the sidebar and
 on-site search; machine surfaces are `llms.txt`, `llms-full.txt`, `/md/`,
@@ -245,9 +264,10 @@ it to clear the refusal publishes exactly what the key was withholding
    reads `ksor.superseded_by`, so a top-level one announces a successor no
    surface shows.
 2. A top-level key **one edit** from a profile key (`type`, `title`,
-   `description`, `status`, `order`, `generated`, `sources`, `verified`,
-   `stale_after`, `ksor`) is `ksor-key-near-miss`, naming the key it is one
-   edit from. Preserving is right for a key nobody knows and wrong for a key
+   `description`, `status`, `language`, `order`, `generated`, `sources`,
+   `verified`, `stale_after`, `ksor`) is `ksor-key-near-miss`, naming the key it
+   is one edit from. One exception: `languages` holding a LIST is a record's own
+   key and is preserved. Preserving is right for a key nobody knows and wrong for a key
    that is the profile's own with a letter missing: a mistyped `stale_after`
    serves an expired document forever, and nothing goes red.
 3. The keys the BUILD derives — `trust_tier`, `build_id`, `source_commit`,
@@ -269,7 +289,8 @@ it to clear the refusal publishes exactly what the key was withholding
    (reproduced 2026-08-25). `owner` and `superseded_by` are exception 1's,
    which already names the migration that moves them.
 5. The **`ksor:` block's own key set is CLOSED** — `audience`, `owner`,
-   `approval`, `effective_from`, `superseded_by`, `deprecated` — and anything
+   `approval`, `effective_from`, `superseded_by`, `deprecated`, `moved_from` —
+   and anything
    else there is `ksor-ksor-key-unknown`, except a TOP-LEVEL profile key
    written inside it, which is exception 4 mirrored and is `ksor-key-misplaced`.
    That namespace is ksor's, not OKF's,
@@ -284,6 +305,25 @@ it to clear the refusal publishes exactly what the key was withholding
    An unrecognised key under `ksor:` is now moved to the concept's top level,
    where §11 preserves it, rather than deleted.
 
+**2.8 Language.** `language` says what language a document is written in, as a
+short code: `ur`, `zh-Hant`, `pa-Arab-PK` — a language, then optionally a script
+and a region. `language` in `instance.md` is the default for every document, and
+a document's own key wins. With neither, a page is exactly what it was before
+the key existed. Anything else — `Urdu`, `en_US`, `urd` where `ur` exists — is
+`ksor-language-unknown`, naming the right form where it can tell. The two-letter
+codes and the right-to-left languages and scripts are fixed tables in
+`record/language.ts`, not the runtime's own language data, so one record is
+judged the same on every machine. A three-letter code with no two-letter form,
+and a script, are not looked up: one the tables do not know is accepted, and
+reads from left to right.
+
+It is a LABEL. The page puts `lang` and `dir` on the author's text: the title,
+the description, the document, its summary and its footnotes, and the text inside
+the quiz, the flashcards and the slides. The site's own words stay English and
+left to right, and so do code, formulas and diagrams. Nothing is translated, no
+document is linked to its translation, and search is unchanged. An agent reads a
+document's own key in its frontmatter; the instance's default is not added to it.
+
 ## 3 · The instance document
 
 `instance.md`, `format: 2`, a profile-shaped document outside the bundle —
@@ -291,7 +331,8 @@ not an OKF concept (KSP §2.2 is corrected). Keys: `name` (the machine
 identity citations and `llms.txt` use — the one sanctioned identity key, an
 explicit exception to product principle 3), `title` (the display title and
 the root index's heading; the old body H1), `description` (one sentence;
-seeds `llms.txt` and `server.json`), `toolchain: { requires, scaffolded }`
+seeds `llms.txt` and `server.json`), `language` (optional, §2.8),
+`toolchain: { requires, scaffolded }`
 (the upgrade stamp, moved from `ksor:`), and the deployment keys as today:
 `database`, `embedding`, `retrieval`, `budgets`, `site`, `mcp_url`,
 `version`. No `type`, `status` or `ksor.audience` — identity is not
@@ -389,9 +430,9 @@ snapshot token bind to a row, and the served container never needs the file.
 (`<at>-<6 random>`, unique or `ksor-ledger-invalid`). Entry kinds:
 
 - a **denial** `{ id, stable_id, scope: node | subtree, expected: present |
-removed, by, at, reason }` — `expected` is `present` when the verb saw what
-  the entry names and `removed` when it did not (a denial may precede the
-  document it names, decision 14). What it names depends on the scope: a
+removed, by, at, reason }` — `expected` is `present` when what the entry
+  names is in the tree, and `removed` only when the operator said it is not
+  (`--already-removed`). What it names depends on the scope: a
   `node` entry names a document, a `subtree` entry names the directory behind
   its `#section` anchor, and `expected` is judged against that target at both
   scopes;
@@ -423,7 +464,7 @@ TEXT, so an entry retargeted under an accepted id is judged again.
 
 ```
 ksor takedown --actor <actor> [--instance <path>] [--scope node|subtree]
-              --reason <text> [--file-only] <stable_id>
+              --reason <text> [--file-only] [--already-removed] <stable_id>
 ksor takedown --actor <actor> --revoke <id> | --removed <id> [--reason <text>]
 ksor takedown [--instance <path>] (--apply | --list | --ledger)
 ```
@@ -436,7 +477,8 @@ the entry, then the row, and a row failure exits `3` naming the entry already
 written and `--apply` (idempotent: apply every unapplied entry under its
 recorded actor, no `--actor` needed — ingest's step, on demand) as the fix;
 `database:` and no DSN → refused (`ksor-takedown-dsn-missing`) unless
-`--file-only`. `--reason` is REQUIRED on a denial: `takedown_denylist.reason`
+`--file-only`; a DSN that cannot be one → refused before the entry is written
+(`ksor-dsn-invalid`, exit `3`). `--reason` is REQUIRED on a denial: `takedown_denylist.reason`
 is `NOT NULL`, and the entry is the only place the withdrawal is ever
 explained. `--scope subtree` appends the `#section` anchor when the operator
 named the bare directory, and refuses one at the default scope. It refuses the
@@ -453,7 +495,22 @@ directory — is normalized away on both sides of the anchor before any of this
 is read, rather than recorded: `knowledge/policies/x/` matched no concept while
 recording `expected: removed`, which AGREES with "no such concept" and so left
 the checker green over a hold that denied nothing, and
-`knowledge/policies/#section` recorded the directory `policies//`.
+`knowledge/policies/#section` recorded the directory `policies//`. A leading
+`./` or `/` and one trailing `.md` come off the same way, because a person names the file they see.
+
+**A denial that names nothing is refused and nothing is written**
+(`ksor-takedown-unmatched`, exit `1`), at both scopes: the refusal names the
+closest ids, or says that the id is a folder, or a document. It is judged
+against the same tree the §6 checker reads (`treeShapeOf`), so a file attached
+to a document, or a generated index, is no document here either. `removed` used
+to be INFERRED from the absence, which let one typing slip report a withdrawal
+that no surface carried out and that every later check agreed with. The honest
+case, a file deleted earlier that must stay withdrawn (or a path that must not
+appear), is said with `--already-removed`; said of something that is still
+there it is refused too (`ksor-takedown-not-removed`), because the next build
+would refuse the entry. The report then lists the ids like the one named that
+the record still holds, because a slip here withdraws nothing.
+
 `--instance` is resolved by the ONE rule every verb shares
 (an `instance.md`, or a directory at or below the record root); taking the
 argument verbatim made `--instance .` read the record's PARENT as the root and
@@ -494,25 +551,30 @@ checker set the way the ingest slugs are: `ksor-takedown-unattributed` (no
 `--actor`), `ksor-takedown-unauthorised`, `ksor-actor-form`,
 `ksor-takedown-unspecified` (no act named), `ksor-takedown-ambiguous` (two),
 `ksor-takedown-scope`, `ksor-takedown-unreasoned`, `ksor-takedown-stable-id`,
-`ksor-takedown-record-root`,
-`ksor-takedown-unknown-entry` (`--revoke`/`--removed` naming no denial),
+`ksor-takedown-record-root`, `ksor-takedown-moved` (a page has left the
+address, [moved pages](../moved-pages/spec.md) §5), `ksor-takedown-unmatched`,
+`ksor-takedown-not-removed`, `ksor-takedown-unknown-entry` (`--revoke`/`--removed` naming no denial),
 `ksor-takedown-dsn-missing`, `ksor-ledger-locked` (exit `3`: another
 `ksor takedown` holds the file).
 
 **How a row lifts.** `takedown_denylist` gains `ledger_id`, `actor`,
 `applied_at`, and nullable `revoked_ledger_id` / `revoked_at`; the `DENIED`
 seam (`lib/takedown.ts`) denies only rows with `revoked_at IS NULL`. A
-denial inserts a row, or — for a stable_id denied, revoked and denied again
+denial inserts a row — and one, under the same entry, for each address the
+document had before ([moved pages](../moved-pages/spec.md) §5) — or, for a stable_id denied, revoked and denied again
 — updates the row's `ledger_id` and clears the revocation (the key stays
 `stable_id`; the ledger holds the history). A revocation sets
 `revoked_ledger_id`/`revoked_at` on the row its `revokes` names. Ingest
 applies unapplied entries in ledger order, stores the ledger's id set on the
 run, never deletes a row, refuses a file whose id set is not a superset of
 the last run's (`ksor-ledger-shrank`), and reports — at every ingest and
-every boot, naming the id and the two fixes (merge the entry, or revoke it)
-— a row whose ledger id the ingested ledger does not contain
-(`ksor-takedown-unmerged`: the verb wrote the row, the pull request was
-never merged). The boot gate refuses a row with no ledger id
+every boot, naming the id and the way out (merge the entry; or, when it is
+lost, withdraw the document again and revoke that) — a row whose ledger id the
+ingested ledger does not contain (`ksor-takedown-unmerged`: the verb wrote the
+row, the pull request was never merged). **A lift is for its own entry.** A row
+in force under an entry this ledger does not revoke stays: the ledger of a
+checkout without the newer entry may end in an older lift, and applying that
+must not serve the document again. The boot gate refuses a row with no ledger id
 (`ksor-takedown-unledgered`). The site reads the ledger and applies the same
 order. Direction is file → database; the door refuses at once, the site at
 its next build from the merged ledger. Change-control verification of ledger
@@ -531,12 +593,14 @@ for shrink, with no digest. Two baselines and not one, because the LOCK
 travels in the same pull request as the ledger and is hand-editable: emptying
 both together printed "ok" from a checker that read only the lock. A lock that
 does not parse is `ksor-lock-invalid` rather than an empty baseline, which was
-the other way to hold nothing. When history is unavailable (a shallow clone)
-`ksor build` refuses unless `--allow-unverifiable-ledger` is explicit; the
-emitted checker takes no arguments, so it prints `ksor-ledger-unverifiable`
-beside its verdict and falls back to the lock alone — a checker that refused
-every shallow checkout would be turned off, and silence would be worse than
-either. The scaffold's `validate.yml` fetches full depth.
+the other way to hold nothing. When history is unavailable or incomplete (a
+shallow clone) `ksor build` refuses unless `--allow-unverifiable-ledger` is
+explicit; the emitted checker takes no arguments, so it prints
+`ksor-ledger-unverifiable` beside its verdict — a checker that refused every
+shallow checkout would be turned off, and silence would be worse than either.
+The commits a shallow clone does hold are still a baseline everywhere, so an
+entry deleted among them refuses (2026-12-23). The scaffold's `validate.yml`
+fetches full depth.
 
 **Dangling.** `ksor-takedown-dangling` applies to in-force (unrevoked)
 entries, and `expected` decides both directions at **both scopes** — a `node`
@@ -546,17 +610,18 @@ in the tree is `ksor-takedown-dangling`, so a rename goes red instead of
 republishing; a `removed` entry whose target **reappears** is
 `ksor-takedown-readded`, so a hold cannot quietly stop covering a path that
 came back. One rule, both scopes: the subtree branch used to refuse on absence
-alone and never read `expected`, which made `ksor takedown --scope subtree` on
-a directory that does not exist yet — sanctioned by decision 14, a denial may
-precede what it names — record `expected: removed` and exit 0, and the NEXT
-`ksor build` exit 1 on it, with no honest exit at all (the ledger is
+alone and never read `expected`, which made a `ksor takedown --scope subtree`
+of a directory that was not there record `expected: removed` and exit 0, and
+the NEXT `ksor build` exit 1 on it, with no honest exit at all (the ledger is
 append-only, `--revoke` records a lift that never happened, and git cannot
 commit an empty directory back). The serving half had read `expected`
 scope-blind throughout (`governance-gate.ts` excludes `expected = 'removed'`
 from its orphan check), so the two surfaces disagreed about which records are
 publishable — decision 19's forbidden state, inverted. The dangling refusal
 names `--removed` as the exit at both scopes; only the `readded` one names
-`--revoke`, because only there was the hold actually lifted.
+`--revoke`, because only there was the hold actually lifted. It names a new
+denial of the path before that, for a text that must stay withdrawn where it is:
+the revocation alone would serve it.
 
 It also refuses a `subtree` entry naming the record ROOT, `knowledge/#section`:
 only the site can carry that out — `denies()` reads the empty prefix as
@@ -600,7 +665,7 @@ fix: `ksor-frontmatter-invalid` (§2.6 — no closing fence, unparsable YAML,
 duplicate key, non-plain tag, second document, non-mapping),
 `ksor-missing-key` (`type`/`title`/`description`/`status`),
 `ksor-status-unknown`, `ksor-one-line-form` (a line break in `title` or
-`description`, §2.2), `ksor-audience-missing`, `ksor-audience-unregistered`,
+`description`, §2.2), `ksor-language-unknown` (§2.8), `ksor-audience-missing`, `ksor-audience-unregistered`,
 `ksor-stable-ungenerated`, `ksor-stable-unapproved`,
 `ksor-approver-unauthorised`, `ksor-generated-after-approval`,
 `ksor-generated-stale` (§2.2 — the one rule that reads git history, run
@@ -630,6 +695,8 @@ all), `ksor-supersession-strands`
 not exist, is not `stable`, or fails the widening rule — and the pointer on a
 concept that is not `deprecated` at all, which the old checker refused and
 which announces a replacement no surface shows),
+`ksor-moved-from-form`, `ksor-moved-from-live`, `ksor-moved-from-duplicate`,
+`ksor-moved-from-denied` ([moved pages](../moved-pages/spec.md) §1),
 `ksor-takedown-unauthorised`, `ksor-takedown-dangling`,
 `ksor-takedown-readded`, `ksor-ledger-shrank`, `ksor-ledger-amended` (an
 entry whose TEXT moved under an id a baseline recorded — comparing id sets
@@ -668,8 +735,9 @@ stands for markup or another file — a plain entity declaration is admitted,
 because old Illustrator exports carry them), `ksor-attachment-near-miss` (`.yml`,
 `.json`, `.markdown` one character off a companion), `ksor-link-dead` (a
 record-internal link that resolves to no concept, companion, asset,
-directory, index or the root), `ksor-link-escapes` (a `..` that climbs out of
-`knowledge/`). Unknown frontmatter keys at a concept's own top level are NOT
+directory, index or the root), `ksor-link-heading-missing` (a link whose `#…`
+names no heading of the page it opens, below), `ksor-link-escapes` (a `..` that
+climbs out of `knowledge/`). Unknown frontmatter keys at a concept's own top level are NOT
 refused (§2.7) — the one deliberate loosening against the old checker's closed
 key set; the `ksor:` block and the policy stay closed. The project
 around the record is checked by `pnpm check` alone, not by `ksor build` or

@@ -54,7 +54,7 @@ export function checkHygiene(tree: HygieneTree): Refusal[] {
       slug: "ksor-record-empty",
       path: KNOWLEDGE,
       why: "the record has no concept — a KSoR is never empty; the site has nothing to render and the record stands behind nothing",
-      fix: "restore a document from git history, or add one: knowledge/<name>.md with the profile's frontmatter (record spec §2)",
+      fix: "restore a document from git history, or add one: knowledge/<name>.md with `type`, `title`, `description`, `status` and `ksor.audience`",
     });
   }
   for (const path of tree.symlinks) {
@@ -188,7 +188,7 @@ export function checkHygiene(tree: HygieneTree): Refusal[] {
 }
 
 /** Why a base name is not a portable identity, or null when it is. */
-function nameProblem(base: string): string | null {
+export function nameProblem(base: string): string | null {
   if (/\s/.test(base))
     return `"${base}" contains whitespace — spaces have to be escaped in every link`;
   if (/[<>:"|?*]/.test(base) || /[. ]$/.test(base) || WINDOWS_RESERVED.test(base)) {

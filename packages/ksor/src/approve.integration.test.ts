@@ -106,6 +106,46 @@ describe("ksor approve", () => {
     expect(ksor(root, "build").status).toBe(0);
   });
 
+  // Agents obey a printed fix. One that names the keys gets them typed in by
+  // hand, past the question Claude Code asks before the command (found live).
+  const approved = (by: string, at: string): string =>
+    DRAFT.replace("status: draft", "status: stable").replace(
+      "[public]\n",
+      `[public]\n  approval: { by: "${by}", at: ${at} }\n`,
+    );
+  it.each([
+    ["ksor-stable-unapproved", DRAFT.replace("status: draft", "status: stable")],
+    ["ksor-generated-after-approval", approved("human:kim", "2026-07-01T00:00:00Z")],
+    ["ksor-approver-unauthorised", approved("human:eve", "2026-08-02T00:00:00Z")],
+    ["ksor-generated-stale", approved("human:kim", "2026-08-02T00:00:00Z")],
+  ])("%s is answered by the command it names", (slug, text) => {
+    const root = repo({ "refunds.md": text });
+    if (slug === "ksor-generated-stale") {
+      writeFileSync(path.join(root, DOC), read(root).replace("thirty", "sixty"));
+    }
+    const refused = JSON.parse(ksor(root, "build", "--json").stdout);
+    expect(refused.refusals.map((r: { slug: string }) => r.slug)).toEqual([slug]);
+    expect(refused.refusals[0].fix).toContain(`\`ksor approve ${DOC} --by human:<you>\``);
+
+    const r = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(r.status, r.stderr).toBe(0);
+    expect(ksor(root, "build").status).toBe(0);
+  });
+
+  it("clears a stale stamp that was committed, and one that was committed and undone", () => {
+    const text = approved("human:kim", "2026-08-02T00:00:00Z");
+    for (const now of [text.replace("thirty", "sixty"), text]) {
+      const root = repo({ "refunds.md": text });
+      writeFileSync(path.join(root, DOC), text.replace("thirty", "sixty"));
+      git(root, "commit", "-qam", "edit without a new approval");
+      writeFileSync(path.join(root, DOC), now);
+      expect(ksor(root, "build").stderr).toMatch(/^error: ksor-generated-stale/);
+
+      expect(ksor(root, "approve", DOC, "--by", "human:kim").status).toBe(0);
+      expect(ksor(root, "build").status).toBe(0);
+    }
+  });
+
   it("says when the approved text is newer than its review, and so does the build", () => {
     const reviewed = DRAFT.replace(
       "status: draft\n",
@@ -115,7 +155,7 @@ describe("ksor approve", () => {
     const first = ksor(root, "approve", DOC, "--by", "human:kim");
     expect(first.status, first.stderr).toBe(0);
     expect(first.stdout).not.toContain("latest review");
-    expect(JSON.parse(ksor(root, "build", "--json").stdout).notices.join()).not.toContain("review");
+    expect(ksor(root, "build", "--json").stdout).not.toContain("latest review");
     git(root, "commit", "-qam", "approved");
 
     writeFileSync(path.join(root, DOC), read(root).replace("thirty", "sixty"));
@@ -128,11 +168,49 @@ describe("ksor approve", () => {
     expect(ksor(root, "build").stdout).toContain("changed after their latest review");
   });
 
+  it("says when the approver wrote the text, and so does the build; neither refuses", () => {
+    const root = repo();
+    const other = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(other.stdout).not.toContain("who wrote them");
+
+    const own = ksor(root, "approve", DOC, "--by", "human:kim", "--generated-by", "human:kim");
+    expect(own.status, own.stderr).toBe(0);
+    expect(own.stdout).toContain("human:kim — approved 1\n");
+    const built = JSON.parse(ksor(root, "build", "--json").stdout);
+    expect(built).toMatchObject({ ok: true, admitted: 1 });
+    expect(built.notices.join("\n")).toContain("human:kim — approved 1");
+    expect(ksor(root, "build").stdout).toContain("human:kim — approved 1\n");
+  });
+
+  it("says whose name it kept when the text changed and nobody said who changed it", () => {
+    const root = repo();
+    const first = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(first.stdout, "an unchanged text").not.toContain("--generated-by");
+    git(root, "commit", "-qam", "approved");
+    writeFileSync(path.join(root, DOC), read(root).replace("thirty", "sixty"));
+    const kept = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(kept.status, kept.stderr).toBe(0);
+    expect(kept.stdout).toContain("still says human:ada wrote it");
+    expect(kept.stdout).toContain("--generated-by");
+    const named = ksor(root, "approve", DOC, "--by", "human:kim", "--generated-by", "scribe/1.2.0");
+    expect(named.stdout).not.toContain("still says");
+  });
+
   it("records who wrote the text when told", () => {
     const root = repo();
     const r = ksor(root, "approve", DOC, "--by", "human:kim", "--generated-by", "scribe/1.2.0");
     expect(r.status, r.stderr).toBe(0);
     expect(read(root)).toMatch(/generated: \{ by: "scribe\/1\.2\.0", at: 20/);
+  });
+
+  // The example used to name a person only, which nudged an agent to say that
+  // somebody had written what it wrote itself.
+  it("asks for it when the document does not say, and shows how a tool names itself", () => {
+    const root = repo({ "refunds.md": DRAFT.replace(/^generated: .*\n/m, "") });
+    const r = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(r.status).toBe(1);
+    expect(r.stderr.split("\n")[0]).toBe("error: ksor-stable-ungenerated");
+    expect(r.stderr).toMatch(/a tool and its version \(`my-agent\/1\.0`\), or the person/);
   });
 
   it.each([

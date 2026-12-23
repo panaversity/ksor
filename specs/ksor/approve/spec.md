@@ -26,6 +26,10 @@ version whose stamp is not older, or when `--generated-by` names who wrote it.
   change-control check pass on the result, so who may approve is the policy's
   rule and not a second copy of it. A defect in another document does not stop
   it; the build will name that.
+- **An approver may have written the text**, and the verb says so when the record
+  does (record spec §2.3). When the text changed and `--generated-by` was not
+  given, it keeps the author already named and says whose name that is. It does not
+  refuse: nobody but the caller knows who made the edit.
 - **All or none.** One refused document leaves every file as it was.
 - Only the approval's own bytes change. The edit is read back, and refused if
   the frontmatter does not then say exactly what was meant.
@@ -33,6 +37,9 @@ version whose stamp is not older, or when `--generated-by` names who wrote it.
   withdrawn document back in force. A generated index, a companion, or a file
   outside `knowledge/` is `ksor-approve-target`.
 - Where git history cannot be read it says so and leaves `generated.at` alone.
+- **A refusal about an approval names this command**, never the keys to change:
+  an assistant told which keys to change types the approval in itself, and Claude
+  Code's question before `ksor approve` (decision 47) is never asked.
 
 It is authorisation, not verification: `--by` is what the caller typed. The
 envelope still says `checked: policy`.

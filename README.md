@@ -115,6 +115,8 @@ Ask it to publish and you meet the point of all this:
 ```console
 $ pnpm exec ksor build
 ksor build: 6 document(s), 5 admitted to a machine surface
+  1 document(s) held back from the public version, or from part of it:
+    refund-policy.md — draft, until somebody approves it
 ```
 
 Six documents, five admitted. The one you just wrote is a `draft`, so it
@@ -944,7 +946,7 @@ And when that agent moves from answering to acting — posting the journal entry
 ## Quick Start
 
 > **Status:** `ksor init` works, `ksor build` checks the record and writes its
-> lock, `ksor migrate` rewrites a pre-profile record into the profile, and
+> lock, `ksor migrate` brings a project made by an older ksor up to this one, and
 > `ksor serve` runs the MCP server over a built record (with
 > `ingest`/`schema`/`calibrate`/`gc` — the climbed rung, needing Postgres and a
 > provider key). Only `dev` remains designed, not yet implemented — it prints
@@ -1923,7 +1925,8 @@ ksor in the loop (`packages/ksor/docs/building.md`).
 
 Write a named person's approval into a document: a draft becomes stable, with
 who approved it and when. It refuses anyone `.ksor/governance.yaml` does not
-name, and it never guesses the name.
+name, and it never guesses the name. In a new project, Claude Code asks you
+before it runs this.
 
 ```bash
 ksor approve knowledge/policies/refunds.md --by human:you

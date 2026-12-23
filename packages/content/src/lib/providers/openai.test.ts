@@ -20,7 +20,13 @@
 
 import { describe, expect, it } from "vitest";
 
-import { OpenAiEmbeddingProvider, isFatal, isRetryable, isRetryableQuery } from "./openai.js";
+import {
+  OpenAiEmbeddingProvider,
+  isFatal,
+  isKeyRejected,
+  isRetryable,
+  isRetryableQuery,
+} from "./openai.js";
 import {
   OpenAiHttpError,
   openAiRestEmbedClient,
@@ -247,5 +253,41 @@ describe("the third answer: a failure of the ACCOUNT, not of the passage", () =>
     const p = new OpenAiEmbeddingProvider(opts);
     expect(p.isFatal(new OpenAiHttpError(429, "no credits", PERMANENT_QUOTA))).toBe(true);
     expect(p.isFatal(new OpenAiHttpError(503, "unavailable"))).toBe(false);
+  });
+});
+
+describe("a key the vendor refuses", () => {
+  const ask = (apiKey: string): Promise<unknown> =>
+    openAiRestEmbedClient(apiKey, {
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message:
+                "Incorrect API key provided: sk-notar****************abcd. You can find your API key at https://platform.openai.com/account/api-keys.",
+              type: "invalid_request_error",
+              code: "invalid_api_key",
+            },
+          }),
+          { status: 401 },
+        ),
+    }).embed({ model: "text-embedding-3-small", input: ["a"], dimensions: 4, timeoutMs: 9000 });
+
+  it("is a rejected key, said without the piece of the key the vendor repeats", async () => {
+    const exc = await ask("sk-notarealkey1234567890abcd").catch((e: unknown) => e);
+    expect(isKeyRejected(exc), String(exc)).toBe(true);
+    expect(String(exc)).toContain("Incorrect API key provided. You can find your API key at");
+    expect(String(exc)).not.toMatch(/sk-notar|abcd/);
+  });
+
+  it("is not a rejected key when only the balance or the passage is wrong", () => {
+    expect(isKeyRejected(new OpenAiHttpError(429, "no credits", PERMANENT_QUOTA))).toBe(false);
+    expect(isKeyRejected(new OpenAiHttpError(400, "invalid input"))).toBe(false);
+  });
+
+  it("never prints a key that cannot be put in a request", async () => {
+    const exc = await ask("first-line\nsecond-line").catch((e: unknown) => e);
+    expect(isKeyRejected(exc), String(exc)).toBe(true);
+    expect(String(exc)).not.toContain("second-line");
   });
 });

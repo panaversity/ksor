@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import { checkRecord, type RecordFiles } from "./check.js";
 import { parseConcept } from "./profile.js";
 import { formatRefusal, type Refusal } from "./refusal.js";
+import { parseYamlFile } from "./yaml-file.js";
 
 const POLICY = `version: "0.1"
 audiences:
@@ -152,5 +153,45 @@ describe("ksor-audience-missing: obeying the remedy clears it", () => {
       `---\ntype: Document\ntitle: A\ndescription: One sentence.\nstatus: draft\n` +
       `${pastedBlock(missing)}---\n\nBody.\n`;
     expect(refusalsFor({ "knowledge/a.md": doc })).toEqual([]);
+  });
+});
+
+// "check the key's shape against the profile (record spec §2)" named a document
+// that is not in the package, so the shape had to be hunted for in a skill file.
+describe("a key written in the wrong shape is shown the right one", () => {
+  const FLOOR = {
+    type: "Document",
+    title: "A",
+    description: "One sentence.",
+    status: "draft",
+    ksor: { audience: ["public"] },
+  };
+  it.each([
+    ["order", "second"],
+    ["generated", "human:kim"],
+    ["sources", "handbook.pdf"],
+    ["sources", ["handbook.pdf"]],
+    ["verified", "human:kim"],
+    ["ksor.audience", [7]],
+    ["ksor.owner", ["finance"]],
+    ["ksor.approval", "human:kim"],
+    ["ksor.superseded_by", 7],
+    ["ksor.deprecated", "yes"],
+  ])("%s: %j, and what is printed is accepted in its place", (key, wrong) => {
+    const inBlock = key.startsWith("ksor.");
+    const name = key.replace("ksor.", "");
+    const withValue = (value: unknown): Record<string, unknown> =>
+      inBlock ? { ...FLOOR, ksor: { ...FLOOR.ksor, [name]: value } } : { ...FLOOR, [name]: value };
+
+    const refused = parseConcept("knowledge/a.md", withValue(wrong));
+    const fix = refused.ok ? "" : (refused.refusals[0]?.fix ?? "");
+    expect(fix.startsWith("under `ksor:`, "), fix).toBe(inBlock);
+    const shown = /with your own values: `(.+)`$/.exec(fix)?.[1] ?? "";
+    const parsed = parseYamlFile(shown, "shown", "ksor-frontmatter-invalid");
+    expect(parsed.ok, `not YAML: ${shown}`).toBe(true);
+    const value = parsed.ok ? (parsed.value as Record<string, unknown>)[name] : undefined;
+    expect(value, `nothing shown in: ${fix}`).toBeDefined();
+    const accepted = parseConcept("knowledge/a.md", withValue(value));
+    expect(accepted.ok, JSON.stringify(accepted)).toBe(true);
   });
 });
