@@ -184,8 +184,9 @@ ANALYZE chunks, content_nodes, sources;
 A restore brings the rows back without the statistics Postgres plans a search
 with, and on a large record searches can run out of time until it has them.
 `ksor ingest` refreshes them whenever it builds a generation, so there is
-nothing to do after publishing. When its login may not, it publishes anyway and
-prints a line that starts with `statistics: not refreshed`.
+nothing to do after publishing. When its login may not, or a VACUUM or an index
+build keeps the tables busy, it publishes anyway and prints a line that starts
+with `statistics: not refreshed`.
 
 ## How long reader history is kept
 
@@ -209,9 +210,9 @@ keeps those rows, whoever asks. Three things to know:
 - A database made before 0.0.73 needs `ksor schema --instance instance.md
 --apply` once. Until then `gc` stops with `ksor-log-retention-unavailable`.
   Serving and publishing carry on either way.
-- Rows written since 0.0.75 name a document by its full id, `knowledge/leave`;
-  older rows hold the file name, `leave`. A query of yours that counts reads per
-  document has to know both.
+- The rows of a search or a read written since 0.0.75 name a document by its full
+  id, `knowledge/leave`; older rows hold the file name, `leave`. A query of yours
+  that counts reads per document has to know both.
 
 ## Did it work?
 
