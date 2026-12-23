@@ -21,6 +21,7 @@ import {
 } from "@/lib/governance";
 import type { LifecycleBadge } from "@/lib/lifecycle-rule";
 import type { SourceNote } from "@/lib/footnote-rule";
+import type { Language } from "@/record/language";
 
 /**
  * What the record says about the document you are reading.
@@ -370,6 +371,7 @@ export function Provenance({
   title,
   entries,
   notes = [],
+  language,
 }: {
   title: string;
   entries: readonly {
@@ -378,6 +380,8 @@ export function Provenance({
     readonly resource: string;
   }[];
   notes?: readonly SourceNote[];
+  /** The author's language: a footnote is their text, shown outside the body. */
+  language: Language | undefined;
 }): ReactElement | null {
   const cited = new Set(notes.map((note) => note.label));
   const uncited = entries.filter(
@@ -403,7 +407,10 @@ export function Provenance({
           no ellipsis and nothing to scroll (measured, 2026-08-20). A source
           nobody can read is not provenance. */}
       {notes.length === 0 ? null : (
-        <ol className="list-decimal space-y-1 ps-6 break-words text-fd-muted-foreground">
+        <ol
+          className="list-decimal space-y-1 ps-6 break-words text-fd-muted-foreground"
+          {...language}
+        >
           {notes.map((note) => (
             // The id a superscript links to; scroll-m clears the sticky bars.
             <li key={note.id} id={note.id} className="scroll-m-28 ps-1">

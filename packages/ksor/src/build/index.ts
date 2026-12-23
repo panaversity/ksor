@@ -28,6 +28,7 @@ import {
   parseLedger,
   parseLock,
   resolveInstanceDir,
+  ownApprovalNotice,
   reviewNotice,
   sortRefusals,
   type LedgerBaseline,
@@ -512,7 +513,7 @@ export function runBuild(
     })),
     Date.parse(lock.as_of),
   );
-  const reviews = reviewNotice(result.concepts);
+  const reviews = reviewNotice(result.concepts) + ownApprovalNotice(result.concepts);
   const provenance = provenanceLine({ ...facts, dirty: lock.dirty }, root);
   const bundleText = parsed.bundles
     ? bundlesReport(bundles, viewers)

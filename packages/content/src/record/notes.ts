@@ -29,8 +29,9 @@ interface Edit {
   readonly text: string;
 }
 
-interface MarkdownNode {
+export interface MarkdownNode {
   readonly type: string;
+  readonly value?: string;
   readonly identifier?: string;
   readonly url?: string;
   readonly position?: {
@@ -87,6 +88,11 @@ function taken(text: string, start: number, end: number, first: boolean, last: b
   return { start: from, end: to, text: "" };
 }
 
+/** A body as the page's own parser reads it. */
+export function parseBody(body: string): MarkdownNode {
+  return fromMarkdown(body, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+}
+
 /** A body without its notes. Returned as it is when it holds none. */
 export function bodyWithoutNotes(body: string): string {
   if (!MAYBE.test(body)) return body;
@@ -119,12 +125,7 @@ export function bodyWithoutNotes(body: string): string {
       walk(child, inHeading || node.type === "heading", i === 0, i === children.length - 1),
     );
   };
-  walk(
-    fromMarkdown(body, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }),
-    false,
-    true,
-    true,
-  );
+  walk(parseBody(body), false, true, true);
   // A definition something links through is a link, wherever it goes. The others
   // stay definitions, emptied, so the lines after them read as they did — under
   // a label that no words on the page can turn out to be a link through.

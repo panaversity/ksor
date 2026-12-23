@@ -119,6 +119,7 @@ export default function KsorSearchDialog({ api, onOpenChange, ...props }: KsorSe
             return (
               <SearchDialogListItem
                 {...itemProps}
+                className="ksor-result"
                 {...(status === undefined ? {} : { "data-ksor-status": status })}
               />
             );

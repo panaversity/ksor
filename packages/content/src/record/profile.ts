@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { isIndividualActor } from "./actor.js";
 import { parseInstant } from "./instant.js";
+import { checkLanguage } from "./language.js";
 import { nearest } from "./near-miss.js";
 import { sortRefusals, type Refusal, type RefusalSlug } from "./refusal.js";
 
@@ -137,6 +138,7 @@ export interface Concept {
   readonly order: number | null;
   readonly audience: readonly string[];
   readonly owner: string | null;
+  readonly generatedBy: string | null;
   readonly generatedAt: number | null;
   readonly approval: { readonly by: string; readonly at: number } | null;
   readonly deprecated: { readonly by: string; readonly at: number } | null;
@@ -169,6 +171,7 @@ export const PROFILE_KEYS = [
   "title",
   "description",
   "status",
+  "language",
   "order",
   "generated",
   "sources",
@@ -235,6 +238,8 @@ export function parseConcept(path: string, frontmatter: Record<string, unknown>)
   // expires; `titel:` renders no title. Refusing beats preserving here.
   for (const key of Object.keys(frontmatter)) {
     if (misplaced.has(key)) continue;
+    // A list of languages is a record's own business, not `language` misspelled.
+    if (key === "languages" && Array.isArray(frontmatter[key])) continue;
     const near = nearest(key, PROFILE_KEYS, 1);
     if (near !== null) {
       refuse(
@@ -366,6 +371,11 @@ export function parseConcept(path: string, frontmatter: Record<string, unknown>)
       "`draft` while it is being written, `stable` once approved, `deprecated` with its successor",
       "status",
     );
+  }
+
+  if ("language" in frontmatter) {
+    const refusal = checkLanguage(frontmatter["language"], path);
+    if (refusal !== null) refusals.push(refusal);
   }
 
   const parsed = conceptSchema.safeParse(frontmatter);
@@ -517,6 +527,7 @@ function toConcept(
     order: fm.order ?? null,
     audience: fm.ksor.audience,
     owner: fm.ksor.owner ?? null,
+    generatedBy: fm.generated?.by ?? null,
     generatedAt,
     approval: fm.ksor.approval
       ? { by: fm.ksor.approval.by, at: parseInstant(fm.ksor.approval.at)! }

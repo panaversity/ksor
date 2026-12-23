@@ -1,5 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 
+import type { Language } from "@/record/language";
+
 /**
  * The end-of-document region: what a reader DOES with a document once they
  * have read it.
@@ -38,12 +40,14 @@ export function StudyAids({ children }: { readonly children: ReactNode }): React
 export function StudyAidHeader({
   title,
   description,
+  language,
 }: {
   readonly title: string;
   readonly description?: string | undefined;
+  readonly language: Language | undefined;
 }): ReactElement {
   return (
-    <header className="mb-8">
+    <header className="mb-8" {...language}>
       <h2 className="font-(family-name:--font-display) text-2xl font-semibold tracking-tight text-fd-foreground">
         {title}
       </h2>

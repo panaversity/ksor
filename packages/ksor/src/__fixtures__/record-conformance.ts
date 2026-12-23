@@ -585,6 +585,27 @@ export const REFUSALS: readonly ConformanceRecord[] = [
     expected: ["ksor-link-dead knowledge/bad.md", "ksor-link-escapes knowledge/bad.md"],
   },
   {
+    name: "ksor-language-unknown",
+    files: base({
+      "knowledge/bad.md": frontmatter(`${stable}language: Urdu\n`),
+      "knowledge/good.md": frontmatter(`${stable}language: ur\n`),
+    }),
+    expected: ["ksor-language-unknown knowledge/bad.md"],
+  },
+  {
+    name: "ksor-link-heading-missing",
+    files: base({
+      "knowledge/bad.md": frontmatter(
+        stable,
+        "## Here\n\n[a](#here) [b](#nowhere) [c](policies/purchase-approval.md#nowhere)\n",
+      ),
+    }),
+    expected: [
+      "ksor-link-heading-missing knowledge/bad.md",
+      "ksor-link-heading-missing knowledge/bad.md",
+    ],
+  },
+  {
     // The PNG code path: signature intact, one chunk's CRC-32 wrong. A corrupt
     // image took a whole site down at build time naming no file (hygiene.ts).
     name: "ksor-asset-corrupt",

@@ -60,6 +60,7 @@ export const docs = defineDocs({
       .extend({
         type: z.string().optional(),
         status: z.string().optional(),
+        language: z.string().optional(),
         order: z.number().optional(),
         ksor: z.record(z.string(), z.any()).optional(),
       })

@@ -27,9 +27,11 @@ export {
   type Status,
   type TrustTier,
 } from "./profile.js";
+export { headingIds } from "./headings.js";
 export { yamlWithoutNotes } from "./notes.js";
 export { publishedText } from "./private-keys.js";
 export { outdatedReview, reviewNotice } from "./review-age.js";
+export { ownApprovalNotice } from "./own-approval.js";
 export {
   parsePolicy,
   resolveApprovers,

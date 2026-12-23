@@ -11,6 +11,7 @@
 import { z } from "zod";
 
 import { splitFrontmatter } from "./frontmatter.js";
+import { checkLanguage } from "./language.js";
 import type { Refusal } from "./refusal.js";
 
 /** Keys that left the instance for the policy (audiences) or moved under `toolchain` (ksor). */
@@ -22,6 +23,7 @@ export const INSTANCE_KEYS = [
   "name",
   "title",
   "description",
+  "language",
   "toolchain",
   "database",
   "embedding",
@@ -92,6 +94,7 @@ const schema = z
       ),
     title: z.string().min(1),
     description: z.string().min(1),
+    language: z.string().optional(),
     toolchain: z
       .object({ requires: z.string().min(1), scaffolded: z.string().min(1) })
       .loose()
@@ -219,6 +222,10 @@ export function parseInstanceDocument(text: string, path: string = PATH): Instan
       why: `\`site.governance\` is ${JSON.stringify(governance)} — it decides whether pages show the governance each document declares, and a value nobody can read is a setting the owner believes is in effect`,
       fix: "write `governance: false` to keep pages plain, or remove the key (the default shows them)",
     });
+  }
+  if ("language" in fm) {
+    const refusal = checkLanguage(fm["language"], path);
+    if (refusal !== null) nested.push(refusal);
   }
   if (nested.length > 0) return { ok: false, refusals: nested };
 

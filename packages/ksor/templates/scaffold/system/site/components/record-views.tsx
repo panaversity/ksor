@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from "react";
 
+import type { Language } from "@/record/language";
+
 /**
  * The two READINGS of one document: the record's own words, and its summary.
  *
@@ -52,6 +54,8 @@ export interface RecordViewsProps {
   /** Minutes to read the document, and the summary if there is one. */
   readonly documentMinutes?: number | undefined;
   readonly summaryMinutes?: number | undefined;
+  /** The author's language: on the readings themselves, never on the tabs. */
+  readonly language: Language | undefined;
 }
 
 const ICON = "size-3.5 shrink-0";
@@ -61,6 +65,7 @@ export function RecordViews({
   summary,
   documentMinutes,
   summaryMinutes,
+  language,
 }: RecordViewsProps): ReactElement {
   const views: View[] = [
     {
@@ -151,7 +156,13 @@ export function RecordViews({
   // number at its far end, which is what most documents got, because most have
   // no summary. The number moved to the governance row, where it sits with the
   // document's other facts and needs no furniture of its own.
-  if (only) return <div className="ksor-views">{children}</div>;
+  if (only) {
+    return (
+      <div className="ksor-views" {...language}>
+        {children}
+      </div>
+    );
+  }
 
   return (
     <div className="ksor-views">
@@ -219,6 +230,7 @@ export function RecordViews({
           id={panelId(view.id)}
           aria-labelledby={tabId(view.id)}
           hidden={view.id !== active}
+          {...language}
           // Not tabbable itself; its contents are. A tabpanel of prose with
           // tabIndex={0} adds a stop that announces the whole document.
         >

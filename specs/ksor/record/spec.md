@@ -60,6 +60,7 @@ type: Policy # required; reserved or custom (§2.1)
 title: Purchase approval # required, one line
 description: Who may approve … # required, one sentence, one line
 status: draft # required: draft | stable | deprecated
+language: ur # KSoR extension, optional (§2.8)
 order: 2 # KSoR extension, optional
 generated: { by: "claude-code/1.0", at: 2026-08-20T09:00:00Z } # required when stable
 sources: # required on reserved types
@@ -185,7 +186,12 @@ twins and `llms-full.txt` carry `review_outdated: true` (a derived key, like
 `trust_tier`), and the door's `verified` is the act of the kind that set the
 tier, for an agent to compare with `generated.at`. `min_trust_tier` still
 admits it: a floor on the tier is not a floor on its age. Held to
-`REVIEW_AGE_CASES`. **`verified` is a claim gated by pull-request review, NOT by
+`REVIEW_AGE_CASES`. The same three commands say which actors approved, or were
+the only reviewer of, `stable` text that `generated.by` says they wrote: one line
+per actor, with the counts. It is a notice and never a refusal. The policy decides
+who may approve, and a one-person record is a record too; an owner who wants no
+AI to approve lists only people in `approval_authorities`. It compares the names
+the record gives, which are not proof (decision 21). **`verified` is a claim gated by pull-request review, NOT by
 the policy** — the Governance Policy has no verification family, so
 `verified[].by` is checked for its actor FORM and for nothing else, and any
 well-formed `human:` actor promotes the tier. This is asymmetric with
@@ -205,6 +211,15 @@ parent's audience) may reach a target whose audience list contains `public`
 or contains every identifier in the source's — then every reader of the
 source can read the target. `[internal]` → `[public]` passes; `[public]` →
 `[internal]` refuses (`ksor-link-widens`, `ksor-supersession-strands`).
+
+**Links to a heading.** The `#…` of a link must name a heading of the page it
+opens: this one, or another concept its readers may open. The headings are the
+ones the site gives an address, in the document's text and its summary's, read as
+they are published (§4: without editors' notes). `#`, `#top`, `#summary` where
+the page has one, a footnote's own address, and a link to a folder, a picture or
+an embedded page are left alone. A link that works is never refused: the page's
+own parser has the last word, and a heading with a letter the site's version of
+the rule may not know makes its page accept every link.
 
 **2.5 Lifecycle, by surface.** Human surfaces are the page, the sidebar and
 on-site search; machine surfaces are `llms.txt`, `llms-full.txt`, `/md/`,
@@ -245,9 +260,10 @@ it to clear the refusal publishes exactly what the key was withholding
    reads `ksor.superseded_by`, so a top-level one announces a successor no
    surface shows.
 2. A top-level key **one edit** from a profile key (`type`, `title`,
-   `description`, `status`, `order`, `generated`, `sources`, `verified`,
-   `stale_after`, `ksor`) is `ksor-key-near-miss`, naming the key it is one
-   edit from. Preserving is right for a key nobody knows and wrong for a key
+   `description`, `status`, `language`, `order`, `generated`, `sources`,
+   `verified`, `stale_after`, `ksor`) is `ksor-key-near-miss`, naming the key it
+   is one edit from. One exception: `languages` holding a LIST is a record's own
+   key and is preserved. Preserving is right for a key nobody knows and wrong for a key
    that is the profile's own with a letter missing: a mistyped `stale_after`
    serves an expired document forever, and nothing goes red.
 3. The keys the BUILD derives — `trust_tier`, `build_id`, `source_commit`,
@@ -284,6 +300,23 @@ it to clear the refusal publishes exactly what the key was withholding
    An unrecognised key under `ksor:` is now moved to the concept's top level,
    where §11 preserves it, rather than deleted.
 
+**2.8 Language.** `language` says what language a document is written in, as a
+short code: `ur`, `zh-Hant`, `pa-Arab-PK` — a language, then optionally a script
+and a region. `language` in `instance.md` is the default for every document, and
+a document's own key wins. With neither, a page is exactly what it was before
+the key existed. Anything else — `Urdu`, `en_US`, `urd` where `ur` exists — is
+`ksor-language-unknown`, naming the right form. The codes and the
+right-to-left languages and scripts are fixed tables in
+`record/language.ts`, not the runtime's own language data, so one record is
+judged the same on every machine.
+
+It is a LABEL. The page puts `lang` and `dir` on the author's text: the title,
+the description, the document, its summary and its footnotes, and the text inside
+the quiz, the flashcards and the slides. The site's own words stay English and
+left to right, and so do code, formulas and diagrams. Nothing is translated, no
+document is linked to its translation, and search is unchanged. An agent reads a
+document's own key in its frontmatter; the instance's default is not added to it.
+
 ## 3 · The instance document
 
 `instance.md`, `format: 2`, a profile-shaped document outside the bundle —
@@ -291,7 +324,8 @@ not an OKF concept (KSP §2.2 is corrected). Keys: `name` (the machine
 identity citations and `llms.txt` use — the one sanctioned identity key, an
 explicit exception to product principle 3), `title` (the display title and
 the root index's heading; the old body H1), `description` (one sentence;
-seeds `llms.txt` and `server.json`), `toolchain: { requires, scaffolded }`
+seeds `llms.txt` and `server.json`), `language` (optional, §2.8),
+`toolchain: { requires, scaffolded }`
 (the upgrade stamp, moved from `ksor:`), and the deployment keys as today:
 `database`, `embedding`, `retrieval`, `budgets`, `site`, `mcp_url`,
 `version`. No `type`, `status` or `ksor.audience` — identity is not
@@ -597,7 +631,7 @@ fix: `ksor-frontmatter-invalid` (§2.6 — no closing fence, unparsable YAML,
 duplicate key, non-plain tag, second document, non-mapping),
 `ksor-missing-key` (`type`/`title`/`description`/`status`),
 `ksor-status-unknown`, `ksor-one-line-form` (a line break in `title` or
-`description`, §2.2), `ksor-audience-missing`, `ksor-audience-unregistered`,
+`description`, §2.2), `ksor-language-unknown` (§2.8), `ksor-audience-missing`, `ksor-audience-unregistered`,
 `ksor-stable-ungenerated`, `ksor-stable-unapproved`,
 `ksor-approver-unauthorised`, `ksor-generated-after-approval`,
 `ksor-generated-stale` (§2.2 — the one rule that reads git history, run
@@ -661,8 +695,9 @@ refused — anything but markdown, `png/jpg/jpeg/gif/svg/webp` and `.sim.html`),
 whose signature or chunk CRC fails), `ksor-attachment-near-miss` (`.yml`,
 `.json`, `.markdown` one character off a companion), `ksor-link-dead` (a
 record-internal link that resolves to no concept, companion, asset,
-directory, index or the root), `ksor-link-escapes` (a `..` that climbs out of
-`knowledge/`). Unknown frontmatter keys at a concept's own top level are NOT
+directory, index or the root), `ksor-link-heading-missing` (a link whose `#…`
+names no heading of the page it opens, below), `ksor-link-escapes` (a `..` that
+climbs out of `knowledge/`). Unknown frontmatter keys at a concept's own top level are NOT
 refused (§2.7) — the one deliberate loosening against the old checker's closed
 key set; the `ksor:` block and the policy stay closed. The project
 around the record is checked by `pnpm check` alone, not by `ksor build` or

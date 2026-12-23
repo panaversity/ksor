@@ -5,6 +5,7 @@ import { useCallback, useRef, useState, type ReactElement } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { DeckSlide } from "@/lib/attachments";
+import type { Language } from "@/record/language";
 
 /**
  * A presentation the RECORD owns, rendered in the page.
@@ -30,9 +31,11 @@ import type { DeckSlide } from "@/lib/attachments";
 export function DeckViewer({
   slides,
   title,
+  language,
 }: {
   readonly slides: readonly DeckSlide[];
   readonly title: string;
+  readonly language: Language | undefined;
 }): ReactElement {
   const [index, setIndex] = useState(0);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -92,6 +95,7 @@ export function DeckViewer({
             hidden={i !== index}
             aria-hidden={i !== index}
             className="absolute inset-0 flex flex-col justify-center gap-6 px-[8%] pt-[8%] pb-[13%]"
+            {...language}
           >
             <h3 className="font-(family-name:--font-display) text-[clamp(1.35rem,3.1vw,2.1rem)] leading-[1.15] font-semibold tracking-tight text-balance">
               {slide.heading}
@@ -125,7 +129,10 @@ export function DeckViewer({
         {/* The stage's own footer: the deck's name and the position, in mono,
             the way a real deck carries its identity on every slide. */}
         <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-4 px-[8%] pb-[4%]">
-          <p className="ksor-stage-dim truncate font-mono text-[0.68rem] tracking-wide uppercase">
+          <p
+            className="ksor-stage-dim truncate font-mono text-[0.68rem] tracking-wide uppercase"
+            {...language}
+          >
             {title}
           </p>
           <p className="ksor-stage-dim shrink-0 font-mono text-[0.68rem] tabular-nums">
@@ -187,7 +194,7 @@ export function DeckViewer({
         // fullscreened, which is the whole point of a note.
         <p className="border-s-2 border-fd-border ps-3 text-sm text-fd-muted-foreground">
           <span className="font-mono text-xs tracking-wide uppercase">Say: </span>
-          {current.note}
+          {language === undefined ? current.note : <span {...language}>{current.note}</span>}
         </p>
       )}
     </div>

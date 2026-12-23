@@ -26,6 +26,10 @@ version whose stamp is not older, or when `--generated-by` names who wrote it.
   change-control check pass on the result, so who may approve is the policy's
   rule and not a second copy of it. A defect in another document does not stop
   it; the build will name that.
+- **An approver may have written the text**, and the verb says so when the record
+  does (record spec §2.3). When the text changed and `--generated-by` was not
+  given, it keeps the author already named and says whose name that is. It does not
+  refuse: nobody but the caller knows who made the edit.
 - **All or none.** One refused document leaves every file as it was.
 - Only the approval's own bytes change. The edit is read back, and refused if
   the frontmatter does not then say exactly what was meant.
