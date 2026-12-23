@@ -175,11 +175,11 @@ returns the document; its `verified.at` is then earlier than its `generated.at`.
 
 ## When the author approved their own text
 
-`ksor build`, `ksor approve` and `ksor ingest` say when the same actor wrote a
-published document and approved it, or was its only reviewer:
+`ksor build` says when the same actor wrote a published document and approved it,
+or was its only reviewer:
 
 ```
-  documents approved or reviewed only by the actor who wrote them, by the names in the record, which are not proof:
+  approved by whoever wrote them, or reviewed by nobody else (the names are the record's, not proof):
     human:you — approved 4, only reviewer of 1
 ```
 

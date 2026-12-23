@@ -9,7 +9,11 @@
  */
 import type { Concept } from "./profile.js";
 
-/** What `ksor build`, `ksor ingest` and `ksor approve` print, or `""`. Only `stable` is served. */
+/**
+ * What `ksor build` prints, or `""`. Only there: every approval is followed by
+ * a build and every ingest by one, and the same line three times is not read.
+ * Only `stable` is served.
+ */
 export function ownApprovalNotice(concepts: readonly Concept[]): string {
   const approved = new Map<string, number>();
   const reviewed = new Map<string, number>();
@@ -30,7 +34,7 @@ export function ownApprovalNotice(concepts: readonly Concept[]): string {
     return `    ${actor} — ${did.join(", ")}\n`;
   });
   return (
-    "  documents approved or reviewed only by the actor who wrote them, by the names in the record, which are not proof:\n" +
+    "  approved by whoever wrote them, or reviewed by nobody else (the names are the record's, not proof):\n" +
     lines.join("")
   );
 }

@@ -105,11 +105,11 @@ describe.runIf(adminDsn !== "")("ksor ingest verifies generated.at against histo
     expect(reports.join("\n")).toContain("not in a git repository");
   });
 
-  it("publishes a document its own author approved, and reports who", async () => {
+  it("publishes a document its own author approved, and leaves saying so to the build before it", async () => {
     const reports: string[] = [];
     const root = await fresh(ALPHA.replace('by: "fixture/1"', `by: "${APPROVER}"`));
     await expect(ingest(root, reports)).resolves.toBeGreaterThan(0);
-    expect(reports.join("\n")).toContain(`${APPROVER} — approved 1`);
+    expect(reports.join("\n")).not.toContain(APPROVER);
   });
 
   it("a committed stable body edited without a bump is refused ksor-generated-stale, before any write", async () => {

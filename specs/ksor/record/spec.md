@@ -188,9 +188,10 @@ twins and `llms-full.txt` carry `review_outdated: true` (a derived key, like
 `trust_tier`), and the door's `verified` is the act of the kind that set the
 tier, for an agent to compare with `generated.at`. `min_trust_tier` still
 admits it: a floor on the tier is not a floor on its age. Held to
-`REVIEW_AGE_CASES`. The same three commands say which actors approved, or were
-the only reviewer of, `stable` text that `generated.by` says they wrote: one line
-per actor, with the counts. It is a notice and never a refusal. The policy decides
+`REVIEW_AGE_CASES`. `ksor build` says which actors approved, or were the only
+reviewer of, `stable` text that `generated.by` says they wrote: one line per
+actor, with the counts, and there alone, because an approval and an ingest each
+go with a build. It is a notice and never a refusal. The policy decides
 who may approve, and a one-person record is a record too; an owner who wants no
 AI to approve lists only people in `approval_authorities`. It compares the names
 the record gives, which are not proof (decision 21). **`verified` is a claim gated by pull-request review, NOT by

@@ -72,7 +72,6 @@ import { movesIn } from "../record/moved.js";
 import type { Policy } from "../record/policy.js";
 import { publishedText } from "../record/private-keys.js";
 import type { Refusal } from "../record/refusal.js";
-import { ownApprovalNotice } from "../record/own-approval.js";
 import { reviewNotice } from "../record/review-age.js";
 import { rolledBackBuild, RollbackRefused } from "./rollback.js";
 import {
@@ -883,7 +882,7 @@ export async function buildGeneration(
     throw new RecordRefused([...check.refusals, ...change.refusals]);
   }
   if (change.notice !== null) (options.onReport ?? log)(change.notice);
-  const reviews = reviewNotice(check.concepts) + ownApprovalNotice(check.concepts);
+  const reviews = reviewNotice(check.concepts);
   if (reviews !== "") (options.onReport ?? log)(reviews.trimEnd());
   const policy = check.policy;
   const lock = checkLock(lockText, record);
