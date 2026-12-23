@@ -1023,6 +1023,8 @@ ${body}
       expect(twin, "code is the document's own words").toContain("`<!-- zzcodezz -->`");
       const page = readFileSync(path.join(outDir, "docs", "noted", "index.html"), "utf8");
       expect(page, "the address of a heading without its note").toContain('id="shipping-rates"');
+      const search = readFileSync(path.join(outDir, "api", "search"), "utf8");
+      expect(search, "a result shows the words, not the mark").not.toContain("<!-- -->");
     } finally {
       for (const file of [doc, summary, deck, sim]) rmSync(file, { force: true });
     }

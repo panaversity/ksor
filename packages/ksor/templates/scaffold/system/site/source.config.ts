@@ -183,6 +183,8 @@ export default defineConfig({
      * src and then takes a path RELATIVE to the document's directory.
      */
     remarkImageOptions: { publicDir: path.resolve(process.cwd(), STAGE_DIR) },
+    /** The page drops raw HTML, so a search result does too: `<!-- -->` is not a word. */
+    remarkStructureOptions: { stringify: { handlers: { html: () => "" } } },
     /**
      * A fence in a language the highlighter does not carry renders as PLAIN
      * TEXT rather than failing the build.
