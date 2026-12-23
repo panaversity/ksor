@@ -7,7 +7,8 @@ status: draft
 
 A record has two surfaces, and they deploy differently. **The website** is a
 folder of files. **The agent server** (the logs call it the door) is a running
-program that reads Postgres and answers at `/mcp`.
+program that reads Postgres and answers at `/mcp`. With
+[sign-in](#sign-in-on-the-website) turned on, the website is a running program too.
 
 Commands here are spelled for pnpm. `ksor init` writes a project for the package
 manager that ran it. With npm, read:
@@ -85,12 +86,12 @@ Do these in order. **A website alone needs only steps 1, 2 and 6.**
 
 After that, what a change needs depends on what changed:
 
-| you changed                                      | do this                                                                      |
-| ------------------------------------------------ | ---------------------------------------------------------------------------- |
-| a document                                       | `pnpm refresh` for agents (step 9 does it for you), and rebuild the website  |
-| `instance.md`, the floor in it, the gateway file | build and deploy the agent server again. A restart is not enough             |
-| a setting on the host                            | restart the agent server                                                     |
-| nothing: you want the last version back          | [Undoing a publish](./ingesting.md#undoing-a-publish), and the previous site |
+| you changed                                      | do this                                                                                                                                 |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| a document                                       | `pnpm refresh` for agents (step 9 does it for you), and rebuild the website. With [sign-in](#sign-in-on-the-website) on, restart it too |
+| `instance.md`, the floor in it, the gateway file | build and deploy the agent server again. A restart is not enough                                                                        |
+| a setting on the host                            | restart the agent server                                                                                                                |
+| nothing: you want the last version back          | [Undoing a publish](./ingesting.md#undoing-a-publish), and the previous site                                                            |
 
 ## Which host
 
@@ -115,6 +116,8 @@ and the agent server's image name no host.
   read all of it, so a private record needs a host that controls access
   ([Keeping people out of the site](#keeping-people-out-of-the-site)). The agent
   server needs a sign-in service, or the owner's decision to be open to everyone.
+- **Readers who sign in on the website** need it to run on a server, not on a static
+  host: [Sign-in on the website](#sign-in-on-the-website).
 - **Not tried by us:** Cloudflare Containers, and the website on GitHub Pages.
 
 ## The agent server, as a container
@@ -188,7 +191,8 @@ away from the agent server. And do not add `trailingSlash`: it redirects
 ## The website, on any static host
 
 `pnpm build` writes the whole site to `system/site/out/`. It needs no database and
-no key. Upload the folder, hidden files included: `.well-known/` is in it.
+no key. Upload the folder, hidden files included: `.well-known/` is in it. With
+[sign-in](#sign-in-on-the-website) on there is no folder: `pnpm start` runs the site.
 
 - **Tell the record its own address first**, in the frontmatter of `instance.md`.
   Without `site.url`, `sitemap.xml` is published empty. `mcp_url` is what lets an
@@ -323,8 +327,9 @@ the rest of the site.
 
 ## Keeping people out of the site
 
-The agent server has sign-in. The **site** is static files, so it has none, and
-the way to protect it is to put something in front of it. Pick the row you have.
+The agent server has sign-in that keeps people out. The **site** has none that does,
+with [its own sign-in](#sign-in-on-the-website) on or off, and the way to protect it is
+to put something in front of it. Pick the row you have.
 
 ### "Everyone must sign in before reading anything"
 
@@ -376,7 +381,7 @@ long as [you keep it](./ingesting.md#how-long-reader-history-is-kept).
 **Or split the record.** Content that only some people inside one group may see
 usually belongs in its own record, with its own gate.
 
-**Or change the site.** `system/site` is yours: you can remove `output: "export"`
+**Or change the site.** `system/site` is yours: you can run it as a server
 and filter per request. That filter is then yours to test. ksor's guarantee is
 that a restricted document is **absent** from what is published, and a filter that
 is bypassed serves it.
@@ -386,28 +391,145 @@ is bypassed serves it.
 **Hiding content behind a signed-in check in the browser.** If the page was built
 with the content in it, `curl` and every crawler see it.
 
-## Naming the reader — the sign-in control
+## Sign-in on the website
 
-The site has an optional sign-in control. It puts the reader's name in the
-navigation bar. **It restricts nothing**: use it on a site that is already behind
-a gate, to show who is signed in and offer a way out.
+Readers can sign in with your own provider, and the navigation bar shows their
+name. It is off until you turn it on.
 
-Register a **public** client (PKCE, no secret) at the authorization server in
-`KSOR_SSO_URL`, then set three variables in `.env` before `pnpm build`:
+- **It makes no page private.** Every published page stays open to anyone who has its
+  address. To keep people out, use one of the answers above.
+- **It needs a server.** The website is then a Node.js program that you run, keep up to
+  date and pay for. GitHub Pages, S3 and plain nginx cannot offer it.
 
-```sh
-NEXT_PUBLIC_KSOR_SSO_URL=https://your-sso.example.com
-NEXT_PUBLIC_KSOR_OAUTH_CLIENT_ID=your-client-id
-NEXT_PUBLIC_KSOR_OAUTH_REDIRECT_URI=https://your-site.example.com/auth/callback
+### Turning it on
+
+1. Set `site.url` in `instance.md` to the address your readers open.
+2. At your provider, register a **web application** with these two addresses, letter for
+   letter. The build prints them for you.
+
+   | what the provider calls it          | value                                         |
+   | ----------------------------------- | --------------------------------------------- |
+   | callback, or redirect URI           | `https://your-site.example.com/auth/callback` |
+   | logout, or post-logout redirect URI | `https://your-site.example.com/`              |
+
+3. Set these in `.env`, or in your host's environment:
+
+   ```sh
+   KSOR_SITE_CLIENT_ID=your-client-id
+   KSOR_SITE_CLIENT_SECRET=your-client-secret
+   KSOR_SSO_URL=https://your-sso.example.com
+   KSOR_SITE_SESSION_SECRET=          # openssl rand -hex 32
+   ```
+
+4. `pnpm build`, then `pnpm start`. It listens on port 3000, or on `PORT`. Put your own
+   https proxy in front of it.
+
+**Build again and restart after every change, and after a takedown above all.** Until
+then a running server can go on giving out a page that was withdrawn.
+
+- **The provider** can be any that publishes `/.well-known/openid-configuration`.
+  `KSOR_SSO_URL` is the address that document gives as its `issuer`. If yours gives a
+  web application no secret, leave `KSOR_SITE_CLIENT_SECRET` out.
+- **`KSOR_SITE_SESSION_SECRET` is needed only where the site runs.** Do not give it to
+  the build.
+- **On your own machine**, set `KSOR_SITE_ORIGIN=http://localhost:3000`, and register
+  `http://localhost:3000/auth/callback` and `http://localhost:3000/` as well.
+- **A service manager** that signals only the program it started should run
+  `node next-no-telemetry.mjs start` in `system/site`: package managers do not pass a
+  stop signal on.
+
+| setting                  | when you need it                                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KSOR_SITE_SESSION_DAYS` | to change how long a reader stays signed in after their last visit: 1 to 400 days, 30 when unset                                                                    |
+| `KSOR_SITE_SIGN_OUT_URL` | your provider's document names no `end_session_endpoint`. Give its sign-out address, with `{return}` for the way back: `https://sso.example.com/logout?to={return}` |
+| `KSOR_SITE_KEEP_TOKENS`  | your own server routes [call your provider's services](#calling-your-providers-services)                                                                            |
+| `KSOR_BASE_PATH`         | the site is under a path. Set it for `pnpm build`; the two addresses become `/your-path/auth/callback` and `/your-path/`                                            |
+
+### What it keeps, and for how long
+
+One sealed cookie in the reader's browser, which no script on the page can read. It
+holds their id, name and email, and the ID token that says so, which many providers ask
+for at sign-out. Nothing is kept on the server, and no access token at all.
+
+- **One person cannot be signed out from the server.** Changing
+  `KSOR_SITE_SESSION_SECRET` signs everyone out.
+- **Somebody you remove at the provider** keeps their name on the page until the cookie
+  ends. That is fine while a sign-in opens nothing. Do not build a private page on it.
+- **The cookie also goes to the agent server** when both share one address. It opens
+  nothing there.
+
+Signing out ends it here and at the provider. If your provider offers no way to do that,
+the reader is told they may still be signed in there.
+
+### When something is missing
+
+| what you see                                   | why, and what to do                                                                                                                             |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| the build stops with `ksor-sign-in-incomplete` | the provider or the site's address is missing. It names which                                                                                   |
+| signing in answers `ksor-sign-in-unavailable`  | the running server has no usable setting. The pages still work, and the log names it                                                            |
+| `pnpm start` stops with `ksor-site-changed`    | `pnpm dev` left a draft's sim in the folder the server hands out. Build again, and do not run `pnpm dev` where the real site runs               |
+| signing out answers "You were not signed out"  | a proxy sends `Referrer-Policy: no-referrer`, which hides the site a form came from. Send `same-origin` instead: it tells other sites as little |
+| your provider is down                          | reading works and nobody is signed out. Only new sign-ins fail                                                                                  |
+
+### Calling your provider's services
+
+ksor needs no token after sign-in, so it keeps none. If your own server routes call
+services that accept your provider's tokens, set `KSOR_SITE_KEEP_TOKENS=1`. The access
+and refresh tokens then stay in the sealed cookie and are renewed.
+
+**One condition: your provider must accept the same refresh token twice within ten
+seconds or more**, or never replace one. Providers call this a reuse interval, a
+rotation overlap or leeway. Without it, two renewals at the same moment can look like
+theft, and the provider ends the reader's sign-in. Set it before you turn this on.
+
+Name the route `route.server.ts`, so that a build without sign-in leaves it out, and
+keep it under `app/api/`, where no cache may store what it answers:
+
+```ts
+// system/site/app/api/scores/route.server.ts
+import { currentReader } from "@/lib/server/reader";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request): Promise<Response> {
+  const reader = await currentReader();
+  if (reader === null) return new Response(null, { status: 401 });
+  if (reader.accessToken === null) return new Response(null, { status: 503 });
+  return fetch("https://scores.example.com/", {
+    method: "POST",
+    headers: { authorization: `Bearer ${reader.accessToken}` },
+    body: await request.text(),
+  });
+}
 ```
 
-- With any of them missing the control does not appear. None of them is a secret.
-- **The redirect address must match exactly** what you register, down to the
-  trailing slash. Locally it is `http://localhost:3000/auth/callback`.
-- **Add the site to the provider's allowed web origins**, or the sign-in fails as a
-  CORS error.
-- The provider's own addresses are discovered. Tried with Auth0 and Better Auth.
-- The session lasts until the tab closes, and no refresh token is asked for.
+`currentReader()` gives `{ id, name, email, accessToken }`, or `null` when nobody is
+signed in or another site's page sent the request. Save things under `id`, never under
+the email: an email can move to another person. Never send `accessToken` to the page.
+
+### Sign-in on Vercel
+
+The `vercel.json` in your project serves the site as files. With sign-in on it has to be
+a Next.js service. Change the `site` block to:
+
+```json
+"site": {
+  "root": "system/site",
+  "framework": "nextjs",
+  "installCommand": "cd ../.. && pnpm install --no-frozen-lockfile",
+  "buildCommand": "cd ../.. && pnpm exec ksor build --allow-unverifiable-ledger && pnpm -C system/site build"
+}
+```
+
+A live project runs in this form. We have not deployed it ourselves, so check the whole
+sign-in after your first deploy. A preview deployment has another address, so signing in
+there takes the reader to the real site. Cloudflare Workers: not tried by us.
+
+### Coming from the old sign-in
+
+It ran in the browser and is gone. A build that finds its settings stops with
+`ksor-sign-in-moved` and prints the new lines with your values in them. On a static host
+sign-in is no longer possible: move the site to a server, or delete the old lines.
 
 ## Verifying a deployment
 

@@ -74,17 +74,17 @@ Then it refuses every search until you
 
 ## What `migrate` carries
 
-|                                                 |                                                                                             |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `instance.md`                                   | the format bump and the keys that moved                                                     |
-| `knowledge/**`                                  | frontmatter into the current profile — statuses, audiences, the trust block, instants       |
-| `.ksor/takedowns.yaml`, `.ksor/governance.yaml` | the ledger and the policy, including denials that lived only in a database                  |
-| `.gitignore`                                    | the entries a new release needs negated                                                     |
-| `.agents/` and `.claude/` format-checker        | the emitted checker, so your own `pnpm check` and your CI agree with the tool               |
-| root `package.json` **scripts**                 | scripts a release broke — a removed flag, a step that now needs `ksor build` in front of it |
-| `build.lock.json`                               | DELETED when this ksor cannot read it — see below                                           |
-| `system/site/**`                                | **only with `--write-site`** — what ksor changed, merged into your files                    |
-| `.claude/settings.json`                         | **only with `--write-site`, and only if you have none** — see below                         |
+|                                                 |                                                                                                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `instance.md`                                   | the format bump and the keys that moved                                                                                               |
+| `knowledge/**`                                  | frontmatter into the current profile — statuses, audiences, the trust block, instants                                                 |
+| `.ksor/takedowns.yaml`, `.ksor/governance.yaml` | the ledger and the policy, including denials that lived only in a database                                                            |
+| `.gitignore`                                    | the entries a new release needs negated                                                                                               |
+| `.agents/` and `.claude/` format-checker        | the emitted checker, so your own `pnpm check` and your CI agree with the tool                                                         |
+| root `package.json` **scripts**                 | scripts a release broke — a removed flag, a step that now needs `ksor build` in front of it — and, with `--write-site`, a new `start` |
+| `build.lock.json`                               | DELETED when this ksor cannot read it — see below                                                                                     |
+| `system/site/**`                                | **only with `--write-site`** — what ksor changed, merged into your files                                                              |
+| `.claude/settings.json`                         | **only with `--write-site`, and only if you have none** — see below                                                                   |
 
 `--write-site` is the one to remember, because it is the only path by which a
 security bump reaches an existing project: the site's `package.json` is where
@@ -92,6 +92,19 @@ security bump reaches an existing project: the site's `package.json` is where
 
 It is an **update, never a creation**. A record with no `system/site` of its own
 is not given one.
+
+### If your site uses the old browser sign-in
+
+Look for `NEXT_PUBLIC_KSOR_` in your `.env` and in your host's settings. If it is there,
+your site used the sign-in that ran in the browser. It is gone, and `pnpm build` stops
+with `ksor-sign-in-moved` until you do one of these:
+
+- **Keep sign-in.** It now runs on a server, so your site must too. The build prints the
+  new settings with your values in them. Follow
+  [Sign-in on the website](./deploying.md#sign-in-on-the-website).
+- **Stop offering it.** Delete the old lines. The site stays files.
+
+On GitHub Pages, S3 or another static host, only the second is possible.
 
 ### A lock a newer ksor cannot read is deleted, never rewritten
 
@@ -119,12 +132,16 @@ came from, the site it ships now, and your files.
 | you both changed the same lines   | both versions left in the file, marked, for you to choose |
 | new in ksor                       | added                                                     |
 | you deleted it                    | stays deleted, and named if ksor changed it               |
-| ksor stopped shipping it          | left there, and named                                     |
+| ksor stopped shipping it          | removed, if you never changed it and git has it           |
+| the same, and you changed it      | kept, and named                                           |
 
 When lines are marked, the command lists the files and exits 1
 (`ksor-site-conflicts`). Everything else is already done: open each file, settle
 every `<<<<<<< yours` block, then go on to step 4. Your coding agent can do this
 with you.
+
+A removed file is in git if you want it back. If a file of your own still uses one,
+the build names it.
 
 `system/site/package.json` is merged entry by entry. What you added stays, a pin
 ksor moved moves, and a version you had chosen yourself is named when ksor's

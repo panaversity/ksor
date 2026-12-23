@@ -82,12 +82,14 @@ const SCRIPT_BODIES: Record<Exclude<PackageManager, "pnpm">, Record<string, stri
   npm: {
     dev: "npm --prefix system/site run dev",
     build: "ksor build && npm --prefix system/site run build",
+    start: "npm --prefix system/site run start",
     provision: "npm run schema && npm run grant",
     refresh: "ksor build && npm run ingest && npm run gc",
   },
   bun: {
     dev: "cd system/site && bun run dev",
     build: "ksor build && cd system/site && bun run build",
+    start: "cd system/site && bun run start",
     provision: "bun run schema && bun run grant",
     refresh: "ksor build && bun run ingest && bun run gc",
   },
@@ -140,6 +142,7 @@ const SCRIPT_NAMES = [
   "dev",
   "build",
   "preview",
+  "start",
   "check",
   "serve",
   "provision",

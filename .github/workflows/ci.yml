@@ -163,6 +163,9 @@ jobs:
       # A page a record carries can reach nothing of the site's. No scaffold is
       # built, so this one is seconds.
       - run: KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts packages/ksor/src/sim-isolation.integration.test.ts
+      # Sign-in on the website (specs/ksor/server-sign-in): the same site built as
+      # a server, and a reader signing in and out of it.
+      - run: KSOR_E2E=1 pnpm exec vitest run --config vitest.integration.config.ts packages/ksor/src/site-server.integration.test.ts
 
   kernel-db:
     name: Kernel acceptance (Postgres)
@@ -261,7 +264,7 @@ jobs:
   upgrade-acceptance:
     name: Upgrade acceptance
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

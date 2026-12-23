@@ -329,7 +329,7 @@ describe("ksor init — acceptance (spec clauses 1-3)", () => {
         body,
         `system/site/package.json script "${name}" runs next with telemetry ON — ` +
           `README.md says nothing phones home. Run it through the wrapper: node next-no-telemetry.mjs …`,
-      ).toMatch(/^node next-no-telemetry\.mjs (build|dev)\b/);
+      ).toMatch(/^node next-no-telemetry\.mjs (build|dev|start)\b/);
     }
     // The example is where an adopter looks for a switch; it says where this one is.
     const env = readFileSync(path.join(dir, "quiet-sor", ".env.example"), "utf8");

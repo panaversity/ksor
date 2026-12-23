@@ -412,6 +412,9 @@ empty answer means `pnpm refresh` has not run against that database.
   `KSOR_SITE_DEPLOY_HOOK`; `publish.yml` then asks for a rebuild every day.
 - **A publish was a mistake.** `pnpm exec ksor rollback --instance instance.md` shows what
   serving the previous version would change, and does nothing until you add `--apply`.
+- **You want readers to sign in on the website.** It shows their name and makes **no page
+  private**, and the website must then run on a server (`pnpm start`), which GitHub Pages
+  and other static hosts are not: `docs/deploying.md`, "Sign-in on the website".
 - **The website lives under a path**, such as `user.github.io/repo`: build it with
   `KSOR_BASE_PATH=/repo pnpm build`.
 - **A newer ksor is out**: `docs/upgrading.md`.
@@ -428,7 +431,8 @@ empty answer means `pnpm refresh` has not run against that database.
 | `pnpm dev` | the website at `:3000`, with drafts, marked | while you write |
 | `pnpm check` | checks every document against the rules | before every commit |
 | `pnpm build` | checks the record, writes the index pages and `build.lock.json`, then the website into `system/site/out/` | before every commit you publish |
-| `pnpm preview` | shows the built website from `system/site/out/`. There is no `start` | to check a build |
+| `pnpm preview` | shows the built website from `system/site/out/` | to check a build |
+| `pnpm start` | runs a website built with sign-in on. Without sign-in there is nothing to start | where that website is hosted |
 | `pnpm provision` | prepares the database | once, for the agent server |
 | `pnpm refresh` | builds, copies the approved documents into the database, clears old versions | every time you publish |
 | `pnpm serve` | the agent server on `:8080` | to run it on this machine |
@@ -509,7 +513,8 @@ A refusal here is usually a rule doing its job, and it names its own fix.
 | `ksor-record-empty` | every document was deleted, and a record is never empty | add one of your own before you delete the last sample |
 | `ksor-approver-unauthorised` | a document was approved by somebody `.ksor/governance.yaml` no longer names, usually `human:you` | approve it again as yourself, or put the name back |
 | `ksor-generated-stale` | an approved text changed and nobody approved the change. `pnpm check` does not look at history, so only a build says it | approve it again |
-| `start`: missing script | the site is files, so there is nothing to start | `pnpm preview`, or upload the folder |
+| `ksor-site-is-static` at `pnpm start` | the site was built without sign-in, so it is files and there is nothing to start | `pnpm preview`, or upload the folder |
+| `ksor-sign-in-unavailable` on the website | sign-in is on and the running server is missing a setting. The pages still work | its log names the setting, usually `KSOR_SITE_SESSION_SECRET` |
 | `pnpm preview` exits `3` | nothing is built yet, or the port is taken. It says which | build first, or set `PORT`. To open it from another device: `KSOR_PREVIEW_HOST=0.0.0.0 pnpm preview` |
 | `pnpm serve` refuses to start | it never runs without sign-in by accident | `KSOR_AUTH=disabled-local` in `.env`, for this machine |
 | a container or a host refuses `disabled-local` | it can be reached from outside, so it asks for a decision | set up sign-in, or `KSOR_AUTH=disabled-public` on the host: anyone can then read the record |
@@ -553,8 +558,8 @@ Dependabot has no security updates for bun, so run `bun audit` now and then.
 
 Many of them cannot reach you: the website is files, so no framework server runs in
 front of your readers. Two kinds can: one in the **build** tools, which run on your
-machine and in your CI, and any of them if you later make the site run on a server. Read
-what an advisory affects before you decide.
+machine and in your CI, and any of them once sign-in on the website is on, because it is
+then a server. Read what an advisory affects before you decide.
 
 ---
 

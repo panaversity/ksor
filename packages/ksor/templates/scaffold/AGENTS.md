@@ -5,18 +5,19 @@ here; every coding agent reads this file first, so it holds only what applies to
 every task. The long how-to pages ship inside the installed tool and match its
 version. **Read the section for the job before you start it, not the whole page:**
 
-| before you…                                                                              | in `node_modules/@panaversity/ksor/docs/`                         |
-| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| add a summary, flashcards, a quiz, slides, tabs, a callout, a diagram, maths or an embed | `writing.md`                                                      |
-| set up the agent server, or try it without a key                                         | `serving.md` → "The steps", "Try it without a key"                |
-| connect it to an assistant                                                               | `serving.md` → "Connecting an assistant"                          |
-| explain why it said it does not know                                                     | `ingesting.md` → "It says it does not know"                       |
-| withdraw a document, or undo a publish                                                   | `ingesting.md` → "Withdrawing a document", "Undoing a publish"    |
-| put it online, or publish a public and a staff site                                      | `deploying.md` → "Zero to live", "Keeping people out of the site" |
-| run the agent server on Cloudflare                                                       | `deploying-workers.md`                                            |
-| require sign-in                                                                          | `authorization.md`                                                |
-| change what agents see in `system/gateways/content.ts`                                   | `tool-surface.md`                                                 |
-| move to a newer ksor                                                                     | `upgrading.md`                                                    |
+| before you…                                                                     | in `node_modules/@panaversity/ksor/docs/`                         |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| add a summary, flashcards, quiz, slides, tabs, callout, diagram, maths or embed | `writing.md`                                                      |
+| set up the agent server, or try it without a key                                | `serving.md` → "The steps", "Try it without a key"                |
+| connect it to an assistant                                                      | `serving.md` → "Connecting an assistant"                          |
+| explain why it said it does not know                                            | `ingesting.md` → "It says it does not know"                       |
+| withdraw a document, or undo a publish                                          | `ingesting.md` → "Withdrawing a document", "Undoing a publish"    |
+| put it online, or publish a public and a staff site                             | `deploying.md` → "Zero to live", "Keeping people out of the site" |
+| run the agent server on Cloudflare                                              | `deploying-workers.md`                                            |
+| require sign-in on the agent server                                             | `authorization.md`                                                |
+| let readers sign in on the website                                              | `deploying.md` → "Sign-in on the website"                         |
+| change what agents see in `system/gateways/content.ts`                          | `tool-surface.md`                                                 |
+| move to a newer ksor                                                            | `upgrading.md`                                                    |
 
 **`instance.md` still describes KSoR itself?** Run the intake interview before you
 publish: its text is what every assistant is told this record is about.
@@ -196,8 +197,8 @@ act on this record. When the last one goes, delete that actor from
 
 `pnpm build` runs `ksor build` first: it regenerates every `index.md`, checks the
 record and writes `build.lock.json`. Commit both. The site is static files in
-`system/site/out/`, for any host; `KSOR_BASE_PATH=/repo pnpm build` targets a
-sub-path. Plain `pnpm build` is the `public` viewer.
+`system/site/out/`, for any host; with sign-in on, a server that `pnpm start` runs.
+`KSOR_BASE_PATH=/repo pnpm build` targets a sub-path. Plain `pnpm build` is the `public` viewer.
 `KSOR_AUDIENCE=public,<audience> pnpm build` includes restricted documents, so
 **that build goes behind that audience's own access control, never on a public
 host**. To see a restricted page: `KSOR_AUDIENCE=public,<audience> pnpm dev`.

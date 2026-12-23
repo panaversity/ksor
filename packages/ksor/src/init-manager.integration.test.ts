@@ -441,7 +441,7 @@ describe("ksor init meets the invoking package manager", () => {
 });
 
 /**
- * Decision 48: Claude Code asks a person before the three commands that carry
+ * Decision 47: Claude Code asks a person before the three commands that carry
  * out a decision. Each pattern ends in a flag the command cannot act without:
  * `approve` needs `--by`, `rollback` needs `--apply`, and `takedown` needs
  * `--actor` to record an act or `--apply`, with no actor, to bring recorded

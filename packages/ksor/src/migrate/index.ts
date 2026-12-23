@@ -547,8 +547,6 @@ export async function runMigrate(
   // `build` script calls a `ksor takedown` flag this release removed. An
   // upgrade that leaves the adopter's own gate red is not an upgrade.
   changes.push(...checkerChanges(root, options.templatesDir));
-  const manifest = manifestChange(root);
-  if (manifest !== null) changes.push(manifest);
   const staleLock = staleLockChange(root);
   if (staleLock !== null) changes.push(staleLock);
 
@@ -588,6 +586,8 @@ export async function runMigrate(
     }
     changes.push(...site.changes);
   }
+  const manifest = manifestChange(root, site?.startIsNew ?? false);
+  if (manifest !== null) changes.push(manifest);
 
   if (refusals.length > 0) return refusal(io, refusals);
   if (changes.length === 0) {
@@ -985,7 +985,7 @@ function staleLockChange(root: string): FileChange | null {
  * string surgery: the manifest is the one file where a half-applied edit
  * would still parse and then lie.
  */
-function manifestChange(root: string): FileChange | null {
+function manifestChange(root: string, startIsNew: boolean): FileChange | null {
   const abs = path.join(root, "package.json");
   if (!existsSync(abs)) return null;
   const before = readFileSync(abs, "utf8");
@@ -1033,6 +1033,17 @@ function manifestChange(root: string): FileChange | null {
         : callsIngestScript && !stripped.includes("ksor build")
           ? `ksor build && ${stripped}`
           : stripped;
+  }
+  // A site built with sign-in is started, not uploaded. Spelled as the project
+  // spells its own `dev`, which is where its package manager can be read.
+  const dev = table["dev"];
+  if (
+    startIsNew &&
+    !("start" in table) &&
+    typeof dev === "string" &&
+    /system\/site.*\bdev$/.test(dev)
+  ) {
+    next["start"] = dev.replace(/\bdev$/, "start");
   }
   // The manifest is the ADOPTER's file, formatted the way their repository is.
   // Re-emitting it at a fixed two spaces rewrote every line of a 4-space or

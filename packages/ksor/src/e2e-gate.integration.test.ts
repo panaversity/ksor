@@ -3,8 +3,8 @@
  * is the only one that is real.
  *
  * `pnpm test:e2e` names its browser suites by hand; `ci.yml` names the same
- * three again, one `run:` step each; and the suites themselves carry the gate.
- * Nothing held them equal, so a fourth gated suite would have run in neither
+ * set again, one `run:` step each; and the suites themselves carry the gate.
+ * Nothing held them equal, so one more gated suite would have run in neither
  * list — silently, because vitest treats a filter as a filter: a name matching
  * nothing is dropped as long as another name matches something, which is how
  * `init-windows` came to run three of the four files it spelled out and stay
