@@ -13,6 +13,7 @@ import type pg from "pg";
 
 import { EMBED_DIM } from "./config.js";
 import { ContentStoreError } from "./db.js";
+import { VECTOR_TXN_GUCS } from "./lib/search.js";
 
 /**
  * The largest embedding dimension this schema will render.
@@ -183,6 +184,39 @@ export async function assertSchemaCompatible(pool: pg.Pool): Promise<void> {
         "a newer gateway on an older database errors per-request on missing columns.",
     );
   }
+  await assertVectorSettings(pool);
+}
+
+/** The first pgvector that knows every setting {@link VECTOR_TXN_GUCS} binds. */
+const PGVECTOR_MINIMUM = "0.8.0";
+
+/**
+ * Refuse a pgvector that does not know the settings search binds.
+ *
+ * It asks for the SETTINGS and never compares the version: the settings come
+ * from the library on the server, the version from a row `ALTER EXTENSION`
+ * moves, and a server upgraded without that step serves correctly. pgvector
+ * registers them when it is first used on a connection, so the statement uses
+ * it: before that, Postgres accepts any `hnsw.` name and drops it unread.
+ */
+export async function assertVectorSettings(pool: pg.Pool): Promise<void> {
+  const r = await pool.query(
+    `SELECT '[1]'::vector IS NOT NULL AS loaded,
+            (SELECT extversion FROM pg_extension WHERE extname = 'vector') AS version,
+            ARRAY(SELECT want FROM unnest($1::text[]) want
+                  WHERE want NOT IN (SELECT name FROM pg_settings)) AS missing`,
+    [Object.keys(VECTOR_TXN_GUCS)],
+  );
+  const { version, missing } = r.rows[0] as { version: string; missing: string[] };
+  if (missing.length === 0) return;
+  throw new SchemaVersionError(
+    `this database runs pgvector ${version}, which does not know ${missing.join(", ")} — ` +
+      `ksor needs pgvector ${PGVECTOR_MINIMUM} or newer\n` +
+      "  why: every search sets it, so that no result goes missing once Postgres starts " +
+      "using the vector index\n" +
+      `  fix: install pgvector ${PGVECTOR_MINIMUM} or newer on the database server, reconnect, ` +
+      "then run `ALTER EXTENSION vector UPDATE;` in this database",
+  );
 }
 
 export function schemaSqlPath(): string {
@@ -286,6 +320,11 @@ export async function applySchema(
   // which is false — Postgres has transactional DDL, `schema.sql` contains
   // nothing that refuses a transaction block, and the simple query protocol
   // wraps this multi-statement string in one regardless.
+  //
+  // The extension first and on its own, so a pgvector that is too old is
+  // refused while the database is still empty.
+  await pool.query("CREATE EXTENSION IF NOT EXISTS vector");
+  await assertVectorSettings(pool);
   await pool.query(renderSchema(dim, undefined, textSearchConfig));
 }
 

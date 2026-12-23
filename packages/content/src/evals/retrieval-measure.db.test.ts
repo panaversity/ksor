@@ -122,7 +122,11 @@ describe.runIf(canMeasure)("what a handbook-shaped record can be asked (db, live
     for (const row of HANDBOOK_GOLD) {
       const res = await search(ctx, row.q, 10);
       const nodes: string[] = [];
-      for (const h of res.hits ?? []) if (!nodes.includes(h.slug)) nodes.push(h.slug);
+      for (const h of res.hits ?? []) {
+        // The gold names a document by its file name, which this record never repeats.
+        const name = h.slug.split("/").at(-1)!;
+        if (!nodes.includes(name)) nodes.push(name);
+      }
       const at = nodes.indexOf(row.expect);
       scored.push({
         q: row.q,

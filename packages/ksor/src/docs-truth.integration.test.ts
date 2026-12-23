@@ -1244,3 +1244,36 @@ describe("every tutorial is listed where readers look for the list", () => {
     );
   });
 });
+
+/**
+ * `ksor schema --apply` and `ksor serve` refuse a pgvector older than the first
+ * one that knows the settings search binds. A reader who is told only "a
+ * Postgres with pgvector" meets that as a refusal after they have chosen a host.
+ */
+describe("a document that sends a reader to get pgvector says how new it must be", () => {
+  const minimum = /PGVECTOR_MINIMUM = "([\d.]+)"/.exec(read("packages/content/src/schema.ts"))?.[1];
+  const markdownIn = (dir: string): string[] =>
+    readdirSync(path.join(repoRoot, dir))
+      .filter((f) => f.endsWith(".md"))
+      .map((f) => `${dir}/${f}`);
+  const asks =
+    /CREATE EXTENSION (?:IF NOT EXISTS )?vector|enable the pgvector extension|Postgres (?:\w+ )?(?:with \*{0,2}pgvector|store \(pgvector)/i;
+  const askers = [
+    "README.md",
+    "CONTRIBUTING.md",
+    `${SCAFFOLD}/README.md`,
+    `${SCAFFOLD}/AGENTS.md`,
+    `${SCAFFOLD}/env.example`,
+    ...markdownIn("packages/ksor/docs"),
+    ...markdownIn("docs/tutorials"),
+  ].filter((file) => asks.test(flat(read(file))));
+
+  it("there are such documents, and a minimum to hold them to", () => {
+    expect(minimum).toBeDefined();
+    expect(askers.length, askers.join(", ")).toBeGreaterThan(8);
+  });
+
+  it.each(askers)("%s", (file) => {
+    expect(flat(read(file).replace(/^[#>]\s?/gm, ""))).toContain(`pgvector ${minimum} or newer`);
+  });
+});

@@ -188,8 +188,8 @@ the MCP server already refuses it. If this record uses `stale_after` or
 ## Serving to agents
 
 The MCP server answers with citations and declines what the record does not
-cover. It needs Postgres with pgvector and an embedding key; the website needs
-neither. First time: read `serving.md`. After that:
+cover. It needs Postgres with pgvector 0.8.0 or newer and an embedding key; the
+website needs neither. First time: read `serving.md`. After that:
 
 ```sh
 pnpm refresh     # publish: build, ingest what changed, collect old generations

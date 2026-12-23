@@ -59,9 +59,9 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
    Prefer the OAuth flow: an API key pasted into `.mcp.json` would be committed,
    because that file carries no secret and is not gitignored.
 
-   Any Postgres with pgvector works — Neon is the path with an MCP server, not a
-   requirement. Locally: `docker run -e POSTGRES_PASSWORD=x -p 5432:5432
-pgvector/pgvector:pg17`.
+   Any Postgres with pgvector 0.8.0 or newer works — Neon is the path with an
+   MCP server, not a requirement. Locally:
+   `docker run -e POSTGRES_PASSWORD=x -p 5432:5432 pgvector/pgvector:pg17`.
 
    **`GEMINI_API_KEY` is the one step no agent can do.** No vendor mints an API
    key over a protocol; it comes from a browser at
@@ -83,7 +83,8 @@ pgvector/pgvector:pg17`.
    Three values matter:
 
    - `KSOR_DB_URL` — the Postgres store named by `instance.md`'s `dsn_env`. It
-     needs the pgvector extension: `CREATE EXTENSION vector;`
+     needs the pgvector extension, pgvector 0.8.0 or newer:
+     `CREATE EXTENSION vector;`
    - `GEMINI_API_KEY` — the embedding provider key.
    - `KSOR_AUTH=disabled-local` — **required for a local run.** `ksor serve`
      refuses to boot unauthenticated without it, deliberately, so a server is
@@ -177,6 +178,20 @@ pgvector/pgvector:pg17`.
    number. It is a monitor, not a measurement: it can say the floor has gone
    permissive against real traffic, never that it is too strict for questions
    nobody asked.
+
+## The name a reply gives a document
+
+In every reply `slug` is the document's full id: its path without `.md`, such as
+`knowledge/travel/visas`. A folder in an outline is `knowledge/travel#section`.
+Pass it back as it came: `read` opens that document and `outline` lists that
+folder, whatever else in the record has the same file name.
+
+A person can still type less. `visas` or `travel/visas` works while only one
+document answers to it. Where several do, nothing is guessed: the tool refuses
+and lists their full ids, at most twenty of them.
+
+Before 0.0.75 `slug` was the file name alone. Anything of yours that compares it
+with a short name has to change.
 
 ## Keeping it closed
 

@@ -318,7 +318,7 @@ describe.runIf(adminDsn !== "")("kernel db acceptance", () => {
     const served = await search(ctx, "zebra compensation bands", 5);
     expect(served.ok, JSON.stringify(served)).toBe(true);
     if (served.ok) {
-      expect(served.hits[0]?.slug).toBe("zebra");
+      expect(served.hits[0]?.slug).toBe("doc/zebra");
       expect(served.hits[0]?.provenance.generation, "citation carries the generation").toBe(1);
       const verdict = validate(ring, served.snapshot.token, {
         corpusId: CORPUS,
@@ -379,7 +379,7 @@ describe.runIf(adminDsn !== "")("kernel db acceptance", () => {
     expect(kwServed.ok, "uncalibrated + embed outage serves keyword-only").toBe(true);
     if (kwServed.ok) {
       expect(kwServed.degraded_reason).toBe("embed_unavailable_keyword_only");
-      expect(kwServed.hits[0]?.slug).toBe("yak");
+      expect(kwServed.hits[0]?.slug).toBe("doc/yak");
     }
 
     // …and the case that was NOT covered, which is the common one. The test
@@ -558,11 +558,11 @@ describe.runIf(adminDsn !== "")("kernel db acceptance", () => {
       async (c) => (await outline(c, readScope, { depth: 3, limit: 100 })).rows,
       WHOLE_RECORD_SCOPE,
     );
-    const outlined = rows.map((r) => r.slug);
-    expect(outlined, JSON.stringify(outlined)).not.toContain("future-doc");
-    expect(outlined, JSON.stringify(outlined)).not.toContain("stale-doc");
+    const outlined = rows.map((r) => r.stableId);
+    expect(outlined, JSON.stringify(outlined)).not.toContain("doc/future");
+    expect(outlined, JSON.stringify(outlined)).not.toContain("doc/stale");
     expect(outlined, "the control: an effective, in-window document IS outlined").toContain(
-      "reviewed",
+      "doc/reviewed",
     );
   });
 

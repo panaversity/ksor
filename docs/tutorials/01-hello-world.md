@@ -202,10 +202,10 @@ nothing.
 
 This is the half that answers questions. It needs two things, both free:
 
-|                          |          |                                         |
-| ------------------------ | -------- | --------------------------------------- |
-| a Postgres with pgvector | **free** | your agent can create it                |
-| an embedding API key     | **free** | you paste it — no agent can do this one |
+|                                         |          |                                         |
+| --------------------------------------- | -------- | --------------------------------------- |
+| a Postgres with pgvector 0.8.0 or newer | **free** | your agent can create it                |
+| an embedding API key                    | **free** | you paste it — no agent can do this one |
 
 ### 5. Get the database
 
@@ -229,7 +229,7 @@ below asks to see the plan first.
 <details><summary>Do it yourself, or use any Postgres</summary>
 
 Neon is the path that has an MCP server, not a requirement — any Postgres with
-pgvector works:
+pgvector 0.8.0 or newer works:
 
 ```sh
 docker run -e POSTGRES_PASSWORD=x -p 5432:5432 pgvector/pgvector:pg17

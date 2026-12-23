@@ -44,12 +44,12 @@ translate accordingly (`npm run build`, `bun run build`).
 Four things must exist, and the order matters. Nothing below works without them,
 and three of the four are outside this page.
 
-|     | what                                                 | where                                                                                    |
-| --- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 1   | **A Postgres with pgvector** — a managed one is fine | your provider; `CREATE EXTENSION vector;`                                                |
-| 2   | **A provider key** for embeddings — `GEMINI_API_KEY` | [aistudio.google.com](https://aistudio.google.com/apikey) — free tier is enough to start |
-| 3   | **The schema applied, and ingest authorized**        | `pnpm provision` (runs `ksor schema` + `ksor grant`)                                     |
-| 4   | **A published generation**                           | `pnpm refresh` (runs `ksor ingest --flip`)                                               |
+|     | what                                                                | where                                                                                    |
+| --- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 1   | **A Postgres with pgvector 0.8.0 or newer** — a managed one is fine | your provider; `CREATE EXTENSION vector;`                                                |
+| 2   | **A provider key** for embeddings — `GEMINI_API_KEY`                | [aistudio.google.com](https://aistudio.google.com/apikey) — free tier is enough to start |
+| 3   | **The schema applied, and ingest authorized**                       | `pnpm provision` (runs `ksor schema` + `ksor grant`)                                     |
+| 4   | **A published generation**                                          | `pnpm refresh` (runs `ksor ingest --flip`)                                               |
 
 Steps 3 and 4 are [ingesting.md](./ingesting.md), and **they come before your
 first deploy, not after**. A door with no published generation boots healthy and

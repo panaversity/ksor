@@ -160,7 +160,7 @@ describe.runIf(adminDsn !== "")("the audit-degraded signal on every serving arm 
     },
     readDocument: async () => {
       const result = await readDocument(ctx, "zebra");
-      expect(result.slug, JSON.stringify(result)).toBe("zebra");
+      expect(result.slug, JSON.stringify(result)).toBe("doc/zebra");
       return result;
     },
     outlineDocuments: async () => {

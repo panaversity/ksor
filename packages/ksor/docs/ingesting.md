@@ -38,7 +38,7 @@ created for you.
 |                      | what                                                                                                                                                                                     | how                                                                                                                                     |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | **The corpus**       | `knowledge/` at your repo root — CommonMark `.md`, one document per file, in the KSoR Profile of OKF: `type`, `title`, `description`, `status` and `ksor.audience` in frontmatter        | `pnpm check` validates it and explains any violation; `ksor build` must have written a current `build.lock.json` before ingest will run |
-| **The database**     | Postgres with **pgvector** — `CREATE EXTENSION vector;`                                                                                                                                  | any managed host; the DDL below needs a role that can create tables                                                                     |
+| **The database**     | Postgres with **pgvector 0.8.0 or newer** — `CREATE EXTENSION vector;`                                                                                                                   | any managed host; the DDL below needs a role that can create tables                                                                     |
 | **The provider key** | `GEMINI_API_KEY` — the default embedding provider is `gemini-embedding-001`. Declaring `embedding.provider: openai` reads `OPENAI_API_KEY` instead: each provider names its own variable | [aistudio.google.com](https://aistudio.google.com/apikey); free tier — embedding input is free of charge                                |
 | **The DSN**          | `KSOR_DB_URL`, named by `instance.md`'s `database.dsn_env`                                                                                                                               | already named by `instance.md`'s `database:` block                                                                                      |
 
@@ -180,6 +180,20 @@ If the older generation was published before 0.0.75, the plan also says how many
 of its documents hold notes that editors hid from the page. Agents are served
 those notes for as long as it is the one serving.
 
+## After restoring a database from a backup
+
+Run this once, as the owner of the tables:
+
+```sql
+ANALYZE chunks, content_nodes, sources;
+```
+
+A restore brings the rows back without the statistics Postgres plans a search
+with, and on a large record searches can run out of time until it has them.
+`ksor ingest` refreshes them whenever it builds a generation, so there is
+nothing to do after publishing. When its login may not, it publishes anyway and
+prints a line that starts with `statistics: not refreshed`.
+
 ## How long reader history is kept
 
 Every read by an agent leaves a row in `retrieval_log`: who asked (the `sub` from
@@ -195,13 +209,16 @@ budgets:
 
 `ksor gc`, which `pnpm refresh` runs last, then deletes older rows. **It never
 deletes who published, rolled back or withdrew something**; the database itself
-keeps those rows, whoever asks. Two things to know:
+keeps those rows, whoever asks. Three things to know:
 
 - `ksor calibrate --check` reads the last 30 days of searches, so a shorter
   retention gives it less to judge by.
 - A database made before 0.0.73 needs `ksor schema --instance instance.md
 --apply` once. Until then `gc` stops with `ksor-log-retention-unavailable`.
   Serving and publishing carry on either way.
+- Rows written since 0.0.75 name a document by its full id, `knowledge/leave`;
+  older rows hold the file name, `leave`. A query of yours that counts reads per
+  document has to know both.
 
 ## Did it work?
 

@@ -197,9 +197,9 @@ describe.runIf(adminDsn !== "")("read db acceptance", () => {
     expect(node.permalink).toBe("/docs/onboarding/setup");
   });
 
-  it("a bare duplicate leaf fails loud with both shortest qualified addresses", async () => {
+  it("a bare duplicate leaf fails loud with both full ids", async () => {
     await expect(readWhole(TENANT, (c) => findDocument(c, scope, "setup"))).rejects.toThrowError(
-      /ambiguous.*(onboarding\/setup.*security\/setup|security\/setup.*onboarding\/setup)/s,
+      /ambiguous.* handbook\/onboarding\/setup, handbook\/security\/setup$/,
     );
   });
 
@@ -274,7 +274,7 @@ describe.runIf(adminDsn !== "")("read db acceptance", () => {
     );
     expect(rows.length, JSON.stringify(rows)).toBe(1); // children only; draft hidden
     expect(rows[0]).toMatchObject({
-      slug: "setup",
+      stableId: "handbook/onboarding/setup",
       headingPath: "handbook/onboarding/setup",
       depth: 2,
       permalink: "/docs/onboarding/setup", // the re-base once dropped this in prod (2026-07-31)

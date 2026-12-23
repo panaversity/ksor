@@ -19,8 +19,8 @@ The site is unaffected: it stays a static export on whatever host serves it.
 
 ## What you need
 
-- A Postgres database with pgvector that Cloudflare can reach, already
-  provisioned and ingested (`pnpm provision`, `pnpm refresh` —
+- A Postgres database with pgvector 0.8.0 or newer that Cloudflare can reach,
+  already provisioned and ingested (`pnpm provision`, `pnpm refresh` —
   [ingesting.md](./ingesting.md)). **A Worker serves; it never ingests.**
 - A [Hyperdrive](https://developers.cloudflare.com/hyperdrive/) configuration
   pointing at that database, with **query caching disabled**. The door's

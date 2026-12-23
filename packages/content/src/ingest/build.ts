@@ -22,6 +22,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import type pg from "pg";
+import { withGuardedClient } from "@panaversity/ksor-postgres";
 
 import { envFloat } from "../env.js";
 import { MIN_CONTENT_CHARS } from "../config.js";
@@ -777,6 +778,42 @@ class UnchangedCorpus extends Error {
   }
 }
 
+/**
+ * Give Postgres statistics about the rows this build wrote, before any of them
+ * can be served. A freshly filled table has none, and on a few thousand
+ * passages the plan Postgres then picks ran every search into its time limit.
+ *
+ * The login asks, not the ingest role: only a table's owner may, and the role
+ * owns none. It never fails a publish. The record is right without it, and
+ * Postgres does it by itself some time later.
+ */
+async function refreshStatistics(pool: pg.Pool, report: (line: string) => void): Promise<void> {
+  let refused = false;
+  const onNotice = (notice: { severity?: string | undefined }): void => {
+    // A table the login may not analyze is skipped with a warning, not an error.
+    if (notice.severity === "WARNING") refused = true;
+  };
+  try {
+    await withGuardedClient(pool, async (client) => {
+      client.on("notice", onNotice);
+      try {
+        await client.query("ANALYZE public.chunks, public.content_nodes, public.sources");
+      } finally {
+        client.removeListener("notice", onNotice);
+      }
+    });
+  } catch {
+    refused = true;
+  }
+  if (refused) {
+    report(
+      "statistics: not refreshed — this login may not do it, or the database could not just " +
+        "now. Searches can be slow until Postgres does it by itself; the owner of the tables " +
+        "can do it at once with: ANALYZE chunks, content_nodes, sources;",
+    );
+  }
+}
+
 export async function buildGeneration(
   pool: pg.Pool,
   instance: ContentInstance,
@@ -1066,6 +1103,7 @@ export async function buildGeneration(
     isFatal: (exc) => provider.isFatal?.(exc) === true,
   });
   log(`embedded ${embedded}, failed ${failed}`);
+  await refreshStatistics(pool, options.onReport ?? log);
 
   // ---- finalize (+ optional flip), ONE transaction
   const fin = await runIngest(pool, tenant, async (c) => {
