@@ -25,7 +25,7 @@ import { instanceOf, profileDoc, writeRecord } from "./fixtures/record-fixture.j
 const adminDsn = process.env["KSOR_DB_URL"] ?? "";
 const T = "statistics";
 const TABLES = ["chunks", "content_nodes", "sources"];
-const LOGIN = `ksor_stats_login_${randomBytes(3).toString("hex")}`;
+const LOGIN = `stats_login_${randomBytes(6).toString("hex")}`;
 
 describe.runIf(adminDsn !== "")("a published generation comes with statistics", () => {
   let admin: pg.Pool;

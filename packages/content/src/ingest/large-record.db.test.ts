@@ -90,6 +90,25 @@ describe.runIf(adminDsn !== "")("a large record", () => {
     return { ms: Date.now() - at, trips: flights() - before, r };
   };
 
+  /** Search for the first passage of document `i`, by its meaning and its words. */
+  const find = async (i: number): ReturnType<typeof hybridSearch> => {
+    const query = `Document ${i}\n\nPart 1\n\n${passage(i)}`;
+    const [vector] = await embedIntent([query], { provider, intent: "query" });
+    return runRead(
+      pool,
+      T,
+      (c) =>
+        hybridSearch(
+          c,
+          { tenantId: T, corpusId: T, kinds: null, pinnedGeneration: null },
+          vector ?? [],
+          passage(i).slice(0, 60),
+          5,
+        ),
+      { ...VECTOR_TXN_GUCS, ...WHOLE_RECORD_SCOPE },
+    );
+  };
+
   const chunkBytes = async (): Promise<number> =>
     Number((await pool.query("SELECT pg_relation_size('chunks', 'main') AS n")).rows[0].n);
 
@@ -106,6 +125,9 @@ describe.runIf(adminDsn !== "")("a large record", () => {
       "INSERT INTO ingest_tenant_grants (role_name, tenant_id) VALUES ('sor_content_ingest', $1)",
       [T],
     );
+    for (const table of ["chunks", "content_nodes", "sources"]) {
+      await pool.query(`ALTER TABLE ${table} SET (autovacuum_enabled = false)`);
+    }
     work = mkdtempSync(join(tmpdir(), "ksor-large-"));
     original = writeRecord(join(work, "a"), { name: T, docs: docs() });
   }, 60_000);
@@ -156,6 +178,22 @@ describe.runIf(adminDsn !== "")("a large record", () => {
     );
   }, 240_000);
 
+  it("the first searches after the first publish answer, and quickly", async () => {
+    // Postgres has had no time to gather statistics of its own here, and it is
+    // kept from doing so (`beforeAll`): what it knows, the publish told it.
+    const took: number[] = [];
+    for (const i of [3, 403, 783]) {
+      const at = Date.now();
+      const { hits } = await find(i);
+      took.push(Date.now() - at);
+      expect(hits[0]?.slug).toBe(`doc-${i}`);
+    }
+    console.log(`large record: first searches ${took.join("ms, ")}ms`);
+    // Without the statistics each takes over 3 seconds here, and on a real book
+    // of this size all of them ran into the 15 second limit. With them, 0.2.
+    expect(Math.max(...took), `took: ${took.join(" ")}`).toBeLessThan(1_500);
+  }, 60_000);
+
   it("a refresh with nothing changed writes no passage at all", async () => {
     const before = await chunkBytes();
     const { ms, r } = await timed(() => load(original, "first"));
@@ -183,22 +221,8 @@ describe.runIf(adminDsn !== "")("a large record", () => {
     const took: number[] = [];
     const missed: string[] = [];
     for (const i of sample) {
-      const query = `Document ${i}\n\nPart 1\n\n${passage(i)}`;
-      const [vector] = await embedIntent([query], { provider, intent: "query" });
       const at = Date.now();
-      const { hits, topCosine } = await runRead(
-        pool,
-        T,
-        (c) =>
-          hybridSearch(
-            c,
-            { tenantId: T, corpusId: T, kinds: null, pinnedGeneration: null },
-            vector ?? [],
-            passage(i).slice(0, 60),
-            5,
-          ),
-        { ...VECTOR_TXN_GUCS, ...WHOLE_RECORD_SCOPE },
-      );
+      const { hits, topCosine } = await find(i);
       took.push(Date.now() - at);
       if (hits[0]?.slug !== `doc-${i}` || (topCosine ?? 0) < 0.9) {
         missed.push(`doc-${i}: got ${hits[0]?.slug} at ${topCosine}`);

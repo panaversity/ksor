@@ -54,6 +54,12 @@ const DOCS: Record<string, string> = {
 const docs = Object.fromEntries(
   Object.entries(DOCS).map(([path, body]) => [path, profileDoc({ title: path, body })]),
 );
+/** Shares its name with the four overviews, and is not for everyone. */
+docs["pay/overview.md"] = profileDoc({
+  title: "Pay",
+  body: about("pay"),
+  audience: ["board"],
+});
 
 describe.runIf(adminDsn !== "")("the name a reply gives a document opens it", () => {
   let admin: pg.Pool;
@@ -72,7 +78,7 @@ describe.runIf(adminDsn !== "")("the name a reply gives a document opens it", ()
     await applySchema(pool, 1536);
     await grantIngest(pool, TENANT);
     work = mkdtempSync(join(tmpdir(), "ksor-slugs-"));
-    writeRecord(work, { name: TENANT, docs });
+    writeRecord(work, { name: TENANT, docs, audiences: ["board"] });
     const provider = buildShippedProvider("fake", { apiKey: null });
     const instance = instanceOf(TENANT, TENANT);
     await buildGeneration(pool, instance, {
@@ -190,6 +196,16 @@ describe.runIf(adminDsn !== "")("the name a reply gives a document opens it", ()
       expect((await outlineDocuments(ctx, { node })).nodes.length).toBeGreaterThan(0);
     }
   }, 60_000);
+
+  it("a refusal neither names nor counts a document its reader may not open", async () => {
+    const asPublic = await refusal(readDocument(ctx, "overview"));
+    expect(asPublic).not.toContain("pay");
+    expect(asPublic).not.toContain("more");
+    const board = { ...ctx, viewer: ["public", "board"] };
+    expect(offered(await refusal(readDocument(board, "overview")))).toContain(
+      "knowledge/pay/overview",
+    );
+  });
 
   it("a name shared by very many documents lists twenty and counts the rest", async () => {
     const message = await refusal(readDocument(ctx, "minutes"));

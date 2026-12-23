@@ -98,7 +98,7 @@ describe.runIf(adminDsn !== "")("what a failed read tells the operator", () => {
     const at = new URL(adminDsn);
     const cases = [
       { dsn: `postgresql://nobody_here:hunter2@${at.host}/${dbName}`, code: /28P01|28000/ },
-      { dsn: `postgresql://ksor_x:hunter2@127.0.0.1:1/secret_name`, code: /ECONNREFUSED/ },
+      { dsn: `postgresql://reader_x:hunter2@127.0.0.1:1/secret_name`, code: /ECONNREFUSED/ },
     ];
     for (const { dsn, code } of cases) {
       const dead = contentPool(dsn, 1);
@@ -109,7 +109,14 @@ describe.runIf(adminDsn !== "")("what a failed read tells the operator", () => {
       }
       const line = logged.join("\n");
       expect(line).toMatch(code);
-      for (const part of ["nobody_here", "ksor_x", "hunter2", "secret_name", "127.0.0.1", dbName]) {
+      for (const part of [
+        "nobody_here",
+        "reader_x",
+        "hunter2",
+        "secret_name",
+        "127.0.0.1",
+        dbName,
+      ]) {
         expect(line, `${code} must not carry ${part}`).not.toContain(part);
       }
     }
