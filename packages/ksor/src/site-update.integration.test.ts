@@ -333,7 +333,7 @@ describe("updating a site its owner has changed", () => {
     // Said once, and only after what comes first.
     expect(r.text).not.toContain("Next:");
     expect(r.text).toMatch(
-      /fix: 1\. [^\n]*<<<<<<< yours[\s\S]*git grep -n '\^<<<<<<< ' -- system\/site[\s\S]*2\. pnpm install\n +3\. \(pnpm -C system\/site typecheck\)[^\n]*\n +4\. ksor build\n/,
+      /fix: 1\. [^\n]*<<<<<<< yours[\s\S]*git grep -n '\^<<<<<<< ' -- system\/site[\s\S]*2\. no marks show what is twice in system\/site\/components\/ui\/progress\.tsx: [^\n]*\n +3\. pnpm install\n +4\. \(pnpm -C system\/site typecheck\)[^\n]*\n +5\. ksor build\n/,
     );
 
     // With the marks still there, there is something to do.
