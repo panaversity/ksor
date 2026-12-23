@@ -599,6 +599,22 @@ From a test with two new owners and an AI agent, 2026-12-23.
   A refusal that names a `ksor` command ends with how to type it in the
   project; the format checker says `npx ksor`.
 
+### The site checked for accessibility (after 0.0.75)
+
+axe-core runs in the browser walkthrough over the home page, a document with
+every attachment, a document not in force yet, search, the 404 page and the
+phone menu, at 1280 and 390 wide, light and dark, against WCAG 2.2 A and AA.
+The same test uses the page by keyboard and measures touch: at least 24px for
+every button in a document and its top bars, and 44px on touch screens for the
+controls that stand alone (menu, search, theme, home, Export, and a deck's Back
+and Next).
+
+Two failures stand, listed with the reason in `packages/ksor/src/e2e-axe.ts`:
+the white labels on the Claude Code and OpenCode tabs. axe cannot judge text
+over a gradient, so the words on the home page's cover were measured by hand on
+2026-12-23, and only the folder count there has a test. It has run in Chromium
+only, and nobody has yet tried the site with a screen reader.
+
 ### A record of 800 documents (after 0.0.73)
 
 Tried on a copy of a real book: 723 documents, 7,820 passages, the test embedder,
