@@ -162,9 +162,10 @@ declines. An agent connected to it answers from your governed documents or says
 the record does not cover the question — and never quietly fills the gap from
 its training.
 
-It asks for two things `pnpm dev` does not: a Postgres store with pgvector, and
-an embedding provider key. Three steps, and the order is load-bearing — the
-command block is last because it needs both of the things above it.
+It asks for two things `pnpm dev` does not: a Postgres store with pgvector 0.8.0
+or newer, and an embedding provider key. Three steps, and the order is
+load-bearing — the command block is last because it needs both of the things
+above it.
 
 ### 1. Nothing to configure
 
@@ -212,8 +213,8 @@ With it connected, ask your coding agent:
 Prefer the OAuth flow. `.mcp.json` is committed and carries no secret; an API
 key pasted into it would be.
 
-Any Postgres with pgvector works — Neon is the path that has an MCP server, not
-a requirement. Locally:
+Any Postgres with pgvector 0.8.0 or newer works — Neon is the path that has an
+MCP server, not a requirement. Locally:
 `docker run -e POSTGRES_PASSWORD=x -p 5432:5432 pgvector/pgvector:pg17`.
 
 **`GEMINI_API_KEY` is the one step no agent can do for you** — no vendor mints
@@ -235,8 +236,9 @@ Then set `KSOR_DB_URL`, `GEMINI_API_KEY` and `KSOR_AUTH=disabled-local`.
 same one your host will use. [Neon](https://neon.com) is what this project's own
 docs are measured against; pgvector is on every plan including the free one, and
 you enable it once per database with `CREATE EXTENSION IF NOT EXISTS vector;`.
-Anything with pgvector works. [Quick deployment](#quick-deployment) explains why
-one shared database saves you a step.
+Anything with pgvector 0.8.0 or newer works.
+[Quick deployment](#quick-deployment) explains why one shared database saves you
+a step.
 
 `ksor` reads `.env` automatically — there is nothing to export, and where a
 refusal tells you to _export_ a variable, putting it in `.env` is the same

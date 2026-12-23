@@ -138,12 +138,29 @@ function isDriverError(error: unknown): boolean {
   return code !== undefined || isOperationalError(error) || neverRetry(error);
 }
 
+/**
+ * Why a read failed, for the person running the server: the code, and words of
+ * ours for the two that look like an outage and are not. The driver's own
+ * message is never written — Postgres quotes a query's values, a login and a
+ * database name in it, and a log is read by people the record is not for.
+ */
+function readFailure(error: unknown): string {
+  const code = (error as { code?: unknown }).code;
+  if (code === "57014") return "57014 — a statement ran past its time limit";
+  if (code === "42602") return "42602 — the database does not know a setting ksor binds";
+  if (code !== undefined) return String(code);
+  return error instanceof Error && error.constructor !== Error
+    ? error.constructor.name
+    : "the connection was lost";
+}
+
 function sanitized(error: unknown): never {
   // Checked BEFORE isDriverError, which answers "does it carry a code" and so
   // would swallow every one of these into the transient message.
   const permanent = isPermanentInputError(error);
   if (permanent !== null) throw new ContentInputError(permanent);
   if (isDriverError(error)) {
+    console.error(`database read failed: ${readFailure(error)}`);
     // pg's DatabaseError carries name="error" — the constructor name is
     // the diagnostic the oracle's class-name contract meant.
     throw new ContentStoreError(error instanceof Error ? error.constructor.name : "Error");

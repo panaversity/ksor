@@ -26,8 +26,8 @@ pnpm lint:ci && pnpm fmt:ci && pnpm typecheck && pnpm guard && pnpm check:corpus
 ```
 
 Treat local runs as advisory and CI as the source of truth. The database tier
-(`pnpm test:db`) needs Postgres with pgvector — set `KSOR_DB_URL`; without it
-those suites skip rather than fail.
+(`pnpm test:db`) needs Postgres with pgvector 0.8.0 or newer — set
+`KSOR_DB_URL`; without it those suites skip rather than fail.
 
 ## Changesets — how a change becomes a release note
 

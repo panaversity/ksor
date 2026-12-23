@@ -59,9 +59,9 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
    Prefer the OAuth flow: an API key pasted into `.mcp.json` would be committed,
    because that file carries no secret and is not gitignored.
 
-   Any Postgres with pgvector works — Neon is the path with an MCP server, not a
-   requirement. Locally: `docker run -e POSTGRES_PASSWORD=x -p 5432:5432
-pgvector/pgvector:pg17`.
+   Any Postgres with pgvector 0.8.0 or newer works — Neon is the path with an
+   MCP server, not a requirement. Locally:
+   `docker run -e POSTGRES_PASSWORD=x -p 5432:5432 pgvector/pgvector:pg17`.
 
    **`GEMINI_API_KEY` is the one step no agent can do.** No vendor mints an API
    key over a protocol; it comes from a browser at
@@ -83,7 +83,8 @@ pgvector/pgvector:pg17`.
    Three values matter:
 
    - `KSOR_DB_URL` — the Postgres store named by `instance.md`'s `dsn_env`. It
-     needs the pgvector extension: `CREATE EXTENSION vector;`
+     needs the pgvector extension, pgvector 0.8.0 or newer:
+     `CREATE EXTENSION vector;`
    - `GEMINI_API_KEY` — the embedding provider key.
    - `KSOR_AUTH=disabled-local` — **required for a local run.** `ksor serve`
      refuses to boot unauthenticated without it, deliberately, so a server is

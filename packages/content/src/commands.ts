@@ -29,6 +29,7 @@ import {
 } from "./instance.js";
 import {
   applySchema,
+  assertVectorSettings,
   renderSchema,
   schemaCompatibleFrom,
   schemaVersion,
@@ -428,7 +429,12 @@ async function schemaCommand(args: string[]): Promise<number> {
   // DDL over live data; and any recorded version, however old, reported
   // "nothing to do" while `serve` refused the same database (review 2026-08-20).
   const required = schemaVersion();
-  const state = await withPool(dsn, (pool) => readSchemaState(pool));
+  const state = await withPool(dsn, async (pool) => {
+    const found = await readSchemaState(pool);
+    // `applySchema` asks for itself, once the extension exists.
+    if (found.kind === "applied") await assertVectorSettings(pool);
+    return found;
+  });
   if (state.kind === "uninitialized") {
     await withPool(dsn, (pool) => applySchema(pool, dim, tsConfig));
     process.stdout.write(
@@ -793,16 +799,19 @@ async function calibrateCommand(args: string[]): Promise<number> {
       : parseQueriesFile(readFileSync(values["ooc-file"], "utf8"));
 
   const report = await withQuotaRemedy(async () =>
-    withPool(dsn, async (pool) =>
-      runCalibration(pool, {
+    withPool(dsn, async (pool) => {
+      // The floor is a property of the RECORD, not of one caller's tier, so
+      // calibration measures the widest viewer there is: `public` plus every
+      // audience the ingested policy registers. Named rather than left to the
+      // `*` sentinel, because the sentinel is a scope no door ever binds and a
+      // floor must be measured on a set the door can actually serve.
+      const viewer = await widestViewer(pool, instance);
+      // Before a single embedding is paid for.
+      await assertVectorSettings(pool);
+      return runCalibration(pool, {
         tenantId: instance.tenantId,
         corpusId: instance.corpusId,
-        // The floor is a property of the RECORD, not of one caller's tier, so
-        // calibration measures the widest viewer there is: `public` plus every
-        // audience the ingested policy registers. Named rather than left to the
-        // `*` sentinel, because the sentinel is a scope no door ever binds and a
-        // floor must be measured on a set the door can actually serve.
-        viewer: await widestViewer(pool, instance),
+        viewer,
         provider,
         generation: parseGeneration(values.generation),
         queries,
@@ -814,8 +823,8 @@ async function calibrateCommand(args: string[]): Promise<number> {
           values["min-chars"] === undefined
             ? undefined
             : intFlag("--min-chars", values["min-chars"]),
-      }),
-    ),
+      });
+    }),
   );
   process.stdout.write(renderReport(report, GATE_PREDICATE_DIGEST) + "\n");
   const advice = overlapAdvice(report);
