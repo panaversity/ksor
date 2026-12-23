@@ -668,13 +668,25 @@ pnpm refresh` on a record that was provisioned and never ingested, which is
 where skipping the publish step leaves it — and it is re-read on every
 readiness probe, so a `refresh` after boot shows here without a restart.
 
-**To notice a publish that has stopped working,** have your monitor compare the
-`source` commit with the newest commit on `main`. The daily job publishes that
-commit, so a difference older than a day means publishing is failing.
-`published_at` says since when: the moment this version went live, by a publish
-or a rollback, and `null` when nothing is published. An old time on its own is
-not a fault, because a record nobody commits to is not published again. With
-sign-in on, `/health` needs a bearer token, like `/mcp`.
+**To notice a publish that has stopped working,** have your monitor find the oldest
+merge that is not being served yet. `<source>` is the first 40 characters of the
+commit `/health` prints:
+
+```sh
+git log --first-parent --reverse --format=%ci <source>..origin/main | head -1
+```
+
+It prints nothing when the newest commit is live. When it prints a date more than
+a day old, the daily job has had its chance and publishing is failing. It says so
+during a rollback too, because the newest version is being held back.
+
+`-dirty` after the commit means it was published, but its committed `index.md`
+files were out of date: run `ksor build` and commit the result.
+
+`published_at` is when the version being served went live, by a publish or a
+rollback, and `null` when nothing is published. An old time is not a fault on its
+own, because a record nobody commits to is not published again. With sign-in on,
+`/health` needs a bearer token, like `/mcp`.
 
 ## What a cold start costs
 

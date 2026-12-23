@@ -7,7 +7,7 @@
  *
  * Phases (`buildGeneration` sequences them; the embed worker runs BETWEEN,
  * holding no build transaction):
- *   1. `buildStructure` — nodes (parents first), sources, chunks (pending),
+ *   1. `buildDocuments`, then `buildPassages` — nodes (parents first), sources, chunks (pending),
  *      carry-forward. ONE transaction with allocation: the whole structure of
  *      a generation lands or nothing does.
  *   2. the embed worker drains what carry-forward left pending — commit per

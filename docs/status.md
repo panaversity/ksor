@@ -381,7 +381,7 @@ Tried on a copy of a real book: 723 documents, 7,820 passages, the test embedder
 Postgres on the same machine. A load stopped part-way was carried on. It showed
 three costs that grow with the record, all fixed: a search took about 1 second and
 takes 0.2 (the same passages: the servable rule reads a prefix before the whole
-text, and `floor_digest` is unchanged); a refresh with nothing changed took 32
+text, and `floor_digest` is unchanged); an ingest with nothing changed took 32
 seconds and takes 11, and writes no passage; and a load waited on the database
 once per document and per vector, now once per batch. Held by
 `large-record.db.test.ts` on a generated record. **Not measured** against a real
@@ -389,7 +389,8 @@ embedding provider or a distant database at this size.
 
 CI now upgrades a customised 0.0.60 project as `docs/upgrading.md` says and builds
 its site (`scripts/upgrade-acceptance.mjs`). The first run found that `migrate`
-never offered a file ending in `.mts`.
+never offered a file ending in `.mts`. The job is in `ci.yml`; the release workflow
+does not wait for it.
 
 `/health` carries `published_at`. The publishing job can follow another workflow
 (`workflow_run`), and a site build with sign-in on says that no page is private.

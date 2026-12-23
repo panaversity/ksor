@@ -231,17 +231,23 @@ is bounded by the provider's throughput rather than by anything ksor does.
 minutes** against a remote Postgres on a first, cold ingest with nothing to
 carry forward. Not re-measured since.
 
-**To estimate yours,** count the words. A passage holds about 170 of them, and a
-first publish embeds two or three passages a second. A record of 1.3 million words
-in 723 documents made 7,820 passages, so expect about an hour. The provider's
-bill is about one and a half tokens a word at its price for embedding: two million
-tokens there, about $0.30 at Google's published price for `gemini-embedding-001`
-($0.15 a million, read 2026-12-23). A provider's rate limit can make it slower,
-and an interrupted run continues from where it stopped.
+**To estimate yours,** count passages for the time and words for the bill.
+
+- **Time:** two or three passages a second. A passage ends at every heading and
+  averages about 170 words in a long-form book; in a record of short sections there
+  is about one passage a section. A book of 1.3 million words in 723 documents
+  made 7,820 passages, which is about an hour.
+- **Bill:** about one and a half tokens a word at the provider's price for
+  embedding. That book is two million tokens, about $0.30 at Google's published
+  price for `gemini-embedding-001` ($0.15 a million, read 2026-12-23).
+
+A provider's rate limit can make it slower. An interrupted run continues from
+where it stopped.
 
 **Later publishes are quick**, because only edited text is embedded. On that same
-record, with the database on the same machine (2026-12-23): 11 seconds when
-nothing changed, 36 when a new commit carried every passage forward.
+record, with the database on the same machine (2026-12-23), `ksor ingest` took 11
+seconds when nothing had changed and 36 when a new commit carried every passage
+forward. `pnpm refresh` adds the time `ksor build` takes, about 10 seconds there.
 
 Compare that with the request timeouts of the platforms people reach for first:
 a serverless function caps out in the region of 300–800 seconds depending on
@@ -288,7 +294,9 @@ tables.
 
 **To publish after another workflow** — one that deploys the site, or that
 approves documents again and pushes the result — replace `push:` in that file
-with the trigger written there as a comment, and name your workflow in it:
+with the trigger written there as a comment, and name your workflow in it. If your
+file has no such comment it is older than 0.0.74: take the new file first (below),
+because the check that the other workflow succeeded is in it.
 
 ```yaml
 workflow_run:
@@ -306,8 +314,10 @@ change before you test it.
 GitHub pauses scheduled jobs in a public repository after 60 days without
 activity, and says so by email.
 
-A project made before this job existed can copy the file from a fresh
-`ksor init`; [upgrading.md](./upgrading.md) lists what `migrate` leaves to you.
+An older project copies the file from a fresh `ksor init`, made with the package
+manager the project uses, because the file is written for it:
+`pnpm dlx @panaversity/ksor@latest init fresh`, or the same with `npx` or `bunx`.
+[upgrading.md](./upgrading.md) lists what `migrate` leaves to you.
 
 ### Publishing without GitHub
 

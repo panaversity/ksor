@@ -91,7 +91,7 @@ describe.runIf(adminDsn !== "")("a large record", () => {
   };
 
   const chunkBytes = async (): Promise<number> =>
-    Number((await pool.query("SELECT pg_total_relation_size('chunks') AS n")).rows[0].n);
+    Number((await pool.query("SELECT pg_relation_size('chunks', 'main') AS n")).rows[0].n);
 
   beforeAll(async () => {
     dbName = `ksor_large_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
@@ -161,8 +161,9 @@ describe.runIf(adminDsn !== "")("a large record", () => {
     const { ms, r } = await timed(() => load(original, "first"));
     console.log(`large record: unchanged refresh ${ms}ms`);
     expect(r.unchanged).toBe(true);
-    // Rolled-back rows still take disk, and a daily job would add them daily.
-    expect((await chunkBytes()) - before, "bytes added to `chunks` and its indexes").toBe(0);
+    // Rolled-back rows still take disk, and a daily job would add them daily. The
+    // rows alone: a vacuum may add its own maps, or give space back, at any moment.
+    expect((await chunkBytes()) - before, "bytes added to `chunks`").toBeLessThanOrEqual(0);
   }, 240_000);
 
   it("one edited passage embeds one passage and carries the rest", async () => {

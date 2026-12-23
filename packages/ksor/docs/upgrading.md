@@ -132,7 +132,9 @@ These are yours, and no release touches them. Diff them against a fresh
 - `.gitattributes`
 
 ```sh
-(cd /tmp && npx @panaversity/ksor@latest init fresh)   # init takes a NAME, not a path
+# init takes a NAME, not a path. Use your project's own manager (pnpm dlx, npx or
+# bunx): some files, publish.yml among them, are written for it.
+(cd /tmp && npx @panaversity/ksor@latest init fresh)
 diff -ru /tmp/fresh/vercel.json ./vercel.json
 ```
 
