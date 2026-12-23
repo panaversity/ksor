@@ -73,6 +73,19 @@ longer ships, when it is exactly what ksor shipped and git has a copy. One the
 owner changed, or git does not have, is kept and named. Without this, a removed
 feature's files stay in every upgraded project for ever._
 
+_Revision 2026-12-23 (0.0.79): with `--write`, `ksor migrate --write-site` also
+REPLACES a file outside the website, when it is byte for byte what the version
+the project came from wrote for THAT project: name, package manager, version and
+the `ksor-starter/<version>` its policy holds are filled in before comparing, and
+in the new file. Such a file has nothing of the owner's in it, so replacing it
+loses nothing. A project from 0.0.60 was left with 18 files to copy by hand; now
+6 are named (measured on a copy). A file the owner changed is named and never
+touched. A workflow and `.mcp.json` are named and never replaced, because the new
+one would act by itself. `knowledge/`, `.ksor/`, `instance.md`, `.env` and
+lockfiles are outside this rule. The merge now asks where it used to go wrong
+without a word: a name given twice, a package version the owner raised, a site
+with a sign-in of its own._
+
 ## 5. Toolchain
 
 **Toolchain** per the `research/base-environment.md` §2 ledger: TS 7 native
@@ -807,6 +820,10 @@ It verifies WHAT changed and WHEN it was stamped, not WHO: R22 and R25
 still await an identity source the tool can verify, and
 `approval.checked` stays `"policy"` — the flip is a public-envelope change
 and is not made as a side effect of this._
+
+_Revision 2026-12-23 (0.0.79): when the reader of a command's output goes away,
+the talking stops and the act finishes. A process that ended there could stop
+between the ledger file and the database row of a takedown._
 
 ## 22. Navigation is a SHAPE, not a length
 
@@ -1782,6 +1799,13 @@ _Revision 2026-12-23: `--actor` must be somebody the policy names, as for
 withdraw. Until then it took any name, so the row said who acted and nothing
 said they might. It is authorisation and not verification (decision 21)._
 
+_Revision 2026-12-23 (0.0.79): a lift is judged by its place in the ledger, not by
+the date written on it. A text withdrawn and later lifted is refused in an older
+version even when the lift was written before that version went out. A version
+token pins a text, not a permission: a pinned read gives today's version, and says
+so, when the pinned one holds a text withdrawn since, a text now on a page the
+caller may not read, or a frontmatter key made private since._
+
 ## 38. Reader history may expire; the record's own acts may not
 
 **Reader history may expire; the record's own acts may not** (owner,
@@ -1875,6 +1899,11 @@ must be UTF-8. Held in a real browser by
 `specs/ksor/init/spec.md` (record purity) and `specs/ksor/record/spec.md`
 §6. Reversed if browsers offer a way to serve one page of a site as another
 origin without a frame.
+
+_Revision 2026-12-23 (0.0.79): `ksor migrate` names the carried pages that exchange
+messages with the owner's site, because that stops with no build or check to say
+so. The isolation is unchanged. There is no way to mark a page as the owner's own:
+such a page could act as a signed-in reader, and that is the owner's decision._
 
 ## 42. An author may approve their own text, and the tools say so
 

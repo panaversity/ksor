@@ -479,6 +479,34 @@ and 27 to 33 after, on the same shared machine, and no page was refused.
 Not covered: the summary, flashcards, quiz, slides and pictures beside a page, the dates
 it is valid between, and what else changed in the step that moved a page.
 
+### Upgrading an older project, and smaller faults (after 0.0.78)
+
+**Upgrading.** `ksor migrate --write-site --write` also updates the files outside
+the website that the owner never changed, and names every other one with the
+reason. It stops, and names the file, when a merge gives a file the same thing
+twice. It keeps a package version the owner raised. It leaves ksor's sign-in files
+out of a site that has its own, and names the pages of the record that exchange
+messages with the site. `system/site` has a new script, `typecheck`, which names a
+file that does not fit before the long build. `ksor build` says when `site.url` is
+missing and when a withdrawal withdraws nothing. Tried by an AI agent on copies of
+projects made with the published 0.0.60, 0.0.75, 0.0.77 and 0.0.78, with npm and
+pnpm: after settling 1 to 3 files each, the type check and the site build passed,
+and a second `migrate` changed nothing. Not tried: bun, Windows, and an upgrade of
+a large real project with this version. Not built: a way to mark a carried page as
+the owner's own.
+
+**Smaller faults.** A pinned read gives today's version, and says so, when the
+older one holds a text that was withdrawn since, a text now on a page the caller may
+not read, or a frontmatter key made private since. A command finishes its act when
+nobody reads its output any more; before, `ksor takedown … | head -1` could leave
+the file written and the database not. A server refused because `PORT` made it
+public names `KSOR_MCP_PORT`. `ksor build` says when `build.lock.json` was never
+committed. `verify.mjs` names a file it cannot read in one sentence. The recipe for
+a server of your own is checked against a new project of each package manager, and
+its two service files by Docker and Caddy in CI; nobody has followed it on a real
+server. Tutorials 2 and 3 show a run of 2026-12-23; tutorial 4 keeps its scores
+from 2026-09-02.
+
 ### What three trial runs stumbled over (after 0.0.77)
 
 Three AI agents, each given the part of somebody new to ksor and only the published

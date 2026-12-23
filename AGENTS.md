@@ -208,7 +208,7 @@ that nobody but the owner may reverse it.
   everyone. What governance a record has reached is derived from it and never
   declared, and `ksor init` writes no empty folder.
 - **8.** In a scaffold `knowledge/` is the record and all code is under `system/`.
-  `knowledge/` is CommonMark, with GFM footnotes as the one extension decided on;
+  `knowledge/` is CommonMark, with two GFM extensions, footnotes and tables;
   maths and diagrams are written as ordinary code. The set of files at the root is
   closed: a new one needs a revision of this decision and a row in
   `specs/ksor/init/spec.md`, and the `Dockerfile` names no host and does not run
