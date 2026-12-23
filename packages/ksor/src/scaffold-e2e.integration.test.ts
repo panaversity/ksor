@@ -788,7 +788,7 @@ ${body}
     };
     const starter = path.join(project, "knowledge", "what-is-a-ksor.md");
     const quizFile = path.join(project, "knowledge", "what-is-a-ksor.quiz.yaml");
-    const committed = readFileSync(starter, "utf8");
+    const found = readFileSync(starter, "utf8");
     const refusedOnlyByTheBuild = (reason: string): void => {
       const quick = run("check");
       expect(quick.status, quick.output).toBe(0);
@@ -815,11 +815,17 @@ ${body}
       refusedOnlyByTheBuild("questions.0.question");
       rmSync(quizFile);
 
-      writeFileSync(starter, `${committed}\nOne sentence nobody approved.\n`);
+      // From the text git holds: the hot-reload test re-dates this document, and
+      // an edit under a date newer than the last commit is not a stale approval.
+      const inGit = spawnSync("git", ["show", "HEAD:knowledge/what-is-a-ksor.md"], {
+        cwd: project,
+        encoding: "utf8",
+      }).stdout;
+      writeFileSync(starter, `${inGit}\nOne sentence nobody approved.\n`);
       refusedOnlyByTheBuild("ksor-generated-stale");
     } finally {
       rmSync(quizFile, { force: true });
-      writeFileSync(starter, committed);
+      writeFileSync(starter, found);
     }
   }, 300_000);
 
