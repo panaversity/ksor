@@ -4,6 +4,7 @@ import { inForce, parseLedger } from "../record/ledger.js";
 import {
   deniedOldAddresses,
   foldLedger,
+  leftElsewhere,
   unmergedForGeneration,
   unmergedLines,
 } from "./ledger-apply.js";
@@ -182,5 +183,28 @@ describe("deniedOldAddresses — a withdrawn document's old addresses go with it
       "  stable_id: knowledge/old/x\n  scope: node\n  expected: removed\n",
     );
     expect(denied(itself + D1)).toEqual([["knowledge/older/x", "node", "removed", "d1"]]);
+  });
+});
+
+describe("leftElsewhere — a denial does not reach a document that had left", () => {
+  const moves = new Map([
+    ["money/fees", ["policies/fees", "old/fees"]],
+    ["policies/pay", ["policies/wages"]],
+  ]);
+  const missed = (stableId: string, scope: "node" | "subtree"): unknown => {
+    const text = `  stable_id: ${stableId}\n  scope: ${scope}\n  expected: present\n`;
+    const parsed = parseLedger(ENTRY("d9", text), ".ksor/takedowns.yaml");
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.refusals));
+    return leftElsewhere(inForce(parsed.ledger), moves);
+  };
+
+  it("names it where it is now, and says nothing of one the same denial covers there", () => {
+    expect(missed("knowledge/policies#section", "subtree")).toEqual([
+      { old: "knowledge/policies/fees", id: "knowledge/money/fees" },
+    ]);
+    expect(missed("knowledge/old/fees", "node")).toEqual([
+      { old: "knowledge/old/fees", id: "knowledge/money/fees" },
+    ]);
+    expect(missed("knowledge/money/fees", "node")).toEqual([]);
   });
 });

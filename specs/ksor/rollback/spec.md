@@ -33,10 +33,10 @@ transaction and writes a `generation_activated` row carrying the actor and
 
 `ksor-rollback-widens` also covers a page that was MOVED and narrowed. Its id is
 new, so the page is followed by `ksor.moved_from` and, where nothing declares the
-move, by its text: a document readers would get back is refused when the page it
+move, by its text: a document of the older generation is refused when the page it
 is now has a narrower audience or was withdrawn, unless the words are still
-served to everyone the older one admitted. It names the old address and the new
-one. What it cannot catch is a page that was moved without `moved_from`, narrowed
+served to everyone the older one admitted. That holds when another page has the
+old address by now. It names the old address and the new one. What it cannot catch is a page that was moved without `moved_from`, narrowed
 AND edited, because then nothing says the two are one page.
 
 The door's own governance checks also run on the older generation first, so a

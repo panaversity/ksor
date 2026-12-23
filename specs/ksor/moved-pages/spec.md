@@ -13,9 +13,10 @@ ksor:
 ```
 
 An address is a document's id: its path inside `knowledge/`, without `.md`. **The
-id is still the path.** `moved_from` names addresses that lead to the document;
-nothing is stored, cited or withdrawn under one. A page that moved twice lists
-both old addresses: they are not followed one through another.
+id is still the path.** `moved_from` names addresses that lead to the document; a
+citation never carries one, and nobody can withdraw a document by one. A page
+that moved twice lists both old addresses: they are not followed one through
+another.
 
 ## 1. What the checker refuses
 
@@ -74,14 +75,21 @@ never a refusal.
 
 - `ksor takedown` on an address a page has left is refused
   (`ksor-takedown-moved`), and so is a folder every page has left. The refusal
-  names where each page is now. From a checkout older than the move, the verb
-  withdraws the old address and says what is still served, and where.
+  names where each page is now. Two withdrawals it accepts do not reach a page
+  that had left: of a folder other pages are still in, and from a checkout older
+  than the move. The verb then names that page, where it is, and the two ways to
+  go on, because `ksor build` refuses the record until one of them is taken
+  (`ksor-moved-from-denied`).
 - Withdrawing the page where it is now withdraws its old addresses too, as rows
   under the same ledger entry, because an older version still being served, or
   brought back, holds the page under its old one. Revoking the entry lifts all of
-  them.
+  them. Until then agents are not given another document at such an address
+  either, and `ksor ingest` says so.
 - `ksor rollback` follows `moved_from`, so it refuses a page that was moved,
-  rewritten and given a narrower audience, or withdrawn.
+  rewritten and given a narrower audience. A withdrawn page does not come back
+  under its old address. A withdrawn FOLDER that is not in the older version
+  refuses the rollback: one page saying where it was does not answer for the
+  others.
 
 ## 6. Acceptance
 

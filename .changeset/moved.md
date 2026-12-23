@@ -12,8 +12,8 @@
 
 **`ksor build` names published addresses that are gone** since the last committed `build.lock.json`, and says where the text is now when it did not change.
 
-**`ksor takedown` by an address a document has left is now refused**, and names where the document is. It used to record an entry that withdrew nothing.
+**`ksor takedown` by an address a document has left is now refused**, and names where the document is. It used to record an entry that withdrew nothing. Withdrawing a folder names each document that had left it, which it does not reach.
 
-**`ksor rollback` follows a moved document** by that line, so it no longer brings back the older, wider copy of one that was moved, rewritten and given fewer readers. It also refuses to bring back a moved copy of a document that was withdrawn since.
+**`ksor rollback` follows a moved document** by that line, so it no longer brings back the older, wider copy of one that was moved, rewritten and given fewer readers. It also refuses to bring back a moved copy of a document that was withdrawn since, and the older copy of one that was given fewer readers when another document has its old address now.
 
 **A dead link to a moved document** is refused with the new address in the message.

@@ -163,12 +163,30 @@ export interface LedgerApplyReport {
   readonly unledgered: readonly string[];
   /** Rows in force for an address a withdrawn document had before ({@link deniedOldAddresses}). */
   readonly oldAddresses: readonly { readonly stableId: string; readonly ledgerId: string }[];
-  /**
-   * Withdrawn addresses whose document the ACTIVE generation serves at another
-   * one, which no entry withdraws. The verb refuses this from the record, so it
-   * is left to a checkout that is older than what is published.
-   */
-  readonly servedElsewhere: readonly { readonly old: string; readonly id: string }[];
+  /** {@link leftElsewhere}, of the record and of the generation being served. */
+  readonly elsewhere: readonly Elsewhere[];
+}
+
+/** A document that had a withdrawn address before, and is not withdrawn where it is now. */
+export interface Elsewhere {
+  readonly old: string;
+  readonly id: string;
+}
+
+/**
+ * What a denial does not reach: the documents that had left the address, or the
+ * folder, before it was withdrawn. The verb refuses an address where nothing is
+ * left. This is for the two it must accept: a folder that still holds other
+ * pages, and a checkout that is older than the move.
+ */
+export function leftElsewhere(standing: readonly Denial[], moves: Moves): Elsewhere[] {
+  return [...moves].flatMap(([id, addresses]) =>
+    denies(standing, id)
+      ? []
+      : addresses
+          .filter((old) => denies(standing, old))
+          .map((old) => ({ old: `knowledge/${old}`, id: `knowledge/${id}` })),
+  );
 }
 
 /** The `ksor-takedown-unledgered` refusal: the rows, the reason, and the remedy that resolves it. */
@@ -237,13 +255,15 @@ export function unmergedForGeneration(
   );
 }
 
-/** What to say, as loudly as the act itself, when the withdrawn text is served at another address. */
-export function servedElsewhereLines(moved: LedgerApplyReport["servedElsewhere"]): string[] {
-  return moved.map(
+/** What to say, as loudly as the act itself, about {@link leftElsewhere}. */
+export function elsewhereLines(elsewhere: readonly Elsewhere[]): string[] {
+  return elsewhere.map(
     ({ old, id }) =>
-      `ksor-takedown-moved: the document that was at ${old} is still served, at ${id}\n` +
-      "  why: it moved, and the published record knows that while these files do not\n" +
-      `  fix: withdraw it where it is now, which covers the old address too: ksor takedown --actor <who> --reason <why> ${id}`,
+      `ksor-takedown-moved: the document that was at ${old} is NOT withdrawn: it is at ${id} now\n` +
+      "  why: it left that address before this, and an entry withdraws only what is there\n" +
+      `  fix: withdraw it too: ksor takedown --actor <who> --reason <why> ${id}\n` +
+      `       or, if it is to stay, remove that address from its \`ksor.moved_from\`. Until you do one of the\n` +
+      "       two, `ksor build` refuses the record (`ksor-moved-from-denied`), and the website does not change",
   );
 }
 
@@ -279,13 +299,19 @@ export async function applyLedger(
         " ORDER BY a.alias_slug, a.generation",
       [instance.tenantId, instance.corpusId],
     )
-  ).rows.map((r) => ({ ...r, id: conceptIdOf(r.id), old: conceptIdOf(r.old) }));
-  const moves = new Map(recordMoves);
-  for (const { id, old } of published) moves.set(id, [...(moves.get(id) ?? []), old]);
+  ).rows;
+  const recordAnd = (rows: typeof published): Moves => {
+    const moves = new Map(recordMoves);
+    for (const row of rows) {
+      const id = conceptIdOf(row.id);
+      moves.set(id, [...new Set([...(moves.get(id) ?? []), conceptIdOf(row.old)])]);
+    }
+    return moves;
+  };
 
   const folded = foldLedger(ledger);
   const states = new Map(folded.map((s) => [s.stableId, s]));
-  for (const s of deniedOldAddresses(folded, moves)) states.set(s.stableId, s);
+  for (const s of deniedOldAddresses(folded, recordAnd(published))) states.set(s.stableId, s);
   // A row for an old address whose document no longer names it stays while the
   // entry is in force — the older publication still holds the text — and is
   // lifted with it.
@@ -378,10 +404,11 @@ export async function applyLedger(
     .filter((r) => !named.has(r.stable_id))
     .map((r) => ({ stableId: r.stable_id, ledgerId: r.ledger_id! }));
 
-  const standing = inForce(ledger);
-  const servedElsewhere = published
-    .filter((m) => m.active && denies(standing, m.old) && !denies(standing, m.id))
-    .map((m) => ({ old: `knowledge/${m.old}`, id: `knowledge/${m.id}` }));
-
-  return { changed, unmerged, unledgered, oldAddresses, servedElsewhere };
+  return {
+    changed,
+    unmerged,
+    unledgered,
+    oldAddresses,
+    elsewhere: leftElsewhere(inForce(ledger), recordAnd(published.filter((r) => r.active))),
+  };
 }

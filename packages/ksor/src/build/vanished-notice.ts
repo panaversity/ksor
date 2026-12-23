@@ -46,7 +46,7 @@ export function vanishedNotice(
   }
   if (gone.length > 0) {
     gone.unshift(
-      `  ${gone.length} published address(es) are gone since the last committed build, and a link to one now finds nothing:`,
+      `  ${gone.length} published address(es) are gone since the last committed build, and a link to one no longer finds its page:`,
     );
     gone.push(
       "    where a page moved, add its old address to `ksor.moved_from` on the document, and the old address leads to it",

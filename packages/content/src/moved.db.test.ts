@@ -343,7 +343,10 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       await assertGovernanceServable(pool, w.door().instance);
 
       const entry = /recorded as `([^`]+)`/.exec(r.text)?.[1] ?? "";
-      expect((await w.run("takedown", "--actor", "human:ciso", "--revoke", entry)).code).toBe(0);
+      const lifted = await w.run("takedown", "--actor", "human:ciso", "--revoke", entry);
+      expect(lifted.code, lifted.text).toBe(0);
+      expect(lifted.text).toContain("agents can read it again where the record still publishes it");
+      expect(lifted.text).not.toContain("no surface serves it");
       expect(await w.at(OLD), "lifting the one entry lifts both").toBe(OLD);
     });
 
@@ -377,7 +380,7 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       const r = await w.run("ingest", "--flip");
       expect(r.code, r.text).toBe(0);
       expect(r.text, "and a new document given that address is told").toContain(
-        "ksor-takedown-old-address: agents cannot read knowledge/policies/refunds",
+        "ksor-takedown-old-address: agents cannot read knowledge/policies/refunds; the website is not affected",
       );
     });
 
@@ -423,8 +426,41 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       expect(r.code, r.text).toBe(0);
       await w.tellsNothing();
       expect(await w.at(NEW)).toBe(NEW);
-      expect(r.text).toContain(`the document that was at ${OLD} is still served, at ${NEW}`);
+      expect(r.text).toContain(`the document that was at ${OLD} is NOT withdrawn: it is at ${NEW}`);
       expect(r.text).not.toContain("no surface serves it");
+    });
+
+    it("says nothing about a move that was rolled back and reverted", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      await w.publish({ "money/refunds.md": moved() });
+      expect((await w.run("rollback", "--apply", "--actor", "human:ciso")).code).toBe(0);
+      w.write({ "policies/refunds.md": page() });
+      const r = await w.takedown(OLD);
+      expect(r.code, r.text).toBe(0);
+      expect(r.text).toContain("no surface serves it from this request on");
+      expect(r.text).not.toContain("NOT withdrawn");
+      await w.tellsNothing();
+    });
+
+    // The folder is still there, so the withdrawal is right and is not refused.
+    // It does not reach the page that left, and the next build stops on that.
+    it.each([
+      ["with a database", [], "a document that had left this address is not covered by it"],
+      ["in the file only", ["--file-only"], "the entry is written and the row is not"],
+    ])("withdrawing a folder one page has left says so, %s", async (_, flags, wrote) => {
+      const w = await world();
+      const fees = other.replaceAll("Shipping", "Fees");
+      await w.publish({ "money/refunds.md": moved(), "policies/fees.md": fees });
+      const r = await w.takedown("knowledge/policies", "--scope", "subtree", ...flags);
+      expect(r.code, r.text).toBe(0);
+      expect(r.text).toContain(wrote);
+      expect(r.text).toContain(`the document that was at ${OLD} is NOT withdrawn: it is at ${NEW}`);
+      expect(r.text).toContain("ksor-moved-from-denied");
+      expect(r.text).not.toContain("no surface serves it");
+      const next = await w.takedown("knowledge/shipping", ...flags);
+      expect(next.text, "said once, by the act it is about").not.toContain(OLD);
+      expect((await w.takedown(NEW, ...flags)).text).not.toContain("NOT withdrawn");
     });
   });
 
@@ -467,6 +503,47 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
       expect(r.code, r.text).toBe(0);
       expect(await w.at(OLD)).toBe(OLD);
+    });
+
+    // A folder is withdrawn with every page in it, and one of them saying where
+    // it was does not answer for the rest: the older version may hold another
+    // of them at an address nobody wrote down.
+    it("refuses when a withdrawn folder holds a page nobody can follow back", async () => {
+      const w = await world();
+      const FEES = "knowledge/policies/fees";
+      await w.publish({ "policies/refunds.md": page(), "policies/fees.md": other });
+      await w.publish({ "money/refunds.md": moved(), "money/fees.md": page({ body: rewritten }) });
+      expect((await w.takedown("knowledge/money", "--scope", "subtree")).code).toBe(0);
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(1);
+      expect(r.text).toContain("match no document in generation 1");
+      expect(await w.active()).toBe(2);
+      expect(await w.at(FEES)).toContain("no document with slug");
+    });
+
+    it("refuses a page given fewer readers, when another page has its old address now", async () => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() });
+      await w.publish({
+        "money/refunds.md": page({ audience: ["staff"] }),
+        "policies/refunds.md": page({ body: rewritten }),
+      });
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(1);
+      expect(r.text).toContain(`${OLD} (now ${NEW})`);
+      expect(r.text, "it would withdraw the page that is there now").not.toContain("ksor takedown");
+      expect(await w.active()).toBe(2);
+    });
+
+    it("allows it when a page for fewer readers had the same few words all along", async () => {
+      const w = await world();
+      const soon = "This page is not written yet, and it will be here before long.";
+      const pay = page({ title: "Pay", body: soon, audience: ["staff"] });
+      await w.publish({ "policies/refunds.md": page({ body: soon }), "policies/pay.md": pay });
+      await w.publish({ "policies/refunds.md": page(), "policies/pay.md": pay });
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(0);
+      expect(await w.active()).toBe(1);
     });
 
     it("refuses a withdrawn page whose move nobody declared", async () => {

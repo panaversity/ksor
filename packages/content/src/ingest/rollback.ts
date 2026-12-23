@@ -50,8 +50,9 @@ export interface RollbackPlan {
    * The same, for a page that was moved as well: its old id, where it is now —
    * by `ksor.moved_from`, or, where nothing declares it, by its text — and which
    * of the two to withdraw so that the older copy does not return. None when it
-   * is withdrawn already: that denial names nothing in the older generation,
-   * which the governance gate refuses to serve.
+   * is withdrawn already, because that denial names nothing in the older
+   * generation, which the governance gate refuses to serve; and none when another
+   * page has the old address now, which withdrawing it would take away.
    */
   readonly moved: readonly {
     readonly id: string;
@@ -173,7 +174,8 @@ export async function planRollback(
       docs.get(id)?.status === "stable" && docs.get(id)?.withdrawn === false;
     const now = await documents(from);
     // A denial holds whatever is served, so what one covers here does not return.
-    const then = new Map([...(await documents(to))].filter(([, d]) => !d.withdrawn));
+    const before = await documents(to);
+    const then = new Map([...before].filter(([, d]) => !d.withdrawn));
     const both = [...then].flatMap(([id, old]) => {
       const current = now.get(id);
       return current === undefined ? [] : [{ id, old, current }];
@@ -201,21 +203,30 @@ export async function planRollback(
         )
       ).rows.map((r) => [r.old, r.id] as const),
     );
+    const widened = both.filter((d) => widens(d.old, d.current)).map((d) => d.id);
+    const byText = Map.groupBy(now, ([, d]) => d.text);
     // A page is where its `moved_from` says; and where nothing says, the same
     // words under another id are the same page. While somebody the older version
-    // served can still read them somewhere, nothing was taken away.
-    const moved = returning.flatMap((id) => {
-      const old = then.get(id)!;
-      const same = [...now].filter(([, d]) => old.text !== null && d.text === old.text);
+    // served can still read them somewhere, nothing was taken away. Asked of
+    // every page it serves and not only of the ones whose address returns:
+    // another page may have the old address by now.
+    const moved = [...then].flatMap(([id, old]) => {
+      if (!served(then, id) || widened.includes(id)) return [];
+      const same = old.text === null ? [] : (byText.get(old.text) ?? []);
       if (same.some(([other, d]) => served(now, other) && !widens(old, d))) return [];
       const target = declared.get(id);
       const current = target === undefined ? undefined : now.get(target);
       if (target !== undefined && current !== undefined && widens(old, current)) {
         return [{ id, now: target, withdraw: target }];
       }
-      const narrowed = same.find(([other, d]) => other !== id && widens(old, d));
+      // While its own address is in use, only a page that did not have these
+      // words before can be where they went.
+      const narrowed = same.find(
+        ([other, d]) =>
+          other !== id && widens(old, d) && !(now.has(id) && before.get(other)?.text === old.text),
+      );
       if (narrowed === undefined) return [];
-      return [{ id, now: narrowed[0], withdraw: narrowed[1].withdrawn ? null : id }];
+      return [{ id, now: narrowed[0], withdraw: narrowed[1].withdrawn || now.has(id) ? null : id }];
     });
     const started: unknown = run.rows[0]?.started_at;
     return {
@@ -225,7 +236,7 @@ export async function planRollback(
       sourceCommit: String(run.rows[0]?.source_commit ?? "unspecified"),
       returning,
       leaving: [...now.keys()].filter((id) => served(now, id) && !served(then, id)),
-      widened: both.filter((d) => widens(d.old, d.current)).map((d) => d.id),
+      widened,
       moved,
       exposed: [...then]
         .filter(([, d]) => publishedBlock(d.frontmatter, secret) !== d.frontmatter)

@@ -909,8 +909,8 @@ export async function buildGeneration(
   const ids = new Set(check.concepts.map((c) => `knowledge/${c.id}`));
   for (const row of applied.oldAddresses.filter((r) => ids.has(r.stableId))) {
     (options.onReport ?? log)(
-      `ksor-takedown-old-address: agents cannot read ${row.stableId}\n` +
-        `  why: takedown \`${row.ledgerId}\` withdrew the document that had this address before, and an older publication still holds its text here\n` +
+      `ksor-takedown-old-address: agents cannot read ${row.stableId}; the website is not affected\n` +
+        `  why: takedown \`${row.ledgerId}\` withdrew the document that had this address before, and its old text must not come back here\n` +
         "  fix: give this document another address, or lift the takedown in a reviewed change",
     );
   }

@@ -170,10 +170,10 @@ It refuses, changing nothing, when:
 - there is no earlier generation, or it already went back. One step is kept.
 - the older generation would show a document to readers it has been taken away
   from since (`ksor-rollback-widens`). The refusal prints the command that
-  withdraws it, unless it is withdrawn already. This includes a page that was moved as its audience was narrowed,
-  followed by its `ksor.moved_from`. Without that line it is known by its text
-  alone, so one that was moved, narrowed **and edited** is not caught. Check for
-  one yourself before you add `--apply`.
+  withdraws it, where there is one that would help. This includes a page that was
+  moved as its audience was narrowed, followed by its `ksor.moved_from`. Without
+  that line it is known by its text alone, so one that was moved, narrowed **and
+  edited** is not caught. Check for one yourself before you add `--apply`.
 - the older generation holds a frontmatter key you have since listed in
   `private_keys` (`ksor-rollback-exposes`). Correct the record in git instead.
 
@@ -513,7 +513,9 @@ The stable id is what a search result reports as `provenance.stable_id`:
 **A document that has moved** is withdrawn by its current address, and that
 covers every address in its `ksor.moved_from`. By an old address the command is
 refused (`ksor-takedown-moved`) and names the current one, because nothing is at
-the old one to withdraw.
+the old one to withdraw. Withdrawing a **folder** does not reach a document that
+had left it. The command names each one, and `ksor build` refuses the record
+until you withdraw it too or remove the old address from it.
 
 `--actor` is required, and there is no default. A name taken from the
 environment reads like a person and is whatever the shell happened to be
