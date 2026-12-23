@@ -44,6 +44,8 @@ export interface RollbackPlan {
   readonly returning: readonly string[];
   /** The reverse: readers lose these. */
   readonly leaving: readonly string[];
+  /** Served by both, with other words: these go back to the older text. */
+  readonly reverting: readonly string[];
   /** Would reach readers the current generation keeps them from. Always refuses. */
   readonly widened: readonly string[];
   /** The same, for a page that was moved as well: its old id, and where its text is now. */
@@ -194,6 +196,9 @@ export async function planRollback(
       sourceCommit: String(run.rows[0]?.source_commit ?? "unspecified"),
       returning,
       leaving: [...now.keys()].filter((id) => served(now, id) && !served(then, id)),
+      reverting: both
+        .filter((d) => served(then, d.id) && served(now, d.id) && d.old.text !== d.current.text)
+        .map((d) => d.id),
       widened: both.filter((d) => widens(d.old, d.current)).map((d) => d.id),
       moved,
       exposed: [...then]

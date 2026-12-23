@@ -123,7 +123,10 @@ describe.runIf(adminDsn !== "")("rolling back, and forgetting readers (db)", () 
     expect(r.text).toContain("generation 2 -> 1");
     expect(r.text).toMatch(/get back: +knowledge\/shipping/);
     expect(r.text).toMatch(/lose: +knowledge\/returns/);
-    expect(r.text).toContain("nothing changed");
+    // The usual reason to roll back is one page with the wrong text, and the
+    // preview used to say nothing about it.
+    expect(r.text).toMatch(/older text: +knowledge\/refunds\n/);
+    expect(r.text).toContain("nothing has been applied yet");
     expect(await active()).toBe(2);
   });
 

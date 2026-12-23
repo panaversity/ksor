@@ -1427,6 +1427,7 @@ async function rollbackCommand(args: string[]): Promise<number> {
     ];
     if (plan.returning.length > 0) lines.push(`  readers get back:  ${some(plan.returning)}`);
     if (plan.leaving.length > 0) lines.push(`  readers lose:      ${some(plan.leaving)}`);
+    if (plan.reverting.length > 0) lines.push(`  older text:        ${some(plan.reverting)}`);
     if (plan.noted.length > 0)
       lines.push(
         `  hidden notes:      ${plan.noted.length} document(s) there hold notes their editors hid, which agents would be served`,
@@ -1434,7 +1435,9 @@ async function rollbackCommand(args: string[]): Promise<number> {
     process.stdout.write(lines.join("\n") + "\n");
     await assertRollbackAllowed(pool, instance, plan);
     if (values.apply !== true) {
-      process.stdout.write("nothing changed — add --apply --actor human:<you> to do it\n");
+      process.stdout.write(
+        "nothing has been applied yet — add --apply --actor human:<you> to do it\n",
+      );
       return 0;
     }
     const restored = await applyRollback(pool, instance, plan, values.actor!);
