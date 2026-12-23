@@ -14,20 +14,15 @@
 /** A name TypeScript allows once in a file, at the start of a line. */
 const DECLARED =
   /^(?:export )?(?:default )?(?:declare )?(?:abstract )?(?:async )?(function\*?|const|let|var|class|enum|type|interface) ([\w$]+)/;
-/** One property of an element, on a line of its own, as every formatter writes it. */
-const PROPERTY = /^( +)([A-Za-z][\w:-]*)=(?=["{])/;
+/** One property of an element or an object, on a line of its own, as every formatter writes it. */
+const PROPERTY = /^( +)["']?([A-Za-z_$][\w$:-]*?)["']?(?:=(?=["{])|: )/;
 const IMPORT = /^import\s+(type\s+)?([^"';]+?)\s+from\s/gm;
 
 export function doubled(merged: string, yours: string, ours: string): string[] {
   const had = [namesIn(yours), namesIn(ours)];
-  return [...namesIn(withoutBlocks(merged))]
+  return [...namesIn(merged)]
     .filter(([key, times]) => times > 1 && had.every((names) => (names.get(key) ?? 0) <= 1))
     .map(([key]) => key.slice(key.lastIndexOf(" ") + 1));
-}
-
-/** The text outside `<<<<<<<` … `>>>>>>>`: a block shows both versions, and is asked about already. */
-function withoutBlocks(text: string): string {
-  return text.replaceAll(/^<{7} [\s\S]*?^>{7} .*$/gm, "");
 }
 
 /** How often each name is given, by what kind of name it is. */
@@ -39,7 +34,7 @@ function namesIn(text: string): Map<string, number> {
   for (const line of text.split("\n")) {
     const [, kind, name] = DECLARED.exec(line) ?? [];
     if (name !== undefined)
-      count(`${/^(?:type|interface)$/.test(kind!) ? "type" : "value"} ${name}`);
+      count(`${kind === "type" || kind === "interface" ? "type" : "value"} ${name}`);
   }
   for (const [, allTypes, names] of text.matchAll(IMPORT)) {
     for (const part of names!.split(/[{},]/)) {
@@ -50,17 +45,21 @@ function namesIn(text: string): Map<string, number> {
     }
   }
 
-  // An element ends where a line is indented less than its properties.
-  let element = 0;
+  // One element or object at a time, and the most often any of them has it. It
+  // ends where a line is indented less than its properties.
+  let here = new Map<string, number>();
   let indent = "";
   for (const line of text.split("\n")) {
     if (line.trim() === "") continue;
     const property = PROPERTY.exec(line);
-    if (!line.startsWith(indent) || indent === "") {
-      element += 1;
+    if (indent === "" || !line.startsWith(indent)) {
+      here = new Map();
       indent = property?.[1] ?? "";
     }
-    if (property !== null && property[1] === indent) count(`${element} ${property[2]}`);
+    if (property === null || property[1] !== indent) continue;
+    const key = `property ${property[2]}`;
+    here.set(key, (here.get(key) ?? 0) + 1);
+    times.set(key, Math.max(times.get(key) ?? 0, here.get(key)!));
   }
   return times;
 }

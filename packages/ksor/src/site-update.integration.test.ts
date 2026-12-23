@@ -54,6 +54,7 @@ const NEW_FILES = [
 ];
 
 const PROGRESS = "components/ui/progress.tsx";
+const CSS = "app/global.css";
 
 let work: string;
 let registry: Server;
@@ -99,6 +100,7 @@ function oldSite(dir: string): void {
   put(dir, "lib/gone.ts", "// ksor used to ship this\n");
   put(dir, "lib/session-hint.ts", "// the old hint\n");
   put(dir, "lib/footnote-rule.ts", `// old\n${ours("lib/footnote-rule.ts")}// old last line\n`);
+  put(dir, CSS, `${ours(CSS).slice(0, ours(CSS).lastIndexOf("/*")).trimEnd()}\n`);
   put(dir, PROGRESS, ours(PROGRESS).replace("      value={value}\n", ""));
   for (const added of NEW_FILES) rmSync(path.join(dir, added));
   put(
@@ -288,6 +290,19 @@ describe("updating a site its owner has changed", () => {
     expect(r.text).not.toMatch(/dependencies\.next: 99\.0\.0 ->/);
   });
 
+  // The end of a stylesheet is where an owner adds rules, and where ksor does. Marked,
+  // the two share a closing brace, and keeping both does not build (2026-12-23).
+  it("puts what they wrote at the end of a file after what ksor added there", async () => {
+    const theirs = "\n.theirs {\n  color: red;\n}\n";
+    const root = project((site) => {
+      put(site, CSS, readFileSync(path.join(site, CSS), "utf8") + theirs);
+    });
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(0);
+    const css = readFileSync(path.join(root, "system/site", CSS), "utf8");
+    expect(css).toBe(`${ours(CSS)}${theirs}`);
+  });
+
   // Two files a real upgrade listed as merged did not compile, and a third had
   // ksor's other change to it in place, outside the marks (2026-12-23).
   it("asks about what it could not merge well, and gives the steps once, after that", async () => {
@@ -345,9 +360,11 @@ describe("updating a site its owner has changed", () => {
     // next.config.mjs reads this one, whoever signs readers in.
     expect(existsSync(at("lib/site-env.mjs"))).toBe(true);
     expect(r.text).toMatch(
-      /left out[^\n]*\n(?: {4}.*\n)* {4}system\/site\/lib\/server\/handlers\.ts \(/,
+      /left out, because [^\n]*own sign-in \(app\/auth\/login\/route\.ts\):\n(?: {4}.*\n)* {4}system\/site\/lib\/server\/handlers\.ts\n/,
     );
-    expect(r.text).toMatch(/app\/not-found\.tsx \(you have app\/global-not-found\.tsx\)/);
+    expect(r.text).toMatch(
+      /left out, because you have app\/global-not-found\.tsx:\n {4}system\/site\/app\/not-found\.tsx\n/,
+    );
   });
 
   it("says which carried pages stop exchanging messages with a site that listens", async () => {

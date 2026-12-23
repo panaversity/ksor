@@ -43,7 +43,10 @@ git add -A && git commit -m "Upgrade ksor"                # 6. keep it
   own, and the one you had before step 1 describes the older version.
 - **Step 3 may end with `ksor-site-conflicts`**: you and ksor changed the same lines.
   Settle the files it lists before step 4
-  ([how](#your-changes-to-the-site-are-kept)).
+  ([how](#your-changes-to-the-site-are-kept)). It prints the steps that are left, in order.
+- **Have you changed files in `system/site`?** Then check the types before step 5. It takes
+  seconds and names a file that does not fit; in a large record the build needs minutes to
+  say the same: `npm --prefix system/site run typecheck` (`pnpm -C system/site typecheck`).
 - **Do not skip step 4.** Without it the site build stops at a package it cannot find.
 - **Step 5 can stop at a file that an older ksor accepted**, and it names each one:
   [a link to a heading that is gone](#links-to-a-heading-that-is-gone), or
@@ -102,20 +105,20 @@ Then it refuses every search until you
 
 ## What `migrate` carries
 
-|                                                                         |                                                                                             |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `instance.md`                                                           | the format bump and the keys that moved                                                     |
-| `knowledge/**`                                                          | frontmatter into the current profile — statuses, audiences, the trust block, instants       |
-| `.ksor/takedowns.yaml`, `.ksor/governance.yaml`                         | the ledger and the policy, including denials that lived only in a database                  |
-| `.gitignore`                                                            | the files in `.ksor/` that git must not ignore, such as `people.yaml`                       |
-| `.agents/` and `.claude/` format-checker                                | the emitted checker, so your own `pnpm check` and your CI agree with the tool               |
-| root `package.json` **scripts**                                         | scripts a release broke — a removed flag, a step that now needs `ksor build` in front of it |
-| root `package.json`: `preview`, `start`, `overrides`                    | **only with `--write-site`**, because the new site needs them. Your own entries stay        |
-| `build.lock.json`                                                       | DELETED when this ksor cannot read it — see below                                           |
-| `system/site/**`                                                        | **only with `--write-site`** — what ksor changed, merged into your files                    |
-| files outside the website, such as `README.md` and `Dockerfile`         | **only with `--write-site`, and only one you never changed** — see below                    |
-| `.claude/settings.json`                                                 | **only with `--write-site`, and only if you have none** — see below                         |
-| `.gemini/settings.json`, `.ksor/people.yaml`, the `add-sources` checker | **only with `--write-site`**, and only if your project never had them                       |
+|                                                                         |                                                                                                                  |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `instance.md`                                                           | the format bump and the keys that moved                                                                          |
+| `knowledge/**`                                                          | frontmatter into the current profile — statuses, audiences, the trust block, instants                            |
+| `.ksor/takedowns.yaml`, `.ksor/governance.yaml`                         | the ledger and the policy, including denials that lived only in a database                                       |
+| `.gitignore`                                                            | the files in `.ksor/` that git must not ignore, such as `people.yaml`                                            |
+| `.agents/` and `.claude/` format-checker: `check.mjs`                   | the emitted checker, so your own `pnpm check` and your CI agree with the tool                                    |
+| root `package.json` **scripts**                                         | scripts a release broke — a removed flag, a step that now needs `ksor build` in front of it                      |
+| root `package.json`: `preview`, `start`, `overrides`                    | **only with `--write-site`**, because the new site needs them, and it lists what it added. Your own entries stay |
+| `build.lock.json`                                                       | DELETED when this ksor cannot read it — see below                                                                |
+| `system/site/**`                                                        | **only with `--write-site`** — what ksor changed, merged into your files                                         |
+| files outside the website, such as `README.md` and `Dockerfile`         | **only with `--write-site`, and only one you never changed** — see below                                         |
+| `.claude/settings.json`                                                 | **only with `--write-site`, and only if you have none** — see below                                              |
+| `.gemini/settings.json`, `.ksor/people.yaml`, the `add-sources` checker | **only with `--write-site`**, and only if your project never had them                                            |
 
 `--write-site` is the one to remember, because it is the only path by which a
 security bump reaches an existing project: the site's `package.json` is where
@@ -136,6 +139,40 @@ with `ksor-sign-in-moved` until you do one of these:
 - **Stop offering it.** Delete the old lines. The site stays files.
 
 On GitHub Pages, S3 or another static host, only the second is possible.
+
+### If your site has its own sign-in
+
+A site that signs readers in with routes of your own (`app/auth/<name>/route.ts`) keeps
+them. `migrate` then leaves ksor's sign-in out and names each file it left:
+
+- **Not added, and not touched if you have one of that name**: `app/auth/`, `app/api/me/`,
+  `lib/auth/`, `lib/server/`, `lib/session-hint.ts`, `components/sign-in.tsx`,
+  `components/sign-in-menu.tsx` and `instrumentation.server.ts`. Beside yours they do not
+  compile.
+- **Added all the same**: `lib/site-env.*` and `lib/base-path.*`. `next.config.mjs` reads
+  them in every site.
+- **`next.config.mjs` probably needs you.** ksor's makes a site of files unless ksor's own
+  sign-in is set up. Keep the lines of yours that make the site run on a server.
+
+If your routes are somewhere else, `migrate` cannot know. Delete the files of the first list
+that it added, and run the type check.
+
+### Pages that exchange messages with your site
+
+Since 0.0.75 a page your record carries (`x.sim.html`) runs apart from your site, so that it
+cannot act as a signed-in reader. If your own code in `system/site` exchanges messages with
+such a page, that stops, **and no build or check says so**. `migrate` names the pages. In your
+component:
+
+- Give that page a frame **without** `allow-same-origin` in its `sandbox`. It then talks to
+  your component directly.
+- Accept a message only when `event.source` is your frame's `contentWindow`. Its
+  `event.origin` is `"null"`.
+- Send to it with `"*"` as the target, and never send it a token.
+- Set the height of the frame yourself. What the page saves lasts only while it is open, so
+  save it from your component.
+
+Then open each of those pages and try it.
 
 ### A lock a newer ksor cannot read is deleted, never rewritten
 
@@ -161,15 +198,26 @@ came from, the site it ships now, and your files.
 | only ksor changed it              | updated                                                   |
 | you both did, in different places | merged                                                    |
 | you both changed the same lines   | both versions left in the file, marked, for you to choose |
+| you both added the same thing     | it is in the file twice, and named: keep one              |
 | new in ksor                       | added                                                     |
 | you deleted it                    | stays deleted, and named if ksor changed it               |
 | ksor stopped shipping it          | removed, if you never changed it and git has it           |
 | the same, and you changed it      | kept, and named                                           |
 
-When lines are marked, the command lists the files and exits 1
-(`ksor-site-conflicts`). Everything else is already done: open each file, settle
-every `<<<<<<< yours` block, then go on to step 4. Your coding agent can do this
-with you. Two need care when you come from before 0.0.76:
+When a file needs you, the command names it and exits 1 (`ksor-site-conflicts`).
+Everything else is already done: open each file, settle every `<<<<<<< yours` block, then go
+on to step 4. Your coding agent can do this with you. This finds the blocks, and prints
+nothing when you are done:
+
+```sh
+git grep -n '^<<<<<<< ' -- system/site
+```
+
+**"More of ksor's changes are in it, outside the marks"** means that keeping your lines in
+every block does not give you your old file back. Read the rest of the file too
+(`git diff <file>`), or the type check may stop at a line that belongs to ksor's version.
+
+Two need care when you come from before 0.0.76:
 
 - **`components/search-dialog.tsx`**: keep ksor's lines and put your change back into
   them. The older search box cannot read the new search files, and finds nothing.
@@ -179,9 +227,16 @@ with you. Two need care when you come from before 0.0.76:
 A removed file is in git if you want it back. If a file of your own still uses one,
 the build names it.
 
-`system/site/package.json` is merged entry by entry. What you added stays, a pin
-ksor moved moves, and a version you had chosen yourself is named when ksor's
-replaces it.
+**Have you moved a file of ksor's**, such as the document page? Then `migrate` sees one you
+deleted. It leaves it out, and prints the command that shows what ksor changed in it, so
+that you can make the same change in yours.
+
+**A 404 page of your own** in `app/global-not-found.tsx` stays the only one: ksor's
+`app/not-found.tsx` is left out.
+
+`system/site/package.json` is merged entry by entry. What you added stays, and a pin
+ksor moved moves. If you had chosen another version, it is named: a newer one than ksor's
+stays, an older one is replaced.
 
 It fetches the old version with `npm`, so it needs the network. It reads that
 version from `system/site/lib/rules-version.ts`; if your site came from a
@@ -210,6 +265,9 @@ Claude Code then asks you before it runs `ksor approve`, `ksor takedown` or
 - **If step 3 says that you changed the `add-sources` skill**, compare yours with a new
   one, in both `.agents/skills/` and `.claude/skills/`. An older one tells an assistant
   to type the approval into the document itself, and then nobody is asked.
+- **If your project approves with a script of its own**, such as `pnpm approve`, add a line
+  for it to `ask`, for example `"Bash(pnpm approve *)"`. The lines ksor adds match commands
+  that have `ksor` in them.
 - **If a script of yours approves with `claude -p`**, that command is refused from
   then on, because nobody is there to answer. Run `ksor approve` in the script
   itself.

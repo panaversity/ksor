@@ -175,16 +175,22 @@ export function uncommitted(root: string, also: readonly string[]): string[] {
     .map((line) => line.slice(3));
 }
 
-/**
- * `alsoMerged`: something of ksor's went in outside the marked blocks as well.
- * An owner who settles each block with their own lines still has that in the file.
- */
+interface Merged {
+  readonly text: string;
+  readonly conflicted: boolean;
+  /**
+   * The file with every block settled as the owner had it. When that is not
+   * their old file, something of ksor's went in outside the blocks as well.
+   */
+  readonly settled: string;
+}
+
 function threeWay(
   yours: string,
   base: string,
   ours: string,
   labels: readonly [string, string],
-): { text: string; conflicted: boolean; alsoMerged: boolean } {
+): Merged {
   const dir = mkdtempSync(path.join(tmpdir(), "ksor-merge-"));
   try {
     for (const [file, text] of [
@@ -209,12 +215,35 @@ function threeWay(
       return { text: r.stdout, conflicted: r.status > 0 };
     };
     const merged = merge("-L", "yours", "-L", labels[0], "-L", labels[1]);
-    // git's "ours" is the first file, which here is theirs: every block settled their way.
-    const alsoMerged = merged.conflicted && merge("--ours").text !== yours;
-    return { ...merged, alsoMerged };
+    // git's "ours" is the first file, which here is theirs.
+    return { ...merged, settled: merged.conflicted ? merge("--ours").text : merged.text };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/**
+ * What an owner adds, they add at the end, and so does ksor. To git that is one
+ * place with two versions; there is nothing to choose, so theirs goes last.
+ */
+function mergeSiteFile(...[yours, base, ours, labels]: Parameters<typeof threeWay>): Merged {
+  const merged = threeWay(yours, base, ours, labels);
+  if (!merged.conflicted || base.trim() === "") return merged;
+  // As many last lines as it takes to be found nowhere else in the file.
+  const all = `${base.trimEnd()}\n`;
+  const lines = all.split("\n");
+  const last = (count: number): string => lines.slice(-count).join("\n");
+  let count = 4;
+  while (count < lines.length && all.indexOf(last(count)) !== all.lastIndexOf(last(count))) {
+    count += 1;
+  }
+  const end = last(count);
+  const at = yours.indexOf(end);
+  if (at === -1) return merged;
+  const theirs = yours.slice(at + end.length);
+  if (theirs.trim() === "" || ours.includes(theirs.trim())) return merged;
+  const rest = threeWay(yours.slice(0, -theirs.length), base, ours, labels);
+  return { ...rest, text: rest.text + theirs, settled: rest.settled + theirs };
 }
 
 /** Whether git has a copy, so that what is removed here can be had back. */
@@ -346,7 +375,6 @@ export function siteUpdate(
     | "added"
     | "conflict"
     | "twice"
-    | "leftOut"
     | "deleted"
     | "removed"
     | "kept"
@@ -358,7 +386,6 @@ export function siteUpdate(
     added: [],
     conflict: [],
     twice: [],
-    leftOut: [],
     deleted: [],
     removed: [],
     kept: [],
@@ -370,10 +397,12 @@ export function siteUpdate(
   /** The files with marks in them, and what to know about each. */
   const marked: string[] = [];
   const signIn = ownSignIn(root);
+  /** ksor's files this site has no place for, by the reason. */
+  const leftOut = new Map<string, string[]>();
   /** Why a file of ksor's has no place in this site, or null when it does. */
   const noPlace = (child: string): string | null =>
     signIn !== null && SIGN_IN.test(child)
-      ? `your site has its own sign-in: app/${signIn}`
+      ? `your site has its own sign-in (app/${signIn})`
       : child === `${SITE}/app/not-found.tsx` &&
           existsSync(path.join(root, SITE, "app/global-not-found.tsx"))
         ? "you have app/global-not-found.tsx"
@@ -407,7 +436,7 @@ export function siteUpdate(
     }
     const why = noPlace(child);
     if (why !== null) {
-      if (was !== ours) did.leftOut.push(`${child} (${why})`);
+      if (was !== ours) leftOut.set(why, [...(leftOut.get(why) ?? []), child]);
       continue;
     }
     if (then === null) {
@@ -430,20 +459,20 @@ export function siteUpdate(
       offer(restore(ours), "updated");
       continue;
     }
-    const merged = threeWay(yours, was ?? "", ours, [
+    const merged = mergeSiteFile(yours, was ?? "", ours, [
       `ksor ${base?.version ?? ""}`,
       `ksor ${stamps.version}`,
     ]);
-    const twice = /\.tsx?$/.test(child) ? doubled(merged.text, yours, ours) : [];
+    const twice = /\.(?:tsx?|m?js)$/.test(child) ? doubled(merged.settled, yours, ours) : [];
     if (merged.conflicted) {
-      marked.push(
-        merged.alsoMerged
-          ? `${child} (more of ksor's changes are in it, outside the marks)`
-          : child,
-      );
-    }
+      const outside =
+        merged.settled === yours ? "" : " (more of ksor's changes are in it, outside the marks)";
+      marked.push(`${child}${outside}`);
+      if (twice.length > 0) {
+        marked.push(`  keep your lines there, and it has this twice: ${twice.join(", ")}`);
+      }
+    } else if (twice.length > 0) did.twice.push(`${child}: ${twice.join(", ")}`);
     offer(restore(merged.text), merged.conflicted || twice.length > 0 ? "conflict" : "merged");
-    if (twice.length > 0) did.twice.push(`${child}: ${twice.join(", ")}`);
   }
   // A site file ksor no longer ships goes, when it is exactly what ksor shipped
   // and git has it. Left behind it is not harmless: a retired page beside the
@@ -510,7 +539,7 @@ export function siteUpdate(
         line("updated (you had not changed it):", did.updated) +
         line("updated outside the site (you had not changed it):", outside.updated) +
         line("added:", did.added) +
-        line("left out:", did.leftOut) +
+        [...leftOut].map(([why, files]) => line(`left out, because ${why}:`, files)).join("") +
         line(
           "changed by ksor, and you deleted it, so it was left out:",
           did.deleted,
@@ -533,7 +562,7 @@ export function siteUpdate(
   const startIsNew = hasStart(templatesDir) && (base === null || !hasStart(base.templatesDir));
   const checkTypes =
     did.merged.some((child) => /\.tsx?$/.test(child)) ||
-    did.conflict.length + did.leftOut.length + did.deleted.length > 0;
+    did.conflict.length + leftOut.size + did.deleted.length > 0;
   return { changes, conflicts: did.conflict, summary, advice, checkTypes, startIsNew };
 }
 

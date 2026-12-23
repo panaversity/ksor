@@ -50,9 +50,18 @@ describe("doubled", () => {
     expect(doubled(`${overloads}// theirs\n`, `${overloads}// theirs\n`, overloads)).toEqual([]);
   });
 
-  it("looks past the blocks that are marked anyway", () => {
-    const a = "export const a = 1;\n";
-    const merged = `<<<<<<< yours\n${a}=======\n${a}// ksor's\n>>>>>>> ksor 0.0.79\n`;
-    expect(doubled(merged, a, `${a}// ksor's\n`)).toEqual([]);
+  // In a config file the second one wins, and nothing says so.
+  it("names a setting an object was given twice, not the same one in two objects", () => {
+    const config = (...lines: string[]): string =>
+      `const shared = {\n${lines.map((l) => `  ${l}\n`).join("")}};\nconst other = {\n  basePath,\n  output: "export",\n};\n`;
+    const yours = config("experimental: { globalNotFound: true },", "trailingSlash: true,");
+    const ours = config("trailingSlash: true,", "experimental: { agentUpgrade: false },");
+    const merged = config(
+      "experimental: { globalNotFound: true },",
+      "trailingSlash: true,",
+      'output: "export",',
+      "experimental: { agentUpgrade: false },",
+    );
+    expect(doubled(merged, yours, ours)).toEqual(["experimental"]);
   });
 });

@@ -325,6 +325,13 @@ for byte what an earlier ksor wrote for this project, and names every other one
 it leaves, with the reason: the owner changed it, has none, or the new one would
 start to act by itself (`.github/`, `.mcp.json`).
 
+Inside the site it asks rather than leaves something that does not work: a file
+where both sides changed the same lines, and a file that a clean merge gave the
+same name twice, both end in `ksor-site-conflicts`. A version the owner raised
+past ksor's stays. Where the site has sign-in routes of its own, ksor's sign-in
+files are left out and named. Carried pages that exchange messages with the site
+are named, because no build notices when that stops (decision 41).
+
 Asset staging resolves relative and bundle-absolute links through the record
 checker's resolver, including percent-encoded paths and fragments. Encoded
 links do not bypass document, companion, audience, or path-containment rules.
