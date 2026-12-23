@@ -2,7 +2,7 @@
 name: add-sources
 description: Turn what the owner has into governed knowledge in knowledge/ — a document, a page, pasted text, notes, or something nobody ever wrote down that they tell you. Use when the owner shares material to add, says "add this to the knowledge base", asks how to get existing content in, or wants to write down what they know from memory with no source to hand. Not for editing the site.
 metadata:
-  version: "2.2.1"
+  version: "2.2.2"
 ---
 
 # Add sources
@@ -36,7 +36,7 @@ the PDF never mentions. So the person step runs EVERY time, after the file:
    | format                   | extractor                                                           |
    | ------------------------ | ------------------------------------------------------------------- |
    | PDF                      | `pdftotext -layout in.pdf /tmp/in.txt` (poppler)                    |
-   | docx / odt / html / epub | `pandoc in.docx -t gfm -o /tmp/in.md`                               |
+   | docx / odt / html / epub | `pandoc -s in.docx -t gfm -o /tmp/in.md` (`-s` keeps the title)     |
    | docx on macOS            | `textutil -convert txt in.docx -output /tmp/in.txt` (built in)      |
    | anything                 | `markitdown in.pdf > /tmp/in.md`, if installed                      |
    | Notion / Obsidian export | already markdown — no extraction needed; the file IS the extraction |
