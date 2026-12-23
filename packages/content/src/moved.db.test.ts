@@ -362,7 +362,7 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       const lifted = await w.run("takedown", "--actor", "human:ciso", "--revoke", entry);
       expect(lifted.code, lifted.text).toBe(0);
       expect(lifted.text).toContain("the denial is lifted");
-      expect(lifted.text).not.toContain("no surface serves it");
+      expect(lifted.text).not.toContain("no agent is served it");
       expect(await w.at(OLD), "lifting the one entry lifts both").toBe(OLD);
     });
 
@@ -446,7 +446,7 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       await w.tellsNothing();
       expect(await w.at(NEW)).toBe(NEW);
       expect(r.text).toContain(`the document that was at ${OLD} is NOT withdrawn: it is at ${NEW}`);
-      expect(r.text).not.toContain("no surface serves it");
+      expect(r.text).not.toContain("no agent is served it");
     });
 
     it("says nothing about a move that was rolled back and reverted", async () => {
@@ -457,7 +457,7 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       w.write({ "policies/refunds.md": page() });
       const r = await w.takedown(OLD);
       expect(r.code, r.text).toBe(0);
-      expect(r.text).toContain("no surface serves it from this request on");
+      expect(r.text).toContain("no agent is served it from this request on");
       expect(r.text).not.toContain("NOT withdrawn");
       await w.tellsNothing();
     });
@@ -476,7 +476,7 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       expect(r.text).toContain(wrote);
       expect(r.text).toContain(`the document that was at ${OLD} is NOT withdrawn: it is at ${NEW}`);
       expect(r.text).toContain("ksor-moved-from-denied");
-      expect(r.text).not.toContain("no surface serves it");
+      expect(r.text).not.toContain("no agent is served it");
       const next = await w.takedown("knowledge/shipping", ...flags);
       expect(next.text, "said once, by the act it is about").not.toContain(OLD);
       expect((await w.takedown(NEW, ...flags)).text).not.toContain("NOT withdrawn");

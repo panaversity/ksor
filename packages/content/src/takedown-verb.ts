@@ -150,7 +150,8 @@ export function planTakedown(args: TakedownArgs): Planned {
   // first: a completion can leave one after the anchor too, and testing for the
   // anchor before trimming misses it and leaves it buried inside the path.
   // `.md` comes off once, for the same reason: a person names the file they see.
-  const cleaned = typed.replace(/\/+$/, "");
+  // So does a leading `./` or `/`: it is the same file, typed from a prompt.
+  const cleaned = typed.replace(/^\.?\/+/, "").replace(/\/+$/, "");
   const anchored = cleaned.endsWith(ANCHOR);
   const path = (anchored ? cleaned.slice(0, -ANCHOR.length) : cleaned)
     .replace(/\/+$/, "")
@@ -177,7 +178,7 @@ export function planTakedown(args: TakedownArgs): Planned {
     return refuse(
       "ksor-takedown-stable-id",
       `\`${typed}\` is not a stable_id — every concept's id begins \`${BUNDLE}\``,
-      `name it as the record does: \`${BUNDLE}${path.replace(/^\/+/, "")}\` (search and read report it as provenance.stable_id)`,
+      `name it as the record does: \`${BUNDLE}${path}\` (search and read report it as provenance.stable_id)`,
     );
   }
   if (scope === "node" && anchored) {
@@ -340,7 +341,12 @@ export function checkMovedTarget(
 }
 
 export type ExpectedDecision =
-  | { readonly ok: true; readonly expected: Expected }
+  | {
+      readonly ok: true;
+      readonly expected: Expected;
+      /** Names like the withdrawn one that this act leaves published. */
+      readonly untouched: readonly string[];
+    }
   | { readonly ok: false; readonly refusal: VerbRefusal };
 
 /**
@@ -360,25 +366,29 @@ export function decideExpected(
     ok: false,
     refusal: { slug, why, fix },
   });
-  const there = targetPresent(mode, tree);
-  if (there && mode.alreadyRemoved) {
+  if (targetPresent(mode, tree)) {
+    if (!mode.alreadyRemoved) return { ok: true, expected: "present", untouched: [] };
     return refuse(
       "ksor-takedown-not-removed",
       `\`${mode.stableId}\` is still in this record, and --already-removed says it was deleted — nothing was written`,
       "leave --already-removed out to withdraw it as it stands, or delete the file first",
     );
   }
-  if (there) return { ok: true, expected: "present" };
   // Before `--already-removed` is believed: a page that left is not a page that
   // was deleted, and the build refuses an entry at an address one still names.
   const moved = checkMovedTarget(mode, moves);
   if (moved !== null) return { ok: false, refusal: moved };
-  if (mode.alreadyRemoved) return { ok: true, expected: "removed" };
 
   const subtree = mode.scope === "subtree";
   const path = subtree ? mode.stableId.slice(0, -ANCHOR.length) : mode.stableId;
   const id = path.slice(BUNDLE.length);
-  if (subtree ? tree.documentIds.has(id) : tree.dirs.has(id)) {
+  const near = closest(id, subtree ? tree.dirs : tree.documentIds).map((n) => `${BUNDLE}${n}`);
+  const otherKind = subtree ? tree.documentIds.has(id) : tree.dirs.has(id);
+  if (mode.alreadyRemoved) {
+    const untouched = otherKind ? [`${path}${subtree ? "" : "/"}`, ...near] : near;
+    return { ok: true, expected: "removed", untouched };
+  }
+  if (otherKind) {
     return refuse(
       "ksor-takedown-unmatched",
       `\`${path}\` is a ${subtree ? "document, and --scope subtree withdraws a folder" : "folder, and a denial withdraws one document unless told otherwise"} — nothing was written`,
@@ -387,7 +397,6 @@ export function decideExpected(
         : "add --scope subtree to withdraw the folder and everything in it",
     );
   }
-  const near = closest(id, subtree ? tree.dirs : tree.documentIds).map((n) => `${BUNDLE}${n}`);
   return refuse(
     "ksor-takedown-unmatched",
     `\`${path}\` names no ${subtree ? "folder" : "document"} in this record, so nothing would be withdrawn — nothing was written`,

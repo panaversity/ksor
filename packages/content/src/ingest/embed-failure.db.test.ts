@@ -80,8 +80,26 @@ describe.runIf(adminDsn !== "")("ingest, when the provider refuses (db)", () => 
     return { code, calls };
   };
 
+  /** The same record, on another provider than Gemini. */
+  const withProvider = async (provider: string, act: () => Promise<void>): Promise<void> => {
+    const at = join(root, "instance.md");
+    const gemini = readFileSync(at, "utf8");
+    writeFileSync(
+      at,
+      gemini.replace("---\n\nAnswer", `embedding:\n  provider: ${provider}\n---\n\nAnswer`),
+    );
+    writeLock(root);
+    try {
+      await act();
+    } finally {
+      writeFileSync(at, gemini);
+      writeLock(root);
+    }
+  };
+
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -121,6 +139,22 @@ describe.runIf(adminDsn !== "")("ingest, when the provider refuses (db)", () => 
     expect(said).not.toMatch(/shrink|review finding/i);
   }, 60_000);
 
+  it("a provider that will not go on ends the run, by name", async () => {
+    // An account with no credit left is refused at once. A provider that cannot
+    // be reached arrives here too, once the retries are spent.
+    vi.stubEnv("OPENAI_API_KEY", KEY);
+    await withProvider("openai", async () => {
+      const { code } = await ingest(() =>
+        answer(429, { message: "You exceeded your current quota", type: "insufficient_quota" }),
+      );
+      const said = err.join("");
+      expect(code, said).toBe(1);
+      expect(slugOf(said)).toBe("error: ksor-embedding-failed");
+      expect(said).toContain("You exceeded your current quota");
+      expect(said).toContain("readers keep what they had");
+    });
+  }, 60_000);
+
   it("a run that stored no vector leaves the choice of provider open", async () => {
     // The rows of the refused run named its model, and one database holds one
     // model: somebody who then tried ksor without a key was sent to create a
@@ -133,19 +167,9 @@ describe.runIf(adminDsn !== "")("ingest, when the provider refuses (db)", () => 
     );
     expect(left.rows[0]).toEqual({ sources: "0", runs: "0" });
 
-    const at = join(root, "instance.md");
-    const gemini = readFileSync(at, "utf8");
-    writeFileSync(
-      at,
-      gemini.replace("---\n\nAnswer", "embedding:\n  provider: fake\n---\n\nAnswer"),
-    );
-    writeLock(root);
-    try {
+    await withProvider("fake", async () => {
       const { code } = await ingest(() => answer(500, { message: "not reached" }));
       expect(code, err.join("")).toBe(0);
-    } finally {
-      writeFileSync(at, gemini);
-      writeLock(root);
-    }
+    });
   }, 60_000);
 });

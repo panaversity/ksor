@@ -216,6 +216,19 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     ).toThrow();
   });
 
+  it("a DSN that cannot be one: refused by slug, and nothing is written", async () => {
+    // Read after the entry was written, it left a ledger that said "denied" and
+    // a server that went on serving, under a message about quotation marks.
+    const root = record(true);
+    process.env[DSN_ENV] = `"${dsn}"`;
+    expect(await run(root, "--actor", ACTOR, "--reason", "x", "knowledge/policies/current")).toBe(
+      3,
+    );
+    expect(err.join("").split("\n")[0]).toBe("error: ksor-dsn-invalid");
+    expect(out.join("")).toBe("");
+    expect(existsSync(join(root, ".ksor", "takedowns.yaml"))).toBe(false);
+  });
+
   it("--file-only records the entry deliberately and leaves the row to --apply", async () => {
     const root = record(true);
     process.env[DSN_ENV] = dsn;
@@ -291,11 +304,13 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     ).toBe(0);
     const denialId = idsOf(root)[0]!;
 
-    expect(out.join("")).toContain("no surface serves it from this request on");
+    expect(out.join(""), "each surface by its own clock").toMatch(
+      /no agent is served it from this request on, and the website drops it at its next build/,
+    );
 
     expect(await run(root, "--actor", ACTOR, "--revoke", denialId, "--reason", "cleared")).toBe(0);
-    expect(out.join(""), "a lift says what a lift does").toContain("agents can get it again");
-    expect(out.join("")).not.toContain("no surface serves");
+    expect(out.join(""), "a lift says what a lift does").toContain("can be served again");
+    expect(out.join("")).not.toContain("no agent is served");
     const lifted = await rows();
     expect(lifted, "the row is MARKED, never deleted — the ledger holds the history").toHaveLength(
       1,
@@ -327,7 +342,7 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     expect(await deny("knowledge/policies/current")).toBe(0);
     expect(await run(root, "--actor", ACTOR, "--revoke", idsOf(root)[1]!)).toBe(0);
     expect(out.join("")).toContain("another entry still withdraws it");
-    expect(out.join("")).not.toContain("agents can get it again");
+    expect(out.join("")).not.toContain("can be served again");
   });
 
   it("--removed records that a denied document was deleted, and moves no row", async () => {
@@ -422,6 +437,12 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     ).toBe(0);
     const parsed = ledgerOf(root);
     expect(parsed.ok && parsed.ledger.entries[0]).toMatchObject({ expected: "removed" });
+
+    const slip = "knowledge/policies/curent";
+    expect(await run(root, "--actor", ACTOR, "--reason", "r", "--already-removed", slip)).toBe(0);
+    expect(out.join("")).toContain(
+      "does NOT withdraw what the record still holds: knowledge/policies/current",
+    );
   });
 
   it("a file attached to a document is no document: the id it would make names nothing", async () => {

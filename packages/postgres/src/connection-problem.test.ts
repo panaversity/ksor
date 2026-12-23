@@ -47,6 +47,13 @@ describe("what a person can do about a database that was not reached", () => {
     expect(problem).toEqual({ said: "getaddrinfo ENOTFOUND db.example.com", fix: null });
   });
 
+  it("a refused login: what to correct, and how a password is written in a URL", () => {
+    const said = 'password authentication failed for user "app"';
+    const problem = connectionProblem(coded(said, "28P01"));
+    expect(problem?.said).toBe(said);
+    expect(problem?.fix).toMatch(/user name or the password[^]*%40/);
+  });
+
   it("a statement the database answered is not a connection problem", () => {
     expect(connectionProblem(coded('relation "x" does not exist', "42P01"))).toBeNull();
     expect(connectionProblem(new Error("anything else"))).toBeNull();

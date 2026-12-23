@@ -11,7 +11,7 @@
 - **On a touch screen** the menu, search, theme, home, Export and the slides' Back and Next answer across 44 pixels, and look the same.
 - **Small labels**: a document's state beside its name in the menu, and a folder's count on the home page, are dark enough to read.
 
-Still open: two failures in the search box, and the white labels on the Claude Code and OpenCode tabs, which are too faint for those colours. The check is a program and a keyboard in one browser; nobody has yet tried the site with a screen reader.
+Still open: the white labels on the Claude Code and OpenCode tabs are too faint for those colours. The check is a program and a keyboard in one browser; nobody has yet tried the site with a screen reader.
 
 A new project has all of this. An existing one gets it from `ksor migrate --write-site`.
 

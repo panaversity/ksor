@@ -609,7 +609,7 @@ environment reads like a person and is whatever the shell happened to be.
 ```
 takedown: knowledge/finance/late-claims denied (scope: node, expected: present)
   recorded as `2026-09-02T14:01:15.834Z-aa6e77` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger
-  the row is written — no surface serves it from this request on
+  the row is written — no agent is served it from this request on, and the website drops it at its next build
 ```
 
 Ledger first, row second, in one act. `.ksor/takedowns.yaml` gained an entry

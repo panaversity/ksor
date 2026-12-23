@@ -16,16 +16,23 @@ database, or a provider key.
 ## Observable contract
 
 **A start that cannot serve says why at once** (2026-12-23). The first failed
-connection is printed as it happens, with the driver's words and, for the three
+connection is printed as it happens, with the driver's words and, for the four
 faults a first deployment meets, the fix: a database without TLS
 (`?sslmode=disable`, on a private network only), nothing listening on this
-machine (what `localhost` means inside a container), and a database that does
+machine (what `localhost` means inside a container), a refused user name or
+password (and how one is written in a URL), and a database that does
 not exist, which is a refusal of its own and not "schema never applied". The
 checks still run to the end before the port opens. `ksor-dsn-missing` and
 `ksor-dsn-invalid` (quotation marks round the value, or no scheme) exit 3
-without trying to connect, and never repeat the value. The verbs that write
-name the same faults `ksor-database-unreachable` (exit 3) and
+without trying to connect, and never repeat the value. The verbs that use the
+database name the same faults `ksor-database-unreachable` (exit 3) and
 `ksor-database-missing` (exit 1).
+
+**An ingest the embedding provider refused ends by name.** A refused key is
+`ksor-provider-key-rejected` (exit 3), at the first answer; any other failure is
+`ksor-embedding-failed` (exit 1), with the provider's own words. Readers keep
+the published generation, and a run that stored no vector leaves nothing behind
+that could decide the embedding model.
 
 **The sign-in refusal fits the address.** With no `KSOR_AUTH` and no sign-in
 settings it names all three variables sign-in needs, and offers
@@ -122,7 +129,9 @@ bind is deliberate.
 
 **The probes answer to any Host.** `/live` and `/ready` skip the Host half of
 the rebind gate and keep the Origin half: a platform asks an instance by its
-address, and each answers one fixed word with no fact about the record.
+address. They say whether the server runs and is ready (and, when it is not,
+whether the store was unreachable or a boot check refused), and nothing the
+record holds.
 `/health` and every other route keep both. Held by `door.db.test.ts`.
 
 **CORS is opt-in, and bounded by the Origin allow-list.** The door sends CORS

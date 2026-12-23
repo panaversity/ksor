@@ -457,8 +457,8 @@ export async function createDoor(
   //
   // The two probes skip the HOST half. A platform asks an instance by its
   // address, not by its public name, and a check refused for that keeps a
-  // healthy server out of use. They answer with one fixed word each and no fact
-  // about the record; a web page is still turned away by its Origin.
+  // healthy server out of use. They say whether this server runs and is ready,
+  // and nothing the record holds; a web page is still turned away by its Origin.
   app.use("*", async (c, next) => {
     const probe = c.req.path === "/live" || c.req.path === "/ready";
     const refusal = rebindRefusal(

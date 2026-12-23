@@ -34,16 +34,6 @@ const ALSO = [
  */
 const KNOWN: readonly { rule: string; element: RegExp; because: string }[] = [
   {
-    rule: "aria-allowed-attr",
-    element: /<button[^>]* aria-selected=/,
-    because: "search results are buttons that say which one is selected",
-  },
-  {
-    rule: "label-content-name-mismatch",
-    element: /<button[^>]* aria-label="Close Search"/,
-    because: "the search box's close button shows ESC and is named Close Search",
-  },
-  {
     rule: "color-contrast",
     element: /data-tab-value="Claude Code"/,
     because: "white on that vendor's own colour, 3.1:1; the colour is the adopter's to change",
