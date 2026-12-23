@@ -30,7 +30,7 @@ import {
 import { attachmentKindOf, howToSet } from "@panaversity/ksor-content";
 
 import { exitCodes } from "../index.js";
-import { applyProse } from "../init/manager.js";
+import { applyProse, transformManifest, type PackageManager } from "../init/manager.js";
 import { ACTOR_FORM, isWritableActor } from "./actor.js";
 import { DenialReadError, readDbDenials, type DbDenial } from "./denials.js";
 import {
@@ -79,10 +79,10 @@ export const MIGRATE_USAGE = `Usage: ksor migrate [--write] [--instance <path>] 
                     [--generated-at <instant>]
                     [--write-site [--site-from <version>]]
 
-Rewrites a pre-profile record into the KSoR Profile of OKF: audiences expanded
-upward from the old ordered model, provenance into sources, the instance into
-format 2, authority into .ksor/governance.yaml, and every denylist row in the
-database into the committed takedown ledger.
+Brings a project made by an older ksor up to this one. The record: audiences
+expanded upward from the old ordered model, provenance into sources, the instance
+into format 2, authority into .ksor/governance.yaml, and every denylist row in the
+database into the committed takedown ledger. With --write-site, the website too.
 
 Without --write it prints a unified diff and changes nothing. It never authors
 knowledge: a document whose title or description it cannot derive is refused by
@@ -103,9 +103,10 @@ name (ksor-migrate-underivable), and so is a denial it cannot attribute.
   --write-site        bring system/site up to this ksor, keeping your changes:
                       what ksor changed since your site's version is merged
                       into your files, and where both changed the same lines
-                      they are marked for you to settle (exit 1). Also adds
-                      .claude/settings.json if you have none, so that Claude
-                      Code asks you before it approves
+                      they are marked for you to settle (exit 1). Also names
+                      the files outside the site that ksor changed and leaves
+                      to you, and adds .claude/settings.json if you have none,
+                      so that Claude Code asks you before it approves
   --site-from <version>
                       the ksor version your system/site came from, when it is
                       not the one in system/site/lib/rules-version.ts
@@ -547,8 +548,6 @@ export async function runMigrate(
   // `build` script calls a `ksor takedown` flag this release removed. An
   // upgrade that leaves the adopter's own gate red is not an upgrade.
   changes.push(...checkerChanges(root, options.templatesDir));
-  const manifest = manifestChange(root);
-  if (manifest !== null) changes.push(manifest);
   const staleLock = staleLockChange(root);
   if (staleLock !== null) changes.push(staleLock);
 
@@ -588,6 +587,9 @@ export async function runMigrate(
     }
     changes.push(...site.changes);
   }
+  // After the site, because what the site brings is what the scripts need.
+  const manifest = manifestChange(root, options.templatesDir, site?.changes ?? []);
+  if (manifest !== null) changes.push(manifest);
 
   if (refusals.length > 0) return refusal(io, refusals);
   if (changes.length === 0) {
@@ -599,7 +601,7 @@ export async function runMigrate(
     if (site !== null) io.out(site.summary);
     io.out(
       `\nksor migrate: ${changes.length} file(s) would change. Re-run with --write to apply.\n` +
-        (parsed.actor === null
+        (namesPlaceholder(changes)
           ? `The diff names \`${PLACEHOLDER_ACTOR}\` where the person running this migration goes;\n` +
             "applying it needs --actor human:<id> (a governance act never names an actor the tool\n" +
             "guessed — decision 21).\n"
@@ -641,18 +643,71 @@ export async function runMigrate(
     io.out(`${change.before === null ? "wrote" : "rewrote"} ${change.path}\n`);
   }
   if (site !== null) io.out(site.summary);
+  const steps = nextSteps(root, changes);
   io.out(
-    `\nksor migrate: ${changes.length} file(s) written. Run \`ksor build\` to generate the indexes and the lock.\n`,
+    `\nksor migrate: ${changes.length} file(s) written. Next:\n` +
+      steps.map((step, i) => `  ${i + 1}. ${step}\n`).join(""),
   );
   if (site !== null && site.conflicts.length > 0) {
     io.err(
       `error: ksor-site-conflicts\n${site.conflicts.length} file(s) in system/site need you to choose: ${site.conflicts.join(", ")}\n` +
         "  why: you and ksor changed the same lines, and only you know what yours are for\n" +
-        "  fix: settle each `<<<<<<< yours` block, then build and commit. Do not run migrate again first\n",
+        "  fix: settle each `<<<<<<< yours` block, then take the steps above. Do not run migrate again first\n",
     );
     return exitCodes.refused;
   }
   return 0;
+}
+
+/** Whether what would be written still says `human:<you>` where a person goes. */
+function namesPlaceholder(changes: readonly FileChange[]): boolean {
+  // The record's own files only: ksor's instructions print the same words.
+  return changes.some(
+    ({ path: rel, before, after }) =>
+      /^(?:knowledge|\.ksor)\//.test(rel) &&
+      after !== null &&
+      after.includes(PLACEHOLDER_ACTOR) &&
+      before?.includes(PLACEHOLDER_ACTOR) !== true,
+  );
+}
+
+const INSTALL: Readonly<Record<PackageManager, string>> = {
+  pnpm: "pnpm install",
+  npm: "delete node_modules, system/site/node_modules and package-lock.json, then npm install",
+  bun: "delete node_modules, system/site/node_modules and bun.lock, then bun install",
+};
+
+/** What is left to do, with this project's own commands. */
+function nextSteps(root: string, changes: readonly FileChange[]): string[] {
+  const manager = managerOf(root);
+  const manifest = path.join(root, "package.json");
+  const scripts = tableIn(existsSync(manifest) ? readFileSync(manifest, "utf8") : null, "scripts");
+  const own = (script: string, otherwise: string | null): string | null =>
+    script in scripts ? applyProse(`pnpm ${script}`, manager) : otherwise;
+  // The root manifest's scripts need no install; the versions it holds do.
+  const needsInstall = changes.some(
+    (c) =>
+      c.path === "system/site/package.json" ||
+      (c.path === "package.json" &&
+        JSON.stringify(tableIn(c.before, "overrides")) !==
+          JSON.stringify(tableIn(c.after, "overrides"))),
+  );
+  return [
+    needsInstall ? INSTALL[manager] : null,
+    own("build", "ksor build"),
+    own("check", null),
+    "commit the result",
+  ].filter((step) => step !== null);
+}
+
+/** One table of a package.json, empty when the file or the table is not there to read. */
+function tableIn(json: string | null, key: string): Record<string, unknown> {
+  try {
+    const table = (JSON.parse(json ?? "{}") as Record<string, unknown> | null)?.[key];
+    return typeof table === "object" && table !== null ? (table as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
 }
 
 /** The version instance.md says its site came from: format 2's `toolchain`, or format 1's `ksor`. */
@@ -885,6 +940,15 @@ function renderPolicy(input: PolicyInput): string | null {
 /** Every spelling of "ignore the whole `.ksor` directory" a pre-profile scaffold carried. */
 const BARE_DOTKSOR_PATTERNS = new Set([".ksor/", ".ksor", "/.ksor/", "/.ksor"]);
 
+const UN_IGNORED = [
+  "!.ksor/governance.yaml",
+  // Ignored, this one is invisible to a clone while still changing what the
+  // local site publishes — and it is hashed into `build_id`, so the two would
+  // disagree about the approver on every page.
+  "!.ksor/people.yaml",
+  "!.ksor/takedowns.yaml",
+];
+
 const GOVERNANCE_IGNORE_BLOCK = [
   "# ksor's working directory — build output and scratch, never the record.",
   "# The governance files inside it ARE the record (the policy, the takedown",
@@ -892,12 +956,7 @@ const GOVERNANCE_IGNORE_BLOCK = [
   "# un-ignored by name: the directory form `.ksor/` cannot be negated, so the",
   "# glob is `.ksor/*`.",
   ".ksor/*",
-  "!.ksor/governance.yaml",
-  // Ignored, this one is invisible to a clone while still changing what the
-  // local site publishes — and it is hashed into `build_id`, so the two would
-  // disagree about the approver on every page.
-  "!.ksor/people.yaml",
-  "!.ksor/takedowns.yaml",
+  ...UN_IGNORED,
 ];
 
 /**
@@ -908,6 +967,9 @@ const GOVERNANCE_IGNORE_BLOCK = [
  * builds from refuses `ksor-policy-missing`. A directory pattern cannot be
  * negated, so the bare line is replaced rather than appended to, and the stale
  * comment above it goes with it.
+ *
+ * A later scaffold has the glob and is only missing a file ksor has started to
+ * read since, which `ksor build` then refuses and sends the owner here for.
  */
 function gitignoreChange(root: string): FileChange | null {
   const abs = path.join(root, ".gitignore");
@@ -915,7 +977,16 @@ function gitignoreChange(root: string): FileChange | null {
   const before = readFileSync(abs, "utf8");
   const lines = before.split("\n");
   const at = lines.findIndex((line) => BARE_DOTKSOR_PATTERNS.has(line.trim()));
-  if (at === -1) return null;
+  if (at === -1) {
+    const said = lines.map((line) => line.trim().replace(/^(!?)\//, "$1"));
+    const missing = UN_IGNORED.filter((line) => !said.includes(line));
+    const glob = said.lastIndexOf(".ksor/*");
+    if (glob === -1 || missing.length === 0) return null;
+    const last = Math.max(glob, ...UN_IGNORED.map((line) => said.lastIndexOf(line)));
+    const eol = lines[last]!.endsWith("\r") ? "\r" : "";
+    lines.splice(last + 1, 0, ...missing.map((line) => `${line}${eol}`));
+    return { path: ".gitignore", before, after: lines.join("\n") };
+  }
   let from = at;
   while (from > 0 && lines[from - 1]!.trimStart().startsWith("#")) from -= 1;
   const after = [...lines.slice(0, from), ...GOVERNANCE_IGNORE_BLOCK, ...lines.slice(at + 1)].join(
@@ -984,8 +1055,16 @@ function staleLockChange(root: string): FileChange | null {
  * `error: bad-args` with nothing saying the flag was removed. Structured, not
  * string surgery: the manifest is the one file where a half-applied edit
  * would still parse and then lie.
+ *
+ * With the site updated, also what the new site needs of the root: the script
+ * its README names, and the versions npm and bun must be told to hold. An entry
+ * the owner already has under either name is theirs.
  */
-function manifestChange(root: string): FileChange | null {
+function manifestChange(
+  root: string,
+  templatesDir: string,
+  site: readonly FileChange[],
+): FileChange | null {
   const abs = path.join(root, "package.json");
   if (!existsSync(abs)) return null;
   const before = readFileSync(abs, "utf8");
@@ -1034,6 +1113,22 @@ function manifestChange(root: string): FileChange | null {
           ? `ksor build && ${stripped}`
           : stripped;
   }
+  const added: Record<string, unknown> = {};
+  if (site.some((c) => c.path.startsWith("system/site/"))) {
+    const shipped = JSON.parse(
+      transformManifest(
+        readFileSync(path.join(templatesDir, "package.json"), "utf8"),
+        managerOf(root),
+      ),
+    ) as { scripts: Record<string, string>; overrides?: Record<string, string> };
+    const server = "system/site/preview.mjs";
+    if (existsSync(path.join(root, server)) || site.some((c) => c.path === server)) {
+      next["preview"] ??= shipped.scripts["preview"];
+    }
+    if (shipped.overrides !== undefined) {
+      added["overrides"] = { ...shipped.overrides, ...tableIn(before, "overrides") };
+    }
+  }
   // The manifest is the ADOPTER's file, formatted the way their repository is.
   // Re-emitting it at a fixed two spaces rewrote every line of a 4-space or
   // tab-indented one, so the single script this actually changes arrived as an
@@ -1041,7 +1136,7 @@ function manifestChange(root: string): FileChange | null {
   // The indentation and the line endings are read off the bytes; nothing else
   // about the file's shape is ours to preserve, because a structured rewrite is
   // the point (a half-applied string edit would still parse, and then lie).
-  const rendered = JSON.stringify({ ...manifest, scripts: next }, null, indentOf(before));
+  const rendered = JSON.stringify({ ...manifest, scripts: next, ...added }, null, indentOf(before));
   // `JSON.stringify` emits LF only, so a CRLF manifest came back with every
   // line ending changed — the same unreadable whole-file hunk by another route.
   // Only structural newlines are real here: one inside a string value is

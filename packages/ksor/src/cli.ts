@@ -99,7 +99,7 @@ const usage =
   "  dev        run the human surface locally, watching\n" +
   "  build      check the record, generate its indexes, write build.lock.json\n" +
   "  approve    write a named actor's approval into a document\n" +
-  "  migrate    rewrite a pre-profile record into the KSoR Profile (--write applies)\n" +
+  "  migrate    bring a project made by an older ksor up to this one (--write applies)\n" +
   "  serve      start the MCP agent surface (reads ./instance.md)\n" +
   "  ingest     load / refresh the corpus into the database\n" +
   "  calibrate  measure the abstention floor\n" +

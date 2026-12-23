@@ -34,12 +34,21 @@ const NOW = (
 ).version;
 
 /** One extension nobody thought to list was one file no upgrade ever brought. */
-const NEW_FILES = ["lib/public-env.mjs", "lib/public-env.d.mts", "components/diagram.tsx"];
+const NEW_FILES = [
+  "lib/public-env.mjs",
+  "lib/public-env.d.mts",
+  "components/diagram.tsx",
+  "preview.mjs",
+];
 
 let work: string;
 let registry: Server;
 let registryUrl = "";
 let n = 0;
+
+const TEMPLATE = path.join(SITE, "../..");
+/** Shipped by the old release: these as they are now, except where one is named below. */
+const OLD_OUTSIDE = ["CLAUDE.md", "AGENTS.md", "vercel.json", ".gitattributes"];
 
 const ours = (rel: string): string => readFileSync(path.join(SITE, rel), "utf8");
 const put = (root: string, rel: string, text: string): void => {
@@ -70,6 +79,15 @@ function oldSite(dir: string): void {
       m["dependencies"]!["zod"] = "4.0.0";
     }),
   );
+}
+
+/** The old release's files outside the site: one the same as today's, three older, one retired. */
+function oldOutside(dir: string): void {
+  for (const rel of OLD_OUTSIDE) {
+    const now = readFileSync(path.join(TEMPLATE, rel), "utf8");
+    put(dir, rel, rel === "CLAUDE.md" ? now : `# how ${rel} used to begin\n${now}`);
+  }
+  put(dir, ".agents/skills/make-slides/SKILL.md", "# a skill ksor used to ship\n");
 }
 
 const git = (root: string, ...args: string[]): void => {
@@ -138,6 +156,7 @@ beforeAll(async () => {
   work = mkdtempSync(path.join(tmpdir(), "ksor-site-update-"));
   const pkg = path.join(work, "old", "package");
   oldSite(path.join(pkg, "templates", "scaffold", "system", "site"));
+  oldOutside(path.join(pkg, "templates", "scaffold"));
   put(pkg, "package.json", JSON.stringify({ name: "@panaversity/ksor", version: OLD }));
   const packed = spawnSync("tar", ["-czf", "old.tgz", "package"], { cwd: path.join(work, "old") });
   expect(packed.status, String(packed.stderr)).toBe(0);
@@ -209,6 +228,7 @@ describe("updating a site its owner has changed", () => {
     const r = await migrate(root, "--write");
     expect(r.code, r.text).toBe(1);
     expect(r.text).toContain("error: ksor-site-conflicts\n1 file(s)");
+    expect(r.text).toMatch(/fix: settle each `<<<<<<< yours` block, then take the steps above/);
     expect(at("lib/order-rule.ts"), "untouched by them: updated").toBe(ours("lib/order-rule.ts"));
     expect(at("lib/embed-rule.ts"), "untouched by ksor: theirs").toContain("// theirs, and ksor");
     expect(at("lib/table-rule.ts"), "both, apart: merged").toBe(
@@ -244,6 +264,87 @@ describe("updating a site its owner has changed", () => {
 
     const again = await migrate(root);
     expect(again.text, "the next update starts from this version").toContain("nothing to migrate");
+  });
+
+  // An owner who came from 0.0.41 found eleven kinds of file still old, by
+  // comparing with a new project: the tool had named none of them (2026-12-23).
+  it("names what else ksor changed, and adds only what is safe and was never there", async () => {
+    const root = project(() => undefined);
+    oldOutside(root);
+    rmSync(path.join(root, "vercel.json"));
+    put(root, ".mcp.json", "{}\n");
+    put(root, "AGENTS.md", "# ours\n");
+    git(root, "add", "-A");
+    git(root, "commit", "-qm", "the rest of the project");
+    const read = (rel: string): string => readFileSync(path.join(root, rel), "utf8");
+
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(0);
+    const named = /ksor changed these too[^\n]*\n((?: {4}.*\n)+)/.exec(r.text)?.[1] ?? "";
+    expect(named, r.text).toContain("    .gitattributes (yours is unchanged)\n");
+    expect(named).toContain("    AGENTS.md\n");
+    expect(named).toContain("    vercel.json (you have none)\n");
+    // It would start publishing, so it is the owner's to add.
+    expect(named).toContain("    .github/workflows/publish.yml (you have none)\n");
+    expect(named).toContain("    .mcp.json\n");
+    for (const quiet of ["CLAUDE.md", "knowledge/", "instance.md", "package.json", "lock"]) {
+      expect(named, quiet).not.toContain(quiet);
+    }
+    expect(r.text).toContain("docs/upgrading.md");
+    expect(r.text).toMatch(/no longer part of ksor[\s\S]*\.agents\/skills\/make-slides\/SKILL\.md/);
+
+    // None of them is touched, and what only sits there until it is used arrives.
+    expect(read("AGENTS.md")).toBe("# ours\n");
+    expect(existsSync(path.join(root, ".github/workflows/publish.yml"))).toBe(false);
+    for (const rel of [".ksor/people.yaml", ".gemini/settings.json"]) {
+      expect(read(rel), rel).toBe(readFileSync(path.join(TEMPLATE, rel), "utf8"));
+      expect(named).not.toContain(rel);
+    }
+  });
+
+  it("does not bring back a file the owner deleted", async () => {
+    const root = project(() => undefined);
+    put(root, ".ksor/people.yaml", 'version: "0.1"\npeople: {}\n');
+    git(root, "add", "-A");
+    git(root, "commit", "-qm", "names");
+    rmSync(path.join(root, ".ksor/people.yaml"));
+    git(root, "commit", "-qam", "no names");
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(0);
+    expect(existsSync(path.join(root, ".ksor/people.yaml"))).toBe(false);
+    expect(r.text).toContain("    .ksor/people.yaml (you have none)\n");
+  });
+
+  it("gives the root package.json what the new site needs, and keeps what the owner chose", async () => {
+    const scripts = { build: "ksor build && npm --prefix system/site run build" };
+    const npm = project(() => undefined);
+    rmSync(path.join(npm, "pnpm-workspace.yaml"));
+    put(npm, ".npmrc", "ignore-scripts=true\n");
+    put(npm, "package.json", `${JSON.stringify({ name: "acme", scripts }, null, 2)}\n`);
+    git(npm, "add", "-A");
+    git(npm, "commit", "-qm", "npm");
+    const at = (root: string): Record<string, Record<string, string>> =>
+      JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+
+    const r = await migrate(npm, "--write");
+    expect(r.code, r.text).toBe(0);
+    expect(at(npm)["scripts"]).toEqual({ ...scripts, preview: "node system/site/preview.mjs" });
+    expect(at(npm)["overrides"]).toEqual({ "mdast-util-to-markdown": "2.1.2" });
+    // The site build stops at a missing package without the first of these.
+    expect(r.text).toContain(
+      "Next:\n" +
+        "  1. delete node_modules, system/site/node_modules and package-lock.json, then npm install\n" +
+        "  2. npm run build\n",
+    );
+
+    // pnpm holds that version in its lockfile, and a script of theirs stays theirs.
+    const pnpm = project(() => undefined);
+    const own = { name: "acme", scripts: { preview: "their-server" } };
+    put(pnpm, "package.json", `${JSON.stringify(own, null, 2)}\n`);
+    git(pnpm, "add", "-A");
+    git(pnpm, "commit", "-qm", "pnpm");
+    expect((await migrate(pnpm, "--write")).text).toContain("Next:\n  1. pnpm install\n");
+    expect(at(pnpm)).toEqual(own);
   });
 
   it("does not write over uncommitted work", async () => {
