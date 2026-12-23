@@ -14,7 +14,7 @@ visibility model and the deploy story — AND the bundled content kernel, so
 one `ksor` binary. The scaffold ships THREE skills — `intake-interview`,
 `add-sources`, `format-checker`; `make-slides` and `make-summary` were removed
 after 0.0.55 (they remain in the history below as what 0.0.38 added).
-`add-sources` 2.0.0 takes a file or a person as its source and ships
+`add-sources` takes a file or a person as its source and ships
 `verify.mjs`. A fourth test tier, `pnpm test:agent`, runs a skill by a real
 coding agent with and without it (decision 31); **it needs an
 `CLAUDE_CODE_OAUTH_TOKEN` repository secret (from `claude setup-token`; the
@@ -388,7 +388,7 @@ its own. Carried pages also open under `KSOR_BASE_PATH`.
 An SVG that could run code is refused as `ksor-asset-active` by `pnpm check`,
 `ksor build` and `ksor ingest`.
 
-An existing project gets the page change with `ksor migrate --write-site`. A
+An existing project gets the page change with `ksor migrate --write-site --write`. A
 site that changed `components/embed.tsx` is protected too once it has done
 that, but a component that exchanges messages with its page must change; the
 release note says how.
@@ -467,7 +467,7 @@ A new project has `.claude/settings.json`. Claude Code asks a person before it
 runs `ksor approve`, `ksor takedown` (to record one, or with `--apply`) or
 `ksor rollback --apply`, and it cannot open `.env` or `.env.local`. Previews,
 lists, `build`, `check`, `refresh` and `serve` run as before. `ksor migrate
---write-site` adds the file to an older project that has none and never touches
+--write-site --write` adds the file to an older project that has none and never touches
 one that exists. An older project must copy the newer `add-sources` skill by
 hand.
 
@@ -530,8 +530,8 @@ the same copies; a picture added while it runs shows at full size until a
 restart. If the site's own `sharp` is not installed, the build says so once and
 publishes the originals; with no `sharp` binary on the machine at all, Next
 stops the build, as before. An upgraded project installs and commits its
-lockfile after `ksor migrate --write-site`; with pnpm, CI refuses to build
-until it has. Built with pictures under pnpm and npm on Linux, as new projects
+lockfile after `ksor migrate --write-site --write`; a host that installs with
+`--frozen-lockfile` refuses to build until it has. Built with pictures under pnpm and npm on Linux, as new projects
 with pnpm and as upgrades from 0.0.74 with both; not under bun. Known gap: a
 picture written in reference form (`![alt][ref]`) does not show on the site and
 breaks its page in the preview. Contract: `specs/ksor/pictures/spec.md`.
@@ -701,7 +701,7 @@ table, two chunker tests (maths sections stay `prose` and byte-exact, so the
 door can return a worked solution), and a browser test on a built scaffold:
 both themes, KaTeX's font loaded, zero external requests, the twin byte-equal
 to the source, and a typo refused with its line. An existing project receives
-it through `ksor migrate --write-site`, which offers the new rule module, the
+it through `ksor migrate --write-site --write`, which merges in the new rule module, the
 config and layout changes, and the three dependencies.
 
 ### A browser-based client can call the door (after 0.0.63)
