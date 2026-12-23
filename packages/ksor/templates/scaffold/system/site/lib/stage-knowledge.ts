@@ -673,10 +673,13 @@ function writeManifest(stageDir: string, manifest: StageManifest): void {
  * Development only: say why a page the owner just wrote is not there. Its
  * address answers with an error of the framework's that names no document
  * (reported 2026-12-23, by someone who guessed at KSOR_AUDIENCE). Once per
- * change, kept where every copy of this module sees it: a dev server loads
- * this file more than once.
+ * change: a dev server loads this file more than once, and starts processes
+ * that load it too, so the first one marks itself in the environment those
+ * inherit, and only that one speaks.
  */
 function say(about: "refused" | "restricted", text: string): void {
+  const me = String(process.pid);
+  if ((process.env.KSOR_DEV_VOICE ??= me) !== me) return;
   const said = ((globalThis as { ksorSaid?: Record<string, string> }).ksorSaid ??= {});
   if (text !== "" && said[about] !== text) console.error(text);
   said[about] = text;

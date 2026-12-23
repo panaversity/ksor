@@ -891,6 +891,11 @@ okf_version: "0.2"
 
     const wider = stage(fixture, { NODE_ENV: "development", KSOR_AUDIENCE: "public,internal" });
     expect(wider.stderr).not.toContain("not in this preview");
+
+    // The dev server starts processes that load this file too. Five of them
+    // said the same thing, one after the page was put right.
+    const helper = stage(fixture, { NODE_ENV: "development", KSOR_DEV_VOICE: "1" });
+    expect(helper.stderr).not.toContain("not in this preview");
   });
 
   it("development needs no lock: drafts admitted and marked, stamps null and unstamped", () => {
