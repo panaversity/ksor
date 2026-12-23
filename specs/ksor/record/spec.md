@@ -110,7 +110,8 @@ R23's other half: the stamp dates the text, so an edit must ADVANCE it, and
 the advanced stamp then needs a fresh approval by the first rule). An
 unchanged stamp and a backdated one refuse alike — moving a stamp backward
 changes it without advancing it, and leaves the old approval post-dating the
-new text. For this rule only the body is compared — the bytes after the closing
+new text. The refusal says first, in plain words, that the text changed after it was
+approved on that date and that nobody has approved the new text since. For this rule only the body is compared — the bytes after the closing
 fence, line endings and trailing whitespace normalised — so a frontmatter-only
 edit is not a change to the text the stamp dates. Every committed version is read, not HEAD's alone: an edit committed
 without a bump matches HEAD and it is the version behind it that tells — and

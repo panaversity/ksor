@@ -97,6 +97,25 @@ describe("ksor-generated-stale (KSP R23)", () => {
     expect(r!.fix).toContain(`\`ksor approve ${PATH} --by human:<you>\``);
   });
 
+  // Agents read "the body differs from the one committed at …" as a fault of the
+  // repository, and looked in git for what an approval settles.
+  it("says first what happened, and only what is true", () => {
+    const first = (working: string, committed: string): string | undefined =>
+      judge(working, [version(SHA_A, COMMITTED_A, committed)])[0]?.why.split(". ")[0];
+    const day = A1.slice(0, 10);
+    expect(first(text({ body: EDITED }), text())).toBe(
+      `the text changed after it was approved on ${day}, and nobody has approved the new text since`,
+    );
+    // Approved again by hand, and the date of the text forgotten.
+    expect(first(text({ body: EDITED, approvalAt: A2 }), text())).toBe(
+      `the text changed after it was approved on ${day}, and \`generated.at\` still dates the old text`,
+    );
+    const unapproved = text().replace(/ {2}approval: .*\n/, "");
+    expect(first(text({ body: EDITED }), unapproved)).toBe(
+      "the text changed after commit aaaaaaa, and `generated.at` still dates the old text",
+    );
+  });
+
   it("passes the same edit once generated.at advanced past every committed stable version", () => {
     expect(
       judge(text({ body: EDITED, generatedAt: T2, approvalAt: A2 }), [

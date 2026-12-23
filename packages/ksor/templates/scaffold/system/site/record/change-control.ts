@@ -416,12 +416,23 @@ export function checkStillApproved(
         ? `under the same \`generated.at\` (${stamp})`
         : `under \`generated.at\` ${stable.stamp}, LATER than the ${stamp} this file now carries ` +
           "(the stamp was moved backward, which changes it without advancing it)";
+    const { approvedAt } = stable;
+    const sinceWhen =
+      approvedAt === null
+        ? `commit ${stable.sha.slice(0, 7)}`
+        : `it was approved on ${iso(approvedAt).slice(0, 10)}`;
+    const approvedSince =
+      approval !== null && (approvedAt === null || follows(approval.at, approvedAt, stable));
     refusals.push({
       slug: "ksor-generated-stale",
       path,
       why:
-        `the body differs from the one committed at ${stable.sha.slice(0, 7)} (${stable.committedAt}), ` +
-        `where this concept was \`stable\` ${under} — that instant dates ` +
+        `the text changed after ${sinceWhen}, and ` +
+        (approvedSince
+          ? "`generated.at` still dates the old text. "
+          : "nobody has approved the new text since. ") +
+        `The body differs from the one committed at ${stable.sha.slice(0, 7)} (${stable.committedAt}), ` +
+        `where this concept was \`stable\` ${under}: that instant dates ` +
         "the text, so an edit to a stable concept must advance it, or the approval that ratified the old " +
         `text reads as ratifying the new one (KSP R23)${changes === "" ? "" : `. Nor does the approval cover this: ${changes}`}`,
       fix:
