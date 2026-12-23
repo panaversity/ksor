@@ -57,6 +57,7 @@ import {
 } from "./ingest/ledger-apply.js";
 import {
   stillServed,
+  remedyText,
   stillServedLines,
   withdrawFrom,
   type Remedy,
@@ -1578,7 +1579,12 @@ async function rollbackCommand(args: string[]): Promise<number> {
         `  hidden notes:      ${plan.noted.length} document(s) there hold notes their editors hid, which agents would be served`,
       );
     process.stdout.write(lines.join("\n") + "\n");
-    await assertRollbackAllowed(pool, instance, plan);
+    const root = dirname(resolve(instancePathOf(values.instance!)));
+    const { files } = loadRecord(root);
+    const moves = movesIn(files);
+    await assertRollbackAllowed(pool, instance, plan, (id) =>
+      remedyText(withdrawFrom(root, files, moves, id)),
+    );
     if (values.apply !== true) {
       process.stdout.write(
         "nothing has been applied yet — add --apply --actor human:<you> to do it\n",

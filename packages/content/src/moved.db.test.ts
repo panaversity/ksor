@@ -739,6 +739,33 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
       expect(await w.at(NEW)).toBe(NEW);
     });
 
+    it.each([
+      ["was deleted", {}, `--already-removed ${OLD}`],
+      ["has moved", { "money/refunds.md": moved({ audience: ["staff"] }) }, NEW],
+    ])(
+      "prints a command that works when the page %s in this checkout since",
+      async (_what, files, args) => {
+        const w = await world();
+        await w.publish({ "policies/refunds.md": page() });
+        await w.publish({ "policies/refunds.md": page({ audience: ["staff"] }) });
+        w.commit();
+        const { root } = w;
+        w.write(files);
+        for (const dir of ["knowledge", ".ksor"]) {
+          rmSync(join(root, dir), { recursive: true });
+          renameSync(join(w.root, dir), join(root, dir));
+        }
+        w.root = root;
+        const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+        expect(r.code, r.text).toBe(1);
+        expect(r.text).toContain(`ksor takedown --actor <who> --reason <why> ${args}\n`);
+        await w.type(r.text);
+        const again = await w.run("rollback", "--apply", "--actor", "human:ciso");
+        expect(again.code, again.text).toBe(0);
+        await w.tellsNothing(["public", "staff"]);
+      },
+    );
+
     it("follows moved_from: refuses a page moved, rewritten and given to staff only", async () => {
       const w = await world();
       await w.publish({ "policies/refunds.md": page() });

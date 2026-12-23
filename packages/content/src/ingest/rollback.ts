@@ -292,6 +292,8 @@ export async function assertRollbackAllowed(
   pool: pg.Pool,
   instance: ContentInstance,
   plan: RollbackPlan,
+  /** The command that withdraws a published page from the caller's checkout, which may have lost it since. */
+  withdrawing: (id: string) => string,
 ): Promise<void> {
   const widened = [
     ...plan.widened,
@@ -301,10 +303,14 @@ export async function assertRollbackAllowed(
   if (widened.length > 0) {
     // An old address with no page at it now is refused by name unless the
     // operator says the page is gone from there.
+    const gone = (id: string): string =>
+      `ksor takedown --actor <who> --reason <why> --already-removed ${id}`;
     const withdraw = [
-      ...plan.widened,
-      ...plan.moved.map((d) => (d.withdraw === d.id ? `--already-removed ${d.id}` : d.withdraw)),
-      ...plan.lifted.map((d) => (d.here ? d.id : `--already-removed ${d.id}`)),
+      ...plan.widened.map(withdrawing),
+      ...plan.moved.map((d) =>
+        d.withdraw === null ? null : d.withdraw === d.id ? gone(d.id) : withdrawing(d.withdraw),
+      ),
+      ...plan.lifted.map((d) => (d.here ? withdrawing(d.id) : gone(d.id))),
     ];
     throw new RollbackRefused(
       "ksor-rollback-widens",
@@ -316,7 +322,7 @@ export async function assertRollbackAllowed(
         "  fix: put the text right in git and run your `refresh` script" +
         (withdraw.includes(null)
           ? ""
-          : `; or withdraw them first:\n${withdraw.map((id) => `       ksor takedown --actor <who> --reason <why> ${id}`).join("\n")}`),
+          : `; or withdraw them first:\n${withdraw.map((command) => `       ${command}`).join("\n")}`),
     );
   }
   if (plan.exposed.length > 0) {
