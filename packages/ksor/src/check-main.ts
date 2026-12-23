@@ -67,21 +67,23 @@ function lockBaseline(): LedgerBaseline[] {
  * arguments, so it has no `--allow-unverifiable-ledger` to offer, and one that
  * refused every shallow CI checkout would simply be turned off. So this is a
  * note beside the verdict rather than a refusal — honest absence, not silent
- * weakness; `ksor build` still refuses the same state outright.
+ * weakness; `ksor build` refuses the same state unless it is told to go on.
  */
 function historyBaseline(): LedgerBaseline[] {
   const facts = gitFacts(root);
   if (!facts.repository) return [];
-  if (facts.historicLedger === null) {
+  if (facts.historyUnreadable !== null) {
     console.error(
-      "ksor-ledger-unverifiable: .ksor/takedowns.yaml — the ledger's history could not be read " +
-        `(${facts.historyUnreadable === "shallow" ? "this is a shallow clone" : "git could not read the file's log"}), ` +
-        "so this run checked the ledger against the committed lock alone — an artefact that travels in the same change.\n" +
-        "  fix: `git fetch --unshallow` (or check out with fetch-depth: 0) and run the check again; `ksor build` refuses this state outright",
+      "ksor-ledger-unverifiable: .ksor/takedowns.yaml — " +
+        (facts.historyUnreadable === "shallow"
+          ? "this is a shallow clone, so this run checked the ledger against the commits it holds and the committed lock, and not against the rest of its history.\n"
+          : "git could not read the file's log, so this run checked the ledger against the committed lock alone — an artefact that travels in the same change.\n") +
+        "  fix: `git fetch --unshallow` (or check out with fetch-depth: 0) and run the check again; `ksor build` refuses this unless told --allow-unverifiable-ledger",
     );
-    return [];
   }
-  return [{ source: "git history", entries: facts.historicLedger }];
+  return facts.historicLedger === null
+    ? []
+    : [{ source: "git history", entries: facts.historicLedger }];
 }
 
 // KSP R23 (`ksor-generated-stale`) is NOT run here. It reads every committed

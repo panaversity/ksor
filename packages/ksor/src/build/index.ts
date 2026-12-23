@@ -109,8 +109,8 @@ toolchain. A refusal (exit 1, slug first on stderr) writes nothing.
                       pin it to make two builds byte-identical
   --strict            refuse when an input is uncommitted (ksor-build-dirty)
   --allow-unverifiable-ledger
-                      build on a shallow clone, where the ledger's history
-                      cannot be checked for deleted entries
+                      build on a shallow clone, where the ledger is checked
+                      for deleted entries only as far as its commits go
   --bundles           also write one OKF bundle per viewer under
                       .ksor/out/bundles/<viewer>/ — public, and [public, X]
                       for each registered audience X — holding only what that
@@ -318,7 +318,7 @@ export function runBuild(
   }
 
   const facts = gitFacts(root);
-  if (facts.repository && facts.historicLedger === null && !parsed.allowUnverifiable) {
+  if (facts.historyUnreadable !== null && !parsed.allowUnverifiable) {
     return refuse(
       io,
       "ksor-ledger-unverifiable",

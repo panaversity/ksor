@@ -351,6 +351,14 @@ ZZPENDINGBODYZZ.
       }
     });
 
+    // The same owner read "TRUST UNVERIFIED" beside their own approval as a
+    // fault. The tier's name stays, and the page says what it means.
+    it("the trust tier nobody has reviewed is named, and said in plain words", () => {
+      const html = readFileSync(path.join(outDir, "docs", "beta", "index.html"), "utf8");
+      expect(html).toContain(">unverified<");
+      expect(html).toContain("not independently reviewed");
+    });
+
     it("clause 2: renders every stable document at its path-derived route, and every folder at its own", () => {
       const knowledge = path.join(project, "knowledge");
       const files = stableFiles(knowledge);

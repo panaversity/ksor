@@ -246,6 +246,51 @@ director's approval. Requests are answered by 09:30 the next working day.
     expect(verify(source, doc("1. Ask your manager.\n2. Tell the office.")).missing).toEqual([]);
   });
 
+  // The commonest way a policy states a date, and the check read only its
+  // figures: 1 January copied as 1 July passed.
+  it("a date written with its month's name is one value", () => {
+    const source = "In force from 1 January 2026 until March 2027. Reviewed on June 5th, 2026.";
+    expect(
+      verify(source, doc("In force from 1 January 2026 until March 2027, reviewed June 5th."))
+        .missing,
+    ).toEqual([]);
+    expect(
+      verify(source, doc("In force from 1 July 2026 until May 2027, reviewed June 15th.")).missing,
+    ).toEqual(["1 July", "15", "June 15th", "May 2027"]);
+    // A piece of a longer one, again: "1 June" is in "11 June".
+    expect(verify("Due on 11 June, or 1 day later.", doc("Due on 1 June.")).missing).toEqual([
+      "1 June",
+    ]);
+    // A paragraph wraps inside a date, and "may" is a verb too.
+    expect(verify("Due on 1 June.", doc("Due on 1\nJuly.")).missing).toEqual(["1 July"]);
+    expect(verify("Level 3 can approve.", doc("Level 3 may approve.")).missing).toEqual([]);
+  });
+
+  it("a code is one value, letters and figure together", () => {
+    const source = "Send form HR-14 for grade A2.";
+    expect(verify(source, doc("Form HR-14, grade A2.")).missing).toEqual([]);
+    expect(verify(source, doc("Form FIN-14, grade B2.")).missing).toEqual(["B2", "FIN-14"]);
+    // A PDF sets the hyphen of a code as another character.
+    expect(verify("Send form HR\u201114.", doc("Form HR-14.")).missing).toEqual([]);
+  });
+
+  it("the file a relative link or picture names is not a value", () => {
+    const text = "Pay as shown.\n\n![The steps](./steps-7.png) and [the rest](../pay/part-9.md)";
+    expect(verify("Pay as shown. The steps and the rest.", doc(text)).missing).toEqual([]);
+    expect(verify("Read it online.", doc("[Read it](https://example.com/v3).")).missing).toEqual([
+      "3",
+    ]);
+  });
+
+  it("frontmatter stays exempt in a file with Windows line endings", () => {
+    expect(
+      verify(
+        "Pay within 5 days.",
+        doc("Pay within 5 days.").replaceAll("\n", "\r\n").replace("title: x", "title: 2026"),
+      ).missing,
+    ).toEqual([]);
+  });
+
   it("a name is whole too: Ann Lee is not in Joann Leeson", () => {
     expect(verify("Signed by Joann Leeson.", doc("Signed by Ann Lee.")).missing).toEqual([
       "Ann Lee",

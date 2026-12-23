@@ -260,6 +260,13 @@ export function GovernanceMeta({
           <Fact label="Trust">
             <span className="flex flex-wrap items-baseline gap-1.5">
               <Chip text={trust.tier} />
+              {/* The word alone reads as a fault beside an approval (reported by a
+                new owner, 2026-12-23), so the page says what it means. */}
+              {trust.tier === "unverified" ? (
+                <span className="font-normal text-fd-muted-foreground">
+                  not independently reviewed
+                </span>
+              ) : null}
               {trust.by === null ? null : (
                 <span className="font-normal text-fd-muted-foreground">
                   {displayActor(trust.by, peopleBook())}

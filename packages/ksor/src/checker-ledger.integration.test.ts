@@ -134,5 +134,11 @@ describe("the emitted checker judges the ledger against git history too", () => 
     // refusal: `pnpm check` has no `--allow-unverifiable-ledger` to offer, and
     // a checker that refused every shallow CI checkout would be turned off.
     expect(r.status).toBe(0);
+    // What the clone does hold is read: a deletion among its commits refuses.
+    rmSync(path.join(shallow, ".ksor/takedowns.yaml"));
+    writeFileSync(path.join(shallow, "build.lock.json"), lockWith(ledgerFor("[]\n")));
+    const shrank = check(shallow);
+    expect(shrank.status, shrank.out).toBe(1);
+    expect(shrank.out).toContain("ksor-ledger-shrank");
   });
 });

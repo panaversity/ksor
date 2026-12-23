@@ -192,6 +192,21 @@ describe("the emitted Vercel build command, on the clone Vercel makes", () => {
     expect(told.stderr).toContain("build.lock.json");
   });
 
+  // The lock travels in the same change as the ledger, so the lock alone cannot
+  // see this one. The ten commits can.
+  it("still refuses a withdrawal deleted from the ledger and the lock together", () => {
+    const origin = path.join(work, "forged");
+    cpSync(withdrawn, origin, { recursive: true });
+    cpSync(path.join(plain, "build.lock.json"), path.join(origin, "build.lock.json"));
+    rmSync(path.join(origin, LEDGER));
+    commit(origin, "delete the ledger, and its entry in the lock");
+
+    const told = asVercel(clone(origin));
+    expect(told.status, told.stdout).toBe(1);
+    expect(told.stderr.split("\n")[0]).toBe("error: ksor-ledger-shrank");
+    expect(told.stderr).toContain("git history");
+  });
+
   it("still refuses an approved text changed without a new approval, in the history it has", () => {
     const origin = path.join(work, "edited");
     cpSync(plain, origin, { recursive: true });
