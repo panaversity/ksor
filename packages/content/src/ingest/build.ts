@@ -46,6 +46,7 @@ import {
   generationHealth,
   generationReady,
   materializeCentroids,
+  reap,
   removedSlugs,
   shrinkFraction,
   shrinkUnsafe,
@@ -1082,6 +1083,15 @@ export async function buildGeneration(
   const pending = rowsToInputs(pendingRows);
   log(`embedding ${pending.length} pending chunks (batch ${BATCH}) ...`);
 
+  // One database holds one embedding model, and a run's rows name theirs. A run
+  // that stored no vector has nothing to keep, so it must not be what decides
+  // the model of a database nobody has published to.
+  let stored = stats.carried;
+  const clearIfEmpty = async (): Promise<void> => {
+    if (stored > 0) return;
+    await runIngest(pool, tenant, (c) => reap(c, { tenantId: tenant, generation }));
+  };
+
   const { embedded, failed, firstError } = await drain(pending, {
     embedBatch: async (texts) =>
       // Document INTENT, said as an intent; same patient retry as the oracle door.
@@ -1093,6 +1103,7 @@ export async function buildGeneration(
           rows.map(([, chunkId]) => chunkId),
           rows.map(([literal]) => literal),
         ]);
+        stored += rows.length;
         // Stamp the build heartbeat each batch so an ABANDONED build (crash
         // mid-embed) is GC-eligible on staleness (oracle review:
         // poison-chunk-wedge).
@@ -1106,6 +1117,11 @@ export async function buildGeneration(
     // …and the third answer: abort rather than quarantine a chunk for a failure
     // that belongs to the account.
     isFatal: (exc) => exc instanceof ProviderKeyRejectedError || provider.isFatal?.(exc) === true,
+  }).catch(async (error: unknown) => {
+    // What stopped the run is what the operator needs to read, and `gc` collects
+    // a generation this could not.
+    await clearIfEmpty().catch(() => undefined);
+    throw error;
   });
   log(
     `embedded ${embedded}, failed ${failed}` +
@@ -1139,6 +1155,7 @@ export async function buildGeneration(
     log(`FLIPPED active generation -> ${generation}`);
     return { ready, centroids, health, flipped: true, refusal: null };
   });
+  if (!fin.ready) await clearIfEmpty();
 
   return {
     runId,

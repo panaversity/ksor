@@ -6,7 +6,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,7 +17,7 @@ import { runContentCli } from "../commands.js";
 import { contentPool } from "../db.js";
 import { grantIngest } from "../grant.js";
 import { applySchema } from "../schema.js";
-import { profileDoc, writeRecord } from "./fixtures/record-fixture.js";
+import { profileDoc, writeLock, writeRecord } from "./fixtures/record-fixture.js";
 
 const adminDsn = process.env["KSOR_DB_URL"] ?? "";
 const DB = `ksor_embed_failure_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
@@ -119,5 +119,33 @@ describe.runIf(adminDsn !== "")("ingest, when the provider refuses (db)", () => 
     expect(slugOf(said)).toBe("error: ksor-embedding-failed");
     expect(said).toContain("the first error: Gemini API error 400: content is not allowed");
     expect(said).not.toMatch(/shrink|review finding/i);
+  }, 60_000);
+
+  it("a run that stored no vector leaves the choice of provider open", async () => {
+    // The rows of the refused run named its model, and one database holds one
+    // model: somebody who then tried ksor without a key was sent to create a
+    // new database, for a run that had published nothing.
+    await ingest(() => answer(401, { message: "bad key" }));
+    await ingest(() => answer(400, { message: "content is not allowed" }));
+    const left = await pool.query(
+      "SELECT (SELECT count(*) FROM sources) AS sources, " +
+        "(SELECT count(*) FROM ingestion_runs WHERE state <> 'reaped') AS runs",
+    );
+    expect(left.rows[0]).toEqual({ sources: "0", runs: "0" });
+
+    const at = join(root, "instance.md");
+    const gemini = readFileSync(at, "utf8");
+    writeFileSync(
+      at,
+      gemini.replace("---\n\nAnswer", "embedding:\n  provider: fake\n---\n\nAnswer"),
+    );
+    writeLock(root);
+    try {
+      const { code } = await ingest(() => answer(500, { message: "not reached" }));
+      expect(code, err.join("")).toBe(0);
+    } finally {
+      writeFileSync(at, gemini);
+      writeLock(root);
+    }
   }, 60_000);
 });

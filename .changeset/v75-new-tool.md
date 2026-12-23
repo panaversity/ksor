@@ -20,3 +20,5 @@
 **`/live` and `/ready` answer to any Host**, so a platform that checks an instance by its address no longer gets 421 when `KSOR_ALLOWED_HOSTS` is set. `/health` and everything else still check it.
 
 **The start report is quieter and true.** A library's sentence about `responseMode` is gone, `KSOR_AUTH=disabled-public` on your own machine no longer claims a public address would be refused, and on a Worker a healthy start is logged as information, not as errors. Two new lines ask for something: `instance.md` still carries the starter text, and a secret in `KSOR_SNAPSHOT_KEYS` is shorter than 32 characters. **Replace a short one**: `openssl rand -hex 32`. The server still starts.
+
+**A publish that failed at the embedding step no longer decides your embedding model.** After one try with a wrong key, a different provider was refused and the only way on was a new database. A run that stored no embedding now leaves nothing behind.
