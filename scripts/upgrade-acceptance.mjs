@@ -133,6 +133,12 @@ try {
     readFileSync(path.join(site, "app", "global.css"), "utf8").includes("--owner-accent"),
     "the owner's colour is gone",
   );
+  // The old search was one file holding the whole record, at this same address.
+  const search = out("api", "search");
+  must(
+    Array.isArray(JSON.parse(search).starts),
+    `not the search manifest: ${search.slice(0, 200)}`,
+  );
   const deps = JSON.parse(readFileSync(path.join(site, "package.json"), "utf8")).dependencies;
   must(deps["server-only"] === "0.0.1", "the owner's dependency is gone");
   // …and everything they never touched is what a new project gets today.

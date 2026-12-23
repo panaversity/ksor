@@ -1,12 +1,7 @@
 "use client";
 
-import { useDocsSearch } from "fumadocs-core/search/client";
-// `staticClient`, not `oramaStaticClient`: 16.14.0 replaced the Orama engine
-// with ZBSearch and renamed the export, keeping the old name as a deprecated
-// alias. Riding an alias is borrowing time — the subpath and the options are
-// unchanged, so the new name costs nothing today and does not have to be found
-// again when the alias goes.
-import { staticClient } from "fumadocs-core/search/client/orama-static";
+import { createContentHighlighter, type SortedResult } from "fumadocs-core/search";
+import { useDocsSearch, type SearchClient } from "fumadocs-core/search/client";
 import {
   SearchDialog,
   SearchDialogClose,
@@ -19,7 +14,9 @@ import {
   SearchDialogOverlay,
   type SharedProps,
 } from "fumadocs-ui/components/dialog/search";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
+
+import { recordSearch, searchable } from "@/lib/search-rule";
 
 /**
  * The search dialog, with a caveat status on the rows that have one.
@@ -29,16 +26,42 @@ import { useCallback, useMemo } from "react";
  * withdrawn figure, so a reader can take the wrong number out of the results
  * without ever opening the page (research/site-design.md F3).
  *
- * Composed from the shell's own exported primitives rather than rebuilt: the
- * only difference from the default dialog is the `Item` renderer. The status
- * is NOT written into the search index — that would put a label inside the
- * record's own titles, which the site does not author. It travels as a map of
- * route → status, built on the server, and is applied at render time.
+ * Composed from the shell's own exported primitives rather than rebuilt. The
+ * status is NOT written into the search files — that would put a label inside
+ * the record's own titles, which the site does not author. It travels as a map
+ * of route → status, built on the server, and is applied at render time.
  */
 export interface KsorSearchDialogProps extends SharedProps {
-  /** Where the static index is served from. */
+  /** Where the search manifest is served from. */
   api?: string;
 }
+
+/** The record's own search (lib/search-rule.ts), in the shape the shell's hook asks for. */
+function recordClient(api: string): SearchClient {
+  const search = recordSearch(api);
+  return {
+    deps: [api],
+    async search(query): Promise<SortedResult[]> {
+      if (!searchable(query)) return [];
+      const { rows, mark } = await search(query);
+      const { highlightMarkdown } = createContentHighlighter(mark);
+      return rows.map(({ type, url, text, crumbs }, i) => ({
+        id: String(i),
+        type,
+        url,
+        // Taken apart for the marking, so that "zoe" marks "Zoë", and put back.
+        content: highlightMarkdown(text.normalize("NFD")).normalize("NFC"),
+        ...(crumbs === undefined ? {} : { breadcrumbs: [...crumbs] }),
+      }));
+    },
+  };
+}
+
+const unavailable = (): ReactNode => (
+  <p className="py-12 text-center text-sm text-fd-muted-foreground">
+    Search is not available right now. Try again in a moment.
+  </p>
+);
 
 /**
  * Route → caveat status, read from the JSON the document carries (see
@@ -63,9 +86,19 @@ function readStatuses(): Record<string, string> {
 const trimSlash = (url: string): string =>
   url.length > 1 && url.endsWith("/") ? url.slice(0, -1) : url;
 
-export default function KsorSearchDialog({ api, onOpenChange, ...props }: KsorSearchDialogProps) {
-  const client = staticClient({ from: api });
+export default function KsorSearchDialog({
+  api = "/api/search",
+  onOpenChange,
+  ...props
+}: KsorSearchDialogProps) {
+  const client = useMemo(() => recordClient(api), [api]);
   const { search, setSearch, query } = useDocsSearch({ client });
+  const failed = query.error !== undefined;
+  // Until there is enough to look for, the list stays closed: "no results" for
+  // a first letter would be untrue.
+  const found =
+    searchable(search) && query.data !== "empty" && query.data !== undefined ? query.data : null;
+  const items = failed ? [] : found;
 
   // Closing the dialog clears the query. `useDocsSearch` keeps the term in
   // component state and the dialog stays MOUNTED when it closes, so without
@@ -99,10 +132,15 @@ export default function KsorSearchDialog({ api, onOpenChange, ...props }: KsorSe
         <SearchDialogHeader>
           <SearchDialogIcon />
           <SearchDialogInput />
-          <SearchDialogClose />
+          {/* Named by the word it shows, so that saying "ESC" presses it. */}
+          <SearchDialogClose aria-label="ESC, close search" />
         </SearchDialogHeader>
         <SearchDialogList
-          items={query.data !== "empty" ? query.data : null}
+          items={items}
+          {...(items !== null && items.length > 0
+            ? { role: "listbox", "aria-label": "Search results" }
+            : { role: "status" })}
+          {...(failed ? { Empty: unavailable } : {})}
           Item={(itemProps) => {
             // Only a page row carries a document's status; a heading or a text
             // fragment is part of one, and marking every fragment would be the
@@ -119,6 +157,7 @@ export default function KsorSearchDialog({ api, onOpenChange, ...props }: KsorSe
             return (
               <SearchDialogListItem
                 {...itemProps}
+                role="option"
                 {...(status === undefined ? {} : { "data-ksor-status": status })}
               />
             );

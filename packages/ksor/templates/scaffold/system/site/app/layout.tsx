@@ -34,7 +34,7 @@ export default function Layout({ children }: LayoutProps<"/">) {
     <html lang="en" suppressHydrationWarning>
       <body className="flex flex-col min-h-screen">
         {/* Which documents carry a badge, for the search dialog — it
-            runs in the browser over a static index that has no field for it.
+            runs in the browser over static files that have no field for it.
             Delivered in the document rather than as a dialog prop because
             RootProvider types `options` against the SHIPPED dialog's props, and
             casting that away would hide a real break the day those props move.
@@ -49,10 +49,9 @@ export default function Layout({ children }: LayoutProps<"/">) {
         />
         <RootProvider
           search={{
-            // Static search: the browser downloads the index that
-            // app/api/search exports at build time (staticGET) and runs
-            // Orama client-side — no server needed, so search keeps
-            // working on any static host.
+            // Static search: the browser fetches a few of the files the build
+            // wrote and ranks them itself (lib/search-rule.ts). No server is
+            // needed, so search keeps working on any static host.
             //
             // Our own dialog, composed from the shell's primitives, so a
             // withdrawn document is marked in the RESULTS too — the last

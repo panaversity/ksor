@@ -12,8 +12,13 @@
  * that prefix is POSIX shell syntax, which cmd.exe refuses on Windows. This
  * is node:child_process and nothing else — no dependency, works everywhere
  * node does — and every argument passes through to next unchanged.
+ *
+ * After a build it also names any file so large that some hosts refuse it: the
+ * alternative is finding out from a failed upload.
  */
 import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const next = fileURLToPath(new URL("dist/bin/next", import.meta.resolve("next/package.json")));
@@ -24,4 +29,18 @@ const child = spawnSync(process.execPath, [next, ...process.argv.slice(2)], {
 });
 
 if (child.error) throw child.error;
+
+const LARGE = 20_000_000;
+if (process.argv[2] === "build" && child.status === 0 && existsSync("out")) {
+  const large = readdirSync("out", { recursive: true })
+    .map((name) => ({ name, size: statSync(path.join("out", name)).size }))
+    .filter(({ size }) => size > LARGE);
+  for (const { name, size } of large) {
+    console.warn(
+      `large file: out/${name.replaceAll("\\", "/")} (${Math.round(size / 1_000_000)} MB). ` +
+        "The site is built, but some hosts refuse a file this size: check your host's limit " +
+        "before you deploy.",
+    );
+  }
+}
 process.exit(child.status ?? 1);
