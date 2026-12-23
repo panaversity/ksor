@@ -93,7 +93,7 @@ import {
 } from "./calibrate/drift.js";
 import { GATE_PREDICATE_DIGEST } from "./lib/search.js";
 import { widestViewer } from "./lib/policy-row.js";
-import { overlapAdvice } from "./calibrate/overlap.js";
+import { overlapAdvice, plainResult } from "./calibrate/overlap.js";
 import { detectSourceCommit, provenanceGap, provenanceNotice } from "./lib/provenance.js";
 import { GeminiTextGenerator } from "./lib/providers/gemini.js";
 import { expireReaderLog } from "./ingest/expire-log.js";
@@ -821,7 +821,7 @@ async function calibrateCommand(args: string[]): Promise<number> {
       ? null
       : parseQueriesFile(readFileSync(values["ooc-file"], "utf8"));
 
-  const report = await withQuotaRemedy(async () =>
+  const { report, viewer } = await withQuotaRemedy(async () =>
     withPool(dsn, async (pool) => {
       // The floor is a property of the RECORD, not of one caller's tier, so
       // calibration measures the widest viewer there is: `public` plus every
@@ -831,7 +831,7 @@ async function calibrateCommand(args: string[]): Promise<number> {
       const viewer = await widestViewer(pool, instance);
       // Before a single embedding is paid for.
       await assertVectorSettings(pool);
-      return runCalibration(pool, {
+      const measured = await runCalibration(pool, {
         tenantId: instance.tenantId,
         corpusId: instance.corpusId,
         viewer,
@@ -847,8 +847,10 @@ async function calibrateCommand(args: string[]): Promise<number> {
             ? undefined
             : intFlag("--min-chars", values["min-chars"]),
       });
+      return { report: measured, viewer };
     }),
   );
+  process.stdout.write(plainResult(report, viewer));
   process.stdout.write(renderReport(report, GATE_PREDICATE_DIGEST) + "\n");
   const advice = overlapAdvice(report);
   if (advice !== null) process.stdout.write(advice);

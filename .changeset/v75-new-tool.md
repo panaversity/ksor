@@ -28,3 +28,5 @@
 **`ksor build` says what the public version leaves out**: each document held back, and why (a draft, withdrawn, deprecated, or for named readers only), twenty at most and the rest counted. It also says so while `instance.md` still describes ksor and not your record.
 
 **`ksor migrate` keeps your package manager's commands.** In an npm or bun project it offered to change the format checker's instructions to `pnpm`.
+
+**`ksor calibrate` leads with its result in one sentence**, and says which readers it measured for. When it finds no floor it no longer advises adding questions, which cannot help; it says what can, and that you may leave `retrieval:` out instead of making the server refuse everything.

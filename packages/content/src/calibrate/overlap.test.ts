@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildReport } from "./math.js";
-import { overlapAdvice, overlappingProbes } from "./overlap.js";
+import { overlapAdvice, overlappingProbes, plainResult } from "./overlap.js";
 
 const meta = {
   generation: 1,
@@ -32,6 +32,22 @@ const DETAIL = [
 
 const reportOf = (detail: typeof DETAIL) =>
   buildReport(detail, meta, 0.95, new Date("2026-08-22T00:00:00Z"));
+
+describe("the plain result, printed first", () => {
+  it("says whether there is a floor, and whose reading it was measured as", () => {
+    const failed = plainResult(reportOf(DETAIL), ["public", "staff"]);
+    expect(failed).toMatch(/^result: NO usable floor/);
+    expect(failed).toContain("1 question your record does not cover scored as high as");
+    expect(failed).toContain("a reader who may open everything (public, staff)");
+
+    const clean = plainResult(
+      reportOf(DETAIL.map((d) => (d.in_corpus ? d : { ...d, score: 0.4 }))),
+      ["public"],
+    );
+    expect(clean).toMatch(/^result: a floor was found/);
+    expect(clean).toContain("(public)");
+  });
+});
 
 describe("the probes that held a calibration open are named", () => {
   it("names the one that outscored the weakest in-corpus question", () => {
