@@ -1,0 +1,383 @@
+---
+title: Writing documents
+status: draft
+---
+
+# Writing documents — the reference
+
+A scaffolded project's `AGENTS.md` carries the rules every document must meet.
+This page is the rest: what a document can hold beyond prose, and what each key
+does on the page. Read the part you need when you need it. Commands use the pnpm
+spelling; your project's own `AGENTS.md` speaks its package manager.
+
+| to do this                                                | read                                                      |
+| --------------------------------------------------------- | --------------------------------------------------------- |
+| add a summary, flashcards, a quiz or slides to a document | [Study attachments](#study-attachments)                   |
+| show one instruction per tool, a callout or an embed      | [Tabs](#tabs), [Callouts](#callouts), [Embeds](#embeds)   |
+| draw a diagram, set a table, write an equation            | [Diagrams](#diagrams), [Tables](#tables), [Maths](#maths) |
+| know what the page and the agent files show               | [What each key does](#what-each-key-does-on-the-page)     |
+| print people's names instead of ids                       | [Names and authority](#names-and-authority)               |
+
+## Study attachments
+
+A document may carry four optional companions named
+after it, in the same folder: `<doc>.summary.md` (a short précis),
+`<doc>.slides.yaml` (a presentation), `<doc>.flashcards.yaml` (a recall deck)
+and `<doc>.quiz.yaml` (a multiple-choice check). The summary appears as a
+second tab beside the document's own words; the presentation appears after
+the document's INTRODUCTION — everything before its first `##` section —
+because a deck is the shape of the thing and belongs where the reader has
+just been told what the thing is; the deck and the quiz appear at the END,
+because those are used after reading. None of them appears anywhere
+else in the site.
+
+An attachment is **part of its document**, not a document. It has no URL of
+its own, no sidebar row, no line in `llms.txt`, and no identity an agent can
+cite — so a summary's frontmatter is exactly `type: Summary` and nothing
+else (the checker refuses any other key), and every attachment takes its
+audience and any takedown from its parent. Restrict the
+document and its summary and deck go with it; there is no way to publish a
+summary more widely than the document it summarises. An attachment whose
+document is missing is refused, by `pnpm check` and by `pnpm build` alike.
+
+A deck is YAML, and the extension is exactly `.flashcards.yaml` — `.yml` is
+refused by name:
+
+```yaml
+deck:
+  title: Expense approvals
+  description: Recall checks for the approvals policy.
+cards:
+  - front: Who approves a purchase above the threshold?
+    back: A second approver, independent of the requester.
+    why: Optional — a prompt shown before the answer.
+```
+
+No `id:` anywhere, on the deck or a card: the path is the deck's identity,
+and a card's identity is its own text. Edit a card and only that card's
+review progress starts again; the rest is untouched.
+
+**A card may only say what its document says.** The summary and the deck are
+ways of rehearsing the record, never a second source — a card asserting
+something its document does not is a claim nothing governs and no agent can
+cite. Ask your coding agent to write them from a document and to check every
+answer back against it.
+
+Review scheduling uses a simple interval ladder (an SM-2 variant): a missed
+card returns in about a minute, a recalled card's interval grows by roughly
+2.5x each time. It is not FSRS and makes no retention guarantee. Progress is
+kept in the reader's own browser, so it is per-person and per-device, and it
+is not part of the record.
+
+A **quiz** is the same idea with an answer to choose. Each question carries
+two to six options, `answer` as the zero-based index of the correct one, a
+required `explanation`, and an optional `source` naming where in the document
+the answer lives:
+
+```yaml
+quiz:
+  title: Expense approvals
+  questionsPerRound: 10 # optional; the default
+questions:
+  - question: Who approves a purchase above the threshold?
+    options:
+      - A second approver, independent of the requester
+      - The requester's own manager, in every case
+      - The finance team, after the purchase completes
+    answer: 0
+    explanation: Why that is right, and why the others are not.
+    source: Approvals — thresholds
+    reasons: # optional: why each WRONG option is wrong
+      1: A manager may not approve a request from their own team.
+      2: Finance checks the payment, after the approval.
+  - question: Which two purchases need a second approver?
+    options: [A new supplier, A repeat order, Anything above the threshold, Postage]
+    answer: [0, 2] # several right options: the reader must find them all
+    explanation: Both are named in the rule.
+```
+
+Write `reasons` whenever you can. A reader who chose wrongly sees why THEIR
+option was wrong before the explanation. It covers every wrong option or the
+build refuses. The page says how many to choose, so the question need not.
+
+The reader sees whether they were right **immediately**, then the
+explanation — a quiz here teaches through the mistake, and it does not
+certify anybody, so there is no pass mark. Answers stay in the reader's
+browser and are sent nowhere. A bank larger than `questionsPerRound` is drawn
+from at random and offers another round; a smaller one is simply asked in
+full.
+
+**`pnpm build` refuses a quiz a reader could pass without reading** (the
+audit runs in the site build, not in `pnpm check`), and this is worth knowing
+before you write one, because it is easy to trip by accident:
+
+| Refusal                    | Means                                                 |
+| -------------------------- | ----------------------------------------------------- |
+| `ksor-quiz-answer-bias`    | more than 60% of answers sit at one option position   |
+| `ksor-quiz-length-bias`    | picking the longest (or shortest) option usually wins |
+| `ksor-quiz-answer-run`     | four or more questions in a row share an answer       |
+| `ksor-quiz-contradiction`  | an explanation calls the marked answer wrong          |
+| `ksor-quiz-duplicate-stem` | two questions open with the same 60 characters        |
+
+So: move the correct answer around, and keep the options close in length.
+The ratio rules do not apply below five questions, where spreading answers
+would mean the checker choosing them for you. These checks come from the
+predecessor, where the same mistakes shipped and were found by readers — one
+quiz had every correct answer in the same position across 451 questions.
+
+A **presentation** is slides the record owns. Ask your coding agent for one
+rather than writing it by hand: it reads the document whole, writes the
+deck, checks every claim and every number back against the document, and
+tells you what it left out because the document did not support it:
+
+```yaml
+slides:
+  title: Expense approvals
+  description: The 15-minute version, for a room.
+deck:
+  - heading: When two copies disagree, one wins
+    bullets:
+      - Two approvers above the threshold, always
+      - The threshold is per invoice, including tax
+    note: Spoken, never shown. Pause here — people remember this one wrong.
+```
+
+`heading` is required and should be a claim rather than a label; `lead` is
+one sentence for a single-point slide; `bullets` caps at six because a slide
+someone reads aloud is a slide nobody listens to; `note` is what the
+presenter SAYS and never appears on the slide, including in fullscreen.
+
+The slides render in the page — no third party, no request to anyone, and
+every slide is in the shipped HTML, so a reader without JavaScript still gets
+the whole deck. Because they live in the record they are reviewed in the same
+pull request as the document, versioned with it, and withdrawn with it.
+
+**A deck you keep elsewhere** can be pointed at instead — `slides.url:` and
+no `deck:`. The embed url is derived for Google Slides, Canva and SlideShare;
+anything else needs an explicit `embed:` or renders as a link. The url must
+be `https` (a browser blocks a mixed-content frame silently), and the frame
+loads on CLICK, so nothing is requested from the host until a reader asks.
+Declaring both `deck:` and `slides.url:` is refused — two presentations with
+nothing to say which one governs.
+
+## Tabs
+
+**One instruction per tool, as tabs.** When a document has to say the same
+thing two ways — one command for one agent, another for another — put each in
+its own fenced block and give the fence a `tab`:
+
+````markdown
+```bash tab="Claude Code" tab-group="agent"
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+```bash tab="OpenCode" tab-group="agent"
+curl -fsSL https://opencode.ai/install | bash
+```
+````
+
+Consecutive blocks that declare a `tab` become one tab group. This is still
+CommonMark: a fence's info string is free text, so any other markdown reader
+shows both blocks one after another — correct, just without the picker.
+
+**`tab-group` is what makes the choice stick.** Blocks sharing a group name
+switch together across the whole page and the choice is remembered for the
+reader's next visit, so a document with ten tabbed sections is one decision
+rather than ten. Leave it off and each group is independent, which is almost
+never what you want. Use the same group name for the same axis throughout a
+record.
+
+A tool the site knows gets its own colour and mark on its tab; anything else
+renders in the site's accent. The list lives in `system/site/app/global.css`
+and is yours — adding a tool is one colour and one mark.
+
+## Callouts
+
+**A passage the reader must not miss, as a CALLOUT.** GitHub's alert syntax —
+a blockquote whose first line is the kind in brackets:
+
+```markdown
+> [!WARNING]
+> This threshold changed in March. The figure below is the old one.
+```
+
+Five kinds: `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`. The site tints
+the panel in that kind's colour and rules its left edge; every other reader
+of the record — GitHub, a plain editor, `/md/`, `llms-full.txt` — shows an
+ordinary blockquote carrying a visible label, so nothing is lost and nothing
+becomes punctuation.
+
+**Not `:::warning`.** That form is a dialect: a record written in one renders
+as literal colons in every reader except the one site that understands it.
+
+## Diagrams
+
+**A diagram, as a `mermaid` fence.** The site draws it, GitHub draws the same
+block, and an agent reads your source:
+
+````md
+```mermaid
+flowchart TB
+  Q[Question] --> C{Covered?}
+  C -->|yes| A[Answer with a citation]
+  C -->|no| N[Say it is not covered]
+```
+````
+
+One the site cannot draw is shown as its source, and the build names the file
+and line, so read the build's output. Say in the text what the diagram shows:
+a passage an agent cites is prose, not a picture.
+
+## Tables
+
+**A table of three or more columns** becomes one card per row on a phone, each
+value under its column's name. Put what the row is about in the first column:
+it is the card's title.
+
+## Maths
+
+**An equation, in GitHub's maths syntax.** A displayed equation is a fence
+whose language is `math`; an inline one is a code span with a dollar sign
+against each backtick:
+
+````markdown
+```math
+x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+```
+
+so for $`x^2 - 5x + 6 = 0`$ the roots are $`x = 2`$ and $`x = 3`$.
+````
+
+The site renders both with KaTeX. GitHub renders them too, and every other
+reader — a plain editor, `/md/`, `llms-full.txt`, an agent — shows your TeX
+exactly as written, in code.
+
+**Not `$x^2$`.** Bare dollars are not maths here: `costs $5 and $10` would
+otherwise become an equation, and outside code TeX's `_` and `*` are read as
+emphasis. A malformed expression refuses `pnpm build` with
+`ksor-math-invalid`, naming the file and line; `pnpm check` does not parse
+TeX, so check the build before handing off a document with maths in it.
+
+## Long lines
+
+**A long line is the reader's to unwrap.** Nothing to author — a fenced block
+wider than the column gets a button beside its copy button that wraps it, and
+a block that fits gets no button at all.
+
+## Embeds
+
+**Something running, as an embed.** A document that wants to show a page in
+motion — a simulation, a player, a dashboard — links to it and gives the link
+the title `embed`:
+
+```markdown
+[Play run-until-done](goal-loop.sim.html "embed")
+```
+
+Still CommonMark: a link title is a tooltip everywhere else, so GitHub, a
+plain editor, `/md/` and `llms-full.txt` all show the author's link. Nothing
+loads until a reader clicks, which is what keeps a built page free of
+external requests — and the panel names what it is about to reach, so the
+click is informed.
+
+**You do not state a height.** A page carried in the record is measured, so
+the frame is exactly as tall as what it holds, to the pixel. A number written into a document would be a number some other
+measure makes wrong.
+
+**Carry the page in where you can.** A file named `<name>.sim.html`, sitting
+beside its document exactly like a figure, is published by the build and
+served from this site — so it works offline, tells nobody outside what
+someone is reading, and is versioned with the document instead of changing
+under it. It is an ASSET, not an attachment: named freely, as many per
+document as the prose needs.
+
+An `https:` link works too, for a page you cannot carry. It is the weaker
+option for a reason worth knowing: many hosts send `X-Frame-Options:
+SAMEORIGIN`, which forbids any other site from framing them, and a browser
+enforces that whatever this record does. Check before you rely on one.
+
+## What each key does on the page
+
+- **Each page says how long it takes to read**, counted from the document's own
+  words when the site is built. Fenced code and frontmatter do not count toward
+  it, so a short page carrying a long example is not reported as a long read.
+  Nothing to author — it is derived. It sits with the owner and the effective
+  date, in the row under the title; a document with a SUMMARY moves it onto
+  that view's own strip instead, where it reports the view you are reading
+  rather than the document. Each tab names its own figure to a screen reader,
+  so the cost of each view is available without switching to it.
+- **The governance keys are rendered, so they are worth filling in.** Each
+  page shows its owner and effective date under the title, lists its
+  `sources` once each at the foot — the ones a footnote cites first, numbered as
+  in the text, and — for a deprecated document —
+  carries a notice above the title naming its successor and linking to it. A
+  key you leave off renders nothing at all: the site never invents a value, so
+  a missing owner reads as missing rather than as unowned.
+- **The agent surface carries them too — by EXCLUDING what it must not
+  hand over.** `llms.txt` and `llms-full.txt` list only what the §2.5 table
+  admits to a machine surface: stable, effective, unexpired, undenied. A
+  draft, a deprecated document, and one whose `stale_after` had passed **when
+  the build ran**, are not entries at all, so an agent is never handed a
+  withdrawn document as plain prose. `llms-full.txt` serves each document's own
+  frontmatter intact, plus the derived `trust_tier` and this build's stamps —
+  so what an agent reads carries the same governance a reader sees on the page.
+- **Those files are a SNAPSHOT, and keeping them true is yours.** A build
+  decides admission ONCE, at its own instant, and writes the answer into files;
+  static output cannot re-decide itself. So a document whose `stale_after`
+  passes AFTER a build keeps appearing in `llms.txt` and in its markdown twin
+  until the next build, while `ksor serve` — which evaluates the same rule per
+  request — already refuses it. `ksor build` prints the next instant at which
+  this goes out of date, and prints which documents it held back and why.
+  If this record uses `stale_after` or `ksor.effective_from`, add the
+  `KSOR_SITE_DEPLOY_HOOK` secret, and `publish.yml` asks the host for a rebuild
+  every day. Without it nothing rebuilds on a schedule, and you accept that the static half is as current as the last build.
+- **Don't want any of it on the published pages?** Set `governance: false`
+  under `site:` in `instance.md`. The record keeps every key — the agent
+  surface and your audit trail still read them, and `llms.txt`/`llms-full.txt`
+  keep publishing them — and the pages simply stay plain. One consequence worth
+  knowing: the home page shows the agent surface VERBATIM in its panel, so the
+  keys stay visible there even with this off. That panel's whole claim is that
+  it is the bytes an agent is served, and editing them to match a page setting
+  would make it lie. Remove the panel if you need the front page silent too.
+  What it does not hide is a CAVEAT: the supersession notice stays, and so does
+  the chip on a document the record has not brought into force yet or has not
+  reviewed since its `stale_after` — a reader handed one of those with no word
+  of it has been misled, and the sidebar, the listings and the search results
+  say it whatever this key is set to.
+- **`status` is shown only when it is a caveat.** `deprecated` appears as a
+  small label; `stable` shows nothing, because a reader already assumes a
+  document in the record is current — so the label stays rare enough to be
+  noticed on the pages where it matters. `draft` carries the same label, but
+  only under `pnpm dev`: a BUILT site has no draft page to label it on.
+
+## Names and authority
+
+Display names for those actors live in `.ksor/people.yaml`, a small phone book
+mapping each actor to the name a page should print — `"human:bashiraziz": Bashir
+Aziz` — so a page reads "Owner · Bashir Aziz" instead of "Owner ·
+human:bashiraziz". The two are not derivable from each other (`human:ciso` is
+nobody's squashed full name), which is why both are written down.
+
+It is a SEPARATE file from `.ksor/governance.yaml` deliberately: the policy is
+the root of authority, its key set is closed so that nothing sits there without
+being enforced, and its digest is hashed into `build.lock.json` — so a display
+name living there would mean correcting the spelling of somebody's name refused
+your next build. Appearing in `people.yaml` confers no authority whatsoever; it
+only changes what is printed.
+
+An actor with no entry renders exactly as stored, and the governance skills
+offer to add one when they are about to write an actor the file does not know.
+
+**The two files list different things, and neither is derived from the other.**
+`governance.yaml` names who MAY act — an actor must be in `approval_authorities`
+to approve a document, or in `takedown_authorities` to withdraw one.
+`people.yaml` names what to PRINT for any actor the record cites. An approver
+usually appears in both, for two different reasons. A document's `ksor.owner`
+and a `verified:` entry's actor appear only in `people.yaml`, because neither
+carries authority — the policy has no verification family at all. And an
+authority whose handle already reads fine needs no entry at all.
+
+Nothing cross-checks them, deliberately: a person who leaves the authority list
+is still the recorded approver of everything they approved, and their name must
+keep rendering on those acts. A governance act is history; the policy is
+current state.
