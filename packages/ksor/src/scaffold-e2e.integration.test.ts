@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -19,6 +20,14 @@ import { buildScaffold } from "./e2e-build.js";
 import { e2eSkipNote } from "./e2e-gate.js";
 import { cleanupLocalKsor, expectLocalKsorResolved, injectLocalKsor } from "./e2e-local-ksor.js";
 import { starterApprover } from "./e2e-starter.js";
+import {
+  animatedPng,
+  flatPng,
+  GIF,
+  heavyPng,
+  SIDEWAYS_JPEG,
+  SVG,
+} from "./__fixtures__/pictures.js";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -177,6 +186,9 @@ ${body}
       ".woff": "font/woff",
       ".ttf": "font/ttf",
       ".png": "image/png",
+      ".jpg": "image/jpeg",
+      ".gif": "image/gif",
+      ".webp": "image/webp",
       ".svg": "image/svg+xml",
       ".txt": "text/plain",
     })[path.extname(file)] ?? "application/octet-stream";
@@ -467,6 +479,20 @@ ${body}
     // NODE_ENV and `next dev` sets `development` itself, so the faithful thing
     // is to hand the child an environment without it.
     const { NODE_ENV: _runnerEnv, ...devEnv } = process.env;
+    // The preview is another bundler than the build, and it has to find a
+    // picture's copy too.
+    const pictured = path.join(project, "knowledge", "pictured.md");
+    const picture = path.join(project, "knowledge", "zzpreview.png");
+    writeFileSync(
+      pictured,
+      concept({
+        title: "Pictured",
+        description: "A picture in the preview.",
+        order: 37,
+        body: "![a preview](./zzpreview.png)",
+      }),
+    );
+    writeFileSync(picture, heavyPng());
     const dev = spawn("pnpm", ["dev", "--port", "3217"], {
       cwd: project,
       stdio: ["ignore", "pipe", "pipe"],
@@ -515,6 +541,11 @@ ${body}
         await (await fetch("http://localhost:3217/llms.txt")).text(),
         "the dev server must be this project's",
       ).toContain("- name: walkthrough");
+      const page = await (await fetch("http://localhost:3217/docs/pictured/")).text();
+      const copy = /<source type="image\/webp" srcSet="([^"]+)"/.exec(page)?.[1];
+      expect(copy, `the preview offers no copy: ${devLog.slice(-2000)}`).toBeDefined();
+      const sent = await fetch(`http://localhost:3217${copy?.replaceAll("&amp;", "&")}`);
+      expect([sent.status, sent.headers.get("content-type")]).toEqual([200, "image/webp"]);
       const marker = "hot-reload-proof-4173";
       // A committed, approved starter — so the edit re-dates it (see
       // `appendToStable`), which is what an adopter's own agent has to do.
@@ -556,6 +587,8 @@ ${body}
         dev.kill("SIGTERM");
       }
       await new Promise((resolve) => setTimeout(resolve, 1_000));
+      rmSync(pictured, { force: true });
+      rmSync(picture, { force: true });
     }
   }, 240_000);
 
@@ -1439,6 +1472,138 @@ questions:
       }
     } finally {
       rmSync(doc, { force: true });
+    }
+  }, 600_000);
+
+  it("sends a light copy of a picture, keeps the author's own, and lists none in every page's script", async () => {
+    const knowledge = path.join(project, "knowledge");
+    const site = path.join(project, "system", "site");
+    const outDir = path.join(site, "out");
+    const pictures: Record<string, Buffer | string> = {
+      "zzheavy.png": heavyPng(),
+      "zzsideways.jpg": SIDEWAYS_JPEG,
+      "zzflat.png": flatPng(),
+      "zzmoving.png": animatedPng(),
+      "zztall.png": flatPng(640, 16_400),
+      "zzdot.gif": GIF,
+      "zzmark.svg": SVG,
+    };
+    const names = Object.keys(pictures);
+    const body = names.map((name) => `![${name}](./${name})`).join("\n\n");
+    const doc = path.join(knowledge, "pictures.md");
+    // The one link the site itself resolves `sharp` by.
+    const sharp = path.join(site, "node_modules", "sharp");
+    const away = path.join(site, "node_modules", ".sharp-away");
+    const rebuild = (): string => {
+      const build = buildScaffold(project);
+      const output = build.stdout + build.stderr;
+      expect(build.status, output.slice(-2000)).toBe(0);
+      return output;
+    };
+    try {
+      for (const [name, bytes] of Object.entries(pictures)) {
+        writeFileSync(path.join(knowledge, name), bytes);
+      }
+      writeFileSync(
+        doc,
+        concept({ title: "Pictures", description: "Seven kinds.", order: 39, body }),
+      );
+      // Too tall to be a WebP at all, so it is named and sent as it is.
+      expect(rebuild()).toContain("no light copy of knowledge/zztall.png");
+
+      // An upgrade refuses to run over files git does not know (`uncommittedSite`).
+      const status = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], {
+        cwd: project,
+        encoding: "utf8",
+      });
+      expect(status.stdout, "control: git sees this record").toContain("knowledge/zzheavy.png");
+      expect(status.stdout).not.toContain("picture-copies");
+
+      // What agents read is the author's own link, byte for byte.
+      expect(readFileSync(path.join(outDir, "md", "pictures.md"), "utf8")).toContain(body);
+      expect(readFileSync(path.join(outDir, "llms-full.txt"), "utf8")).toContain(body);
+
+      const chunks = path.join(outDir, "_next", "static", "chunks");
+      const naming = readdirSync(chunks, { recursive: true, encoding: "utf8" })
+        .filter((file) => file.endsWith(".js"))
+        .filter((file) => readFileSync(path.join(chunks, file), "utf8").includes("zzheavy"));
+      expect(naming, "a script lists the record's pictures").toEqual([]);
+
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch();
+      try {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        await context.route("**/*", async (route) => {
+          const url = new URL(route.request().url());
+          const target = path.resolve(outDir, `.${decodeURIComponent(url.pathname)}`);
+          const file = existsSync(path.join(target, "index.html"))
+            ? path.join(target, "index.html")
+            : target;
+          if (url.host !== "ksor.test" || !existsSync(file)) {
+            await route.fulfill({ status: 404, body: "not found" });
+            return;
+          }
+          await route.fulfill({ body: readFileSync(file), contentType: mimeOf(file) });
+        });
+        const tab = await context.newPage();
+        await tab.goto("http://ksor.test/docs/pictures/", { waitUntil: "networkidle" });
+
+        const shown = new Map<string, { original: string; drawn: string; size: number[] }>();
+        for (const name of names) {
+          const picture = await tab.locator(`img[alt="${name}"]`).evaluate(async (node) => {
+            const img = node as HTMLImageElement;
+            img.loading = "eager";
+            await img.decode();
+            // The colour a reader sees at the top: which way up it is.
+            const canvas = document.createElement("canvas");
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            const pen = canvas.getContext("2d");
+            pen?.drawImage(img, 0, 0);
+            const [red = 0, , blue = 0] = pen?.getImageData(5, 5, 1, 1).data ?? [];
+            const column = img.closest("article")?.clientWidth ?? 0;
+            return {
+              original: img.getAttribute("src") ?? "",
+              drawn: new URL(img.currentSrc).pathname,
+              size: [img.naturalWidth, img.naturalHeight],
+              redOnTop: red > blue,
+              fits: img.getBoundingClientRect().width <= column,
+            };
+          });
+          expect(picture.fits, `${name} is wider than its column`).toBe(true);
+          if (name === "zzsideways.jpg") expect(picture.redOnTop, "on its side").toBe(true);
+          // The author's own file is published whole, whatever is drawn.
+          const published = readFileSync(path.join(outDir, picture.original));
+          expect(published.equals(readFileSync(path.join(knowledge, name))), name).toBe(true);
+          shown.set(name, picture);
+        }
+
+        const copied = names.filter((name) => shown.get(name)?.drawn.endsWith(".webp"));
+        expect(copied, "which pictures have a copy").toEqual(["zzheavy.png", "zzsideways.jpg"]);
+        const heavy = readFileSync(path.join(outDir, shown.get("zzheavy.png")?.drawn ?? ""));
+        const original = readFileSync(path.join(knowledge, "zzheavy.png"));
+        expect(original.length).toBeGreaterThan(1_000_000);
+        expect(heavy.length, `against ${original.length}`).toBeLessThan(original.length / 10);
+        expect(shown.get("zzheavy.png")?.size).toEqual([1344, 750]);
+        expect(shown.get("zzsideways.jpg")?.size, "upright").toEqual([48, 96]);
+      } finally {
+        await browser.close();
+      }
+
+      // Without sharp the pages are heavier and still right, and one line says so.
+      renameSync(sharp, away);
+      // Only the copies go: the pages compiled with them are still in Next's cache.
+      rmSync(path.join(site, ".picture-copies"), { recursive: true, force: true });
+      rmSync(path.join(site, ".next", "cache", "picture-copies"), { recursive: true });
+      const output = rebuild();
+      expect(output.split("sharp could not be loaded").length - 1, output).toBe(1);
+      const html = readFileSync(path.join(outDir, "docs", "pictures", "index.html"), "utf8");
+      expect(html).not.toContain("image/webp");
+      expect(html).toMatch(/<img[^>]+src="[^"]*zzheavy[^"]*\.png"/);
+    } finally {
+      if (existsSync(away)) renameSync(away, sharp);
+      rmSync(doc, { force: true });
+      for (const name of names) rmSync(path.join(knowledge, name), { force: true });
     }
   }, 600_000);
 

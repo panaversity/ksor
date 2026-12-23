@@ -10,6 +10,7 @@ import { rehypeEmbeds } from "./lib/embed-rule";
 import { rehypeFootnoteSources } from "./lib/footnote-rule";
 import { rehypeMath, remarkGithubMath } from "./lib/math-rule";
 import { rehypeMermaid } from "./lib/mermaid-rule";
+import { preparePictures, remarkPictures } from "./lib/picture-rule";
 import { rehypeStackedTables } from "./lib/table-rule";
 import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
 import { z } from "zod";
@@ -37,6 +38,9 @@ import { knowledgeSourceDir } from "./lib/stage-knowledge";
 // two pages opened together waited out that lock and answered 500 (reported
 // from a live project, 2026-12-22).
 const stagedDir = knowledgeSourceDir();
+
+// Every picture's light copy, before any page that shows one is compiled.
+await preparePictures(stagedDir, (message) => console.warn(message));
 
 export const docs = defineDocs({
   dir: stagedDir,
@@ -314,6 +318,8 @@ export default defineConfig({
           },
         },
       ],
+      /** A picture's light copy, beside the author's own. See lib/picture-rule.ts. */
+      remarkPictures,
     ],
   },
 });
