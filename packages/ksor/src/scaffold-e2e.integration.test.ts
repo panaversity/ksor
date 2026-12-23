@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 import { alreadyFixed, audit, unexpected, type Failure } from "./e2e-axe.js";
 import { buildScaffold } from "./e2e-build.js";
-import { e2eSkipNote } from "./e2e-gate.js";
+import { e2ePart, e2eSkipNote } from "./e2e-gate.js";
 import { cleanupLocalKsor, expectLocalKsorResolved, injectLocalKsor } from "./e2e-local-ksor.js";
 import { starterApprover } from "./e2e-starter.js";
 import {
@@ -33,7 +33,7 @@ import { recordSearch } from "../templates/scaffold/system/site/lib/search-rule.
 
 import { headingIds } from "@panaversity/ksor-content/record";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it as vitestIt } from "vitest";
 import { parse as parseYaml } from "yaml";
 
 // Spec acceptance (4)+(5): the scaffolded site serves the example document in
@@ -50,6 +50,14 @@ import { parse as parseYaml } from "yaml";
 // checker refuses never reaches the browser at all.
 const enabled = process.env.KSOR_E2E === "1";
 const distCli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
+
+const mine = e2ePart(process.env.E2E_PART);
+let cases = 0;
+
+/** A case of this file, unless another part of a split run has it. */
+function it(name: string, run: () => void | Promise<void>, timeout?: number): void {
+  if (mine(cases++)) vitestIt(name, run, timeout);
+}
 
 describe.runIf(enabled)("scaffold e2e — the site, in a real browser", () => {
   let work: string;
@@ -3506,7 +3514,7 @@ function walkOut(dir: string): string[] {
 }
 
 describe.runIf(!enabled)("scaffold e2e (gated)", () => {
-  it("the full scaffold walkthrough, in a real browser", (ctx) => {
+  vitestIt("the full scaffold walkthrough, in a real browser", (ctx) => {
     ctx.skip(e2eSkipNote("packages/ksor/src/scaffold-e2e.integration.test.ts"));
   });
 });

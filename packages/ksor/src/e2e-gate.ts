@@ -22,3 +22,18 @@ export function e2eSkipNote(file: string): string {
     "(or `pnpm test:e2e` for every browser suite)"
   );
 }
+
+/**
+ * Which cases of a suite this run takes. CI runs the long walkthrough in parts,
+ * side by side (`E2E_PART=1/2` and `2/2`), and each part takes every n-th case,
+ * so a new case always lands in exactly one. Unset, a run takes them all. A
+ * value nobody can read throws: it would otherwise run nothing and stay green.
+ */
+export function e2ePart(asked: string | undefined): (index: number) => boolean {
+  if (asked === undefined) return () => true;
+  const [, part, parts] = (/^([1-9])\/([1-9])$/.exec(asked) ?? []).map(Number);
+  if (part === undefined || parts === undefined || part > parts) {
+    throw new Error(`E2E_PART is "${asked}": write it as part/parts, for example 1/2`);
+  }
+  return (index) => index % parts === part - 1;
+}
