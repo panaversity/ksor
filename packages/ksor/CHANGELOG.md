@@ -1,5 +1,86 @@
 # @panaversity/ksor
 
+## 0.0.79
+
+### Patch Changes
+
+- 6851ed8: **An approval now covers the title, the description and who may read a page, not only its text.**
+
+  - **When somebody changes the title or the description of an approved page, or lets more people read it, `ksor build` and `ksor ingest` refuse the page until it is approved again** (`ksor-approval-outdated`). The message says what changed, from what to what. If fewer people may read it, it needs no approval, so anybody can close a page at once.
+  - **An older project may stop at a change made long ago that nobody approved.** Read what the message says changed. If it is right, run the one command it gives, which approves all of those pages together: `npx ksor approve <files> --by human:<you>`.
+  - `ksor approve` says what else the approval now covers, and does not change the date or the author of a text that did not change.
+  - A new title or description that was a mistake can be put back without an approval.
+  - Several refused pages end with one command for all of them, also when it is their text that changed.
+  - A changed page whose text was dated in the future can be approved again. Before, `ksor approve` refused it.
+  - `ksor build` and `ksor approve` are faster on a project with a long history.
+  - Not covered, as before: a page while it is `deprecated`, which is still on the website, and the summary, flashcards, quiz, slides and pictures beside a page. Look for those when you review a change.
+
+- 6851ed8: **Two small corrections.**
+
+  - A code block inside tabs has space above it again. It touched the tabs. An existing project gets this with `ksor migrate --write-site`.
+  - The documents and `.env.example` say what 0.0.78 does when many documents are gone at once, where the box for it is on GitHub, and that `pnpm dev` opens on your own computer only.
+
+- 6851ed8: Upgrading an older project leaves you much less to do by hand.
+
+  - **`ksor migrate --write-site --write` now also updates the files outside the website
+    that you never changed**: `AGENTS.md`, `README.md`, the skills, `Dockerfile`,
+    `vercel.json`, `.env.example` and others. A file counts as unchanged only when it is
+    byte for byte what ksor wrote for your project. The new one has your project's name,
+    your package manager's commands and the sample approver your policy names. A file you
+    changed is never touched: it is named, now with "(you changed it)".
+  - **It says why it leaves a file.** A workflow whose new version does something else is
+    left to you, and so is `.mcp.json`, because the new ones would start to act by themselves.
+  - **It does not take away what it cannot read or see.** A `package.json` it could not read
+    was replaced by ksor's, and your packages were gone: now it stops and writes nothing. It
+    does not write through a link into another folder, and it no longer writes over changes
+    you had not committed when it does not know which version your site came from.
+  - **An upgrade that was interrupted can be run again.** It used to say that there was
+    nothing left to do.
+  - **It asks about a file it cannot merge well.** If you and ksor both added the same thing,
+    the file is named and the command stops, instead of the build stopping later. What you
+    wrote at the end of a file stays there, with nothing to settle.
+  - **Your newer versions stay.** A package you had moved past ksor's version is no longer
+    put back to the older one.
+  - **A site with its own sign-in, or its own 404 page, keeps it.** ksor's files for the same
+    thing are left out, and named. Such a site runs on a server after one changed line in
+    `next.config.mjs`, and the guide gives it.
+  - **It names pages of your record that exchange messages with your site**, because those
+    stopped working in 0.0.75 with nothing to say so. The upgrade guide says what to change.
+  - **Your changes to the `format-checker` skill text stay.** Only the program beside it is
+    replaced.
+  - **It prints the steps that are left**, once nothing is left to settle, and lists the
+    scripts it added to your `package.json`. One step is new: `typecheck` in `system/site`
+    names a file that does not fit in seconds, before the long build.
+  - **It names an old `buildCommand` in `vercel.json`** and gives the one for your package
+    manager, for a file it leaves to you.
+  - **It no longer warns a project that has no database** about withdrawals in one.
+  - **`ksor build` says when a withdrawal withdraws nothing.** Before 0.0.76 a mistyped name
+    was recorded as a withdrawal, and the page stayed published. The build now names it,
+    the page probably meant, and the two commands that put it right.
+  - **`ksor build` says when `site.url` is missing**, because the website's `sitemap.xml` is
+    then empty.
+  - **On Vercel, a build that passes no longer prints a line that looks like a failure.** It
+    still says how much of the history it compared with.
+  - The upgrade guide gives the npm command that keeps the exact version, and reminds you to
+    read it again after you install the new one.
+
+  You have nothing to do beyond the upgrade itself. If you moved a page file of ksor's, or
+  your project approves documents with a script of its own, read what the guide says about it.
+
+- 6851ed8: **What you took back stays taken back.** An agent that holds the version token of an earlier search now reads the page as it is today, and is told so, when the earlier version holds a text you withdrew, words you moved to a page it may not read, or a frontmatter key you made private since. That holds too when the page moved and another page has its address now. `ksor rollback` refuses an older version with such a text even when the lift was written before that version went out, when the page was withdrawn twice, or when it was withdrawn at the address it moved to. Nothing to do: upgrade, and start your server again.
+
+  **A refused server says which setting changes only the port.** `PORT=8081 pnpm serve` was refused as a public server, and the message did not name `KSOR_MCP_PORT`, which is the one for another port on your own computer. It still refuses.
+
+  **A withdrawal is finished even when nobody reads the output.** `ksor takedown … | head -1` could stop after writing the file and before writing the database, so your server went on giving out the page. The command now finishes what it does. If you have ever piped or cut off a takedown, run `ksor takedown --apply` once: it writes whatever is missing. And no `ksor … | head -1` ends in a page of Node errors any more.
+
+  **`ksor takedown` refuses a second page instead of leaving it out.** `ksor takedown … knowledge/a knowledge/b`, or a `*` that stands for several files, withdrew the first page and said nothing about the others. Now nothing is written until you name one page, or the folder. If you have ever named several at once, `ksor takedown --list` shows what is really withdrawn.
+
+  **`verify.mjs` names a file it cannot find in one sentence.** The script of the add-sources skill printed a Node error for a mistyped name.
+
+  **`ksor build` tells you when `build.lock.json` is missing from git.** It compares with that file to notice that the address of a published page is gone. A project that committed its pages and never this file was told nothing. If you see the line: `git add build.lock.json`, and commit it with your pages from then on.
+
+  **`AGENTS.md` of a new project says how to add a package to the site**, for the package manager the project uses. In a project you already have: `pnpm -C system/site add <name>`, `npm install -w system/site <name>` or `bun add --cwd system/site <name>`, from the project folder.
+
 ## 0.0.78
 
 ### Patch Changes
