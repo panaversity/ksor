@@ -368,13 +368,15 @@ export async function applyLedger(
   for (const s of deniedOldAddresses(folded, recordAnd(published))) states.set(s.stableId, s);
   // A row for an old address whose document no longer names it stays while the
   // entry is in force — the older publication still holds the text — and is
-  // lifted with it.
+  // lifted with it. An entry of the address's own speaks for it, unless that one
+  // was lifted before this.
   const revocations = revocationsIn(ledger);
   for (const { stable_id, ledger_id } of before.rows) {
-    if (states.has(stable_id)) continue;
     const entry = ledger.entries.find((e) => e.id === ledger_id);
     const lifted = entry === undefined ? undefined : revocations.get(entry.id);
     if (entry?.kind !== "denial" || lifted === undefined) continue;
+    const own = states.get(stable_id);
+    if (own !== undefined && !liftedLast(ledger, lifted, own)) continue;
     states.set(stable_id, atOldAddress(stable_id, entry, lifted));
   }
 

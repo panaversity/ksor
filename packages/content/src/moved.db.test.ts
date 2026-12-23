@@ -252,6 +252,11 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
     `- id: "2026-08-22T09:00:00Z-aaaaaa"\n  stable_id: "${stableId}"\n  scope: ${scope}\n` +
     `  expected: present\n  by: "human:ciso"\n  at: "2026-08-22T09:00:00Z"\n  reason: "withdrawn"\n`;
 
+  /** The lift of {@link denial}. */
+  const LIFT =
+    `- id: "2026-08-22T10:00:00Z-aaaaaa"\n  revokes: "2026-08-22T09:00:00Z-aaaaaa"\n` +
+    `  by: "human:ciso"\n  at: "2026-08-22T10:00:00Z"\n  reason: "rewritten"\n`;
+
   const entryOf = (text: string): string => /recorded as `([^`]+)`/.exec(text)?.[1] ?? "";
   const rewritten =
     "# Refunds\n\nEvery refund is now decided by a person, case by case, on the day.\n";
@@ -622,6 +627,26 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
   });
 
   // The line names the first address and nobody added the second one.
+  // Two entries for one address: its own, lifted long ago, and the one of the
+  // page that was there. A version from between the two lifts has the withdrawn
+  // text, and another page has the address by now.
+  it("a version from before the last lift never gives back the text at an old address", async () => {
+    const w = await world();
+    await w.publish({ "policies/refunds.md": page() }, denial(OLD) + LIFT);
+    w.write({ "money/refunds.md": moved() }, denial(OLD) + LIFT);
+    const entry = entryOf((await w.takedown(NEW)).text);
+    w.write(
+      { "money/refunds.md": page({ body: rewritten }), "policies/refunds.md": other },
+      w.ledger(),
+    );
+    expect((await w.lift(entry)).code).toBe(0);
+    w.build();
+    await w.publish();
+    const got = await readDocument(w.door(), OLD, { snapshotToken: w.pin(1) });
+    expect(got.text).not.toContain(TEXT);
+    expect(got.snapshot_status).toBe("refreshed (not in that version)");
+  });
+
   describe("a page moved twice, its middle address forgotten", () => {
     const LAST = "knowledge/finance/refunds";
 
@@ -646,16 +671,17 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
     });
 
     it.each([
-      ["given to staff only", ["staff"], false],
-      ["withdrawn", ["public"], true],
-    ])("does not come back in a rollback when it was %s", async (_, audience, withdraw) => {
+      ["given to staff only", ["staff"], false, undefined],
+      ["withdrawn", ["public"], true, undefined],
+      ["withdrawn there, and lifted for another text", ["public"], false, denial(LAST) + LIFT],
+    ])("does not come back in a rollback when it was %s", async (_, audience, withdraw, ledger) => {
       const w = await world();
       await w.publish({ "money/refunds.md": moved() });
-      await w.publish({ "finance/refunds.md": moved({ audience, body: rewritten }) });
+      await w.publish({ "finance/refunds.md": moved({ audience, body: rewritten }) }, ledger);
       if (withdraw) expect((await w.takedown(LAST)).code).toBe(0);
       const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
       expect(r.code, r.text).toBe(1);
-      expect(r.text).toContain(`${NEW} (now ${LAST})`);
+      expect(r.text).toContain(ledger === undefined ? `${NEW} (now ${LAST})` : NEW);
       expect(await w.active()).toBe(2);
       if (withdraw) return;
       await w.type(r.text);
@@ -721,15 +747,35 @@ describe.runIf(adminDsn !== "")("a page that moved, served (db)", () => {
     it("nor when the lift was written before that version went out", async () => {
       const w = await world();
       await w.publish({ "policies/refunds.md": page() }, denial(OLD));
-      const lift =
-        `- id: "2026-08-22T10:00:00Z-aaaaaa"\n  revokes: "2026-08-22T09:00:00Z-aaaaaa"\n` +
-        `  by: "human:ciso"\n  at: "2026-08-22T10:00:00Z"\n  reason: "rewritten"\n`;
-      await w.publish({ "policies/refunds.md": page({ body: rewritten }) }, denial(OLD) + lift);
+      await w.publish({ "policies/refunds.md": page({ body: rewritten }) }, denial(OLD) + LIFT);
       const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
       expect(r.code, r.text).toBe(1);
       expect(r.text).toContain("ksor-rollback-widens");
       expect(r.text).toContain(`the withdrawal of ${OLD} was lifted`);
       expect(await w.active()).toBe(2);
+    });
+
+    // The older version has the withdrawn text at the address the page had then.
+    it.each([
+      ["and is lifted before it goes out", undefined],
+      ["though that address had a withdrawal of its own", denial(OLD) + LIFT],
+    ])("nor when the page is withdrawn where it moved to, %s", async (_, earlier) => {
+      const w = await world();
+      await w.publish({ "policies/refunds.md": page() }, earlier);
+      w.write({ "money/refunds.md": moved() }, earlier);
+      const entry = entryOf((await w.takedown(NEW)).text);
+      w.write({ "money/refunds.md": moved({ body: rewritten }) }, w.ledger());
+      expect((await w.lift(entry)).code).toBe(0);
+      w.build();
+      await w.publish();
+      const r = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(r.code, r.text).toBe(1);
+      expect(r.text).toContain("ksor-rollback-widens");
+      expect(await w.active()).toBe(2);
+      await w.type(r.text);
+      const again = await w.run("rollback", "--apply", "--actor", "human:ciso");
+      expect(again.code, again.text).toBe(0);
+      await w.tellsNothing();
     });
 
     it("allows one when the lift was for the text itself", async () => {
