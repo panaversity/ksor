@@ -73,6 +73,7 @@ ksor:
   approval: { by: "human:cfo", at: 2026-08-22T10:00:00Z } # required when stable
   effective_from: 2026-09-01T00:00:00Z
   superseded_by: policies/purchase-approval-v2 # KSoR extension; with deprecated
+  moved_from: [finance/approvals] # addresses it had before (specs/ksor/moved-pages)
   deprecated: { by: "human:cfo", at: … } # required when deprecated
 ---
 
@@ -269,7 +270,8 @@ it to clear the refusal publishes exactly what the key was withholding
    (reproduced 2026-08-25). `owner` and `superseded_by` are exception 1's,
    which already names the migration that moves them.
 5. The **`ksor:` block's own key set is CLOSED** — `audience`, `owner`,
-   `approval`, `effective_from`, `superseded_by`, `deprecated` — and anything
+   `approval`, `effective_from`, `superseded_by`, `deprecated`, `moved_from` —
+   and anything
    else there is `ksor-ksor-key-unknown`, except a TOP-LEVEL profile key
    written inside it, which is exception 4 mirrored and is `ksor-key-misplaced`.
    That namespace is ksor's, not OKF's,
@@ -491,7 +493,8 @@ checker set the way the ingest slugs are: `ksor-takedown-unattributed` (no
 `--actor`), `ksor-takedown-unauthorised`, `ksor-actor-form`,
 `ksor-takedown-unspecified` (no act named), `ksor-takedown-ambiguous` (two),
 `ksor-takedown-scope`, `ksor-takedown-unreasoned`, `ksor-takedown-stable-id`,
-`ksor-takedown-record-root`,
+`ksor-takedown-record-root`, `ksor-takedown-moved` (a page has left the
+address, [moved pages](../moved-pages/spec.md) §5),
 `ksor-takedown-unknown-entry` (`--revoke`/`--removed` naming no denial),
 `ksor-takedown-dsn-missing`, `ksor-ledger-locked` (exit `3`: another
 `ksor takedown` holds the file).
@@ -499,7 +502,8 @@ checker set the way the ingest slugs are: `ksor-takedown-unattributed` (no
 **How a row lifts.** `takedown_denylist` gains `ledger_id`, `actor`,
 `applied_at`, and nullable `revoked_ledger_id` / `revoked_at`; the `DENIED`
 seam (`lib/takedown.ts`) denies only rows with `revoked_at IS NULL`. A
-denial inserts a row, or — for a stable_id denied, revoked and denied again
+denial inserts a row — and one, under the same entry, for each address the
+document had before ([moved pages](../moved-pages/spec.md) §5) — or, for a stable_id denied, revoked and denied again
 — updates the row's `ledger_id` and clears the revocation (the key stays
 `stable_id`; the ledger holds the history). A revocation sets
 `revoked_ledger_id`/`revoked_at` on the row its `revokes` names. Ingest
@@ -627,6 +631,8 @@ all), `ksor-supersession-strands`
 not exist, is not `stable`, or fails the widening rule — and the pointer on a
 concept that is not `deprecated` at all, which the old checker refused and
 which announces a replacement no surface shows),
+`ksor-moved-from-form`, `ksor-moved-from-live`, `ksor-moved-from-duplicate`,
+`ksor-moved-from-denied` ([moved pages](../moved-pages/spec.md) §1),
 `ksor-takedown-unauthorised`, `ksor-takedown-dangling`,
 `ksor-takedown-readded`, `ksor-ledger-shrank`, `ksor-ledger-amended` (an
 entry whose TEXT moved under an id a baseline recorded — comparing id sets

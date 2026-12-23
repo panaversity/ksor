@@ -606,7 +606,10 @@ function changedFields(before: LedgerEntry, after: LedgerEntry): string[] {
  * denial that covers one document too many is recoverable and one that covers
  * one too few is a leak, so the unreachable case denies.
  */
-export function denies(inForceDenials: readonly Denial[], id: string): boolean {
+export function denies(
+  inForceDenials: readonly Pick<Denial, "stableId" | "scope">[],
+  id: string,
+): boolean {
   return inForceDenials.some((d) => {
     if (d.scope === "node") return d.stableId === `knowledge/${id}`;
     const dir = d.stableId.slice("knowledge/".length, -"#section".length);

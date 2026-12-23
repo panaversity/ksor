@@ -177,7 +177,7 @@ export function checkHygiene(tree: HygieneTree): Refusal[] {
 }
 
 /** Why a base name is not a portable identity, or null when it is. */
-function nameProblem(base: string): string | null {
+export function nameProblem(base: string): string | null {
   if (/\s/.test(base))
     return `"${base}" contains whitespace — spaces have to be escaped in every link`;
   if (/[<>:"|?*]/.test(base) || /[. ]$/.test(base) || WINDOWS_RESERVED.test(base)) {

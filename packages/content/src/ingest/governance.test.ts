@@ -38,6 +38,7 @@ const concept = (over: Partial<Concept> = {}): Concept => ({
   effectiveFrom: null,
   staleAfter: null,
   supersededBy: null,
+  movedFrom: [],
   sourceIds: [],
   frontmatter: {},
   ...over,

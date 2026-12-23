@@ -166,6 +166,7 @@ ksor:
   owner: team:finance
 ${approval}
   effective_from: 2026-09-01T00:00:00Z
+  moved_from: [purchasing]
 ---
 
 A purchase above 10,000 needs a director's signature. [^fin-2024]
@@ -429,6 +430,34 @@ export const REFUSALS: readonly ConformanceRecord[] = [
       "ksor-supersession-strands knowledge/bad.md",
       "ksor-supersession-strands knowledge/policies/old-threshold.md",
     ],
+  },
+  {
+    name: "ksor-moved-from-form + -live + -duplicate",
+    files: base({
+      // A page of the record, a folder of it, and an address another page had.
+      "knowledge/bad.md": frontmatter(`${stable}  moved_from: [welcome, policies, purchasing]\n`),
+      // Not an address a page can have had, and not a list.
+      "knowledge/worse.md": frontmatter(`${stable}  moved_from: [/old/worse.md]\n`),
+      "knowledge/worst.md": frontmatter(`${stable}  moved_from: old/worst\n`),
+    }),
+    expected: [
+      "ksor-moved-from-duplicate knowledge/policies/purchase-approval.md",
+      "ksor-moved-from-form knowledge/worse.md",
+      "ksor-moved-from-form knowledge/worst.md",
+      "ksor-moved-from-live knowledge/bad.md",
+      "ksor-moved-from-live knowledge/bad.md",
+    ],
+  },
+  {
+    // Withdrawn as a page, and withdrawn with the folder it was in.
+    name: "ksor-moved-from-denied",
+    files: base({
+      "knowledge/a.md": frontmatter(`${stable}  moved_from: [gone]\n`),
+      "knowledge/b.md": frontmatter(`${stable}  moved_from: [shut/page]\n`),
+      "knowledge/shut/other.md": frontmatter(stable),
+      ".ksor/takedowns.yaml": `- id: 2026-08-24T10:00:00Z-cccccc\n  stable_id: knowledge/gone\n  scope: node\n  expected: removed\n  by: human:ciso\n  at: 2026-08-24T10:00:00Z\n- id: 2026-08-24T10:00:00Z-dddddd\n  stable_id: knowledge/shut#section\n  scope: subtree\n  expected: present\n  by: human:ciso\n  at: 2026-08-24T10:00:00Z\n`,
+    }),
+    expected: ["ksor-moved-from-denied knowledge/a.md", "ksor-moved-from-denied knowledge/b.md"],
   },
   {
     name: "ksor-takedown-unauthorised",
