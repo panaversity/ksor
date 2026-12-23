@@ -40,6 +40,11 @@ instead of their training memory. The corpus grows with each implemented verb.
   `ksor migrate` (rewrite a pre-profile record into the KSoR Profile — a diff
   first, `--write` to apply) need no database. Only `ksor dev` remains designed, not implemented: it prints an
   honest notice and exits `2`.
+  - **[writing.md](./writing.md)** — what a document can hold beyond prose:
+    summaries, flashcards, quizzes, slides, tabs, callouts, diagrams, tables,
+    maths and embeds, and what each frontmatter key does on the page.
+  - **[serving.md](./serving.md)** — standing the MCP server up for the first
+    time: the database, the key, the three commands, and the abstention gate.
   - **[tool-surface.md](./tool-surface.md)** — shaping what agents see.
     `system/gateways/content.ts` is emitted, adopter-owned and deletable; it
     decides tool names, what the record says it covers, and how much of the

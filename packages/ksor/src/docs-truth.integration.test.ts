@@ -222,6 +222,33 @@ describe("the README's list of what `ksor init` emits matches the template", () 
 });
 
 /**
+ * The emitted AGENTS.md is resident in every agent session of every project,
+ * and it had grown to 61,000 characters: Claude Code warns at 40,000 (issue
+ * #268). It holds what applies to every task and routes to the packaged docs
+ * for the rest, so what is asserted is the size and that no route is dead.
+ */
+describe("the scaffold's AGENTS.md is short, and routes to pages that ship", () => {
+  const agents = (): string => read(`${SCAFFOLD}/AGENTS.md`);
+
+  it("stays under 18,000 characters", () => {
+    expect(
+      agents().length,
+      `${SCAFFOLD}/AGENTS.md is read at the start of every session. Put a how-to in ` +
+        "packages/ksor/docs/ and name it in the table at the top, rather than raising this.",
+    ).toBeLessThan(18_000);
+  });
+
+  it("names every packaged page an agent might need, and only pages that exist", () => {
+    const shipped = readdirSync(path.join(repoRoot, "packages/ksor/docs"));
+    const table = agents().slice(0, agents().indexOf("\n## "));
+    const named = [...table.matchAll(/`([a-z-]+\.md)`/g)].map((m) => m[1] as string);
+    // `building.md` is `ksor build` for a program; `index.md` is the list itself.
+    const unlisted = ["building.md", "index.md"];
+    expect([...named].sort()).toEqual(shipped.filter((f) => !unlisted.includes(f)).sort());
+  });
+});
+
+/**
  * The `## Skills` list is the index a coding agent reads to find out what it
  * can be asked to do, and it had lost a sentence: a later commit inserted the
  * `make-summary` bullet BETWEEN the two lines of the `make-slides` bullet, so

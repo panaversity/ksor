@@ -376,6 +376,17 @@ also rebuilds the website daily. `migrate` does not add it to existing projects.
 `docs/deploying.md` opens with a table for choosing a host. **Not run on GitHub
 itself**: its steps were run by hand against Postgres.
 
+### A new project's `AGENTS.md` is a quarter of its size (after 0.0.71)
+
+From 61,044 characters to about 15,700, held under 18,000 by a test (issue #268).
+The how-to moved to two packaged docs, `writing.md` and `serving.md`, and a table
+at its top says which page to read before each job. Compared with a real agent
+(Sonnet, fresh scaffolds, one run per job, the file passed in as context): both
+versions added a valid-looking quiz, wrote per-tool tabs and gave the right folder
+takedown command. With the new file the agent opened the right page all three
+times, and the quiz and takedown sessions each began about 15,800 tokens smaller.
+`migrate` does not carry the file to existing projects.
+
 ### A review older than the text is named (after 0.0.71)
 
 `ksor build`, `ksor ingest` and `ksor approve` name each `stable` document

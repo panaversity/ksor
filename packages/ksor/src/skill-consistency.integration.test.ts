@@ -99,6 +99,9 @@ const KNOWN_SLUGS: ReadonlySet<string> = new Set(
 const ADOPTER_DOCS: readonly string[] = [
   path.join(SCAFFOLD, "AGENTS.md"),
   path.join(SCAFFOLD, "README.md"),
+  // Where the long half of AGENTS.md went (issue #268).
+  path.join(SCAFFOLD, "../../docs/writing.md"),
+  path.join(SCAFFOLD, "../../docs/serving.md"),
   ...shipped.map((s) => path.join(SKILLS, s, "SKILL.md")),
 ];
 

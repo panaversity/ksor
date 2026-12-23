@@ -369,6 +369,16 @@ pnpm exec ksor takedown --instance instance.md <stable-id> \
   --reason "legal request 2026-08" --actor human:j.smith
 ```
 
+The stable id is what a search result reports as `provenance.stable_id`:
+`knowledge/<path-without-.md>`.
+
+| to…                                                       | add                                                                       |
+| --------------------------------------------------------- | ------------------------------------------------------------------------- |
+| withdraw a section and everything ever added beneath it   | `--scope subtree`                                                         |
+| record the entry where no database is reachable           | `--file-only`; without it, an unset DSN is refused by name                |
+| write the rows for entries that reached the database late | `--apply`                                                                 |
+| record that a withdrawn document was then deleted         | `--removed <entry-id>`, not `--revoke`: a revocation says the hold LIFTED |
+
 `--actor` is required, and there is no default. A name taken from the
 environment reads like a person and is whatever the shell happened to be
 (`runner` under CI, `root` in a container) — worse than no name at all in the

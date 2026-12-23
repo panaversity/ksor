@@ -275,8 +275,8 @@ your scope with `--ooc-file`.
 A rerun on an unchanged record costs nothing: no new generation, no embedding,
 no rows. Edit a document and the next run picks up exactly that change.
 
-`AGENTS.md` → "Serving to agents" is the full runbook; your coding agent reads
-it first. A public bind needs a configured SSO door rather than
+`node_modules/@panaversity/ksor/docs/serving.md` is the full runbook, and
+`AGENTS.md` sends your coding agent to it. A public bind needs a configured SSO door rather than
 `disabled-local` — see [The agent surface deploys
 separately](#the-agent-surface-deploys-separately). Any other operation is
 `pnpm exec ksor <verb>`.
