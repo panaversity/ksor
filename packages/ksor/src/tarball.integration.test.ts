@@ -116,10 +116,6 @@ describe("published tarball", () => {
     ).toEqual([]);
   });
 
-  // The scaffold's ignore rules ship as content (`templates/scaffold/gitignore`)
-  // and so no longer govern this repo. found live: with nothing in their place,
-  // npm pack listed a stray templates/scaffold/system/site/out/ — one `pnpm dev`
-  // under the template would publish a Next.js build to npm (2026-08-18).
   // The Markdown parser is inlined into the CLI, and its licence asks that its
   // notice travel with every copy. Read from the shipped code, not from a list.
   it("ships the licence of every package inlined into it", () => {
@@ -145,6 +141,10 @@ describe("published tarball", () => {
     }
   });
 
+  // The scaffold's ignore rules ship as content (`templates/scaffold/gitignore`)
+  // and so no longer govern this repo. found live: with nothing in their place,
+  // npm pack listed a stray templates/scaffold/system/site/out/ — one `pnpm dev`
+  // under the template would publish a Next.js build to npm (2026-08-18).
   it("never publishes transient output from the template tree", { timeout: 60_000 }, () => {
     // On a COPY of the package: planting the probe in the real template tree
     // raced the init suite's templates-identity test, which reads that tree

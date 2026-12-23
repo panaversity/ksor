@@ -83,10 +83,12 @@ describe("bodyWithoutNotes", () => {
     ["deep words after a definition", "[//]: # (SECRET)\n    a paragraph, not code\n"],
     ["a bracketed line after a definition", "[//]: # (SECRET)\n(shown)\n"],
     ["words that name the form itself", "Write [//] for one.\n\n[x]: <> (SECRET)\n"],
-    // The block these open ends at a mark of its own, so a note that holds the
-    // mark, or never closes, has to stay or the page after it is swallowed.
-    ["a script that writes a comment", '<script>\nx = "<!-- y";\n</script>\n\nShown.\n'],
-    ["a comment holding the closing tag", "<pre><!-- </pre> -->\n\nShown.\n"],
+    // The block these open ends at a mark of its own. Taken with the note, it
+    // would leave the page after it inside the block.
+    ["a script that opens a comment", '<script>\nx = "<!-- SECRET";\n</script>\n\nShown.\n'],
+    ["a comment holding the closing tag", "<pre><!-- SECRET </pre> SECRET -->\n\nShown.\n"],
+    ["a comment holding another tag", "<pre>\n<!-- SECRET <b>SECRET</b> -->\n</pre>\n\nShown.\n"],
+    ["a comment holding the end of a block", "<?x\n<!-- SECRET ?> SECRET -->\n\nShown.\n"],
   ])("keeps the page as it was: %s", (_name, body) => {
     const out = bodyWithoutNotes(body);
     expect(shown(out)).toEqual(shown(body));
