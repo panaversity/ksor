@@ -375,6 +375,84 @@ marker served as text, with the markdown twin asserted in the same test because
 that is the clause that fails if the conversion moves to remark. Proved it can
 fail by disabling one rule and watching it go red.
 
+### A carried page runs apart from the site (after 0.0.74)
+
+A page the record carries (`x.sim.html`) is published inside a small page of
+ksor's that shows it in a frame belonging to no site (decision 41). Played in
+its document or opened on its own, it cannot read the site's cookies, storage
+or pages, or act as a signed-in reader. It keeps its own saved data (about
+500,000 characters in each store), fits the document to its height, and scrolls
+only its own boxes. Carried pages also open under `KSOR_BASE_PATH`.
+
+An SVG that could run code is refused as `ksor-asset-active` by `pnpm check`,
+`ksor build` and `ksor ingest`.
+
+An existing project gets the page change with `ksor migrate --write-site`. A
+site that changed `components/embed.tsx` is protected too, but one that
+exchanges messages with its page must change that component; the release note
+says how.
+
+Held by `sim-isolation.integration.test.ts` in Chromium. Firefox and WebKit
+have not been tried. Walked on a scaffold built from the packed tarball with
+three real exam pages, with and without a sub-path.
+
+### The agent server's checks and names (after 0.0.74)
+
+- **pgvector 0.8.0 or newer is required, and checked.** `ksor serve` and the
+  Worker host refuse to start on an older one, naming the version found and the
+  fix. `ksor schema --apply` and `ksor calibrate` check it too. Servers that
+  open a connection per request used to run on an old pgvector and now stop as
+  well.
+- **`slug` in every reply is the document's full id** (its `stable_id`), in
+  `search`, `read`, `outline` and the `retrieval_log` detail. Short names still
+  open a document while only one has them. A shared name is refused with up to
+  twenty full ids and a count of the rest. On a copy of a 723-document book,
+  100 of 100 results opened by the name they came with; on 0.0.74, 28 of 70
+  were refused.
+- **`ksor ingest` refreshes Postgres's statistics** (`ANALYZE`) before a
+  generation is finished. A login that may not still publishes and says who
+  can. On the same book, with Postgres's own clean-up held back, the first
+  three searches after a first publish took 222 to 339 ms; on 0.0.74 each ran
+  into the 15 second limit.
+- **A failed database read leaves its reason in the server's log**: the error
+  code or a short description, never a value, a question or a connection
+  string.
+
+### Pull requests are built, and pinned actions move (after 0.0.74)
+
+`ksor init` emits a second job in `validate.yml`, `Full build`: on every pull
+request it installs and runs the project's own build, for pnpm, npm and bun. It
+refuses an approved page edited without a new approval, and a quiz, deck or
+formula the site refuses; the format checker passes all of these. It needs no
+secrets and builds the public site only, so a quiz on a draft or a restricted
+page is not read. `ksor init` also emits `.github/dependabot.yml`: actions
+monthly, and under pnpm and npm security fixes only for packages, grouped over
+the root and the site's folder (Dependabot has none for bun). The owner must
+switch security updates on in the repository's settings. `migrate` adds neither
+file to an existing project; `docs/upgrading.md` says what to copy.
+`publish.yml` does not build the website, so a quiz the site refuses, pushed
+straight to `main`, stops the website and not the agent server. **Not run on
+GitHub itself**: the job's own commands were run by hand in fresh pnpm, npm and
+bun projects, on a merge commit, and no Dependabot pull request has been seen
+from this file.
+
+### Editors' notes are not published (after 0.0.74)
+
+Decision 40. `<!-- … -->`, unused `[//]: # (…)` lines and `#` comments in
+frontmatter or a companion file are withheld at site staging, `ksor build
+--bundles` and `ksor ingest`. A server published by an older ksor goes on
+serving them until the record is published again; an existing site needs `ksor
+migrate --write-site` and an install. A comment in a heading no longer breaks
+the site build. Not covered: the body of `instance.md`, which is sent to agents
+as written.
+
+**`ksor ingest`** publishes a frontmatter-only change under the same commit. It
+used to report `unchanged`.
+
+**`ksor rollback`** refuses a page that was moved and narrowed since, by
+comparing its text, and says how many documents in the older version hold
+notes. A page also edited is not caught.
+
 ### A record of 800 documents (after 0.0.73)
 
 Tried on a copy of a real book: 723 documents, 7,820 passages, the test embedder,
