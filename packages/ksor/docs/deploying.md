@@ -404,7 +404,13 @@ name. It is off until you turn it on.
 
 ### Turning it on
 
-1. Set `site.url` in `instance.md` to the address your readers open.
+1. Set the site's address in the frontmatter of `instance.md`, as your readers open it:
+
+   ```yaml
+   site:
+     url: https://your-site.example.com
+   ```
+
 2. At your provider, register a **web application** with these two addresses, letter for
    letter. The build prints them for you.
 
