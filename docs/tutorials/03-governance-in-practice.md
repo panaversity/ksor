@@ -174,9 +174,9 @@ page's strip, and the twin now says `trust_tier: human-reviewed`:
 
 ```
 Status     stable
-Trust      human-reviewed   Human: Omar Haddad · 2026-09-02
-Owner      Human: Priya Patel
-Approved   Human: Priya Patel · 2026-09-02
+Trust      human-reviewed   Omar Haddad · 2026-09-02
+Owner      Priya Patel
+Approved   Priya Patel · 2026-09-02
 ```
 
 The tier is derived from `verified`, never declared: no entry is `unverified`,
@@ -342,10 +342,10 @@ This document has been replaced by Returns and refunds policy. It is kept
 because the record never deletes what it replaces.
 
 Status     deprecated
-Trust      unverified
-Owner      Human: Priya Patel
-Approved   Human: Priya Patel · 2026-09-01
-Withdrawn  Human: Priya Patel · 2026-09-02
+Trust      unverified   not independently reviewed
+Owner      Priya Patel
+Approved   Priya Patel · 2026-09-01
+Withdrawn  Priya Patel · 2026-09-02
 ```
 
 And the new page names what it replaced — derived from the pointer, never
@@ -353,9 +353,9 @@ declared:
 
 ```
 Status     stable
-Trust      unverified
-Owner      Human: Priya Patel
-Approved   Human: Priya Patel · 2026-09-02
+Trust      unverified   not independently reviewed
+Owner      Priya Patel
+Approved   Priya Patel · 2026-09-02
 Replaces   Refund policy
 ```
 
