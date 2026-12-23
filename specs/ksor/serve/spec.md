@@ -28,6 +28,11 @@ without trying to connect, and never repeat the value. The verbs that use the
 database name the same faults `ksor-database-unreachable` (exit 3) and
 `ksor-database-missing` (exit 1).
 
+**`ksor calibrate` says in its first line when a floor stands on a very thin gap**: 0.01
+or less, the band `--check` calls marginal. Without a floor, in a record with
+restricted pages, it says to leave out a question that such a page answers. What is
+measured is unchanged.
+
 **`ksor schema --apply` and `ksor ingest` name the database they used**: its name
 and its host, and never the user, the password, the port, the options or the query.
 With `CI` set they print neither, because the log of a public repository is public.

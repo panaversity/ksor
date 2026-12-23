@@ -464,6 +464,9 @@ pnpm exec ksor calibrate --instance instance.md --queries-file questions.txt --o
 
 - **The weakest question in the first file sets the floor.** A vague one drags it down, and
   one your record does not answer spoils the measurement.
+- **Leave out of the second file a question that a page for some readers only answers.** The
+  measurement reads as somebody who may open every page, so that question scores like one
+  you answer. A reader who may not open the page is never answered from it.
 - **Without `--ooc-file`** it uses twenty questions of its own, about things like pizza and
   the weather. Those cannot show whether it can tell a close question from one you answer.
 - **The number carries `door: queries-file`.** Never compare it with one measured the other
@@ -495,6 +498,10 @@ two choices:
   `gate: "off"`, so an agent knows that an answer does not prove the record covers it.
 - **Paste the block it prints**, `vector_floor: uncalibrated`. The server refuses every
   question until a real number replaces it.
+
+**`the gap is very thin` means the two sides are 0.01 apart or less.** The floor lies
+between them, so a real question asked in other words can fall under it, and the server
+then says that it does not know. Add questions to both files and measure again.
 
 **Never copy a floor from another corpus.** The number means nothing away from
 the corpus and embedding space it was measured in.

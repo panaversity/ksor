@@ -50,6 +50,28 @@ describe("the plain result, printed first", () => {
     expect(clean).toContain("(public)");
   });
 
+  // A gap of 0.003 gave a floor of 0.326, and the first real question scored
+  // 0.296: the answer was in the record and the server said it did not know.
+  it("says when the gap is very thin, and what that does to real questions", () => {
+    const gap = (weakest: number, strongest: number): string =>
+      plainResult(
+        reportOf([
+          { query: "covered", in_corpus: true, score: weakest },
+          { query: "covered too", in_corpus: true, score: 0.7 },
+          { query: "not covered", in_corpus: false, score: strongest },
+        ]),
+        ["public"],
+      );
+    const [first] = gap(0.328, 0.325).split("\n");
+    expect(first).toMatch(/^result: a floor was found, but the gap is very thin\. /);
+    expect(first).toContain("0.328 or more");
+    expect(first).toContain("0.325 or less");
+    expect(first).toMatch(/will not answer some real questions.*more questions/);
+    // The band `--check` already calls marginal, and not a second number.
+    expect(gap(0.34, 0.33)).toMatch(/very thin/);
+    expect(gap(0.341, 0.33)).not.toMatch(/very thin/);
+  });
+
   // The two warnings that keep a flattering measurement from being pasted as it
   // is stand before the block, in plain words.
   it("says when the questions were not the owner's own", () => {
@@ -104,6 +126,13 @@ describe("the probes that held a calibration open are named", () => {
     const advice = overlapAdvice(reportOf(DETAIL)) ?? "";
     expect(advice, "the mislabelled reading").toMatch(/COVERS|in-corpus side/);
     expect(advice, "and the genuine one").toMatch(/does not separate|uncalibrated/);
+  });
+
+  it("a question that a restricted page answers is one to leave out", () => {
+    const restricted = calibrationText(reportOf(DETAIL), ["public", "staff"], "8bfb07d0e6f5");
+    expect(restricted).toMatch(/leave out[^]*only some readers may open/i);
+    const open = calibrationText(reportOf(DETAIL), ["public"], "8bfb07d0e6f5");
+    expect(open, "nothing in this record is restricted").not.toMatch(/some readers/);
   });
 
   it("says nothing at all when the measurement separated", () => {
