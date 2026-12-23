@@ -133,6 +133,12 @@ describe("remarkPictureReferences", () => {
     expect(picture).toMatchObject({ url: "./a.png", title: "One" });
   });
 
+  // Resolved, one is fetched for its size, and the build stops when that site does not answer.
+  it("leaves a picture on another website to the browser", () => {
+    const body = "![build][b]\n\n[b]: https://example.com/build.svg\n";
+    expect(resolved(body)).toEqual(parsed(body, []));
+  });
+
   it("changes nothing else: a picture with its own address, and a link by reference", () => {
     const body = "![x](./a.png) and [the plan][p]\n\n[p]: ../plan.md\n";
     expect(resolved(body)).toEqual(parsed(body, []));

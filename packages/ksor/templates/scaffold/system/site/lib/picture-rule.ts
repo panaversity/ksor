@@ -169,10 +169,13 @@ interface BodyNode {
   readonly children?: readonly BodyNode[];
 }
 
+const ON_ANOTHER_WEBSITE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+
 /**
  * `![alt][ref]`, with its address on a `[ref]:` line elsewhere, as the picture
  * it stands for. Fumadocs' picture step reads only the form that carries its own
  * address, so this one reached the page as an address nothing was published at.
+ * A picture on another website needs no such step, and Fumadocs' would fetch it.
  */
 function resolvePictures(tree: BodyNode): void {
   const defined = new Map<string, BodyNode>();
@@ -187,7 +190,7 @@ function resolvePictures(tree: BodyNode): void {
   walk(tree);
   for (const node of references) {
     const definition = defined.get(node.identifier ?? "");
-    if (definition === undefined) continue;
+    if (definition?.url === undefined || ON_ANOTHER_WEBSITE.test(definition.url)) continue;
     const { url, title } = definition;
     Object.assign(node, { type: "image", url, title });
   }

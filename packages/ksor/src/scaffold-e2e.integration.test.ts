@@ -495,7 +495,7 @@ ${body}
         title: "Pictured",
         description: "A picture in the preview.",
         order: 37,
-        body: "![a preview](./zzpreview.png)",
+        body: "![a preview](./zzpreview.png)\n\n![away][w]\n\n[w]: https://example.com/away.png",
       }),
     );
     writeFileSync(picture, heavyPng());
@@ -552,6 +552,7 @@ ${body}
       expect(copy, `the preview offers no copy: ${devLog.slice(-2000)}`).toBeDefined();
       const sent = await fetch(`http://localhost:3217${copy?.replaceAll("&amp;", "&")}`);
       expect([sent.status, sent.headers.get("content-type")]).toEqual([200, "image/webp"]);
+      expect(page, "a picture on another website").toContain('src="https://example.com/away.png"');
       const marker = "hot-reload-proof-4173";
       // A committed, approved starter — so the edit re-dates it (see
       // `appendToStable`), which is what an adopter's own agent has to do.

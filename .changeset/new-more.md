@@ -15,7 +15,9 @@ It also does more of the work itself:
 
 **`pnpm dev` names a page that was withdrawn**, and how to bring it back. It already named the restricted ones.
 
-**A picture written as `![alt][name]`, with its file named further down, now shows on the website.** It was left out of the page, and its address stopped `pnpm dev`. The build also checks that the file exists, as it does for `![alt](file.png)`. **What you need to do:** if `ksor build` now names a missing picture, add the file or correct its name.
+**A picture written as `![alt][name]`, with its file named further down, now shows on the website.** It was left out of the page, and its address stopped `pnpm dev`. The build also checks that the file exists, as it does for `![alt](file.png)`.
+
+**`ksor build` now checks a link or a picture wherever Markdown lets its address stand**: in a quote, in a list, or on the line below the name. It read only an address on a line of its own, so a link to a missing page, or to one its readers may not open, could pass unseen. **What you need to do:** if the build now refuses such a link or picture, correct its address, add the file, or remove it.
 
 **A slide with two bullets no longer runs into the slide's footer on a phone.**
 

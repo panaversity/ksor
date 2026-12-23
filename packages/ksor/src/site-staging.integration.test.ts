@@ -941,6 +941,27 @@ okf_version: "0.2"
     }
   });
 
+  it("says it once, though a dev server loads this in one process after another", () => {
+    writeFileSync(
+      path.join(fixture.site, "twice.mjs"),
+      `import { spawnSync } from "node:child_process";
+await import("./stage.mjs");
+const again = spawnSync(process.execPath, ["stage.mjs"], { encoding: "utf8" });
+console.error(again.stderr + "second process: " + again.status);
+`,
+    );
+    const { NODE_ENV: _, KSOR_AUDIENCE: _wider, ...env } = process.env;
+    const { stderr } = spawnSync(process.execPath, ["twice.mjs"], {
+      cwd: fixture.site,
+      encoding: "utf8",
+      env: { ...env, NODE_ENV: "development" },
+      timeout: EVALUATION_TIMEOUT_MS,
+    });
+    expect(stderr).toContain("second process: 0");
+    expect(stderr.split("not in this preview"), stderr).toHaveLength(2);
+    expect(stderr.split("so in no preview"), stderr).toHaveLength(2);
+  });
+
   it("the manifest counts what this viewer's site leaves out, and a build prints no names", () => {
     writeLock(fixture.root);
     const narrow = stage(fixture);
@@ -1556,6 +1577,27 @@ await until(() => existsSync(path.join(stage, "returns.md")));
 console.log(JSON.stringify({ refused, shown: existsSync(path.join(stage, "returns.md")) }));
 `;
 
+/** Many documents break a rule at once, and then the preview starts a program. */
+const MANY_REFUSED_HARNESS = `
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+let said = "";
+console.error = (text) => (said = String(text));
+const { knowledgeSourceDir } = await import("./lib/stage-knowledge.ts");
+knowledgeSourceDir();
+await sleep(500);
+said = "";
+const bad = ${JSON.stringify(STABLE("Returns", "How a return works", "public"))}.replace(/ {2}audience: .*\\n/, "");
+for (let i = 0; i < 600; i += 1) writeFileSync(path.resolve("../../knowledge/returns-" + i + ".md"), bad);
+const deadline = Date.now() + 30_000;
+while (!said.includes("returns-599.md") && Date.now() < deadline) await sleep(50);
+const started = spawnSync(process.execPath, ["--version"]);
+console.log(JSON.stringify({ said: said.length, status: started.status, error: String(started.error ?? "") }));
+`;
+
 /**
  * `pnpm dev` carries the record into the stage as the owner writes it, and a
  * removal is part of that. It was not: the refresh wrote every new and edited
@@ -1659,6 +1701,28 @@ describe("the dev refresh says why a document is not shown", () => {
       expect(refused[0]).toContain("ksor-audience-missing: knowledge/returns.md");
       expect(refused[0]).toContain("fix: ");
       expect(shown, "the corrected document never arrived").toBe(true);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  // What was said is remembered in the environment, and the system starts no
+  // program with 128 KB in one variable: git first, which reads the ledger's past.
+  it("can still start a program after a refusal of hundreds of documents", () => {
+    const work = realpathSync(mkdtempSync(path.join(tmpdir(), "ksor-stage-many-")));
+    try {
+      const fixture = writeRecord(path.join(work, "record"));
+      writeFileSync(path.join(fixture.site, "many.mjs"), MANY_REFUSED_HARNESS);
+      const r = spawnSync(process.execPath, ["many.mjs"], {
+        cwd: fixture.site,
+        encoding: "utf8",
+        env: { ...process.env, KSOR_AUDIENCE: "public,internal", NODE_ENV: "development" },
+        timeout: EVALUATION_TIMEOUT_MS,
+      });
+      expect(r.status, `${r.stderr}${String(r.error ?? "")}`).toBe(0);
+      const seen = JSON.parse(r.stdout.trim().split("\n").pop() ?? "") as { said: number };
+      expect(seen.said).toBeGreaterThan(128 * 1024);
+      expect(seen).toMatchObject({ status: 0, error: "" });
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

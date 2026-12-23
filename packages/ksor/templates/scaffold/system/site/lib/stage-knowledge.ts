@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -683,12 +684,14 @@ function writeManifest(stageDir: string, manifest: StageManifest): void {
  * address answers with an error of the framework's that names no document
  * (reported 2026-12-23, by someone who guessed at KSOR_AUDIENCE). Once per
  * change, kept in the environment: a dev server loads this file in several
- * processes, each started with a copy, and said it five times (2026-12-23).
+ * processes, each started with a copy, and said it five times (2026-12-23). As
+ * a digest, because no program starts with a long text in its environment.
  */
 function say(about: "refused" | "restricted" | "withdrawn", text: string): void {
   const said = `ksor_said_${about}`;
-  if (text !== "" && process.env[said] !== text) console.error(text);
-  process.env[said] = text;
+  const digest = createHash("sha256").update(text).digest("hex");
+  if (text !== "" && process.env[said] !== digest) console.error(text);
+  process.env[said] = digest;
 }
 
 const NAMED_AT_MOST = 20;

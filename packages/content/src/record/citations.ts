@@ -38,7 +38,7 @@ export function checkFootnotes(
 }
 
 /** Something that may be a `[label]: address` line. Most bodies hold none, and are not parsed. */
-const MAYBE_DEFINITION = /\[(?!\^)(?:\\.|[^\\[\]])+\]:/;
+const MAYBE_DEFINITION = /\[(?!\^)(?:\\.|[^\\[\]])+\]:/s;
 
 /**
  * The addresses that `[text][label]` and `![alt][label]` point at. Found by the
