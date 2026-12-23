@@ -398,8 +398,9 @@ It is the path inside `knowledge/`, without `.md`. If the document moves again,
 add the next old address to the list and keep the first.
 
 **Then correct the links to it** in your other documents. The build refuses a link to a file
-that is not there (`ksor-link-dead`). An approved page needs no new approval when the
-new address of a moved document is all that changed in it.
+that is not there (`ksor-link-dead`). A corrected link changes the text of that page, so an
+approved page needs a new approval too. Look for the links before you move a document that
+many others name.
 
 - **On the website**, the old address opens the page where it is now. Quiz
   answers and flashcard progress go with it.

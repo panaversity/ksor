@@ -868,13 +868,6 @@ tells you what to do:
   has searched since the server started, which is one more reason to send a search.
 - **`published_at`** is when that version went live. An old time is not a fault: a
   record nobody changes is not published again.
-- **The website may name another commit**, as `source_commit` in its `llms.txt`. That is
-  not a fault either: it is often built just before the commit. When this prints nothing,
-  both come from the same record:
-
-  ```sh
-  git diff --stat <one commit> <the other> -- knowledge .ksor instance.md
-  ```
 
 **To notice that publishing has stopped working**, have your monitor look for the
 oldest merge that is not being served yet. `<source>` is the first 40 characters of

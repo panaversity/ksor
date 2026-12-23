@@ -137,19 +137,13 @@ Three consequences worth knowing:
 - **Reordering is free.** Changing `order:` frontmatter re-ingests with no
   embedding at all; only the ordering moved.
 
-**A publish that would take away more than 15% of the record is refused**, and agents
-keep what they had. It is there for the day a folder goes missing by mistake. Deleting
-the samples a new project came with does not count, and neither does one page of a small
-record. When you mean a large deletion, say so for that one run:
-
-- **On your machine:** `KSOR_ALLOW_SHRINK=1 pnpm refresh`. Do not keep it in `.env`, where
-  it would switch the check off for every later publish.
-- **On GitHub**, where the job stops for the same reason: open **Actions**, then
-  **Publish knowledge**, then **Run workflow**, and tick "Many documents were removed on
-  purpose". It holds for that run only. A `publish.yml` from before 0.0.78 has no such box:
-  [take the new file](#publishing-automatically).
-
-`KSOR_MAX_SHRINK` changes the limit. Its default is `0.15`.
+**Publishing stops when more than 15% of the documents are gone, not counting the
+samples that came with the project; one deleted page never stops it unless it was
+most of the record.** Readers keep what they had. When you did mean to delete them,
+say so for that one run: `KSOR_ALLOW_SHRINK=1 pnpm refresh`. Do not keep that in
+`.env`, where it would switch the check off for every later publish. To choose
+another share, set `KSOR_MAX_SHRINK` (`0.15` is 15%). It is then kept to exactly, for
+one page too.
 
 ## Undoing a publish
 
@@ -329,6 +323,10 @@ tables.
   agents get the new text while your website stays on its last good build. The
   `Full build` job in `validate.yml` finds this on a pull request; a push straight
   to `main` is not covered.
+- **It stops when many documents are gone at once**
+  ([why](#what-a-generation-is)). If you deleted them on purpose, open **Actions**, then
+  **Publish knowledge**, then **Run workflow**, and tick "Many documents were removed on
+  purpose". It holds for that run only.
 - **It publishes `main` as it is when it runs**, never another branch, and never
   an older commit when an old run is repeated.
 - **So the branch must be called `main`.** A project made before 0.0.76 may be on
