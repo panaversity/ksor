@@ -117,12 +117,12 @@ Ask it to publish and you meet the point of all this:
 
 ```console
 $ pnpm exec ksor build
-ksor build: 6 document(s), 5 admitted to a machine surface
+ksor build: 6 document(s), 5 approved and current for everyone
   1 document(s) held back from the public version, or from part of it:
     refund-policy.md — draft, until somebody approves it
 ```
 
-Six documents, five admitted. The one you just wrote is a `draft`, so it
+Six documents, five approved. The one you just wrote is a `draft`, so it
 reaches no surface an AI agent reads — not `llms.txt`, not the markdown twins,
 nothing — until a human approves it. Approve it and the count moves.
 
@@ -1952,7 +1952,7 @@ ksor migrate --write --actor human:you --approve-by human:you
 
 `--approve-by` is not optional decoration. Without it every `approved`
 document becomes a `draft`, and a draft reaches no machine surface: the
-following `ksor build` reports `0 admitted to a machine surface` and the
+following `ksor build` reports `0 approved and current for everyone` and the
 record's `llms.txt`, `/md/` twins and MCP door publish nothing until a human
 approves. Where one document supersedes another, `ksor build` refuses outright
 with `ksor-supersession-strands` — the successor migrate just demoted is a

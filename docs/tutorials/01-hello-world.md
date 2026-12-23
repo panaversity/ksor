@@ -115,19 +115,19 @@ npx ksor build
 </details>
 
 ```
-ksor build: 6 document(s), 5 admitted to a machine surface at 2026-12-23T14:38:44.091Z
+ksor build: 6 document(s), 5 approved and current for everyone
 source: unspecified — knowledge/ is in a git repository with no commits yet, so this build cannot be traced back to a reviewed commit.
-  fix: commit the record (git add knowledge && git commit) and re-run
+  next: commit the record (git add -A && git commit). The build after that records the commit.
   change-control: not checked — the repository has no commits yet, so whether a stable concept's body changed under its `generated.at` (KSP R23) was not checked
   1 document(s) held back from the public version, or from part of it:
     refund-policy.md — draft, until somebody approves it
   instance.md still carries the starter text, so the website and every assistant say this
   record is about ksor. Run the intake interview (.agents/skills/intake-interview) to describe
   your own.
-  documents approved or reviewed only by the actor who wrote them, by the names in the record, which are not proof:
-    ksor-starter/0.0.75 — approved 5
+  approved by whoever wrote them, or reviewed by nobody else (the names are the record's, not proof):
+    ksor-starter/0.0.78 — approved 5
   wrote knowledge/index.md
-  wrote build.lock.json — build_id sha256:f5f5290cdf39a18252ed2559451f9e585f821a10ae66cb8ab3405d4872839923
+  wrote build.lock.json — build_id sha256:d07bceed906de4a588fc98c739394d34570506aba8415f094e7c1097c9318b05
 ```
 
 Two lines are worth reading. `source: unspecified` is the record saying it
@@ -137,7 +137,7 @@ with no history, whether an approved document was edited after its approval
 (KSP R23) is unanswerable, so it is reported rather than passed. Both go away
 at the commit two steps down.
 
-Your timestamp will differ. So will the `build_id` if you are on a later ksor
+Your `build_id` will differ if your document says something else, or if you are on a later ksor
 than the one these were captured on — the id hashes the TOOLCHAIN along with
 the record, because "what produced this" is part of what a publication is. What
 you can reproduce right now is the claim itself: run `ksor build` twice without
@@ -155,7 +155,7 @@ The `source: unspecified` line is the record telling you it cannot trace this
 build back to a reviewed commit, because you have not made one yet. We fix that
 in a moment.
 
-**Six documents. Five admitted.** Yours is not one of them, and the build names it
+**Six documents. Five approved.** Yours is not one of them, and the build names it
 as a draft — it is absent from
 `llms.txt`, from the markdown twins, from everything an AI agent would read.
 Nobody has approved it.
@@ -202,15 +202,15 @@ npx ksor build
 </details>
 
 ```
-ksor build: 6 document(s), 6 admitted to a machine surface at 2026-12-23T14:38:45.816Z
-source: 16f4dbab47f2f7abd85c797a8c24363eb0cd6848
+ksor build: 6 document(s), 6 approved and current for everyone
+source: 3e360674089258744e1043d7f1b4193f1cdcd2a2
   instance.md still carries the starter text, so the website and every assistant say this
   record is about ksor. Run the intake interview (.agents/skills/intake-interview) to describe
   your own.
-  documents approved or reviewed only by the actor who wrote them, by the names in the record, which are not proof:
+  approved by whoever wrote them, or reviewed by nobody else (the names are the record's, not proof):
     human:you — approved 1
-    ksor-starter/0.0.75 — approved 5
-  wrote build.lock.json — build_id sha256:2abd7d779e3cff8d52956b5330d4395f9f702d6e993e3276f20f25c675ba1069
+    ksor-starter/0.0.78 — approved 5
+  wrote build.lock.json — build_id sha256:02dbf9f71d329eac8c72dbed7cb3896aef01ff02bc0024504694090b4355af13
 ```
 
 `source` is now your commit — the build traces to a reviewed change, which is
