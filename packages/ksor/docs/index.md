@@ -92,7 +92,8 @@ instead of their training memory. The corpus grows with each implemented verb.
   `error: environment`, and for the served record: `error: ksor-dsn-missing`,
   `error: ksor-dsn-invalid`, `error: ksor-database-unreachable`,
   `error: ksor-database-missing`, `error: ksor-provider-key-missing`,
-  `error: ksor-provider-key-rejected`, `error: ksor-embedding-failed`).
+  `error: ksor-provider-key-rejected`, `error: ksor-embedding-failed`,
+  `error: ksor-takedown-dsn-missing`).
 - The package root exports the CLI contract: `exitCodes`, `verbs`, and
   `resolveCommand`.
 

@@ -356,6 +356,19 @@ describe("what a denial names must be there, or be said to be gone", () => {
     ).not.toMatch(/policies|guides|archive/);
   });
 
+  it("a name that is the start of a longer one, or the longer one, is a near miss too", () => {
+    const near = (typed: string): string => {
+      const d = decideExpected(
+        { kind: "deny", stableId: `knowledge/${typed}`, scope: "node", alreadyRemoved: false },
+        { documentIds: new Set(["shop/price-list-2025", "shop/hours"]), dirs: new Set() },
+      );
+      return d.ok ? "" : d.refusal.fix;
+    };
+    expect(near("price-list")).toContain("the closest: knowledge/shop/price-list-2025");
+    expect(near("shop/price-list-2025-final")).toContain("knowledge/shop/price-list-2025");
+    expect(near("ho"), "two letters begin too many names").not.toContain("the closest");
+  });
+
   it("the same rule for a folder, and says which of the two it is", () => {
     const slip = deny("knowledge/polices", { scope: "subtree" });
     expect(!slip.ok && slip.refusal.slug).toBe("ksor-takedown-unmatched");

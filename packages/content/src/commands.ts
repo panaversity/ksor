@@ -86,6 +86,7 @@ import {
   authorizeActor,
   buildAhead,
   checkActorNamed,
+  checkNotLifted,
   decideExpected,
   decideRowStep,
   planTakedown,
@@ -1241,7 +1242,10 @@ async function takedownCommand(args: string[]): Promise<number> {
     dsnEnv,
     fileOnly: values["file-only"],
   });
-  if (!step.ok) return refuseVerb(step.refusal);
+  if (!step.ok) {
+    const { slug, why, fix } = step.refusal;
+    return fail(ENVIRONMENT, `error: ${slug}\n${why}\n  fix: ${fix}`);
+  }
   // Before the entry is written: a value that cannot be a DSN is put right and
   // run again, not left as an act the server was never told about.
   const dsn = step.step === "entry-only" ? null : resolveDsn(instance!);
@@ -1300,6 +1304,8 @@ async function takedownCommand(args: string[]): Promise<number> {
             },
           };
         }
+        const lifted = mode.kind === "revoke" ? checkNotLifted(target, held.ledger) : null;
+        if (lifted !== null) return { kind: "refused", refusal: lifted };
         entry =
           mode.kind === "revoke"
             ? {

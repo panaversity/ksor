@@ -207,7 +207,7 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
       "legal",
       "knowledge/policies/current",
     );
-    expect(code).toBe(1);
+    expect(code, "a missing setting is the environment's, as it is for every other verb").toBe(3);
     expect(err.join("").split("\n")[0]).toBe("error: ksor-takedown-dsn-missing");
     expect(err.join(""), "both ways out are named").toContain("--file-only");
     expect(
@@ -331,6 +331,27 @@ describe.runIf(adminDsn !== "")("ksor takedown (db)", () => {
     expect(again[0]?.ledger_id, "and the row names the LATEST denial").toBe(
       parsed.ok ? parsed.ledger.ids[2] : null,
     );
+  });
+
+  it("refuses to lift a withdrawal twice, says who lifted it, and writes nothing", async () => {
+    const root = record(true);
+    process.env[DSN_ENV] = dsn;
+    expect(await run(root, "--actor", ACTOR, "--reason", "x", "knowledge/policies/current")).toBe(
+      0,
+    );
+    const denialId = idsOf(root)[0]!;
+    expect(await run(root, "--actor", ACTOR, "--revoke", denialId), "a lift needs no reason").toBe(
+      0,
+    );
+    const ledger = readFileSync(join(root, ".ksor", "takedowns.yaml"), "utf8");
+
+    expect(await run(root, "--actor", ACTOR, "--revoke", denialId)).toBe(1);
+    expect(err.join("").split("\n")[0]).toBe("error: ksor-takedown-already-lifted");
+    expect(err.join("")).toContain(`${ACTOR} lifted it`);
+    expect(err.join(""), "and a server that missed the lift has a way to learn of it").toContain(
+      "ksor takedown --apply",
+    );
+    expect(readFileSync(join(root, ".ksor", "takedowns.yaml"), "utf8")).toBe(ledger);
   });
 
   it("a lift that another entry overrides says that the document stays withdrawn", async () => {

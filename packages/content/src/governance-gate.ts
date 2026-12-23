@@ -153,10 +153,10 @@ export async function assertGovernanceServable(
         [instance.tenantId, instance.corpusId, generation],
       );
     const denylistQuery = (): Promise<
-      pg.QueryResult<{ stable_id: string; ledger_id: string | null }>
+      pg.QueryResult<{ stable_id: string; ledger_id: string | null; in_force: boolean }>
     > =>
-      client.query<{ stable_id: string; ledger_id: string | null }>(
-        "SELECT stable_id, ledger_id FROM takedown_denylist WHERE tenant_id = $1 AND corpus_id = $2 ORDER BY stable_id",
+      client.query<{ stable_id: string; ledger_id: string | null; in_force: boolean }>(
+        "SELECT stable_id, ledger_id, revoked_at IS NULL AS in_force FROM takedown_denylist WHERE tenant_id = $1 AND corpus_id = $2 ORDER BY stable_id",
         [instance.tenantId, instance.corpusId],
       );
     const together = isPipelined(client)
@@ -205,12 +205,13 @@ export async function assertGovernanceServable(
     // in the repository accounts for it, so the door refuses until an ingest
     // attaches an entry by stable_id. A row whose entry the ingested ledger
     // does not contain was written by the verb on a branch that never merged:
-    // reported, because the door is refusing what the site is not.
+    // reported, because the door is refusing what the site is not. A lifted row
+    // withholds nothing, whichever ledger has its entry.
     const rows = (together?.[2] ?? (await denylistQuery())).rows;
     const unledgered = rows.filter((r) => r.ledger_id === null).map((r) => r.stable_id);
     const known = new Set(ledgerIds ?? []);
     const unmerged = rows
-      .filter((r) => r.ledger_id !== null && !known.has(r.ledger_id))
+      .filter((r) => r.in_force && r.ledger_id !== null && !known.has(r.ledger_id))
       .map((r) => ({ stableId: r.stable_id, ledgerId: r.ledger_id! }));
 
     return { generation, builtAt, ledgerIds, orphaned, unledgered, unmerged };
