@@ -100,7 +100,7 @@ try {
   git("add", "-A");
   git("commit", "-qm", `a project on ksor ${from}`);
 
-  // docs/upgrading.md, "The five steps".
+  // docs/upgrading.md, "The steps".
   const manifestPath = path.join(project, "package.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   manifest.dependencies["@panaversity/ksor"] = `file:${tarball}`;

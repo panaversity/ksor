@@ -8,7 +8,26 @@ status: draft
 `ksor serve` runs an MCP server over the record so agents get cited retrieval
 with honest abstention. It is not needed for `pnpm dev` or for the website.
 Stand it up in this order; each step's errors explain how to fix themselves.
-Commands use the pnpm spelling.
+Commands use the pnpm spelling: with npm, `npm run serve` for `pnpm serve` and
+`npx ksor` for `pnpm exec ksor`.
+
+## Try it without a key
+
+You can run everything on this page before you have a provider key. Put this in
+`instance.md`, beside `database:`
+
+```yaml
+embedding:
+  provider: fake
+```
+
+It is a stand-in that matches words and not meaning, so it finds a document when
+the question uses the document's own words. **It is for a look around, never for
+real readers**, and there is no floor worth measuring with it. Use a database you can
+throw away: when you have a key, take the two lines out and start on an empty one,
+because a database holds the vectors of one model only.
+
+## The steps
 
 1. **Check `instance.md`.** The one required block is already filled in — it
    names the environment variable holding your DSN (never the DSN itself), and
@@ -35,7 +54,7 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
    carries the figures and their source.
 
    Leave `retrieval:` out for now — the gate is off and the server says so.
-   Turning it on is step 5, AFTER the record is serving.
+   Turning it on is step 5, once the record is published.
 
 2. **Get the database — your agent can do this one.** `.mcp.json` at the repo
    root declares the MCP servers this project may reach. It ships with two:
@@ -137,7 +156,7 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
    serves, or a DBA who holds the credentials that authorize ingest — not as a
    daily choice.
 
-5. **Turn the abstention gate on — deliberately, once it serves.** This is the
+5. **Turn the abstention gate on — deliberately, once it is published.** This is the
    step that makes "not in this corpus" a real answer, and it is measured, never
    guessed:
 
@@ -147,7 +166,8 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
 
    It ends with a `retrieval:` block for THIS corpus in THIS embedding space,
    ready to paste into instance.md's frontmatter exactly as printed. Paste it
-   and restart:
+   and restart. A container or a Worker carries its own copy of `instance.md`, so
+   build and deploy that one again:
 
    ```yaml
    retrieval:
@@ -178,6 +198,46 @@ text-embedding-3-small`, `dim: 1536`, key in `OPENAI_API_KEY` — and each
    number. It is a monitor, not a measurement: it can say the floor has gone
    permissive against real traffic, never that it is too strict for questions
    nobody asked.
+
+## Connecting an assistant
+
+Which case is yours depends on where the assistant runs and whether the server asks
+people to sign in.
+
+| the assistant                  | the server                                           | what to give it                                                                                                                                             |
+| ------------------------------ | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a coding agent on your machine | `pnpm serve` on the same machine                     | `http://127.0.0.1:8080/mcp`, in `.mcp.json`                                                                                                                 |
+| any, including a hosted one    | on a host, open to all (`KSOR_AUTH=disabled-public`) | `https://<your-host>/mcp`, and no client ID or secret                                                                                                       |
+| any, including a hosted one    | on a host, with sign-in                              | the same address, and a client from your sign-in service: [authorization.md](./authorization.md#connecting-an-assistant--the-way-most-people-will-use-this) |
+
+**On your machine**, add your record to the `.mcp.json` at the root of the project.
+The whole file, with the two servers it came with:
+
+```json
+{
+  "mcpServers": {
+    "Neon": { "type": "http", "url": "https://mcp.neon.tech/mcp" },
+    "agentfactory-system-of-record": {
+      "type": "http",
+      "url": "https://sor.panaversity.org/mcp",
+      "oauth": { "clientId": "zia-tutor-ai", "callbackPort": 3118 }
+    },
+    "my-record": { "type": "http", "url": "http://127.0.0.1:8080/mcp" }
+  }
+}
+```
+
+Then start a new session of the agent: it reads the file when it starts. An agent
+that does not read `.mcp.json` has its own place for an MCP server's address.
+
+**A hosted assistant** connects from its maker's computers, so `127.0.0.1` never
+works for it, and the address has to be `https`. Add it where the assistant lets you
+add a custom connector or a remote MCP server.
+
+Then ask it three things, in this order: something the record answers, in words the
+document does not use; something close that the record does **not** answer; and
+something far outside it. It should answer the first with a citation and decline the
+other two. If it answers the second, [the floor is not measured](#the-steps), step 5.
 
 ## The name a reply gives a document
 

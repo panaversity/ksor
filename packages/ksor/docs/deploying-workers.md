@@ -19,18 +19,31 @@ The site is unaffected: it stays a static export on whatever host serves it.
 
 ## What you need
 
-- A Postgres database with pgvector 0.8.0 or newer that Cloudflare can reach,
-  already provisioned and ingested (`pnpm provision`, `pnpm refresh` —
+- **A Postgres database with pgvector 0.8.0 or newer that Cloudflare can reach**,
+  already set up and published (`pnpm provision`, `pnpm refresh`:
   [ingesting.md](./ingesting.md)). **A Worker serves; it never ingests.**
-- A [Hyperdrive](https://developers.cloudflare.com/hyperdrive/) configuration
-  pointing at that database, with **query caching disabled**. The door's
-  answers depend on a takedown and a published generation taking effect at
-  once; a cache in front of them would be a second opinion about both.
-- `wrangler`, as a dev dependency of your project.
+- **The provider key** your record publishes with: `GEMINI_API_KEY`, or
+  `OPENAI_API_KEY` if `instance.md` names `openai`.
+- **A Cloudflare account and `wrangler`**: `pnpm add -D wrangler`, then
+  `npx wrangler login`.
 
-## The entry file
+## 1. Connect the database
 
-One file at the root of your project, beside `instance.md`:
+[Hyperdrive](https://developers.cloudflare.com/hyperdrive/) is Cloudflare's
+connection to your database. Create it with its cache **off**:
+
+```sh
+npx wrangler hyperdrive create my-record \
+  --connection-string="postgres://user:password@host:5432/database" \
+  --caching-disabled
+```
+
+A withdrawal or a new version must be visible at once, and a cache in between
+would go on giving the old answer. The command prints an id for step 2.
+
+## 2. Add two files
+
+Both go at the root of your project, beside `instance.md`.
 
 ```ts
 // worker.ts
@@ -45,8 +58,6 @@ export default defineWorker({ instance, registration });
 change only through a commit and a deploy — the same as on the container.
 `registration` is your own `system/gateways/content.ts`, unchanged.
 
-## The configuration
-
 ```jsonc
 // wrangler.jsonc
 {
@@ -55,7 +66,7 @@ change only through a commit and a deploy — the same as on the container.
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
-  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<your hyperdrive id>" }],
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<the id from step 1>" }],
   "vars": {
     "KSOR_SSO_URL": "https://your-sso.example.com",
     "KSOR_MCP_RESOURCE_URL": "https://my-record.example.workers.dev/mcp",
@@ -65,32 +76,85 @@ change only through a commit and a deploy — the same as on the container.
 }
 ```
 
-Then the one secret, and deploy:
+The first three are the sign-in service ([authorization.md](./authorization.md)).
+To open the record to everyone instead, put `"KSOR_AUTH": "disabled-public"` in
+their place. Anyone with the address can then read what it serves and ask
+questions on your provider key, so that is the owner's decision.
+
+## 3. Try it on your machine
+
+Put the settings for your own machine in a file named `.dev.vars`. It holds
+keys: check that `.gitignore` lists `.dev.vars` and `.wrangler/` before you commit.
 
 ```sh
-npx wrangler secret put KSOR_SNAPSHOT_KEYS   # kid=<base64url secret>
+KSOR_AUTH=disabled-public
+KSOR_ALLOWED_HOSTS=localhost:8787
+KSOR_SNAPSHOT_KEYS=k1=<what `openssl rand -hex 32` prints>
+GEMINI_API_KEY=<your key>
+```
+
+Add the database address to `.env`, where `wrangler` looks for it. The end of
+the name is the binding's name:
+
+```sh
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://user:password@host:5432/database
+```
+
+Then start it, and ask from a second terminal:
+
+```sh
+npx wrangler dev                      # serves http://localhost:8787
+curl -s http://localhost:8787/ready   # {"ready":true}
+```
+
+## 4. Set two secrets, and deploy
+
+```sh
+npx wrangler secret put KSOR_SNAPSHOT_KEYS   # k1= and what `openssl rand -hex 32` prints
+npx wrangler secret put GEMINI_API_KEY       # the key you publish with
 npx wrangler deploy
 ```
 
-Every `KSOR_*` variable means what it means on the container; the Worker reads
-them from its bindings. Four things differ, and each refuses rather than
-guessing:
+Without either one the Worker answers `503` to every request.
+
+## 5. Check it
+
+```sh
+curl -s https://my-record.example.workers.dev/ready   # {"ready":true}
+```
+
+Then run one real search: [Verifying a deployment](./deploying.md#verifying-a-deployment).
+Give a monitor `/ready`; `/health` needs a token when sign-in is on.
+
+If every answer is `503`, a setting is missing or refused. `npx wrangler tail`
+prints which one. The caller is not told, because it is yours to know. The
+Worker tries again on the next request, so setting a secret is the whole fix.
+
+## 6. Change it, or go back
+
+- **New or changed documents**: `pnpm refresh`. The Worker needs no deploy.
+- **`instance.md`, the floor in it, or your gateway file**: `npx wrangler deploy`.
+- **Back to the Worker you had before**: `npx wrangler rollback`. It does not
+  touch the database.
+- **Back to the documents you had before**: `ksor rollback`
+  ([Undoing a publish](./ingesting.md#undoing-a-publish)). What you withdrew stays
+  withdrawn either way.
+
+## How it differs from the container
+
+Every `KSOR_*` variable means what it means on the container. Four things
+differ, and each refuses rather than guessing:
 
 | Setting              | On a Worker                                                                                                                                                                                      |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | The database         | The `HYPERDRIVE` binding, never a variable. A different binding name goes in `defineWorker({ database: "…" })`. Without one the Worker answers `503` and logs the cause.                         |
 | `KSOR_SNAPSHOT_KEYS` | **Required.** Each Worker instance lives for seconds; without a shared key a search token from one request would be refused by the next.                                                         |
 | Auth                 | The Worker is a public endpoint, so it refuses to serve unless sign-in is configured (the three variables above) or you set `KSOR_AUTH=disabled-public` on purpose. `disabled-local` is refused. |
-| `KSOR_ALLOWED_HOSTS` | Set it to the host name clients use. Requests for any other `Host` are refused.                                                                                                                  |
+| `KSOR_ALLOWED_HOSTS` | Set it to the host name clients use. Requests for any other `Host` are refused, except on `/live` and `/ready`.                                                                                  |
 
 If your authorization server is itself a Worker on the same account's
 `workers.dev`, add `"global_fetch_strictly_public"` to `compatibility_flags`,
 or the door cannot fetch its signing keys.
-
-A refusal for a missing setting is logged by the Worker (`npx wrangler tail`)
-and answered as a bare `503`: the cause is the operator's to read, not the
-caller's. It is retried on the next request, so fixing a setting needs no
-redeploy.
 
 ## What it costs, measured
 
@@ -122,3 +186,7 @@ stopping them at an exact number.
 
 Sustained load on a paid plan, and a record of realistic size. The load
 figures above are short bursts against six documents.
+
+Step 3 was run as written on 2026-12-23, with `wrangler` 4.176. The deploy itself
+was last run on 2026-12-22, for the figures above. `npx wrangler rollback` has not
+been tried by us.
