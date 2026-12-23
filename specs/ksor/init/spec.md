@@ -98,7 +98,7 @@ footnotes, the one extension — assets, companions
 (`<doc>.summary.md`, `<doc>.{flashcards,quiz,slides}.yaml`) and sims
 (`<name>.sim.html`, an interactive page the record CARRIES: an asset of its
 document, governed by POSITION through the concept that links it, never a
-study attachment) only; no `.mdx`, no `meta.json`, no framework files, and no
+study attachment, and published to run apart from the site) only; no `.mdx`, no `meta.json`, no framework files, and no
 other `.html` — the suffix is what separates a page the record means to serve
 from a stray export; filenames are Windows-safe with no case-insensitive or
 `foo.md`/`foo/index.md` collisions and no parenthesized directories; asset

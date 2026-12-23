@@ -570,7 +570,13 @@ ZZPENDINGBODYZZ.
       }
     }, 240_000);
 
-    it("sub-path hosting: a KSOR_BASE_PATH build prefixes llms.txt and page links", () => {
+    it("sub-path hosting: a KSOR_BASE_PATH build prefixes llms.txt, page links and carried pages", () => {
+      const knowledge = path.join(project, "knowledge");
+      writeFileSync(path.join(knowledge, "loop.sim.html"), "<!doctype html><p>loop</p>\n");
+      writeFileSync(
+        path.join(knowledge, "play.md"),
+        concept("Play", "carries a page", '[Play it](loop.sim.html "embed")'),
+      );
       const result = buildScaffold(project, { KSOR_BASE_PATH: "/repo" });
       expect(
         result.status,
@@ -581,6 +587,11 @@ ZZPENDINGBODYZZ.
       expect(llms).not.toContain("](/docs/");
       const home = readFileSync(path.join(outDir, "index.html"), "utf8");
       expect(home, "rendered links must carry the base path").toContain("/repo/docs/");
+      const play = readFileSync(path.join(outDir, "docs", "play", "index.html"), "utf8");
+      expect(play, "a carried page must be opened under the base path").toContain(
+        'href="/repo/sims/loop.html"',
+      );
+      expect(existsSync(path.join(outDir, "sims", "loop.html"))).toBe(true);
     }, 300_000);
   },
 );
