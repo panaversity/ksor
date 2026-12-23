@@ -41,6 +41,15 @@ import { ledgerDigests, parseLedger } from "@panaversity/ksor-content/record";
 const SITE = fileURLToPath(new URL("../templates/scaffold/system/site/", import.meta.url));
 const KSOR_NODE_MODULES = fileURLToPath(new URL("../node_modules/", import.meta.url));
 
+/** What the record module imports; the site declares the same (record-module-drift). */
+const SITE_RECORD_DEPS = [
+  "mdast-util-from-markdown",
+  "mdast-util-gfm",
+  "micromark-extension-gfm",
+  "yaml",
+  "zod",
+];
+
 /** Node strips types but resolves neither `./x` nor `./x.js` to `x.ts`. */
 const RELATIVE_IMPORT = /(from ")(\.{1,2}\/[A-Za-z0-9._/-]+?)(\.js)?(")/g;
 
@@ -264,7 +273,7 @@ OLDBODY
     'export const RULES_VERSION: string = "0.1.0";\n',
   );
   mkdirSync(path.join(site, "node_modules"), { recursive: true });
-  for (const dep of ["yaml", "zod"]) {
+  for (const dep of SITE_RECORD_DEPS) {
     symlinkSync(
       path.join(KSOR_NODE_MODULES, dep),
       path.join(site, "node_modules", dep),
@@ -462,6 +471,42 @@ describe("encoded asset links", () => {
     const r = stage(fixture);
     expect(r.status, r.stderr).toBe(0);
     expect(existsSync(path.join(fixture.stage, "guides/diagram.png"))).toBe(false);
+  });
+});
+
+describe("notes (record spec §4)", () => {
+  let work: string;
+  let fixture: Fixture;
+
+  beforeAll(() => {
+    work = realpathSync(mkdtempSync(path.join(tmpdir(), "ksor-staged-notes-")));
+    fixture = writeRecord(path.join(work, "record"));
+  });
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+  it("stages a document and its summary without them, and no file only a note names", () => {
+    const knowledge = path.join(fixture.root, "knowledge");
+    writeFileSync(
+      path.join(knowledge, "public-policy.md"),
+      STABLE("Public policy", "A policy", "public", "", "1").replace(
+        "---\n",
+        "---\n# NOTECANARY\n",
+      ) +
+        "\n## Rates <!-- NOTECANARY -->\n\nOne <!-- NOTECANARY --> two.\n\n[//]: # (NOTECANARY)\n" +
+        "\n<!-- ![old](guides/unused.png) -->\n",
+    );
+    writeFileSync(
+      path.join(knowledge, "public-policy.summary.md"),
+      "---\ntype: Summary\n---\n\nShort. <!-- NOTECANARY ![s](./sumchart.png) -->\n",
+    );
+    writeLock(fixture.root);
+    const r = stage(fixture);
+    expect(r.status, r.stderr).toBe(0);
+    expect(bytesOf(fixture.stage).toString("utf8")).not.toContain("NOTECANARY");
+    const staged = readFileSync(path.join(fixture.stage, "public-policy.md"), "utf8");
+    expect(staged).toContain("\n## Rates\n\nOne <!-- --> two.\n\n[//]: # ()\n\n<!-- -->\n");
+    expect(existsSync(path.join(fixture.stage, "guides/unused.png"))).toBe(false);
+    expect(existsSync(path.join(fixture.stage, "sumchart.png"))).toBe(false);
   });
 });
 
@@ -1190,6 +1235,28 @@ describe("a carried sim inherits its document's governance", () => {
     expect(walkFiles(fixture.stage)).toContain("pubsim.sim.html");
     // The record path is the identity, and `.sim.html` becomes `.html`.
     expect(readFileSync(path.join(publicSims, "pubsim.html"), "utf8")).toContain("PUBSIMBODY");
+  });
+
+  it("and published apart from the site: the author's page is data, not the page itself", () => {
+    const published = path.join(publicSims, "pubsim.html");
+    expect(readFileSync(published, "utf8")).not.toContain("<!doctype html><title>PUBSIMBODY");
+
+    // An earlier version left the author's page here as it was written. Nothing
+    // about its size or its date may keep it.
+    const raw = "<!doctype html><title>LEFTBEHIND</title>\n";
+    const { size } = statSync(published);
+    writeFileSync(published, raw.padEnd(size, " "));
+    utimesSync(published, new Date(), new Date(Date.now() + 3_600_000));
+    expect(statSync(published).size).toBe(size);
+    const r = stage(fixture);
+    expect(r.status, r.stderr).toBe(0);
+    expect(readFileSync(published, "utf8")).not.toContain("LEFTBEHIND");
+    expect(readFileSync(published, "utf8")).toContain("PUBSIMBODY");
+
+    // The same page again is left alone, so a build does not touch what did not change.
+    const { mtimeMs } = statSync(published);
+    expect(stage(fixture).status).toBe(0);
+    expect(statSync(published).mtimeMs).toBe(mtimeMs);
   });
 
   it("an internal document's sim reaches no public build, bytes or name", () => {

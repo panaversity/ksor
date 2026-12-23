@@ -525,7 +525,7 @@ Answer ONLY from this record. Abstention is a correct answer.
       snapshot: { token: string; generation: number };
     };
     expect(body.ok, JSON.stringify(body)).toBe(true);
-    expect(body.hits[0]?.slug).toBe("compensation");
+    expect(body.hits[0]?.slug).toBe("policies/compensation");
     expect(body.hits[0]?.provenance.generation, "the citation carries the generation").toBe(1);
     expect(body.snapshot.token.length).toBeGreaterThan(20);
   });
@@ -625,8 +625,8 @@ Answer ONLY from this record. Abstention is a correct answer.
     const outline = await client.callTool({ name: "outline", arguments: {} });
     const nodes = (outline.structuredContent as { nodes: { slug: string }[] }).nodes;
     expect(nodes.map((n) => n.slug).sort(), JSON.stringify(nodes)).toEqual([
-      "compensation",
-      "onboarding",
+      "onboarding/checklist",
+      "policies/compensation",
     ]);
 
     const read = await client.callTool({ name: "read", arguments: { slug: "compensation" } });

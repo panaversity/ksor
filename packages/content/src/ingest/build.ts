@@ -22,6 +22,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import type pg from "pg";
+import { withGuardedClient } from "@panaversity/ksor-postgres";
 
 import { envFloat } from "../env.js";
 import { MIN_CONTENT_CHARS } from "../config.js";
@@ -62,7 +63,7 @@ import {
 } from "../record/ledger.js";
 import { loadRecord } from "../record/load.js";
 import type { Policy } from "../record/policy.js";
-import { publishedBlock } from "../record/private-keys.js";
+import { publishedText } from "../record/private-keys.js";
 import type { Refusal } from "../record/refusal.js";
 import { reviewNotice } from "../record/review-age.js";
 import { rolledBackBuild, RollbackRefused } from "./rollback.js";
@@ -254,7 +255,9 @@ export async function buildDocuments(
     if (target !== treeRoot && !target.startsWith(treeRoot + sep)) {
       throw new Error(`knowledge path escapes the tree root: ${JSON.stringify(src)}`);
     }
-    const raw = await readFile(target, "utf8");
+    // As published: no note and no private key goes past this line, so neither a
+    // passage nor the stored frontmatter can hold one.
+    const raw = publishedText(await readFile(target, "utf8"), opts.privateKeys ?? []);
     // ONE frontmatter reader (decision 26): the same fence walk the checker used.
     const split = splitFrontmatter(raw, f.path);
     const rawBody = split.ok ? split.body : raw;
@@ -278,12 +281,9 @@ export async function buildDocuments(
       modelId,
       CHUNK_POLICY,
       manifest.source_commit,
-      // The author's own bytes, from the SAME split the body came from —
-      // never re-read (`read` serves this verbatim), less the policy's
-      // private keys.
-      split.ok && split.frontmatter !== null
-        ? publishedBlock(split.block, opts.privateKeys ?? [])
-        : null,
+      // From the SAME split the body came from — never re-read, because `read`
+      // serves this as it is.
+      split.ok && split.frontmatter !== null ? split.block : null,
     ]);
     bodies.push([sid, body]);
   }
@@ -581,8 +581,9 @@ async function activeGenerationOf(
 
 /**
  * Do two generations hold the same corpus? Compared on the SET of
- * (stable_id, content_hash, title, position, governance, TOOLCHAIN) tuples —
- * identity, content, everything the document declares about itself, and the
+ * (stable_id, content_hash, title, position, governance, frontmatter, TOOLCHAIN)
+ * tuples — identity, content, everything the document declares about itself, the
+ * frontmatter `read` serves (which holds keys no column does), and the
  * chunk policy and embedding model the sources were built with — so a moved
  * document, an edited body, an added or removed file, a retitle, a reorder, a
  * governance change or a toolchain bump all count as different, while a
@@ -611,6 +612,7 @@ async function sameCorpus(
   const r = await c.query(
     `WITH pair AS (
        SELECT s.generation, n.stable_id, s.content_hash, s.chunk_policy, s.embedding_model,
+              s.frontmatter,
               n.title, n.position,
               n.audience, n.doc_status, n.owner, n.superseded_by,
               n.sources, n.verified, n.generated, n.approval, n.deprecated,
@@ -633,6 +635,7 @@ async function sameCorpus(
                                 -- NULL-safe: a governance key going from absent
                                 -- to set (or back) must count as a change, and
                                 -- plain = would evaluate NULL and match nothing.
+                                AND y.frontmatter IS NOT DISTINCT FROM x.frontmatter
                                 AND y.audience IS NOT DISTINCT FROM x.audience
                                 AND y.doc_status IS NOT DISTINCT FROM x.doc_status
                                 AND y.owner IS NOT DISTINCT FROM x.owner
@@ -772,6 +775,48 @@ class UnchangedCorpus extends Error {
     super("corpus unchanged");
     this.name = "UnchangedCorpus";
     this.activeGeneration = activeGeneration;
+  }
+}
+
+/**
+ * Give Postgres statistics about the rows this build wrote, before any of them
+ * can be served. A freshly filled table has none, and on a few thousand
+ * passages the plan Postgres then picks ran every search into its time limit.
+ *
+ * The login asks, not the ingest role: only a table's owner may, and the role
+ * owns none. It never fails a publish and never holds one up: the record is
+ * right without it, and Postgres does it by itself some time later. Hence the
+ * limit on waiting, since a VACUUM or an index build keeps ANALYZE out for as
+ * long as it runs. One string, so the limit ends with the transaction Postgres
+ * wraps it in.
+ */
+async function refreshStatistics(pool: pg.Pool, report: (line: string) => void): Promise<void> {
+  let refused = false;
+  const onNotice = (notice: { severity?: string | undefined }): void => {
+    // A table the login may not analyze is skipped with a warning, not an error.
+    if (notice.severity === "WARNING") refused = true;
+  };
+  try {
+    await withGuardedClient(pool, async (client) => {
+      client.on("notice", onNotice);
+      try {
+        await client.query(
+          "SET LOCAL lock_timeout = '5s'; " +
+            "ANALYZE public.chunks, public.content_nodes, public.sources",
+        );
+      } finally {
+        client.removeListener("notice", onNotice);
+      }
+    });
+  } catch {
+    refused = true;
+  }
+  if (refused) {
+    report(
+      "statistics: not refreshed — this login may not do it, or the database could not just " +
+        "now. Searches can be slow until Postgres does it by itself; the owner of the tables " +
+        "can do it at once with: ANALYZE chunks, content_nodes, sources;",
+    );
   }
 }
 
@@ -1064,6 +1109,7 @@ export async function buildGeneration(
     isFatal: (exc) => provider.isFatal?.(exc) === true,
   });
   log(`embedded ${embedded}, failed ${failed}`);
+  await refreshStatistics(pool, options.onReport ?? log);
 
   // ---- finalize (+ optional flip), ONE transaction
   const fin = await runIngest(pool, tenant, async (c) => {

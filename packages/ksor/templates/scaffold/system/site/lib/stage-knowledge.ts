@@ -1,15 +1,10 @@
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
   lstatSync,
   readdirSync,
   rmSync,
-  // `statSync` is here for ONE caller, `publishSims`, and only because it walks
-  // the STAGE — a tree this file wrote, which holds no symlink for stat to
-  // follow. Everything that touches the RECORD uses `lstatSync` for the reason
-  // recorded at `assetTarget`, and that rule is unchanged.
   statSync,
   watch,
   writeFileSync,
@@ -17,6 +12,7 @@ import {
 import path from "node:path";
 
 import { ATTACHMENT_SUFFIXES, isAttachment } from "./attachment-rule";
+import { simPage } from "./sim-page";
 import { publicSimPath, SIM_SUFFIX } from "./sim-rule";
 import { refuse, viewer } from "./audience";
 import { overlaps } from "./audience-rule";
@@ -43,6 +39,7 @@ import {
   type LedgerBaselineEntry,
 } from "../record/ledger";
 import { loadRecord } from "../record/load";
+import { yamlWithoutNotes } from "../record/notes";
 import { publishedText } from "../record/private-keys";
 import type { Refusal } from "../record/refusal";
 
@@ -52,7 +49,8 @@ const POLICY_PATH = ".ksor/governance.yaml";
 const PEOPLE_PATH = ".ksor/people.yaml";
 /**
  * Everything this build may publish, as bytes at bundle-relative paths: the
- * admitted concepts (copied), their companions (copied), ONLY the assets those
+ * admitted concepts and their companions (less what the record keeps to
+ * itself), ONLY the assets those
  * concepts reference (copied — an image referenced by nothing published would
  * otherwise ship its bytes into every build, research/visibility.md §7), and
  * every directory's `index.md` REGENERATED from this filtered tree — never the
@@ -275,18 +273,6 @@ function planStage(recordDir: string, development: boolean): StagePlan {
     if (!admitsLifecycle(doc, "human", asOf, drafts)) continue;
 
     const rel = concept.path.slice(KNOWLEDGE.length);
-    // The one filter for the policy's `private_keys`: the page, the twin,
-    // `llms-full.txt` and the search index all read the stage, so a key
-    // withheld here is withheld from every one of them.
-    entries.set(rel, {
-      rel,
-      bytes: () =>
-        policy.privateKeys.length === 0
-          ? readFileSync(path.join(recordDir, rel))
-          : Buffer.from(
-              publishedText(readFileSync(path.join(recordDir, rel), "utf8"), policy.privateKeys),
-            ),
-    });
     pages[rel] = {
       machine: admitsLifecycle(doc, "machine", asOf, drafts),
       badge: lifecycleBadge(doc, asOf),
@@ -303,20 +289,28 @@ function planStage(recordDir: string, development: boolean): StagePlan {
     // The parent survived every filter, so its companions may be published.
     // Reached only here: there is no path on which a companion is staged
     // without its parent — governance inheritance obtained by POSITION.
-    for (const { suffix } of ATTACHMENT_SUFFIXES) {
-      const companion = rel.replace(/\.md$/, "") + suffix;
-      if (companions.has(companion)) copy(companion, companions.get(companion)!);
-    }
-    // The concept's own links AND its companions': the checker validates a
-    // summary's links against the parent's audience (record/check.ts), so an
-    // image referenced only from `<doc>.summary.md` is in the lock, inside
-    // `build_id`, and demanded to exist — while the stage never copied it and
-    // the export died with "Module not found" against a generated
-    // `.staged-knowledge/*.js` path, naming no record file. The checker's link
-    // set and the stage's copy set are the same set.
-    const bodies = [concept.path, ...companionPathsOf(concept.path, companions)];
-    for (const file of bodies) {
-      const text = record.files.get(file) ?? "";
+    //
+    // This is also the one filter for notes and for the policy's
+    // `private_keys`: the page, the twin, `llms-full.txt` and the search index
+    // all read the stage, so what is withheld here is withheld from every one
+    // of them. A YAML companion is copied as it is — nothing publishes its
+    // text, and a refusal about it names the author's own line.
+    //
+    // The links are read from the published text, the concept's AND its
+    // companions': an image only a summary shows is staged with it (the export
+    // used to die on it, naming no record file), and an image only a note
+    // names is not published at all.
+    for (const file of [concept.path, ...companionPathsOf(concept.path, companions)]) {
+      const source = record.files.get(file) ?? "";
+      const name = file.slice(KNOWLEDGE.length);
+      let text: string;
+      if (file.endsWith(".md")) {
+        text = publishedText(source, policy.privateKeys);
+        entries.set(name, { rel: name, bytes: () => Buffer.from(text) });
+      } else {
+        text = yamlWithoutNotes(source);
+        copy(name, path.join(recordDir, name));
+      }
       const split = splitFrontmatter(text, file);
       for (const target of linkTargets(split.ok ? split.body : text)) {
         const asset = assetTarget(recordDir, rel, target);
@@ -858,18 +852,14 @@ function publishSims(sourceDir: string): void {
       if (!entry.name.endsWith(SIM_SUFFIX)) continue;
       const to = path.join(target, publicSimPath(next));
       published.add(path.resolve(to));
-      // Same size AND same mtime is this file's own definition of unchanged
-      // (see `stageHolds`). Skipping the write is what keeps the common
-      // build from touching the tree at all.
-      try {
-        const source = statSync(from);
-        const published = statSync(to);
-        if (published.size === source.size && published.mtimeMs >= source.mtimeMs) continue;
-      } catch {
-        // Not published yet, which is the ordinary first-build case.
-      }
+      // Never the author's file itself, which would be a page of this site
+      // (lib/sim-page.ts). Compared by CONTENT, so a file an older version
+      // copied here whole is replaced whatever its size and date; one that is
+      // already right is left alone, and the common build touches nothing.
+      const page = simPage(readFileSync(from, "utf8"));
+      if (existsSync(to) && readFileSync(to, "utf8") === page) continue;
       mkdirSync(path.dirname(to), { recursive: true });
-      copyFileSync(from, to);
+      writeFileSync(to, page);
     }
   };
 

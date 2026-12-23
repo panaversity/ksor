@@ -171,6 +171,24 @@ describe("hygiene — what a file may be", () => {
     );
   });
 
+  it("ksor-asset-active: names the part of an SVG that could run code, and how to be rid of it", () => {
+    const svg = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const { refusals } = checkRecord(
+      record(A, {
+        assets: {
+          "knowledge/plain.svg": svg("<svg><path/></svg>"),
+          "knowledge/labels.svg": svg("<svg><foreignObject/></svg>"),
+        },
+      }),
+      { mode: "build", ledgerBaselines: [] },
+    );
+    expect(refusals.map((r) => `${r.slug} ${r.path}`)).toEqual([
+      "ksor-asset-active knowledge/labels.svg",
+    ]);
+    expect(refusals[0]?.why).toContain("`<foreignObject>`");
+    expect(refusals[0]?.fix).toContain("HTML labels off");
+  });
+
   // A sim is an ASSET, not an attachment: named freely, many per document, and
   // linked from the prose the way a figure is. So the rule here is the SUFFIX
   // and nothing else — there is no parent name to check, because seven sims in

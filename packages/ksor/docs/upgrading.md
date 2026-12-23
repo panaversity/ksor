@@ -125,7 +125,7 @@ These are yours, and no release touches them. Diff them against a fresh
 
 - `Dockerfile` and `.dockerignore`
 - `vercel.json` (or whatever your host reads)
-- `.github/workflows/validate.yml` and `publish.yml`
+- `.github/workflows/validate.yml` and `publish.yml`, and `.github/dependabot.yml`
 - `.env.example`
 - `README.md`, `AGENTS.md`, `CLAUDE.md` at the repository root
 - `pnpm-workspace.yaml` / `.npmrc` and any lockfile
@@ -133,10 +133,40 @@ These are yours, and no release touches them. Diff them against a fresh
 
 ```sh
 # init takes a NAME, not a path. Use your project's own manager (pnpm dlx, npx or
-# bunx): some files, publish.yml among them, are written for it.
+# bunx): some files, those under .github among them, are written for it.
 (cd /tmp && npx @panaversity/ksor@latest init fresh)
 diff -ru /tmp/fresh/vercel.json ./vercel.json
 ```
+
+### Pull requests are built: copy `.github`
+
+If your `validate.yml` has no `Full build` job, a pull request is checked only by
+the format checker. It does not notice an approved text edited without a new
+approval, or a quiz, deck or formula the site refuses, so those stop your website
+after the merge. The new file also builds the project on every pull request. Copy
+it from a `fresh` made by your own package manager, as above:
+
+```sh
+cp /tmp/fresh/.github/workflows/validate.yml .github/workflows/validate.yml
+cp /tmp/fresh/.github/dependabot.yml .github/dependabot.yml
+```
+
+These commands overwrite. If you have changed your `validate.yml`, copy only its
+`build` job. If you already have a `dependabot.yml`, add only the entries it lacks.
+
+- **An edit to an approved page now needs its new approval inside the pull
+  request.** If you approve after merging, or a workflow does it for you, those
+  pull requests will fail with `ksor-generated-stale`. Run
+  `pnpm exec ksor approve <file> --by human:<your-id>` on the branch and commit it.
+- **It takes minutes, not seconds**: one to two for a small record, and more for a
+  large one. It needs no secrets. The `Format checker` job is unchanged, so a
+  branch rule that requires it still works; add `Full build` to that rule.
+- **It builds the public website**, so it does not read a quiz on a draft or on a
+  page restricted to some readers.
+- **`dependabot.yml`** proposes new versions of the actions your workflows use,
+  once a month. For packages it covers security fixes only, under pnpm and npm,
+  and only after you turn on "Dependabot security updates" in the repository's
+  Settings → Advanced Security.
 
 ### Line endings: copy `.gitattributes`, then re-check-out once
 

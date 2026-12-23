@@ -14,6 +14,7 @@ spelling; your project's own `AGENTS.md` speaks its package manager.
 | --------------------------------------------------------- | --------------------------------------------------------- |
 | add a summary, flashcards, a quiz or slides to a document | [Study attachments](#study-attachments)                   |
 | show one instruction per tool, a callout or an embed      | [Tabs](#tabs), [Callouts](#callouts), [Embeds](#embeds)   |
+| use a picture                                             | [Pictures](#pictures)                                     |
 | draw a diagram, set a table, write an equation            | [Diagrams](#diagrams), [Tables](#tables), [Maths](#maths) |
 | know what the page and the agent files show               | [What each key does](#what-each-key-does-on-the-page)     |
 | print people's names instead of ids                       | [Names and authority](#names-and-authority)               |
@@ -281,8 +282,8 @@ external requests — and the panel names what it is about to reach, so the
 click is informed.
 
 **You do not state a height.** A page carried in the record is measured, so
-the frame is exactly as tall as what it holds, to the pixel. A number written into a document would be a number some other
-measure makes wrong.
+the frame is exactly as tall as what it holds, to the pixel. A number written
+into a document would be a number some other measure makes wrong.
 
 **Carry the page in where you can.** A file named `<name>.sim.html`, sitting
 beside its document exactly like a figure, is published by the build and
@@ -291,10 +292,37 @@ someone is reading, and is versioned with the document instead of changing
 under it. It is an ASSET, not an attachment: named freely, as many per
 document as the prose needs.
 
+**A carried page runs apart from your site**, whether a reader plays it in its
+document or opens it on its own. It cannot read the site's cookies, storage or
+pages, or act as a signed-in reader. It can run scripts and open tabs. Forms,
+dialogs such as `confirm`, and downloads work only when it is opened on its own.
+What that means for whoever writes the page:
+
+- `localStorage` and `sessionStorage` work as usual. What a page saves is its
+  own: no other carried page sees it. It may keep about 500,000 characters in
+  each.
+- Cookies, IndexedDB and `fetch` to your own site are refused, and so is a
+  service that answers only your site. Put the data a page needs inside its file.
+- Another site framed inside it, such as a video player, may not work, because
+  that site cannot use its own cookies or storage there. Link to it instead.
+- Its `scrollIntoView` moves its own boxes, never the document around it.
+- The file must be UTF-8. The page needs JavaScript, and printing one opened on
+  its own prints what is on the screen.
+
 An `https:` link works too, for a page you cannot carry. It is the weaker
 option for a reason worth knowing: many hosts send `X-Frame-Options:
 SAMEORIGIN`, which forbids any other site from framing them, and a browser
 enforces that whatever this record does. Check before you rely on one.
+
+## Pictures
+
+An image sits beside the document that uses it. **An SVG must be only a
+picture:** one holding a script, an `on…` handler, a `javascript:` link or a
+`foreignObject` is refused as `ksor-asset-active`, because a browser would run
+that code when the file is opened. draw.io and Mermaid write text labels as
+`foreignObject`, so turn HTML labels off before exporting, or export a PNG.
+Illustrator adds one when a file is saved to be edited again: export it without
+"Preserve Illustrator Editing Capabilities".
 
 ## What each key does on the page
 
@@ -319,7 +347,7 @@ enforces that whatever this record does. Check before you rely on one.
   draft, a deprecated document, and one whose `stale_after` had passed **when
   the build ran**, are not entries at all, so an agent is never handed a
   withdrawn document as plain prose. `llms-full.txt` serves each document's own
-  frontmatter intact, plus the derived `trust_tier` and this build's stamps —
+  frontmatter without its comments, plus the derived `trust_tier` and this build's stamps —
   so what an agent reads carries the same governance a reader sees on the page.
 - **Those files are a SNAPSHOT, and keeping them true is yours.** A build
   decides admission ONCE, at its own instant, and writes the answer into files;

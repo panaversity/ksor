@@ -28,11 +28,12 @@ below show the half under discussion. One line, marked where it appears, was
 added after the walk; it is the only line on this page that was not captured
 from the run.
 
-**You need:** the `handbook` from tutorial 2, with the `.env` you wrote in
-hello world — `KSOR_DB_URL`, `GEMINI_API_KEY`, `KSOR_AUTH=disabled-local` —
-and a fresh, empty database for it. This walk used a local Postgres 17 with
-pgvector; a Neon branch works the same way. Starting empty is deliberate: the
-first step is the one every new adopter meets, and it should be seen once.
+**You need:** the `handbook` from tutorial 2, with the `.env` you wrote in hello
+world — `KSOR_DB_URL`, `GEMINI_API_KEY`, `KSOR_AUTH=disabled-local` — and a
+fresh, empty database for it. It needs pgvector 0.8.0 or newer. This walk used a
+local Postgres 17 with pgvector; a Neon branch works the same way. Starting
+empty is deliberate: the first step is the one every new adopter meets, and it
+should be seen once.
 
 Each step gives you a prompt for your coding agent, and the same work under a
 **Do it yourself** fold.

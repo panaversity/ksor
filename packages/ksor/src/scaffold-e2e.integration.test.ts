@@ -21,6 +21,7 @@ import { cleanupLocalKsor, expectLocalKsorResolved, injectLocalKsor } from "./e2
 import { starterApprover } from "./e2e-starter.js";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 
 // Spec acceptance (4)+(5): the scaffolded site serves the example document in
 // a REAL browser — both themes, zero console errors, zero external requests —
@@ -132,7 +133,7 @@ describe.runIf(enabled)("scaffold e2e — the site, in a real browser", () => {
 
   afterAll(() => {
     if (work) rmSync(work, { recursive: true, force: true });
-  });
+  }, 120_000);
 
   /**
    * A stable, approved concept in the profile's shape (record spec §2), with
@@ -770,6 +771,65 @@ ${body}
   }, 300_000);
 
   /**
+   * Why validate.yml has a second job. Both faults below pass the format
+   * checker, which reads neither document history nor a quiz, and used to be
+   * found only after the merge, by whoever built the site. The commands are read
+   * from the emitted file, so a job that stopped building goes red here.
+   */
+  it("refuses on a pull request what the format checker lets through", () => {
+    const workflow = parseYaml(
+      readFileSync(path.join(project, ".github", "workflows", "validate.yml"), "utf8"),
+    ) as { jobs: Record<"check" | "build", { steps: { run?: string }[] }> };
+    const run = (job: "check" | "build"): { status: number | null; output: string } => {
+      const command = workflow.jobs[job].steps.at(-1)?.run ?? "";
+      expect(command, `the last step of ${job}`).not.toBe("");
+      const result = spawnSync(command, { cwd: project, encoding: "utf8", shell: true });
+      return { status: result.status, output: `${result.stdout}${result.stderr}` };
+    };
+    const starter = path.join(project, "knowledge", "what-is-a-ksor.md");
+    const quizFile = path.join(project, "knowledge", "what-is-a-ksor.quiz.yaml");
+    const found = readFileSync(starter, "utf8");
+    const refusedOnlyByTheBuild = (reason: string): void => {
+      const quick = run("check");
+      expect(quick.status, quick.output).toBe(0);
+      const full = run("build");
+      expect(full.status, full.output.slice(-2000)).not.toBe(0);
+      expect(full.output).toContain(reason);
+    };
+    try {
+      // The test before this one removed its own document and left the index
+      // that names it. Settled first, or the quick check refuses that instead.
+      const settled = spawnSync(process.execPath, [distCli, "build"], {
+        cwd: project,
+        encoding: "utf8",
+      });
+      expect(settled.status, `${settled.stdout}${settled.stderr}`).toBe(0);
+      // One character over the site's limit for a question.
+      writeFileSync(
+        quizFile,
+        `quiz:\n  title: Too long\nquestions:\n` +
+          `  - question: ${"q".repeat(401)}\n` +
+          `    options: ["option alpha", "option gamma"]\n` +
+          `    answer: 0\n    explanation: It follows from the document.\n`,
+      );
+      refusedOnlyByTheBuild("questions.0.question");
+      rmSync(quizFile);
+
+      // From the text git holds: the hot-reload test re-dates this document, and
+      // an edit under a date newer than the last commit is not a stale approval.
+      const inGit = spawnSync("git", ["show", "HEAD:knowledge/what-is-a-ksor.md"], {
+        cwd: project,
+        encoding: "utf8",
+      }).stdout;
+      writeFileSync(starter, `${inGit}\nOne sentence nobody approved.\n`);
+      refusedOnlyByTheBuild("ksor-generated-stale");
+    } finally {
+      rmSync(quizFile, { force: true });
+      writeFileSync(starter, found);
+    }
+  }, 300_000);
+
+  /**
    * A presentation the record OWNS. The attachment guarantees are inherited
    * from the one rule and proved for the quiz already; what is new here is
    * that a deck must ship WHOLE in the html — a reader without JavaScript, a
@@ -968,6 +1028,69 @@ ${body}
     }
   }, 300_000);
 
+  /** Every file of the export that holds `text`: the promise is about all of them. */
+  const exportHolding = (text: string): string[] => {
+    const holding: string[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (readFileSync(full).includes(text)) holding.push(full);
+      }
+    };
+    walk(path.join(project, "system", "site", "out"));
+    return holding;
+  };
+
+  it("publishes an editor's note on no surface at all, and builds with one in a heading", () => {
+    const outDir = path.join(project, "system", "site", "out");
+    const knowledge = path.join(project, "knowledge");
+    const doc = path.join(knowledge, "noted.md");
+    const summary = path.join(knowledge, "noted.summary.md");
+    const deck = path.join(knowledge, "noted.flashcards.yaml");
+    const sim = path.join(knowledge, "noted-old.sim.html");
+    try {
+      writeFileSync(sim, "<!doctype html><title>zzsimzz</title>");
+      writeFileSync(
+        doc,
+        concept({
+          title: "Noted",
+          description: "Carries a note in every place an editor leaves one.",
+          extra: "# zznotezz\ncampus: north # zznotezz\n",
+          body: [
+            "## Shipping <!-- zznotezz --> rates",
+            "One <!-- zznotezz --> two.",
+            "<!--\nzznotezz [the old one](noted-old.sim.html)\n-->",
+            "[//]: # (zznotezz)",
+            "| a |\n| - |\n| 1 <!-- zznotezz --> |",
+            "Write `<!-- zzcodezz -->` to hide a word.",
+            "## <!-- zznotezz -->",
+          ].join("\n\n"),
+        }),
+      );
+      writeFileSync(summary, "---\ntype: Summary\n---\n\nShort. <!-- zznotezz -->\n");
+      writeFileSync(
+        deck,
+        "# zznotezz\ndeck:\n  title: Noted\ncards:\n  - front: What is it? # zznotezz\n    back: A page.\n",
+      );
+      const built = buildScaffold(project);
+      expect(built.status, `build with notes\n${built.stderr}`).toBe(0);
+
+      expect(exportHolding("zznotezz")).toEqual([]);
+      expect(exportHolding("zzsimzz"), "a file only a note names").toEqual([]);
+      const twin = readFileSync(path.join(outDir, "md", "noted.md"), "utf8");
+      expect(twin).toContain("campus: north\n");
+      expect(twin).toContain("## Shipping rates\n\nOne <!-- --> two.\n\n<!-- -->\n");
+      expect(twin, "code is the document's own words").toContain("`<!-- zzcodezz -->`");
+      const page = readFileSync(path.join(outDir, "docs", "noted", "index.html"), "utf8");
+      expect(page, "the address of a heading without its note").toContain('id="shipping-rates"');
+      const search = readFileSync(path.join(outDir, "api", "search"), "utf8");
+      expect(search, "a result shows the words, not the mark").not.toContain("<!-- -->");
+    } finally {
+      for (const file of [doc, summary, deck, sim]) rmSync(file, { force: true });
+    }
+  }, 300_000);
+
   it("publishes a private key on no surface at all, and says it was withheld", () => {
     const outDir = path.join(project, "system", "site", "out");
     const doc = path.join(project, "knowledge", "private-host.md");
@@ -990,18 +1113,7 @@ ${body}
       expect(twin).toContain("campus: zzpubliczz");
       expect(twin).toContain("# withheld by .ksor/governance.yaml: editors");
 
-      // EVERY file of the export, not the surfaces this test can name: the
-      // promise is that the value is nowhere.
-      const holding: string[] = [];
-      const walk = (dir: string): void => {
-        for (const entry of readdirSync(dir, { withFileTypes: true })) {
-          const full = path.join(dir, entry.name);
-          if (entry.isDirectory()) walk(full);
-          else if (readFileSync(full).includes("zzprivatezz")) holding.push(full);
-        }
-      };
-      walk(outDir);
-      expect(holding).toEqual([]);
+      expect(exportHolding("zzprivatezz")).toEqual([]);
     } finally {
       rmSync(doc, { force: true });
       writeFileSync(policy, policyBefore);
@@ -1054,7 +1166,7 @@ ${body}
     // under webpack and timed out at 30s; it had been passing on the margin.
   }, 300_000);
 
-  it("serves a sim the record carries, from this site, under the record's own path", () => {
+  it("serves a sim the record carries, from this site, under the record's own path", async () => {
     const outDir = path.join(project, "system", "site", "out");
     const dir = path.join(project, "knowledge", "sims-host");
     // A NAMED concept, not the folder's `index.md`: an index is generated by
@@ -1064,7 +1176,16 @@ ${body}
     const sim = path.join(dir, "zzloopzz.sim.html");
     try {
       mkdirSync(dir, { recursive: true });
-      writeFileSync(sim, "<!doctype html><title>zzsimtitlezz</title><p>zzsimbodyzz</p>\n");
+      writeFileSync(
+        sim,
+        `<!doctype html><title>zzsimtitlezz</title><p>zzsimbodyzz</p>
+<div style="height:700px"></div><output></output><script>
+let session;
+try { session = parent.sessionStorage.getItem("ksor.session"); } catch { session = "refused"; }
+document.querySelector("output").textContent = self.origin + " " + session;
+</script>
+`,
+      );
       writeFileSync(
         doc,
         concept({
@@ -1103,6 +1224,43 @@ ${body}
 
       // And it never becomes a document: nothing in the record index names it.
       expect(readFileSync(path.join(outDir, "llms.txt"), "utf8")).not.toContain("zzloopzz");
+
+      // Played in its document it fits, and it runs apart from the site
+      // (`sim-isolation` has every way of opening it).
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch();
+      try {
+        const tab = await browser.newPage();
+        await tab.route("**/*", async (route) => {
+          const pathname = decodeURIComponent(new URL(route.request().url()).pathname);
+          const file = path.join(
+            outDir,
+            pathname.endsWith("/") ? `${pathname}index.html` : pathname,
+          );
+          if (!existsSync(file)) return route.fulfill({ status: 404, body: "not found" });
+          return route.fulfill({ body: readFileSync(file), contentType: mimeOf(file) });
+        });
+        const errors: string[] = [];
+        tab.on("pageerror", (error) => errors.push(error.message));
+        await tab.goto("http://ksor.test/docs/sims-host/loop/", { waitUntil: "networkidle" });
+        await tab.evaluate(() => sessionStorage.setItem("ksor.session", "a reader"));
+        await tab.getByRole("button", { name: "Play it" }).click();
+        const outer = tab.locator("figure iframe");
+        const inner = outer.contentFrame().locator("iframe").contentFrame();
+        await expect.poll(() => inner.locator("output").textContent()).toBe("null refused");
+        const content = await inner
+          .locator("output")
+          .evaluate((el) => Math.ceil(el.getBoundingClientRect().bottom + window.scrollY));
+        await expect
+          .poll(async () => (await outer.boundingBox())?.height, {
+            message: `the page is ${content}px tall`,
+          })
+          .toBeGreaterThanOrEqual(content);
+        expect((await outer.boundingBox())?.height).toBeLessThan(content + 40);
+        expect(errors).toEqual([]);
+      } finally {
+        await browser.close();
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

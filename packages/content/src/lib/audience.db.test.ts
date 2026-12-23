@@ -116,7 +116,7 @@ describe.runIf(adminDsn !== "")("audience filtering (db)", () => {
       pool,
       TENANT,
       async (c) =>
-        (await outline(c, scope, { root: null, depth: 5, limit: 200 })).rows.map((r) => r.slug),
+        (await outline(c, scope, { root: null, depth: 5, limit: 200 })).rows.map((r) => r.stableId),
       audienceGucs(viewer),
     ).then((s) => s.sort());
 
@@ -157,9 +157,9 @@ describe.runIf(adminDsn !== "")("audience filtering (db)", () => {
   });
 
   it("outline: a document outside the viewer's lists is not even listed", async () => {
-    expect(await outlineAs(PUBLIC)).toEqual(["open-notice"]);
-    expect(await outlineAs(INTERNAL)).toContain("staff-handbook");
-    expect(await outlineAs(INTERNAL)).not.toContain("board-minutes");
+    expect(await outlineAs(PUBLIC)).toEqual(["knowledge/open-notice"]);
+    expect(await outlineAs(INTERNAL)).toContain("knowledge/staff-handbook");
+    expect(await outlineAs(INTERNAL)).not.toContain("knowledge/board-minutes");
   });
 
   it("read: resolving a slug outside the viewer's lists is a not-found, not a partial serve", async () => {

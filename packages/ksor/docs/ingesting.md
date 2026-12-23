@@ -38,7 +38,7 @@ created for you.
 |                      | what                                                                                                                                                                                     | how                                                                                                                                     |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | **The corpus**       | `knowledge/` at your repo root — CommonMark `.md`, one document per file, in the KSoR Profile of OKF: `type`, `title`, `description`, `status` and `ksor.audience` in frontmatter        | `pnpm check` validates it and explains any violation; `ksor build` must have written a current `build.lock.json` before ingest will run |
-| **The database**     | Postgres with **pgvector** — `CREATE EXTENSION vector;`                                                                                                                                  | any managed host; the DDL below needs a role that can create tables                                                                     |
+| **The database**     | Postgres with **pgvector 0.8.0 or newer** — `CREATE EXTENSION vector;`                                                                                                                   | any managed host; the DDL below needs a role that can create tables                                                                     |
 | **The provider key** | `GEMINI_API_KEY` — the default embedding provider is `gemini-embedding-001`. Declaring `embedding.provider: openai` reads `OPENAI_API_KEY` instead: each provider names its own variable | [aistudio.google.com](https://aistudio.google.com/apikey); free tier — embedding input is free of charge                                |
 | **The DSN**          | `KSOR_DB_URL`, named by `instance.md`'s `database.dsn_env`                                                                                                                               | already named by `instance.md`'s `database:` block                                                                                      |
 
@@ -149,8 +149,10 @@ pnpm exec ksor rollback --instance instance.md --apply --actor human:<you>  # do
 ```
 
 The next request is answered from the older generation. Then **put the record
-right in git** (`git revert`, or edit the document and approve it again), merge,
-and refresh. Two things a rollback does not do:
+right in git**: `git revert` or edit the document, run `ksor approve` on it, merge,
+and refresh. A revert needs the new approval too: it brings the old date back with
+the old text, and the build refuses that (`ksor-generated-stale`). Two things a
+rollback does not do:
 
 - **It does not change the website**, which is built from git. That changes when
   you revert and rebuild.
@@ -169,9 +171,33 @@ It refuses, changing nothing, when:
 
 - there is no earlier generation, or it already went back. One step is kept.
 - the older generation would show a document to readers it has been taken away
-  from since (`ksor-rollback-widens`). Withdraw that document first.
+  from since (`ksor-rollback-widens`). Correct the record in git instead, or
+  withdraw that document first. This includes a page that was moved and then
+  narrowed or withdrawn: withdraw its old address too, and any page that has
+  that address now goes with it. It is known by its text, so a page that was
+  moved **and edited** is not caught. Check for one yourself before you add
+  `--apply`.
 - the older generation holds a frontmatter key you have since listed in
   `private_keys` (`ksor-rollback-exposes`). Correct the record in git instead.
+
+If the older generation was published before 0.0.75, the plan also says how many
+of its documents hold notes that editors hid from the page. Agents are served
+those notes for as long as it is the one serving.
+
+## After restoring a database from a backup
+
+Run this once, as the owner of the tables:
+
+```sql
+ANALYZE chunks, content_nodes, sources;
+```
+
+A restore brings the rows back without the statistics Postgres plans a search
+with, and on a large record searches can run out of time until it has them.
+`ksor ingest` refreshes them whenever it builds a generation, so there is
+nothing to do after publishing. When its login may not, or a VACUUM or an index
+build keeps the tables busy, it publishes anyway and prints a line that starts
+with `statistics: not refreshed`.
 
 ## How long reader history is kept
 
@@ -188,13 +214,16 @@ budgets:
 
 `ksor gc`, which `pnpm refresh` runs last, then deletes older rows. **It never
 deletes who published, rolled back or withdrew something**; the database itself
-keeps those rows, whoever asks. Two things to know:
+keeps those rows, whoever asks. Three things to know:
 
 - `ksor calibrate --check` reads the last 30 days of searches, so a shorter
   retention gives it less to judge by.
 - A database made before 0.0.73 needs `ksor schema --instance instance.md
 --apply` once. Until then `gc` stops with `ksor-log-retention-unavailable`.
   Serving and publishing carry on either way.
+- The rows of a search or a read written since 0.0.75 name a document by its full
+  id, `knowledge/leave`; older rows hold the file name, `leave`. A query of yours
+  that counts reads per document has to know both.
 
 ## Did it work?
 
@@ -284,6 +313,11 @@ tables.
 - **It approves nothing.** It publishes what a person approved and merged. A
   draft stays out, and a record that breaks a rule fails the job with the
   refusal while the last good version keeps serving.
+- **It does not build the website.** It runs the record's own checks, which do not
+  read a quiz, a slide deck or a formula. If the site refuses one of those,
+  agents get the new text while your website stays on its last good build. The
+  `Full build` job in `validate.yml` finds this on a pull request; a push straight
+  to `main` is not covered.
 - **It publishes `main` as it is when it runs**, never another branch, and never
   an older commit when an old run is repeated.
 - **The daily run costs nothing when nothing changed.** It retries a publish that

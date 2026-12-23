@@ -89,11 +89,11 @@ export function readStagedIndex(dir: string): IndexEntry[] | null {
 }
 
 /**
- * The staged concept's own frontmatter, verbatim — the bytes its markdown twin
- * and its `llms-full.txt` block republish (build spec §3).
+ * The staged concept's own frontmatter as the stage holds it — what its markdown
+ * twin and its `llms-full.txt` block republish (build spec §3).
  *
  * Read from the STAGE rather than from `page.data`, because the stage holds
- * the record's file byte-for-byte, less the policy's `private_keys`:
+ * the author's own bytes, less the notes and the policy's `private_keys`:
  * re-serialising the parsed object could only
  * emit the keys this shell knows about, and record spec §2.7 keeps the ones it
  * does not. Empty string for a concept with no frontmatter — a checker refusal,
@@ -105,8 +105,8 @@ export function stagedFrontmatter(pagePath: string): string {
 }
 
 /**
- * The staged concept's BODY, verbatim — the bytes its markdown twin and its
- * `llms-full.txt` block republish under the frontmatter above.
+ * The staged concept's BODY as the stage holds it — what its markdown twin and
+ * its `llms-full.txt` block republish under the frontmatter above.
  *
  * Read from the STAGE for the same reason the frontmatter is, and for one more:
  * the twin used to be built from fumadocs' PROCESSED markdown, which is the

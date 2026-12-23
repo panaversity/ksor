@@ -299,6 +299,122 @@ describe("ksor init meets the invoking package manager", () => {
     expect(manifest(root).scripts["refresh"]).toBeDefined();
   });
 
+  /**
+   * What a pull request is checked by. The format checker cannot see an approved
+   * text edited without a new approval, nor a quiz the site refuses, so a second
+   * job runs the project's own build. The first job keeps its name and its one
+   * command: owners make that name a required check, and it alone refuses a
+   * committed index that is out of date, because `ksor build` rewrites one.
+   */
+  it.each([
+    ["pnpm", ["npm install --global", "pnpm install --no-frozen-lockfile"], "pnpm build"],
+    ["npm", ["npm install"], "npm run build"],
+    ["bun", ["bun install"], "bun run build"],
+  ] as const)("emits a pull request check that builds a %s project", (manager, install, build) => {
+    const { root } = scaffold(AGENTS[manager]);
+    const text = readFileSync(path.join(root, ".github/workflows/validate.yml"), "utf8");
+    expect(text).not.toContain("ksor:pm");
+    // A pull request may come from a stranger's fork, and this job runs its code.
+    expect(text).not.toContain("secrets.");
+    const wf = parseYaml(text);
+    expect(wf.on).toEqual({ push: { branches: ["main"] }, pull_request: null });
+    expect(wf.permissions).toEqual({ contents: "read" });
+    expect(Object.keys(wf.jobs)).toEqual(["check", "build"]);
+
+    type Step = { uses?: string; run?: string; with?: Record<string, unknown> };
+    const { check, build: full } = wf.jobs;
+    for (const job of [check, full]) {
+      expect(job.permissions, job.name).toBeUndefined();
+      const checkout = (job.steps as Step[]).find((s) => s.uses?.startsWith("actions/checkout"));
+      expect(checkout?.with, job.name).toEqual({ "persist-credentials": false, "fetch-depth": 0 });
+    }
+
+    expect(check.name).toBe("Format checker");
+    expect(check.if).toBeUndefined();
+    expect((check.steps as Step[]).flatMap((s) => s.run ?? [])).toEqual([
+      "node .agents/skills/format-checker/check.mjs",
+    ]);
+
+    expect(full.name).toBe("Full build");
+    // The website's host already builds a push to main.
+    expect(full.if).toBe("github.event_name == 'pull_request'");
+    expect(full["timeout-minutes"]).toBe(30);
+    expect(full.concurrency["cancel-in-progress"]).toBe(true);
+    expect(full.concurrency.group).toContain("github.ref");
+    const steps = full.steps as Step[];
+    expect(steps.some((s) => s.uses?.startsWith("oven-sh/setup-bun"))).toBe(manager === "bun");
+    const runs = steps.flatMap((s) => s.run ?? []);
+    expect(runs).toHaveLength(2);
+    for (const line of install) expect(runs[0]).toContain(line);
+    expect(runs[1]).toBe(build);
+    expect(manifest(root).scripts["build"]).toBeDefined();
+  });
+
+  /**
+   * Nothing else moves the pinned actions. Packages are different: the site's
+   * versions arrive through `ksor migrate --write-site`, so Dependabot is asked
+   * for security fixes there and nothing more.
+   */
+  it.each(["pnpm", "npm", "bun"] as const)(
+    "emits a Dependabot file for a %s project",
+    (manager) => {
+      const { root } = scaffold(AGENTS[manager]);
+      const text = readFileSync(path.join(root, ".github/dependabot.yml"), "utf8");
+      expect(text).not.toContain("ksor:pm");
+      const file = parseYaml(text);
+      expect(file.version).toBe(2);
+      const actions = {
+        "package-ecosystem": "github-actions",
+        directory: "/",
+        schedule: { interval: "monthly" },
+      };
+      if (manager === "bun") {
+        // GitHub offers no security updates for bun: the gap is said, not left silent.
+        expect(file.updates).toEqual([actions]);
+        expect(text).toMatch(/no security updates for bun/i);
+        return;
+      }
+      // Dependabot applies an entry to a security fix only when it names the folder
+      // of the manifest at fault. The site's packages are in the site's folder, so
+      // `/` alone would leave `next` out of the group.
+      const manifests = (readdirSync(root, { recursive: true }) as string[])
+        .filter((file) => path.basename(file) === "package.json")
+        .map((file) => path.posix.join("/", path.dirname(file).split(path.sep).join("/")))
+        .toSorted();
+      expect(manifests).toContain("/system/site");
+      expect(file.updates).toEqual([
+        actions,
+        {
+          "package-ecosystem": "npm",
+          directories: manifests,
+          schedule: { interval: "monthly" },
+          // No routine version updates; security updates are not counted here.
+          "open-pull-requests-limit": 0,
+          groups: { security: { "applies-to": "security-updates", patterns: ["*"] } },
+        },
+      ]);
+    },
+  );
+
+  it("pins every action so Dependabot can move it, and tries each one on a pull request", () => {
+    const { root } = scaffold(AGENTS.bun);
+    const used = (file: string): string[] =>
+      readFileSync(path.join(root, ".github/workflows", file), "utf8")
+        .split("\n")
+        .filter((line) => /^\s*(- )?uses:/.test(line))
+        .map((line) => line.replace(/^\s*(- )?uses:\s*/, ""));
+    const validate = used("validate.yml");
+    const publish = used("publish.yml");
+    for (const line of [...validate, ...publish]) {
+      // The version comment is what Dependabot rewrites beside the SHA.
+      expect(line).toMatch(/^[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
+    }
+    // dependabot.yml tells the owner that a pull request runs every action the
+    // publishing job uses, at the same version.
+    expect(publish.length).toBeGreaterThan(0);
+    expect(publish.filter((line) => !validate.includes(line))).toEqual([]);
+  });
+
   it("is deterministic per manager: two npm scaffolds are byte-identical", () => {
     const a = scaffold(AGENTS.npm).root;
     const b = scaffold(AGENTS.npm).root;

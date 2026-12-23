@@ -250,7 +250,7 @@ describe.runIf(adminDsn !== "")("the governance chain, markdown to answer (db)",
       slugs.length,
       `search returned no hits at all, so it filtered nothing: ${JSON.stringify(hits).slice(0, 200)}`,
     ).toBeGreaterThan(0);
-    expect(slugs, "search must not return it").not.toContain("internal-salaries");
+    expect(slugs, "search must not return it").not.toContain("knowledge/internal-salaries");
     const serialized = JSON.stringify(hits);
     expect(
       serialized.includes(SECRET),
@@ -263,8 +263,8 @@ describe.runIf(adminDsn !== "")("the governance chain, markdown to answer (db)",
     ).rejects.toBeInstanceOf(UnknownSlug);
 
     const listed = (await outlineDocuments(door, {})).nodes.map((n) => n.slug);
-    expect(listed, "outline must not even name it").not.toContain("internal-salaries");
-    expect(listed, "…while the public document IS listed").toContain("public-handbook");
+    expect(listed, "outline must not even name it").not.toContain("knowledge/internal-salaries");
+    expect(listed, "…while the public document IS listed").toContain("knowledge/public-handbook");
   });
 
   it("the outline's positions do not leak that a hidden sibling exists", async () => {
@@ -303,23 +303,23 @@ describe.runIf(adminDsn !== "")("the governance chain, markdown to answer (db)",
     expect(read.text, "the internal tier reads the real body").toContain(SECRET);
 
     const listed = (await outlineDocuments(door, {})).nodes.map((n) => n.slug);
-    expect(listed).toContain("internal-salaries");
-    expect(listed, "and still everything less restricted").toContain("public-handbook");
+    expect(listed).toContain("knowledge/internal-salaries");
+    expect(listed, "and still everything less restricted").toContain("knowledge/public-handbook");
   });
 
   it("an UNIDENTIFIED caller gets the least-privileged tier, not the whole record", async () => {
     // A door that cannot establish who is asking must not hand out the
     // restricted half — before schema 2.2 it handed out ALL of it.
     const listed = (await outlineDocuments(doorFor(null), {})).nodes.map((n) => n.slug);
-    expect(listed).not.toContain("internal-salaries");
-    expect(listed).toContain("public-handbook");
+    expect(listed).not.toContain("knowledge/internal-salaries");
+    expect(listed).toContain("knowledge/public-handbook");
   });
 
   it("a document for TWO audiences is visible to a viewer holding either", async () => {
     for (const tier of ["public", "internal"]) {
       const listed = (await outlineDocuments(doorFor(tier), {})).nodes.map((n) => n.slug);
       expect(listed, `[public, internal] overlaps the ${tier} viewer's list`).toContain(
-        "shared-notes",
+        "knowledge/shared-notes",
       );
     }
   });
@@ -335,10 +335,12 @@ describe.runIf(adminDsn !== "")("the governance chain, markdown to answer (db)",
 
     const listed = (await outlineDocuments(door, { depth: 5 })).nodes.map((n) => n.slug);
     expect(listed, "the public child is part of the record a public caller may see").toContain(
-      "holiday",
+      "knowledge/hr/holiday",
     );
-    expect(listed, "…and so is the section that holds it").toContain("hr");
-    expect(listed, "…while the internal overview beside it is NOT").not.toContain("overview");
+    expect(listed, "…and so is the section that holds it").toContain("knowledge/hr#section");
+    expect(listed, "…while the internal overview beside it is NOT").not.toContain(
+      "knowledge/hr/overview",
+    );
 
     const doc = await readDocument(door, "holiday");
     expect(doc.text, "and reading it returns the real document").toContain("holiday policy");
@@ -348,7 +350,7 @@ describe.runIf(adminDsn !== "")("the governance chain, markdown to answer (db)",
     expect(
       slugs,
       `search agrees — every path resolves the same document: ${JSON.stringify(hits).slice(0, 260)}`,
-    ).toContain("holiday");
+    ).toContain("knowledge/hr/holiday");
   });
 
   it("paging a DRILL-DOWN never repeats a row at a page boundary", async () => {

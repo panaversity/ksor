@@ -43,7 +43,8 @@ from the lock's own `admitted` set:
 - every `index.md` regenerated for that filtered tree, with `okf_version` at
   the root, so a folder with nothing admitted has no index and no bullet in
   its parent;
-- frontmatter verbatim, unknown keys preserved, bytes unchanged.
+- each document as published: the author's own words and keys, unknown keys
+  included, without editors' notes or the keys the policy keeps private.
 
 No byte of a concept excluded for AUDIENCE reaches a bundle: not its title, its
 path, its description, a companion of it, or an asset only it references. The
@@ -52,15 +53,14 @@ than inspecting it by name, because a bundle is the one projection that leaves
 the building. What makes it byte-complete is the record checker, not this
 command: a link, a supersession pointer or a companion body reaching a narrower
 audience is refused as `ksor-link-widens` before a bundle is ever planned, so a
-body copied verbatim cannot name what its own readers may not open.
+body cannot name what its own readers may not open.
 
 An exclusion for a LIFECYCLE or LEDGER reason — a draft, a document not yet
 effective, one past `stale_after`, one taken down — is narrower on purpose. The
-body is copied verbatim, never rewritten, so if a held document links to one of
+body is not rewritten to hide it, so if a held document links to one of
 those, the excluded path ships inside that link. It is [reported per
-bundle](#what-it-will-tell-you) rather than edited away: rewriting a body would
-make the bundle a derivative instead of a copy you can hash against the record,
-and the reader who sees the path is already entitled to that audience.
+bundle](#what-it-will-tell-you) rather than edited away: the words are the
+author's, and the reader who sees the path is already entitled to that audience.
 
 ```
 .ksor/out/bundles/
@@ -102,7 +102,7 @@ const digest = sha(JSON.stringify(pairs)); // equals lock.bundles[i].sha256
 
 ### What it will tell you
 
-A body is copied verbatim, never rewritten. If an admitted document links to a
+If an admitted document links to a
 concept the bundle excludes for a lifecycle or ledger reason — a draft, one not
 yet effective, one past its review date, one taken down — the link dangles for
 that bundle's reader, and the build says so on stdout:

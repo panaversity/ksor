@@ -297,7 +297,22 @@ if (!isSymlinkTo(path.join(repoRoot, "CLAUDE.md"), "AGENTS.md")) {
     // yaml: the record module (src/record/) parses profile frontmatter, the
     // governance policy and the takedown ledger — real YAML, not line scanners
     // (research/okf-native.md §2 item 8, decision 26).
-    [`${P}ksor-content`, new Set(["pg", "@types/pg", "zod", "yaml", `${P}ksor-postgres`])],
+    // The mdast three: the same module finds the notes in a body with the parser
+    // the page is built on, never a scanner of its own (decision 40). Pinned
+    // exactly, and bundled into the CLI with their licences.
+    [
+      `${P}ksor-content`,
+      new Set([
+        "pg",
+        "@types/pg",
+        "zod",
+        "yaml",
+        "mdast-util-from-markdown",
+        "mdast-util-gfm",
+        "micromark-extension-gfm",
+        `${P}ksor-postgres`,
+      ]),
+    ],
     [`${P}ksor-gateway-kit`, new Set(["jose"])],
     // The kernel package that carries the DOOR's external runtime deps.
     // postgres/content/gateway-kit are bundled into it (workspace devDeps,

@@ -183,7 +183,7 @@ timezone or on YAML's rollover behaviour cannot be allowed through.
   markdown artifact stays out of scope (F2), and the parenthetical about it
   becomes true the day `ksor build` emits one._ _Revision 2026-08-25 (decision
   27): that day arrived. The twin exists at `/md/`, and it serves the concept's
-  own frontmatter intact — nested `ksor:` and all — under the derived
+  own frontmatter as published (record spec §4) — nested `ksor:` and all — under the derived
   `trust_tier` and the build's `build_id`, `source_commit` and `ksor_version`,
   so an OKF consumer parses the profile's grammar rather than this shell's
   summary of it. The caveat markers this clause added to `llms.txt` are

@@ -126,6 +126,9 @@ say how to fix it.
   team only (`editors:`) goes in `private_keys:` in `.ksor/governance.yaml`;
   never put a secret in one. `id`, `name`, `visibility`, `owner` and `sor_id` at
   the top level are refused by name.
+- **Notes to the team are not published:** `<!-- … -->` in the text and `# …` in
+  the frontmatter. Anyone who can clone the repository still reads them, and
+  the body of `instance.md` is sent to agents whole, notes included.
 
 ### Structuring the record
 
@@ -163,6 +166,9 @@ look fuller. Ask, and when they say yes, write down what they said:
 pnpm exec ksor approve knowledge/policies/refunds.md --by human:<owner>
 ```
 
+On GitHub a pull request is also built (`Full build`), so an edit to an approved
+document needs its new approval in that same pull request.
+
 **The five starter documents publish until you replace them.** They are approved
 by `ksor-starter/KSOR-STAMP-VERSION`, a producer and not a person, and they
 describe KSoR rather than this organisation. Replacing them is the owner's first
@@ -186,8 +192,8 @@ the MCP server already refuses it. If this record uses `stale_after` or
 ## Serving to agents
 
 The MCP server answers with citations and declines what the record does not
-cover. It needs Postgres with pgvector and an embedding key; the website needs
-neither. First time: read `serving.md`. After that:
+cover. It needs Postgres with pgvector 0.8.0 or newer and an embedding key; the
+website needs neither. First time: read `serving.md`. After that:
 
 ```sh
 pnpm refresh     # publish: build, ingest what changed, collect old generations

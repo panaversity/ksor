@@ -237,7 +237,7 @@ describe.runIf(adminDsn !== "")("the governance surface of `search` (db)", () =>
     const hits = (await searchAs(doorAt(undefined))).hits ?? [];
     const byslug = new Map(hits.map((h) => [h.slug, h.governance]));
 
-    expect(byslug.get("human-reviewed")).toEqual({
+    expect(byslug.get("policies/human-reviewed")).toEqual({
       status: "stable",
       trust_tier: "human-reviewed",
       // The acts are JSONB, and the instants in them are the ones INGEST stored:
@@ -263,16 +263,16 @@ describe.runIf(adminDsn !== "")("the governance surface of `search` (db)", () =>
       generated: { by: "fixture/1", at: "2026-08-20T09:00:00.000Z" },
     });
 
-    expect(byslug.get("machine-confirmed")?.trust_tier).toBe("machine-confirmed");
-    expect(byslug.get("machine-confirmed")?.verified).toEqual({
+    expect(byslug.get("policies/machine-confirmed")?.trust_tier).toBe("machine-confirmed");
+    expect(byslug.get("policies/machine-confirmed")?.verified).toEqual({
       by: "process:nightly-finance",
       at: "2026-08-22T09:00:00.000Z",
     });
     // Unverified is a REAL state, not a missing one: the tier is named and the
     // verification is null. Reporting it as absent would let an agent read
     // "unknown" where the record says "nobody has reviewed this".
-    expect(byslug.get("unverified")?.trust_tier).toBe("unverified");
-    expect(byslug.get("unverified")?.verified).toBeNull();
+    expect(byslug.get("policies/unverified")?.trust_tier).toBe("unverified");
+    expect(byslug.get("policies/unverified")?.verified).toBeNull();
   });
 
   it("reports the LATEST verification when a document carries several", async () => {
@@ -289,7 +289,7 @@ describe.runIf(adminDsn !== "")("the governance surface of `search` (db)", () =>
     );
     try {
       const hits = (await searchAs(doorAt(undefined))).hits ?? [];
-      const hit = hits.find((h) => h.slug === "unverified");
+      const hit = hits.find((h) => h.slug === "policies/unverified");
       // Authored order is not chronological order, and the newest act is the
       // one that says how current the review is.
       expect(hit?.governance.verified).toEqual({
@@ -450,16 +450,16 @@ describe.runIf(adminDsn !== "")("the governance surface of `search` (db)", () =>
 
   it("defaults to unverified — an argument-less call sees every tier", async () => {
     expect(await slugsFrom(doorAt(undefined))).toEqual([
-      "human-reviewed",
-      "machine-confirmed",
-      "unverified",
+      "policies/human-reviewed",
+      "policies/machine-confirmed",
+      "policies/unverified",
     ]);
   });
 
   it("honours a caller's floor: machine-confirmed drops the unverified document", async () => {
     expect(await slugsFrom(doorAt(undefined), { min_trust_tier: "machine-confirmed" })).toEqual([
-      "human-reviewed",
-      "machine-confirmed",
+      "policies/human-reviewed",
+      "policies/machine-confirmed",
     ]);
   });
 
@@ -473,7 +473,7 @@ describe.runIf(adminDsn !== "")("the governance surface of `search` (db)", () =>
       "human-reviewed",
     ] as const) {
       const slugs = await slugsFrom(doorAt(configured), { min_trust_tier: "human-reviewed" });
-      expect(slugs, `configured floor ${String(configured)}`).toEqual(["human-reviewed"]);
+      expect(slugs, `configured floor ${String(configured)}`).toEqual(["policies/human-reviewed"]);
     }
   });
 
@@ -485,7 +485,7 @@ describe.runIf(adminDsn !== "")("the governance surface of `search` (db)", () =>
     // is a column plus a seam (decision 15), so it goes out on both tools, and
     // the two must agree about the same document or the record answers twice.
     const hits = (await searchAs(doorAt(undefined))).hits ?? [];
-    const fromSearch = hits.find((h) => h.slug === "human-reviewed")?.governance;
+    const fromSearch = hits.find((h) => h.slug === "policies/human-reviewed")?.governance;
     expect(fromSearch, JSON.stringify(hits)).toBeDefined();
     expect((await readAs(doorAt(undefined), "human-reviewed")).governance).toEqual(fromSearch);
 
@@ -508,7 +508,7 @@ describe.runIf(adminDsn !== "")("the governance surface of `search` (db)", () =>
     );
     try {
       const hits = (await searchAs(doorAt(undefined))).hits ?? [];
-      const fromSearch = hits.find((h) => h.slug === "human-reviewed")?.governance;
+      const fromSearch = hits.find((h) => h.slug === "policies/human-reviewed")?.governance;
       expect(fromSearch?.generated, JSON.stringify(fromSearch)).toEqual(edited);
 
       // The scenario itself: the latest review is OLDER than the text.
@@ -557,11 +557,11 @@ describe.runIf(adminDsn !== "")("the governance surface of `search` (db)", () =>
     expect(
       await slugsFrom(doorAt("human-reviewed"), { min_trust_tier: "unverified" }),
       "a door configured for human-reviewed cannot be talked down by an argument",
-    ).toEqual(["human-reviewed"]);
+    ).toEqual(["policies/human-reviewed"]);
     expect(
       await slugsFrom(doorAt("machine-confirmed")),
       "the deployment's floor applies when the caller names none",
-    ).toEqual(["human-reviewed", "machine-confirmed"]);
+    ).toEqual(["policies/human-reviewed", "policies/machine-confirmed"]);
   });
 });
 

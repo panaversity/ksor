@@ -210,4 +210,35 @@ describe("bundleDigest — sha256 over the sorted (path, sha256) pairs", () => {
     expect(served).not.toContain("Kim");
     expect(served).toContain("# withheld by .ksor/governance.yaml: editors");
   });
+
+  it("carries no note, from a document, a summary or a YAML companion", () => {
+    const files = new Map(INPUT.files);
+    const at = "knowledge/policies/purchase-approval";
+    files.set(
+      `${at}.md`,
+      doc("Purchase approval", "One <!-- SECRET --> two.\n").replace("---\n", "---\n# SECRET\n"),
+    );
+    files.set(`${at}.summary.md`, "---\ntype: Summary\n---\n\nShort. <!-- SECRET -->\n");
+    files.set(`${at}.flashcards.yaml`, 'deck: # SECRET\n  - front: "a # b <!-- c -->"\n');
+    const [bundle] = planBundles({ ...INPUT, files });
+    for (const [path, bytes] of bundle!.files) expect(text(bytes), path).not.toContain("SECRET");
+    expect(text(bundle!.files.get("policies/purchase-approval.md"))).toContain("One <!-- --> two.");
+    expect(text(bundle!.files.get("policies/purchase-approval.flashcards.yaml"))).toBe(
+      'deck:\n  - front: "a # b <!-- c -->"\n',
+    );
+  });
+
+  it("carries no file, and reports no broken link, that only a note names", () => {
+    const files = new Map(INPUT.files);
+    files.set(
+      "knowledge/policies/purchase-approval.md",
+      doc(
+        "Purchase approval",
+        "Body.\n\n<!-- ![old](board-diagram.png) [before](old-threshold.md) -->\n",
+      ),
+    );
+    const [bundle] = planBundles({ ...INPUT, files });
+    expect(bundle!.files.has("policies/board-diagram.png")).toBe(false);
+    expect(bundle!.dangling).toEqual([]);
+  });
 });

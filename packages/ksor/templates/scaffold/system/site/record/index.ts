@@ -27,7 +27,8 @@ export {
   type Status,
   type TrustTier,
 } from "./profile";
-export { publishedBlock, publishedText } from "./private-keys";
+export { yamlWithoutNotes } from "./notes";
+export { publishedText } from "./private-keys";
 export { outdatedReview, reviewNotice } from "./review-age";
 export {
   parsePolicy,

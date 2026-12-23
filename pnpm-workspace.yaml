@@ -24,6 +24,14 @@ catalog:
   # (research/okf-native.md §2 item 8; decision 26). EXACT pin: 2.9.0, published
   # 2026-05-11, so the 48h quarantine below can never hold the install.
   yaml: 2.9.0
+  # The Markdown parser the record's hidden notes are found with
+  # (packages/content/src/record/notes.ts): the one that renders the page, so
+  # the two cannot disagree about what is code and what is a comment. EXACT
+  # pins, for `yaml`'s reason: the site carries a copy of that module and pins
+  # the same versions. Bundled into the CLI build, so an adopter installs none.
+  mdast-util-from-markdown: 2.0.3
+  mdast-util-gfm: 3.1.0
+  micromark-extension-gfm: 3.0.0
 
 # Supply-chain hygiene (research/base-environment.md §2):
 # 48-hour quarantine on newly published dependency versions. npm supply-chain

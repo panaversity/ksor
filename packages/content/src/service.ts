@@ -209,6 +209,11 @@ export interface HitGovernance {
 }
 
 export interface SearchHit {
+  /**
+   * The document's stable_id, here and everywhere a reply says `slug`. It was
+   * the short name, which several documents may share: an agent that passed
+   * back what it was handed was refused.
+   */
   readonly slug: string;
   /** '' (empty string, never null) for a passage before the first heading. */
   readonly heading_path: string;
@@ -689,14 +694,14 @@ export async function search(ctx: ServiceContext, query: string, k = 10): Promis
     }
     spent += size;
     shaped.push({
-      slug: hit.slug,
+      slug: hit.stableId,
       heading_path: hit.headingPath ?? "",
       content,
       rrf_score: hit.score,
       provenance: {
         corpus_id: inst.corpusId,
         stable_id: hit.stableId,
-        slug: hit.slug,
+        slug: hit.stableId,
         generation: hit.generation,
         retrieved_at: retrievedAt,
       },
@@ -769,9 +774,9 @@ export interface ReadResult {
   readonly text: string;
   readonly sections: string[];
   /**
-   * The document's frontmatter block, byte-exact as its author wrote it —
-   * comments and keys no ksor reader knows included (OKF §11) — or null when
-   * the file carried none.
+   * The document's frontmatter block as its author wrote it — keys no ksor
+   * reader knows included (OKF §11), notes and private keys left out at ingest
+   * — or null when the file carried none.
    *
    * The bytes, never a re-serialisation of the parsed columns: a record whose
    * `read` handed back a re-rendered block would be handing an agent a
@@ -959,13 +964,13 @@ export async function readDocument(
       );
       if (roots.size > 1) {
         throw new Error(
-          `section ${JSON.stringify(heading)} is ambiguous in ${node.slug} — qualify it: ${[...roots].join(", ")}`,
+          `section ${JSON.stringify(heading)} is ambiguous in ${node.stableId} — qualify it: ${[...roots].join(", ")}`,
         );
       }
       const root = [...roots][0];
       if (root === undefined) {
         throw new Error(
-          `no section ${JSON.stringify(heading)} in ${node.slug} — ${sectionVocabulary(chunks)}`,
+          `no section ${JSON.stringify(heading)} in ${node.stableId} — ${sectionVocabulary(chunks)}`,
         );
       }
       scoped = chunks.filter((c) => c.headingPath === root || c.headingPath.startsWith(root + "/"));
@@ -989,11 +994,11 @@ export async function readDocument(
     action: "content_served",
     instanceDigest: ctx.instanceDigest,
     generation: node.generation,
-    detail: { ...actScope(ctx), slug: node.slug, chars: textChars, windowed },
+    detail: { ...actScope(ctx), slug: node.stableId, chars: textChars, windowed },
   });
 
   return {
-    slug: node.slug,
+    slug: node.stableId,
     title: node.title,
     text,
     sections,
@@ -1002,7 +1007,7 @@ export async function readDocument(
     provenance: {
       corpus_id: inst.corpusId,
       stable_id: node.stableId,
-      slug: node.slug,
+      slug: node.stableId,
       generation: node.generation,
       retrieved_at: isoSeconds(),
     },
@@ -1139,7 +1144,7 @@ export async function outlineDocuments(
     // — so continuing is a field the caller copies, not arithmetic they infer.
     next_offset: has_more ? offset + rows.length : null,
     nodes: rows.map((r) => ({
-      slug: r.slug,
+      slug: r.stableId,
       kind: r.kind,
       title: r.title,
       heading_path: r.headingPath,

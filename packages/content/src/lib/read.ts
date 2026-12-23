@@ -157,7 +157,7 @@ WHERE c.tenant_id = $1 AND s.node_id = $4 AND s.modality = 'prose'
 ORDER BY c.source_id, c.ordinal`;
 
 /**
- * The document's frontmatter, byte-exact as its author wrote it.
+ * The document's frontmatter, byte-exact as it was published.
  *
  * Its own statement rather than a column on DOCUMENT_CHUNKS_SQL: that query
  * returns one row per chunk, and a document with a hundred chunks would carry
@@ -253,7 +253,7 @@ walk AS (
 -- and before LIMIT/OFFSET, so the rank is the true visible sibling rank on
 -- every page and at every depth. Doing it in JS would have to renumber a page
 -- at a time -- which is how this query already produced two paging defects.
-SELECT w.slug, w.kind,
+SELECT w.stable_id, w.kind,
        -- A section is named by its overview document when THIS caller is
        -- admitted to one, else by its stored title: the rule folderTitle()
        -- applies in record/index-file.ts, held to FOLDER_TITLE_CASES. Decided
@@ -367,7 +367,14 @@ export function leafSlug(address: string): string {
   return trimmed.slice(trimmed.lastIndexOf("/") + 1);
 }
 
-/** Pick THE node by full-path suffix match; ambiguity fails loudly with qualified addresses. */
+/** How many addresses an ambiguity refusal lists before it counts the rest. */
+const AMBIGUOUS_SHOWN = 20;
+
+/**
+ * Pick THE node by full-path suffix match. A name several share is refused and
+ * never guessed, and the refusal lists their stable_ids: the one address that
+ * cannot be shared, where one's whole path can be the tail of another's.
+ */
 export function resolveDocumentNode(
   candidates: readonly DocumentNode[],
   requested: string,
@@ -384,27 +391,15 @@ export function resolveDocumentNode(
     );
   }
   if (matches.length > 1) {
-    const addresses = shortestUnique(matches).join(", ");
-    throw new Error(`slug ${JSON.stringify(requested)} is ambiguous — qualify it: ${addresses}`);
+    const addresses = matches.map((m) => m.stableId).sort();
+    const rest = addresses.length - AMBIGUOUS_SHOWN;
+    throw new Error(
+      `slug ${JSON.stringify(requested)} is ambiguous — qualify it: ` +
+        addresses.slice(0, AMBIGUOUS_SHOWN).join(", ") +
+        (rest > 0 ? `, and ${rest} more` : ""),
+    );
   }
   return only;
-}
-
-function shortestUnique(matches: readonly DocumentNode[]): string[] {
-  const out: string[] = [];
-  for (const m of matches) {
-    const parts = m.path.split("/");
-    let found: string | null = null;
-    for (let i = 2; i <= parts.length; i += 1) {
-      const suffix = parts.slice(parts.length - i).join("/");
-      if (matches.filter((o) => o.path.endsWith(suffix)).length === 1) {
-        found = suffix;
-        break;
-      }
-    }
-    out.push(found ?? m.path);
-  }
-  return out;
 }
 
 type QueryArgs = { text: string; values: readonly unknown[] };
@@ -529,7 +524,7 @@ export async function unitTree(
 }
 
 export interface OutlineRow {
-  readonly slug: string;
+  readonly stableId: string;
   readonly kind: string;
   readonly title: string;
   readonly headingPath: string;
@@ -573,7 +568,7 @@ export function outlineRows(result: pg.QueryArrayResult): OutlineRow[] {
     );
   }
   return result.rows.map((row: readonly unknown[]) => ({
-    slug: String(row[0]),
+    stableId: String(row[0]),
     kind: String(row[1]),
     title: String(row[2]),
     headingPath: String(row[3]),
@@ -641,6 +636,12 @@ export interface OutlineOptions {
   readonly offset?: number;
 }
 
+/** The not-found of a tool that cannot send its caller to `outline`. */
+const noSuchNode = (root: string): UnknownSlug =>
+  new UnknownSlug(
+    `no node with slug ${JSON.stringify(root)} — browse from the root with outline() (omit node=)`,
+  );
+
 /**
  * Browse (root=null): the top-level sections, depth already root-absolute.
  * Drill-down (root=slug or '/'-path): the node's CHILDREN, re-based to
@@ -667,25 +668,12 @@ export async function outline(
   let pinned = scope.pinnedGeneration;
   let anchor: string | null = null;
   if (root !== null) {
-    // Resolve the anchor to a SINGLE node_id — accepting a BARE slug OR a
-    // '/'-path address via the SAME leaf-slug + path-suffix resolution the
-    // read tools use. outline EMITS root-absolute '/'-paths (each row's
-    // headingPath), so a breadcrumb copied from an earlier outline row must
-    // resolve here instead of erroring (oracle field test #2). Unknown →
-    // loud; an unqualified slug matching >1 node → the loud ambiguity error
-    // naming the qualified addresses to retry with, instead of silently
-    // merging their subtrees under one arbitrary base.
-    const cands = await arrayQuery(client, {
-      text: NODE_BY_SLUG_SQL,
-      values: [scope.tenantId, scope.corpusId, pinned, leafSlug(root)],
+    // The resolver `read` uses, so whatever opens there drills in here: a
+    // stable_id, a short name only one node has, or the '/'-path of an earlier
+    // row. A name several share is refused, never merged under one of them.
+    const node = await findDocument(client, scope, root).catch((error: unknown) => {
+      throw error instanceof UnknownSlug ? noSuchNode(root) : error;
     });
-    const candidates = nodeRows(cands);
-    if (candidates.length === 0) {
-      throw new Error(
-        `no node with slug ${JSON.stringify(root)} — browse from the root with outline() (omit node=)`,
-      );
-    }
-    const node = resolveDocumentNode(candidates, root);
     anchor = node.nodeId;
     // Pin the subtree walk + up-walk to the generation the anchor RESOLVED
     // into: node_id is per-generation, so if a flip commits between this
@@ -718,9 +706,7 @@ export async function outline(
     // A denied anchor (resolved node_id exists but the takedown deny hides
     // its children): browse returned []; keep this as a loud guard so an
     // impossible state never silently mis-bases.
-    throw new Error(
-      `no node with slug ${JSON.stringify(root)} — browse from the root with outline() (omit node=)`,
-    );
+    throw noSuchNode(root);
   }
   return {
     rows: rebaseOutlineRows(rows, String(anchorRow[0]), toNumber(anchorRow[1], "climbed")),

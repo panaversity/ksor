@@ -30,6 +30,7 @@ const REQUIRED_IN_TARBALL = [
   "dist/cli.mjs",
   "dist/index.mjs",
   "dist/index.d.mts",
+  "dist/THIRD-PARTY-LICENSES.txt",
   // The bundled kernel's DDL: build-copied beside dist/ and gitignored, so
   // ONLY the build plus the `files` manifest put it in the tarball. Without
   // it, `ksor schema`/`ingest`/`serve` crash at runtime in the adopter's
@@ -69,6 +70,7 @@ const REQUIRED_IN_TARBALL = [
   "templates/scaffold/.claude/skills/format-checker/check.mjs",
   "templates/scaffold/.github/workflows/validate.yml",
   "templates/scaffold/.github/workflows/publish.yml",
+  "templates/scaffold/.github/dependabot.yml",
 ];
 
 let workDirs: string[] = [];
@@ -112,6 +114,31 @@ describe("published tarball", () => {
       missing,
       `tarball is missing: ${missing.join(", ")} — shipped: ${[...shipped].sort().join(", ")}`,
     ).toEqual([]);
+  });
+
+  // The Markdown parser is inlined into the CLI, and its licence asks that its
+  // notice travel with every copy. Read from the shipped code, not from a list.
+  it("ships the licence of every package inlined into it", () => {
+    const dist = path.join(pkgDir, "dist");
+    const inlined = new Set(
+      readdirSync(dist)
+        .filter((name) => name.endsWith(".mjs"))
+        .flatMap((name) => [
+          ...readFileSync(path.join(dist, name), "utf8").matchAll(
+            /^\/\/#region .*node_modules\/((?:@[^/\n]+\/)?[^/\n]+)\//gm,
+          ),
+        ])
+        .map((m) => m[1]!),
+    );
+    expect(inlined, "the parser itself").toContain("mdast-util-from-markdown");
+    const notices = readFileSync(path.join(dist, "THIRD-PARTY-LICENSES.txt"), "utf8")
+      .split(/^={3,}$/m)
+      .map((notice) => notice.trim());
+    for (const name of inlined) {
+      const notice = notices.find((n) => n.startsWith(`${name}@`));
+      expect(notice, `${name} is inlined and its notice is not shipped`).toBeDefined();
+      expect(notice, name).toMatch(/Copyright|\(c\)/i);
+    }
   });
 
   // The scaffold's ignore rules ship as content (`templates/scaffold/gitignore`)

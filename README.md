@@ -1020,7 +1020,7 @@ The agent projection exposes the governed KSoR through MCP: `search`, `outline`,
 and `read` over stateless Streamable HTTP, with cited passages, snapshot
 generation-pinning, and honest abstention. `serve` reads `./instance.md` and
 runs the MCP server in-process — the climbed rung, so it needs a Postgres store
-(pgvector) and an embedding provider key. It **refuses to boot
+(pgvector 0.8.0 or newer) and an embedding provider key. It **refuses to boot
 unauthenticated** — a local run declares `KSOR_AUTH=disabled-local` (which
 `.env.example` already carries) and binds loopback, where auth off is the
 intended development shape. A public bind needs a configured SSO door instead,
@@ -1916,7 +1916,7 @@ publish, their companions and referenced assets, and every `index.md`
 regenerated for that filtered tree. No byte of a concept excluded for AUDIENCE
 reaches a bundle — the checker refuses an audience-widening link before one is
 planned — while a lifecycle or ledger exclusion leaves its path in a held
-body's link, verbatim and reported. Any OKF consumer reads a bundle with no
+body's link, and is reported. Any OKF consumer reads a bundle with no
 ksor in the loop (`packages/ksor/docs/building.md`).
 
 ### `ksor approve` — implemented
@@ -1955,8 +1955,8 @@ approve the record document by document before it publishes again.
 ### `ksor serve` — implemented (the climbed rung)
 
 Expose the agent-readable KSoR interface: the MCP server over your built record,
-reading `./instance.md`. Needs a Postgres store (pgvector) and an embedding
-provider key; ingest with `ksor ingest` first.
+reading `./instance.md`. Needs a Postgres store (pgvector 0.8.0 or newer) and an
+embedding provider key; ingest with `ksor ingest` first.
 
 ```bash
 ksor serve

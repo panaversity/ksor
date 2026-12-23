@@ -17,11 +17,11 @@
  * viewer may not read. The AUDIENCE half is closed upstream — the checker
  * refuses a link, a supersession pointer or a companion body that reaches a
  * narrower audience (`ksor-link-widens`), and an asset positioned under a
- * narrower directory with it — so a body copied verbatim cannot name what its
+ * narrower directory with it — so a body copied as written cannot name what its
  * own readers may not open. A link to a concept excluded for another reason
  * (a draft, one not yet effective, one past `stale_after`, one denied) is a
- * different case: R5 is about audience, the body stays verbatim rather than
- * being rewritten, and the link dangles — REPORTED per bundle rather than
+ * different case: R5 is about audience, the body is not
+ * rewritten to hide it, and the link dangles — REPORTED per bundle rather than
  * silently shipped, which is what `dangling` is for.
  */
 import { attachmentKindOf, parentDocumentOf } from "@panaversity/ksor-content";
@@ -32,6 +32,7 @@ import {
   resolveLink,
   sha256Hex,
   splitFrontmatter,
+  yamlWithoutNotes,
 } from "@panaversity/ksor-content/record";
 
 const KNOWLEDGE = "knowledge/";
@@ -118,8 +119,13 @@ export function planBundles(input: BundleInput): Bundle[] {
           (rel) => [rel, input.files.get(`${KNOWLEDGE}${rel}`) ?? ""] as const,
         ),
       ];
-      for (const [rel, text] of bodies) {
-        files.set(rel, Buffer.from(publishedText(text, input.privateKeys ?? []), "utf8"));
+      for (const [rel, source] of bodies) {
+        // The PUBLISHED text, and the links read from it too: a file that only a
+        // note names is a file nobody meant to send.
+        const text = rel.endsWith(".md")
+          ? publishedText(source, input.privateKeys ?? [])
+          : yamlWithoutNotes(source);
+        files.set(rel, Buffer.from(text, "utf8"));
         // What the body reaches. An asset rides along — ONLY a referenced one,
         // or an image nothing published mentions would ship into every bundle.
         // A companion's links resolve against its parent's id, exactly as the

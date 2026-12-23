@@ -1,0 +1,40 @@
+# Pull requests that keep this project's pinned versions current.
+version: 2
+updates:
+  # The workflows pin their actions to exact commits, and nothing else moves
+  # them. A pull request runs every action publish.yml uses, in validate.yml. If
+  # you add one to publish.yml alone, its update first runs after the merge, in
+  # the job that holds your database credential.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+
+  # ksor:pm pnpm npm
+  # Packages: security fixes only, together in one pull request. They also need a
+  # switch this file cannot set: in the repository's Settings → Advanced Security,
+  # turn on "Dependabot security updates". The limit of 0 stops routine updates
+  # and not security ones: the site's versions come with ksor, tested together,
+  # through `ksor migrate --write-site`.
+  # /ksor:pm
+  # ksor:pm pnpm
+  # `npm` is right here: it is the name GitHub uses for pnpm as well.
+  # /ksor:pm
+  # ksor:pm pnpm npm
+  - package-ecosystem: npm
+    # Every folder with a package.json. The site's packages are listed in its own
+    # folder, and a folder missing here gets its fixes one by one, not grouped.
+    directories: ["/", "/system/site"]
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+  # /ksor:pm
+  # ksor:pm bun
+  # There is no entry for packages: Dependabot has no security updates for bun.
+  # Run `bun audit` to list the known problems in the versions you have. The
+  # site's versions come with ksor, through `ksor migrate --write-site`.
+  # /ksor:pm

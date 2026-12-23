@@ -1,7 +1,7 @@
 /**
  * Resolution semantics, offline: leaf extraction, suffix disambiguation,
- * loud ambiguity with shortest qualified addresses (every read keys on
- * node_id — duplicate slugs are routine), the typed UnknownSlug, the pure
+ * loud ambiguity that lists full ids (every read keys on node_id —
+ * duplicate slugs are routine), the typed UnknownSlug, the pure
  * root-absolute re-base, and the projection width contracts that caught a
  * shipped prod crash in the oracle. SQL arms run live in read.db.test.ts.
  */
@@ -69,25 +69,34 @@ describe("resolveDocumentNode (the pure resolution decision)", () => {
     expect(resolveDocumentNode(cands, "course-b/setup").path).toBe("course-b/setup");
   });
 
-  it("an ambiguous leaf fails loud with the shortest qualified addresses", () => {
-    const cands = [node("course-a/setup"), node("course-b/setup")];
-    expect(() => resolveDocumentNode(cands, "setup")).toThrowError(
-      /course-a\/setup.*course-b\/setup|course-b\/setup.*course-a\/setup/,
+  const refusal = (cands: readonly DocumentNode[], requested: string): string => {
+    try {
+      return `resolved ${resolveDocumentNode(cands, requested).path}`;
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+
+  it("an ambiguous leaf fails loud and lists the full ids", () => {
+    expect(refusal([node("course-b/setup"), node("course-a/setup")], "setup")).toBe(
+      'slug "setup" is ambiguous — qualify it: s-course-a/setup, s-course-b/setup',
     );
   });
 
-  it("shortest-unique suffixes grow only as far as uniqueness requires", () => {
-    const cands = [node("a/deep/x/setup"), node("b/deep/y/setup")];
-    let message = "";
-    try {
-      resolveDocumentNode(cands, "setup");
-    } catch (error) {
-      message = (error as Error).message;
-    }
-    // two segments (x/setup, y/setup) already disambiguate — no full paths
-    expect(message, message).toContain("x/setup");
-    expect(message).toContain("y/setup");
-    expect(message).not.toContain("a/deep");
+  it("a name at the top of the record is one of the sharers, not the winner", () => {
+    expect(refusal([node("setup"), node("a/setup")], "setup")).toContain("s-a/setup, s-setup");
+  });
+
+  it("lists twenty and counts the rest", () => {
+    const many = (n: number): string =>
+      refusal(
+        Array.from({ length: n }, (_, i) => node(`team-${i}/setup`)),
+        "setup",
+      );
+    expect(many(20)).not.toContain("more");
+    expect(many(20).match(/s-team/g)?.length).toBe(20);
+    expect(many(723)).toMatch(/, and 703 more$/);
+    expect(many(723).match(/s-team/g)?.length).toBe(20);
   });
 
   it("unknown slug raises the TYPED UnknownSlug pointing at the outline tool", () => {
@@ -115,7 +124,7 @@ describe("resolveDocumentNode (the pure resolution decision)", () => {
 
 describe("rebaseOutlineRows (pure re-base)", () => {
   const anchorRow: OutlineRow = {
-    slug: "phase-3",
+    stableId: "sid-3",
     kind: "section",
     title: "Phase 3",
     headingPath: "phase-3",
@@ -127,7 +136,7 @@ describe("rebaseOutlineRows (pure re-base)", () => {
     generation: 1,
   };
   const childRow: OutlineRow = {
-    slug: "lesson-a",
+    stableId: "sid-a",
     kind: "document",
     title: "Lesson A",
     headingPath: "phase-3/lesson-a",
@@ -214,7 +223,7 @@ const NODE_FIELDS = [
   ...GOVERNANCE_FIELDS,
 ];
 const OUTLINE_FIELDS = [
-  "slug",
+  "stable_id",
   "kind",
   "title",
   "heading_path",
@@ -247,9 +256,9 @@ const CANDIDATE = [
 ];
 // OUTLINE_SQL rows are TEN wide — index 8 is w.permalink (the prod scar) and
 // index 9 is w.generation, which the §7 audit row pins.
-const ANCHOR = ["phase-3", "section", "Phase 3", "phase-3", 0, 0, "1", false, null, 1];
+const ANCHOR = ["sid-3", "section", "Phase 3", "phase-3", 0, 0, "1", false, null, 1];
 const CHILD = [
-  "lesson-a",
+  "sid-a",
   "document",
   "Lesson A",
   "phase-3/lesson-a",
@@ -261,6 +270,11 @@ const CHILD = [
   1,
 ];
 const UP = ["getting-started/mode-2/phase-3", 2];
+/** The two lookups `findDocument` makes before the one by name: no such id, no alias. */
+const NOT_AN_ID = {
+  "n.stable_id = $4": { rows: [], fields: NODE_FIELDS },
+  slug_aliases: { rows: [], fields: ["canonical_slug"] },
+};
 
 const SCOPE = { tenantId: "t", corpusId: "c", pinnedGeneration: null };
 
@@ -268,6 +282,7 @@ describe("outline() against a fake client", () => {
   it("accepts a path address and re-bases children root-absolute, permalink carried", async () => {
     // field test #2: outline must accept the very '/'-paths it emits.
     const client = fakeClient({
+      ...NOT_AN_ID,
       "tree AS": { rows: [CANDIDATE], fields: NODE_FIELDS },
       "walk AS": { rows: [ANCHOR, CHILD], fields: OUTLINE_FIELDS },
       "up AS": { rows: [UP], fields: ["path", "climbed"] },
@@ -278,7 +293,7 @@ describe("outline() against a fake client", () => {
     });
     expect(rows).toEqual([
       {
-        slug: "lesson-a",
+        stableId: "sid-a",
         kind: "document",
         title: "Lesson A",
         headingPath: "getting-started/mode-2/phase-3/lesson-a",
@@ -294,6 +309,7 @@ describe("outline() against a fake client", () => {
 
   it("still accepts a bare leaf slug and re-bases to the same breadcrumb", async () => {
     const client = fakeClient({
+      ...NOT_AN_ID,
       "tree AS": { rows: [CANDIDATE], fields: NODE_FIELDS },
       "walk AS": { rows: [ANCHOR, CHILD], fields: OUTLINE_FIELDS },
       "up AS": { rows: [UP], fields: ["path", "climbed"] },
@@ -311,6 +327,7 @@ describe("outline() against a fake client", () => {
     const log = { values: [] as unknown[][] };
     const client = fakeClient(
       {
+        ...NOT_AN_ID,
         "tree AS": { rows: [CANDIDATE], fields: NODE_FIELDS },
         "walk AS": { rows: [ANCHOR, CHILD], fields: OUTLINE_FIELDS },
         "up AS": { rows: [UP], fields: ["path", "climbed"] },
@@ -318,14 +335,17 @@ describe("outline() against a fake client", () => {
       log,
     );
     await outline(client, SCOPE, { root: "phase-3", depth: 1 });
-    const [resolveValues, walkValues, upValues] = log.values;
+    const [resolveValues, , , walkValues, upValues] = log.values;
     expect(resolveValues?.[2], "resolution runs unpinned").toBeNull();
     expect(walkValues?.[2], "walk pinned to the anchor's generation").toBe(1);
     expect(upValues?.[2], "up-walk pinned too").toBe(1);
   });
 
   it("an unknown root is loud and points back at browsing", async () => {
-    const client = fakeClient({ "tree AS": { rows: [], fields: NODE_FIELDS } });
+    const client = fakeClient({
+      ...NOT_AN_ID,
+      "tree AS": { rows: [], fields: NODE_FIELDS },
+    });
     await expect(outline(client, SCOPE, { root: "nope" })).rejects.toThrowError(
       /no node with slug "nope" — browse from the root/,
     );
@@ -333,6 +353,7 @@ describe("outline() against a fake client", () => {
 
   it("a denied anchor (empty up-walk) is loud, never silently mis-based", async () => {
     const client = fakeClient({
+      ...NOT_AN_ID,
       "tree AS": { rows: [CANDIDATE], fields: NODE_FIELDS },
       "walk AS": { rows: [], fields: OUTLINE_FIELDS },
       "up AS": { rows: [], fields: ["path", "climbed"] },
@@ -391,7 +412,7 @@ describe("projection width contracts (the prod-crash class, made loud)", () => {
   }
 
   it("OUTLINE_SQL projects exactly OUTLINE_COLUMNS", () => {
-    const select = OUTLINE_SQL.split("FROM walk w")[0]?.split("SELECT w.slug").at(-1) ?? "";
+    const select = OUTLINE_SQL.split("FROM walk w")[0]?.split("SELECT w.stable_id").at(-1) ?? "";
     expect(countTopLevelColumns(select), select).toBe(OUTLINE_COLUMNS);
   });
 

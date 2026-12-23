@@ -1,7 +1,41 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { builtinModules } from "node:module";
+import path from "node:path";
 
-import { defineConfig, type UserConfig } from "tsdown";
+import { defineConfig, type Rolldown, type UserConfig } from "tsdown";
+
+/**
+ * The licence of every package inlined into `dist/`, in one file beside it:
+ * each asks that its notice travel with copies. Read from what was BUNDLED, so
+ * a package nobody declared cannot ship without one.
+ */
+const thirdPartyLicences: Rolldown.Plugin = {
+  name: "third-party-licences",
+  generateBundle(_options, bundle) {
+    const roots = new Map<string, string>();
+    for (const chunk of Object.values(bundle)) {
+      if (chunk.type !== "chunk") continue;
+      for (const id of Object.keys(chunk.modules)) {
+        const found = /^(.*[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+))[\\/]/.exec(id);
+        if (found !== null) roots.set(found[2]!.replaceAll("\\", "/"), found[1]!);
+      }
+    }
+    const notices = [...roots].sort().map(([name, root]) => {
+      const { version } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as {
+        version: string;
+      };
+      const file = readdirSync(root).find((f) => /^licen[cs]e(\.|$)/i.test(f));
+      if (file === undefined) throw new Error(`${name} is bundled and carries no licence file`);
+      return `${name}@${version}\n\n${readFileSync(path.join(root, file), "utf8").trim()}\n`;
+    });
+    if (notices.length === 0) return;
+    this.emitFile({
+      type: "asset",
+      fileName: "THIRD-PARTY-LICENSES.txt",
+      source: `The packages compiled into this directory, and their licences.\n\n===\n${notices.join("\n===\n")}`,
+    });
+  },
+};
 
 /**
  * The emitted checker carries the licences of what it bundles: `yaml` (ISC)
@@ -36,6 +70,7 @@ const config: UserConfig[] = defineConfig([
     // inlined here, never published separately. Their external runtime deps
     // (pg, the MCP SDK, hono, jose, zod, yaml) are this package's deps.
     noExternal: [/^@panaversity\/ksor-/],
+    plugins: [thirdPartyLicences],
   },
   {
     // The emitted checker (record spec §6): self-contained, so an adopter's

@@ -218,6 +218,8 @@ const CORRUPT_PNG: readonly number[] = [
   0xef,
 ];
 
+const bytesOf = (text: string): readonly number[] => [...new TextEncoder().encode(text)];
+
 /** One record per refusal (record spec §5–§6). `expected` is asserted in `check` mode with the valid indexes committed. */
 export const REFUSALS: readonly ConformanceRecord[] = [
   {
@@ -591,6 +593,18 @@ export const REFUSALS: readonly ConformanceRecord[] = [
     files: base({}),
     bytes: { "knowledge/broken.png": CORRUPT_PNG },
     expected: ["ksor-asset-corrupt knowledge/broken.png"],
+  },
+  {
+    // Entity declarations are not the problem: old Illustrator files carry them.
+    name: "ksor-asset-active",
+    files: base({}),
+    bytes: {
+      "knowledge/active.svg": bytesOf("<svg><script>1</script></svg>"),
+      "knowledge/old.svg": bytesOf(
+        '<!DOCTYPE svg [<!ENTITY ns_svg "http://www.w3.org/2000/svg">]><svg xmlns="&ns_svg;"/>',
+      ),
+    },
+    expected: ["ksor-asset-active knowledge/active.svg"],
   },
   {
     name: "ksor-record-empty",

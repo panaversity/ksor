@@ -1,13 +1,14 @@
 /**
  * The append-only guarantee, as the SHIPPED gate enforces it.
  *
- * `validate.yml` runs `check.mjs` and nothing else, and the checker's only
- * ledger baseline was the committed `build.lock.json` — an artefact in the same
- * pull request as the ledger, and hand-editable. Reproduced on an emitted
- * scaffold: `rm .ksor/takedowns.yaml` plus `"ledger_entries": []` in the lock
- * printed "ok — the record is well-formed" and exited 0, while the same tree
- * through `ksor build` exited 1 naming both lost ids. So the guarantee record
- * spec §5 promises was, in the artefact adopters actually run, unenforced.
+ * On a push to `main`, `validate.yml` runs `check.mjs` and nothing else (a pull
+ * request is also built), and the checker's only ledger baseline was the
+ * committed `build.lock.json` — an artefact in the same pull request as the
+ * ledger, and hand-editable. Reproduced on an emitted scaffold:
+ * `rm .ksor/takedowns.yaml` plus `"ledger_entries": []` in the lock printed
+ * "ok — the record is well-formed" and exited 0, while the same tree through
+ * `ksor build` exited 1 naming both lost ids. So the guarantee record spec §5
+ * promises was, in the artefact adopters actually run, unenforced.
  *
  * The checker now reads git history itself — bare `git log` / `git show`, no
  * install, exactly what `build/git.ts` does — and keeps the lock as a SECOND

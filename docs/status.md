@@ -375,6 +375,92 @@ marker served as text, with the markdown twin asserted in the same test because
 that is the clause that fails if the conversion moves to remark. Proved it can
 fail by disabling one rule and watching it go red.
 
+### A carried page runs apart from the site (after 0.0.74)
+
+A page the record carries (`x.sim.html`) is published inside a small page of
+ksor's that shows it in a frame belonging to no site (decision 41). Played in
+its document or opened on its own, it cannot read the site's cookies, storage
+or pages, or act as a signed-in reader. It keeps its own saved data (about
+500,000 characters in each store), fits the document to its height, and scrolls
+only its own boxes. Forms, dialogs and downloads work only when it is opened on
+its own. Carried pages also open under `KSOR_BASE_PATH`.
+
+An SVG that could run code is refused as `ksor-asset-active` by `pnpm check`,
+`ksor build` and `ksor ingest`.
+
+An existing project gets the page change with `ksor migrate --write-site`. A
+site that changed `components/embed.tsx` is protected too once it has done
+that, but a component that exchanges messages with its page must change; the
+release note says how.
+
+Held by `sim-isolation.integration.test.ts` in Chromium. Firefox and WebKit
+have not been tried. Walked on a new scaffold with three real exam pages, with
+and without a sub-path, and on a 0.0.74 project with a changed component,
+upgraded and rebuilt.
+
+### The agent server's checks and names (after 0.0.74)
+
+- **pgvector 0.8.0 or newer is required, and checked.** `ksor serve` and the
+  Worker host refuse to start on an older one, naming the version found and the
+  fix. `ksor schema --apply` and `ksor calibrate` check it too. Servers that
+  open a connection per request used to run on an old pgvector and now stop as
+  well. Run on a real 0.7.4, and on the same data after an upgrade to 1.0.0 with
+  the printed fix. The Worker host was not run on Cloudflare for this.
+- **`slug` in every reply is the document's full id** (its `stable_id`), in
+  `search`, `read` and `outline`, and in the `retrieval_log` rows of a search
+  and a read. A short name still opens a document while only one has it. A
+  shared name is refused with up to twenty full ids and a count of the rest. On
+  a copy of a 723-document book, ten searches gave 100 results: on 0.0.74, 44 of
+  them could not be opened by the name they came with; now all open. A
+  ten-result search grew by about 1,000 characters there.
+- **`ksor ingest` refreshes Postgres's statistics** (`ANALYZE`) before a
+  generation is served. A login that may not do it does not stop the publish,
+  and neither does a VACUUM or an index build that keeps the tables busy: ingest
+  waits five seconds at most, publishes, and prints one line saying so and what
+  the owner of the tables can run. After restoring a database from a backup, the
+  owner runs that line once. On a restored copy of the same book without
+  statistics, searches ran into the 15 second limit; after the line, the first
+  three took 510 to 753 ms.
+- **A failed database read leaves its reason in the server's log**: the error
+  code or a short description, never a value, a question or a connection string.
+
+### Pull requests are built, and pinned actions move (after 0.0.74)
+
+`ksor init` emits a second job in `validate.yml`, `Full build`: on every pull
+request it installs and runs the project's own build, for pnpm, npm and bun. It
+refuses an approved page edited without a new approval, and a quiz, deck or
+formula the site refuses; the format checker passes all of these. It needs no
+secrets and builds the public site only, so a quiz on a draft or a restricted
+page is not read. `ksor init` also emits `.github/dependabot.yml`: actions
+monthly, and under pnpm and npm security fixes only for packages, grouped over
+the root and the site's folder (Dependabot has none for bun). The owner must
+switch security updates on in the repository's settings. `migrate` adds neither
+file to an existing project; `docs/upgrading.md` says what to copy.
+`publish.yml` does not build the website, so a quiz the site refuses, pushed
+straight to `main`, stops the website and not the agent server. **Not run on
+GitHub itself**: the job's own commands were run by hand in fresh pnpm, npm and
+bun projects, on a merge commit, and no Dependabot pull request has been seen
+from this file.
+
+### Editors' notes are not published (after 0.0.74)
+
+Decision 40. `<!-- … -->`, unused `[//]: # (…)` lines and `#` comments in
+frontmatter or a YAML companion file reach no page, Markdown copy, search
+index, bundle or database row. A server published by an older ksor goes on
+serving them until the record is published again. An existing site must be
+updated with `ksor migrate --write-site --write` and an install; until then its
+build refuses (`ksor-site-outdated`). A comment in a heading no longer breaks
+the site build. Not covered: the body of `instance.md`, which is sent to agents
+as written.
+
+**`ksor ingest`** publishes a frontmatter-only change under the same commit. It
+used to report `unchanged`.
+
+**`ksor rollback`** refuses to bring back a page that was moved and then
+narrowed or withdrawn, also when another page has its old address now. It knows
+the page by its text, so one that was also edited is not caught. It says how
+many documents in the older version hold notes.
+
 ### A record of 800 documents (after 0.0.73)
 
 Tried on a copy of a real book: 723 documents, 7,820 passages, the test embedder,

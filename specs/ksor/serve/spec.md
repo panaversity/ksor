@@ -30,7 +30,14 @@ never a phrasing. Each hit carries `provenance` (corpus_id, stable_id,
 slug, generation, retrieved_at); the `snapshot` token pins the generation
 a search answered from and the read tool honors it — an invalid or expired
 token never errors, it serves active and says why (`snapshot:
-"refreshed (<reason>)"`). Only served generations are queryable (the
+"refreshed (<reason>)"`). **Every `slug` in a reply is the document's
+`stable_id`** — on a hit, in both `provenance` blocks, on the `read` reply and on
+an `outline` row — so whatever a reply names, `read` or `outline` opens
+(`slug-opens.db.test.ts`). _Corrected 2026-12-23: it was the file name, which
+several documents may share, and on a copy of a 723-document book 44 of 100
+hits could not be opened by the name they came with. A short name or a path
+suffix is still accepted where one document has it; a shared one is refused,
+listing at most twenty stable_ids and counting the rest._ Only served generations are queryable (the
 generation CTE resolves `COALESCE(pinned, active_generation)` inside every
 statement — the generation is the authorization).
 
@@ -210,8 +217,9 @@ the same seam, taken from the LIVE node row rather than a pinned one — a
 snapshot exists so a citation keeps resolving to the same bytes, never so the
 record's position on those bytes is frozen too.
 
-**`read` returns the concept's frontmatter byte-exact** — the author's bytes
-from `sources.frontmatter`, never a re-serialisation of the parsed columns:
+**`read` returns the concept's frontmatter as published** — the author's bytes
+from `sources.frontmatter`, less the YAML comments and the private keys (record
+spec §4), never a re-serialisation of the parsed columns:
 the profile preserves unknown keys, so a re-rendered block would hand an agent
 a document the record does not contain. It is UNTRUSTED corpus text, and it
 sits beside `governance`, which is not: the frontmatter is what the author

@@ -59,9 +59,9 @@ itself: the version pinned in `package.json` was stamped by the CLI that
 scaffolded this project and could not be resolved before that happened. Your
 first `pnpm install` writes it in. Commit the result before you push — pnpm
 turns on `--frozen-lockfile` automatically whenever `CI` is set, so an
-uncommitted pin fails your CI rather than warning you. (`vercel.json`
-and `publish.yml` install with `--no-frozen-lockfile`, and `validate.yml` runs no
-install.)
+uncommitted pin fails a CI job of your own rather than warning you. (The ones
+that ship here, `vercel.json`, `publish.yml` and `validate.yml`, install with
+`--no-frozen-lockfile`.)
 
 <!-- /ksor:pm -->
 <!-- ksor:pm npm -->
@@ -162,9 +162,10 @@ declines. An agent connected to it answers from your governed documents or says
 the record does not cover the question — and never quietly fills the gap from
 its training.
 
-It asks for two things `pnpm dev` does not: a Postgres store with pgvector, and
-an embedding provider key. Three steps, and the order is load-bearing — the
-command block is last because it needs both of the things above it.
+It asks for two things `pnpm dev` does not: a Postgres store with pgvector 0.8.0
+or newer, and an embedding provider key. Three steps, and the order is
+load-bearing — the command block is last because it needs both of the things
+above it.
 
 ### 1. Nothing to configure
 
@@ -212,8 +213,8 @@ With it connected, ask your coding agent:
 Prefer the OAuth flow. `.mcp.json` is committed and carries no secret; an API
 key pasted into it would be.
 
-Any Postgres with pgvector works — Neon is the path that has an MCP server, not
-a requirement. Locally:
+Any Postgres with pgvector 0.8.0 or newer works — Neon is the path that has an
+MCP server, not a requirement. Locally:
 `docker run -e POSTGRES_PASSWORD=x -p 5432:5432 pgvector/pgvector:pg17`.
 
 **`GEMINI_API_KEY` is the one step no agent can do for you** — no vendor mints
@@ -235,8 +236,9 @@ Then set `KSOR_DB_URL`, `GEMINI_API_KEY` and `KSOR_AUTH=disabled-local`.
 same one your host will use. [Neon](https://neon.com) is what this project's own
 docs are measured against; pgvector is on every plan including the free one, and
 you enable it once per database with `CREATE EXTENSION IF NOT EXISTS vector;`.
-Anything with pgvector works. [Quick deployment](#quick-deployment) explains why
-one shared database saves you a step.
+Anything with pgvector 0.8.0 or newer works.
+[Quick deployment](#quick-deployment) explains why one shared database saves you
+a step.
 
 `ksor` reads `.env` automatically — there is nothing to export, and where a
 refusal tells you to _export_ a variable, putting it in `.env` is the same
@@ -465,6 +467,13 @@ pnpm exec ksor approve knowledge/policies/refunds.md --by human:you
 Run `pnpm check` before you commit. It runs the rules as a program, and every
 failure it reports says what is wrong, why the rule exists, and how to fix it.
 
+**On GitHub, a pull request is also built**, by the `Full build` job in
+`.github/workflows/validate.yml`. That catches what `pnpm check` does not read:
+an approved text edited without a new approval, and a quiz, slide deck or
+formula the site refuses. So approve an edit inside its pull request, not after
+the merge. The job needs no secrets. It builds the public website, so it does not
+read a quiz on a draft or a restricted page.
+
 ### Names instead of handles
 
 The record stores actors as identifiers — `human:you`, `team:legal-ops` — and a
@@ -598,7 +607,8 @@ database, so it changes only when the record is published to it.
 day. Turn it on by adding two repository secrets (Settings → Secrets and
 variables → Actions): `KSOR_DB_URL`, and `GEMINI_API_KEY` or `OPENAI_API_KEY`.
 Until then it does nothing. It publishes what you approved and merged, and
-approves nothing itself.
+approves nothing itself. It does not build the website: pushed straight to `main`,
+a quiz the site refuses stops the website and not the agent server.
 
 ### The agent surface deploys separately
 
@@ -722,8 +732,9 @@ different coding agent's way of finding the same working contract.
 | `.agents/skills/`                | the agent kit: `intake-interview` (define the record with you), `add-sources` (turn files, or what you know, into governed documents), `format-checker` (the rules, as a program).                          |
 | `.claude/skills/`                | byte-identical copies of the kit — Claude Code discovers skills only here. The checker enforces the mirror, so the two cannot drift.                                                                     |
 | `.gemini/settings.json`          | points Gemini CLI at `AGENTS.md`; Gemini does not read that filename on its own.                                                                                                                        |
-| `.github/workflows/validate.yml` | your CI: runs the same checker on every pull request and push to main.                                                                                                                                  |
+| `.github/workflows/validate.yml` | your CI: runs the same checker on every pull request and push to main, and builds the whole project on every pull request. |
 | `.github/workflows/publish.yml` | publishes merged knowledge to the agent server, once you add its secrets; does nothing before that. |
+| `.github/dependabot.yml`         | asks GitHub for a monthly pull request when an action those two files use has a new version. Packages: see [below](#dependencies-and-advisories). |
 | `.gitattributes`                 | markdown is checked out byte-stable on every platform, so the same commit hashes the same everywhere.                                                                                                   |
 | `.gitignore`                     | keeps build output, `node_modules/`, and `.env` out of the record's history — and negates three paths inside `.ksor/`, because the policy, the ledger and the phone book ARE the record.                  |
 
@@ -798,6 +809,29 @@ advisory in the **build** toolchain, which does run, on your machine and in your
 CI; and any advisory at all if you later add a served route and stop exporting.
 Read what an advisory affects before deciding it is inert — the static export is
 a reason, not a blanket.
+
+<!-- ksor:pm pnpm npm -->
+
+**On GitHub, Dependabot can propose the fixes for you to merge.** Turn on
+"Dependabot security updates" in the repository's Settings → Advanced Security:
+no file can do that for you. `.github/dependabot.yml` then gathers them into one
+pull request, and `Full build` builds your site with them before you decide.
+`ksor migrate --write-site` can later put back the version ksor ships; it names
+each one it replaces, so you can raise it again.
+
+<!-- /ksor:pm -->
+<!-- ksor:pm pnpm -->
+
+pnpm refuses a version released less than 48 hours ago
+(`ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`), so a fix that new has to wait. Run
+the job again once it is older.
+
+<!-- /ksor:pm -->
+<!-- ksor:pm bun -->
+
+Dependabot has no security updates for bun, so run `bun audit` now and then.
+
+<!-- /ksor:pm -->
 
 ---
 
