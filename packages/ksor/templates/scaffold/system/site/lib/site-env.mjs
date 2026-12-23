@@ -165,10 +165,9 @@ export function signInRefusal(env, built) {
   if (old.length > 0) {
     const callback = said(env.NEXT_PUBLIC_KSOR_OAUTH_REDIRECT_URI);
     const address = safeAddress(said(env.KSOR_SITE_ORIGIN) || built.siteUrl);
-    const now =
-      address === null
-        ? "<site.url in instance.md>/auth/callback"
-        : registered({ origin: address.origin, basePath: built.basePath }).callback;
+    const { origin } = address ??
+      safeAddress(callback) ?? { origin: "https://your-site.example.com" };
+    const now = registered({ origin, basePath: built.basePath }).callback;
     return (
       "error: ksor-sign-in-moved\n" +
       `${old.join(", ")}: the sign-in that ran in the browser was removed.\n` +
@@ -178,6 +177,9 @@ export function signInRefusal(env, built) {
       `         KSOR_SITE_CLIENT_ID=${said(env.NEXT_PUBLIC_KSOR_OAUTH_CLIENT_ID)}\n` +
       `         KSOR_SSO_URL=${said(env.KSOR_SSO_URL) || said(env.NEXT_PUBLIC_KSOR_SSO_URL)}\n` +
       "         KSOR_SITE_SESSION_SECRET=<32 characters or more: openssl rand -hex 32>\n" +
+      (address === null
+        ? `       Set site.url in instance.md to the address your readers open, such as ${origin}\n`
+        : "") +
       `       and let the provider send readers back to ${now}\n` +
       (callback === "" || callback === now
         ? ""

@@ -187,6 +187,31 @@ describe("signInRefusal — a build that may not go ahead", () => {
     expect(said).toContain("https://handbook.example/a/auth/callback\n");
     expect(said).toContain("https://old.example/auth/callback/\n");
   });
+
+  // Upgrading a real 0.0.60 project printed "send readers back to <site.url in
+  // instance.md>/auth/callback, which is not the address you use today" and never
+  // said to set site.url, so the build after it stopped again (2026-12-23).
+  it("says to set site.url when nothing gives the site's address, with the one the old lines hold", () => {
+    const said = signInRefusal(OLD, { siteUrl: "", basePath: "" });
+    expect(said).toMatch(/set site\.url in instance\.md to the address your readers open/i);
+    expect(said).toContain("https://handbook.example\n");
+    expect(said).toContain("send readers back to https://handbook.example/auth/callback\n");
+    expect(said).not.toContain("<site.url");
+    expect(said, "nothing to compare it with").not.toContain("not the address you use today");
+
+    const nothing = signInRefusal(
+      { ...OLD, NEXT_PUBLIC_KSOR_OAUTH_REDIRECT_URI: "" },
+      { siteUrl: "", basePath: "/a" },
+    );
+    expect(nothing).toMatch(/set site\.url in instance\.md to the address your readers open/i);
+    expect(nothing).toContain(
+      "send readers back to https://your-site.example.com/a/auth/callback\n",
+    );
+  });
+
+  it("does not ask for site.url when the address is known", () => {
+    expect(signInRefusal(OLD, BUILT)).not.toContain("site.url");
+  });
 });
 
 describe("signInNotice — said by the build of a site with sign-in on", () => {
