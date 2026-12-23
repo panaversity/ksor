@@ -552,6 +552,9 @@ export async function runMigrate(
   // ── the site, which the adopter owns and only this can update ──────────
   let site: SiteUpdate | null = null;
   if (parsed.writeSite) {
+    // The site already says it is at this version, so nothing else would notice.
+    const unsettled = filesWithMarks(root);
+    if (unsettled.length > 0) return conflictsLeft(io, root, unsettled, null);
     const name = identity.ok ? identity.name : path.basename(root);
     const scaffolded = scaffoldedVersion(oldFm);
     const recorded = parsed.siteFrom ?? siteVersion(root) ?? scaffolded;
@@ -608,7 +611,7 @@ export async function runMigrate(
   }
   if (!parsed.write) {
     io.out(renderDiff(changes));
-    if (site !== null) io.out(site.summary + site.advice);
+    if (site !== null) io.out(site.summary + manifestNews(manifest) + site.advice);
     io.out(
       `\nksor migrate: ${changes.length} file(s) would change. Re-run with --write to apply.\n` +
         // The page an owner opened first is the one their old version came with.
@@ -655,21 +658,65 @@ export async function runMigrate(
     writeFileSync(abs, change.after);
     io.out(`${change.before === null ? "wrote" : "rewrote"} ${change.path}\n`);
   }
-  if (site !== null) io.out(site.summary + site.advice);
-  const steps = nextSteps(root, changes);
-  io.out(
-    `\nksor migrate: ${changes.length} file(s) written. Next:\n` +
-      steps.map((step, i) => `  ${i + 1}. ${step}\n`).join(""),
-  );
+  if (site !== null) io.out(site.summary + manifestNews(manifest) + site.advice);
+  io.out(`\nksor migrate: ${changes.length} file(s) written.`);
   if (site !== null && site.conflicts.length > 0) {
-    io.err(
-      `error: ksor-site-conflicts\n${site.conflicts.length} file(s) in system/site need you to choose: ${site.conflicts.join(", ")}\n` +
-        "  why: you and ksor changed the same lines, and only you know what yours are for\n" +
-        "  fix: settle each `<<<<<<< yours` block, then take the steps above. Do not run migrate again first\n",
-    );
-    return exitCodes.refused;
+    io.out("\n");
+    return conflictsLeft(io, root, site.conflicts, changes);
   }
+  io.out(` Next:\n${numbered(nextSteps(root, changes, site?.checkTypes === true), "  ")}`);
   return 0;
+}
+
+/** The steps are given here and nowhere else, because none of them works before the first. */
+function conflictsLeft(
+  io: MigrateIo,
+  root: string,
+  files: readonly string[],
+  changes: readonly FileChange[] | null,
+): number {
+  const steps = [
+    "settle those files. Each `<<<<<<< yours` block shows your lines, then ksor's; keep what\n" +
+      "          you want of the two. This finds them: git grep -n '^<<<<<<< ' -- system/site",
+    ...nextSteps(root, changes, true),
+  ];
+  io.err(
+    `error: ksor-site-conflicts\n${files.length} file(s) in system/site need you to choose: ${files.join(", ")}\n` +
+      "  why: you and ksor changed the same lines, and only you know what yours are for\n" +
+      `  fix: ${numbered(steps, "       ").trimStart()}`,
+  );
+  return exitCodes.refused;
+}
+
+const numbered = (steps: readonly string[], indent: string): string =>
+  steps.map((step, i) => `${indent}${i + 1}. ${step}\n`).join("");
+
+/** Site files where an earlier update still waits for somebody to choose. */
+function filesWithMarks(root: string): string[] {
+  const args = ["grep", "-lE", "^>>>>>>> ksor [0-9]", "--", "system/site"];
+  const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  return r.status === 0 ? r.stdout.split("\n").filter((file) => file !== "") : [];
+}
+
+/** What this run did to the package.json at the root, whose lines are the owner's. */
+function manifestNews(change: FileChange | null): string {
+  if (change === null) return "";
+  const lines = (["scripts", "overrides"] as const).flatMap((key) => {
+    const [before, after] = [tableIn(change.before, key), tableIn(change.after, key)];
+    const what = `the ${key.slice(0, -1)}`;
+    return [
+      ...Object.keys(after)
+        .filter((name) => after[name] !== before[name])
+        .map((name) => {
+          const did = name in before ? "changed" : "added";
+          return `    ${did} ${what} ${name}: ${String(after[name])}\n`;
+        }),
+      ...Object.keys(before)
+        .filter((name) => !(name in after))
+        .map((name) => `    removed ${what} ${name}\n`),
+    ];
+  });
+  return `  in your own package.json:\n${lines.join("")}`;
 }
 
 /** Whether what would be written still says `human:<you>` where a person goes. */
@@ -690,24 +737,42 @@ const INSTALL: Readonly<Record<PackageManager, string>> = {
   bun: "delete node_modules, system/site/node_modules and bun.lock, then bun install",
 };
 
-/** What is left to do, with this project's own commands. */
-function nextSteps(root: string, changes: readonly FileChange[]): string[] {
+/**
+ * What is left to do, with this project's own commands. `changes` is null for
+ * an earlier run's, which nothing here remembers.
+ */
+function nextSteps(
+  root: string,
+  changes: readonly FileChange[] | null,
+  checkTypes: boolean,
+): string[] {
   const manager = managerOf(root);
-  const manifest = path.join(root, "package.json");
-  const scripts = tableIn(existsSync(manifest) ? readFileSync(manifest, "utf8") : null, "scripts");
+  const scriptsOf = (rel: string): Record<string, unknown> => {
+    const file = path.join(root, rel);
+    return tableIn(existsSync(file) ? readFileSync(file, "utf8") : null, "scripts");
+  };
+  const scripts = scriptsOf("package.json");
   const own = (script: string, otherwise: string | null): string | null =>
     script in scripts ? applyProse(`pnpm ${script}`, manager) : otherwise;
   // The root manifest's scripts need no install; the versions it holds do.
-  const needsInstall = changes.some(
-    (c) =>
-      c.path === "system/site/package.json" ||
-      c.path === "pnpm-workspace.yaml" ||
-      (c.path === "package.json" &&
-        JSON.stringify(tableIn(c.before, "overrides")) !==
-          JSON.stringify(tableIn(c.after, "overrides"))),
-  );
+  const needsInstall =
+    changes === null ||
+    changes.some(
+      (c) =>
+        c.path === "system/site/package.json" ||
+        c.path === "pnpm-workspace.yaml" ||
+        (c.path === "package.json" &&
+          JSON.stringify(tableIn(c.before, "overrides")) !==
+            JSON.stringify(tableIn(c.after, "overrides"))),
+    );
+  // The build checks the types as well, after minutes of other work in a large record.
+  const typecheck = String(scriptsOf("system/site/package.json")["typecheck"]);
   return [
     needsInstall ? INSTALL[manager] : null,
+    checkTypes && typecheck.includes("next-no-telemetry.mjs typegen")
+      ? // In brackets, so that bun's, which begins with `cd`, does not leave them there.
+        `(${applyProse("pnpm -C system/site typecheck", manager)})   names a file that does not fit, in seconds`
+      : null,
     own("build", "ksor build"),
     own("check", null),
     ignoredButTracked(root, NEXT_ENV)
@@ -1075,23 +1140,21 @@ function gitignoreChange(root: string): FileChange | null {
  * own `check` script and by their shipped `validate.yml`, with printed fixes
  * that undo the migration key by key.
  *
+ * The program only: the SKILL.md beside it is prose, and a team had written its
+ * own into one. That page is updated like any other file outside the site.
+ *
  * Never a creation: a record that does not carry the skill is not handed one.
  */
 function checkerChanges(root: string, templatesDir: string): FileChange[] {
   const out: FileChange[] = [];
   for (const tree of [".agents", ".claude"]) {
-    for (const [name, generated] of [
-      ["check.mjs", true],
-      ["SKILL.md", false],
-    ] as const) {
-      const rel = `${tree}/skills/format-checker/${name}`;
-      const src = path.join(templatesDir, rel);
-      const abs = path.join(root, rel);
-      if (!existsSync(src) || !existsSync(abs)) continue;
-      const before = readFileSync(abs, "utf8");
-      const after = applyProse(readFileSync(src, "utf8"), managerOf(root));
-      if (before !== after) out.push({ path: rel, before, after, generated });
-    }
+    const rel = `${tree}/skills/format-checker/check.mjs`;
+    const src = path.join(templatesDir, rel);
+    const abs = path.join(root, rel);
+    if (!existsSync(src) || !existsSync(abs)) continue;
+    const before = readFileSync(abs, "utf8");
+    const after = applyProse(readFileSync(src, "utf8"), managerOf(root));
+    if (before !== after) out.push({ path: rel, before, after, generated: true });
   }
   return out;
 }

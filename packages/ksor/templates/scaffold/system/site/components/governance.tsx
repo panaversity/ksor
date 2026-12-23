@@ -380,12 +380,12 @@ function day(instant: string): ReactElement {
  * them. One entry each — a footnote has to be able to point at exactly one.
  */
 export function Provenance({
-  title,
+  title = "Sources",
   entries,
   notes = [],
   language,
 }: {
-  title: string;
+  title?: string;
   entries: readonly {
     readonly id: string | null;
     readonly title: string | null;
@@ -393,7 +393,7 @@ export function Provenance({
   }[];
   notes?: readonly SourceNote[];
   /** The author's language: a footnote is their text, shown outside the body. */
-  language: Language | undefined;
+  language?: Language | undefined;
 }): ReactElement | null {
   const cited = new Set(notes.map((note) => note.label));
   const uncited = entries.filter(

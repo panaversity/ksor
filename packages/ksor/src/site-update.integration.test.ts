@@ -40,11 +40,20 @@ const NOW = (
 
 /** One extension nobody thought to list was one file no upgrade ever brought. */
 const NEW_FILES = [
+  "app/api/me/route.server.ts",
+  "app/auth/callback/route.server.ts",
+  "app/auth/login/route.server.ts",
+  "app/auth/logout/route.server.ts",
+  "app/not-found.tsx",
+  "lib/server/handlers.ts",
+  "lib/sim-page.ts",
   "lib/site-env.mjs",
   "lib/site-env.d.mts",
   "components/diagram.tsx",
   "preview.mjs",
 ];
+
+const PROGRESS = "components/ui/progress.tsx";
 
 let work: string;
 let registry: Server;
@@ -63,7 +72,9 @@ const OLD_OUTSIDE = [
   "dockerignore",
   "package.json",
   ".agents/skills/intake-interview/SKILL.md",
+  ".agents/skills/format-checker/SKILL.md",
   ".github/workflows/validate.yml",
+  ".github/dependabot.yml",
 ];
 
 const ours = (rel: string): string => readFileSync(path.join(SITE, rel), "utf8");
@@ -86,6 +97,9 @@ function oldSite(dir: string): void {
   put(dir, "lib/people-rule.ts", "// the old people rule\n");
   put(dir, "lib/reading-time.ts", "// the old reading time\n");
   put(dir, "lib/gone.ts", "// ksor used to ship this\n");
+  put(dir, "lib/session-hint.ts", "// the old hint\n");
+  put(dir, "lib/footnote-rule.ts", `// old\n${ours("lib/footnote-rule.ts")}// old last line\n`);
+  put(dir, PROGRESS, ours(PROGRESS).replace("      value={value}\n", ""));
   for (const added of NEW_FILES) rmSync(path.join(dir, added));
   put(
     dir,
@@ -108,6 +122,7 @@ function oldOutside(dir: string): void {
 const OLDER: Readonly<Record<string, (now: string) => string>> = {
   "CLAUDE.md": (now) => now,
   "package.json": (now) => now.replace(/ *"start": .*\n/, ""),
+  ".github/workflows/validate.yml": (now) => `# how it used to begin\n${now}# and\nenv: {}\n`,
   "vercel.json": (now) => now.replace(/"buildCommand": "[^"]*"/, '"buildCommand": "pnpm build"'),
 };
 
@@ -249,6 +264,131 @@ afterAll(() => {
 });
 
 describe("updating a site its owner has changed", () => {
+  it("keeps a version they raised past ksor's, and says so", async () => {
+    const root = project((site) =>
+      put(
+        site,
+        "package.json",
+        manifest((m) => {
+          m["dependencies"]!["next"] = "99.0.0";
+          m["dependencies"]!["zod"] = "4.1.0";
+        }),
+      ),
+    );
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(0);
+    const { dependencies: deps } = JSON.parse(
+      readFileSync(path.join(root, "system/site/package.json"), "utf8"),
+    ) as { dependencies: Record<string, string> };
+    const pins = (JSON.parse(ours("package.json")) as { dependencies: Record<string, string> })
+      .dependencies;
+    expect(deps["next"]).toBe("99.0.0");
+    expect(deps["zod"], "an older one of theirs still moves").toBe(pins["zod"]);
+    expect(r.text).toMatch(/newer than ksor's[^\n]*\n {4}dependencies\.next: 99\.0\.0 \(ksor/);
+    expect(r.text).not.toMatch(/dependencies\.next: 99\.0\.0 ->/);
+  });
+
+  // Two files a real upgrade listed as merged did not compile, and a third had
+  // ksor's other change to it in place, outside the marks (2026-12-23).
+  it("asks about what it could not merge well, and gives the steps once, after that", async () => {
+    const root = project((site) => {
+      put(
+        site,
+        PROGRESS,
+        ours(PROGRESS)
+          .replace("      value={value}\n", "")
+          .replace("      {...props}\n", "      {...props}\n      value={value}\n"),
+      );
+      put(
+        site,
+        "lib/footnote-rule.ts",
+        `// theirs\n${ours("lib/footnote-rule.ts")}// old last line\n`,
+      );
+    });
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(1);
+    expect(r.text).toContain("error: ksor-site-conflicts\n2 file(s)");
+    expect(r.text).toMatch(/twice[^\n]*\n {4}system\/site\/components\/ui\/progress\.tsx: value\n/);
+    expect(r.text).toMatch(/lib\/footnote-rule\.ts \([^\n]*outside the marks/);
+    // Said once, and only after what comes first.
+    expect(r.text).not.toContain("Next:");
+    expect(r.text).toMatch(
+      /fix: 1\. [^\n]*<<<<<<< yours[\s\S]*git grep -n '\^<<<<<<< ' -- system\/site[\s\S]*2\. pnpm install\n +3\. \(pnpm -C system\/site typecheck\)[^\n]*\n +4\. ksor build\n/,
+    );
+
+    // With the marks still there, there is something to do.
+    commitAll(root);
+    const again = await migrate(root);
+    expect(again.code, again.text).toBe(1);
+    expect(again.text).toContain("error: ksor-site-conflicts\n1 file(s)");
+    expect(again.text).not.toContain("nothing to migrate");
+  });
+
+  it("leaves ksor's sign-in out of a site that has its own, and the page it does not need", async () => {
+    const root = project((site) => {
+      put(site, "app/auth/login/route.ts", "// their login\n");
+      put(site, "lib/session-hint.ts", "// their hint\n");
+      put(site, "app/global-not-found.tsx", "// their 404\n");
+    });
+    const at = (rel: string): string => path.join(root, "system/site", rel);
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(0);
+    for (const rel of [
+      "app/auth/login/route.server.ts",
+      "app/api/me/route.server.ts",
+      "lib/server/handlers.ts",
+    ]) {
+      expect(existsSync(at(rel)), rel).toBe(false);
+    }
+    expect(readFileSync(at("lib/session-hint.ts"), "utf8")).toBe("// their hint\n");
+    expect(existsSync(at("app/not-found.tsx"))).toBe(false);
+    // next.config.mjs reads this one, whoever signs readers in.
+    expect(existsSync(at("lib/site-env.mjs"))).toBe(true);
+    expect(r.text).toMatch(
+      /left out[^\n]*\n(?: {4}.*\n)* {4}system\/site\/lib\/server\/handlers\.ts \(/,
+    );
+    expect(r.text).toMatch(/app\/not-found\.tsx \(you have app\/global-not-found\.tsx\)/);
+  });
+
+  it("says which carried pages stop exchanging messages with a site that listens", async () => {
+    const site = (listens: boolean): string => {
+      const root = project((at) => {
+        if (listens) put(at, "components/exam.tsx", 'addEventListener("message", () => {});\n');
+      });
+      put(root, "knowledge/exam.sim.html", "<script>parent.postMessage({ from: 1 })</script>\n");
+      put(root, "knowledge/chart.sim.html", "<p>A chart.</p>\n");
+      commitAll(root);
+      return root;
+    };
+    const said = /exchange messages/;
+    const listening = site(true);
+    const r = await migrate(listening);
+    expect(r.text).toMatch(/exchange messages[^\n]*\n {4}knowledge\/exam\.sim\.html\n/);
+    expect(r.text).not.toContain("chart.sim.html");
+    expect((await migrate(site(false))).text).not.toMatch(said);
+    await migrate(listening, "--write");
+    commitAll(listening);
+    expect((await migrate(listening)).text, "it is news once").not.toMatch(said);
+  });
+
+  it("replaces the checker program and keeps what they wrote about it", async () => {
+    const root = project(() => undefined);
+    scaffolded(root);
+    const program = ".agents/skills/format-checker/check.mjs";
+    const page = ".agents/skills/format-checker/SKILL.md";
+    put(root, program, "// an older checker\n");
+    put(root, page, "# our own words about the checker\n");
+    commitAll(root);
+    const r = await migrate(root, "--write");
+    expect(r.code, r.text).toBe(0);
+    const read = (rel: string): string => readFileSync(path.join(root, rel), "utf8");
+    expect(read(program)).toBe(readFileSync(path.join(TEMPLATE, program), "utf8"));
+    expect(read(page)).toBe("# our own words about the checker\n");
+    expect(leftIn(r.text)).toContain(`    ${page} (you changed it)\n`);
+    commitAll(root);
+    expect((await migrate(root, "--write")).text).toContain("nothing to migrate");
+  });
+
   it("keeps their work, brings ksor's, and marks only what both changed", async () => {
     const root = project((site) => {
       put(site, "app/globals-of-ours.css", "/* theirs */\n");
@@ -283,7 +423,6 @@ describe("updating a site its owner has changed", () => {
     const r = await migrate(root, "--write");
     expect(r.code, r.text).toBe(1);
     expect(r.text).toContain("error: ksor-site-conflicts\n1 file(s)");
-    expect(r.text).toMatch(/fix: settle each `<<<<<<< yours` block, then take the steps above/);
     expect(at("lib/order-rule.ts"), "untouched by them: updated").toBe(ours("lib/order-rule.ts"));
     expect(at("lib/embed-rule.ts"), "untouched by ksor: theirs").toContain("// theirs, and ksor");
     expect(at("lib/table-rule.ts"), "both, apart: merged").toBe(
@@ -303,6 +442,11 @@ describe("updating a site its owner has changed", () => {
       ours("lib/reading-time.ts"),
     );
     expect(r.text).toMatch(/you deleted it[^\n]*\n +system\/site\/lib\/people-rule\.ts/);
+    // A file they moved is one they deleted, and ksor's change to it is theirs to make.
+    expect(r.text).toContain(
+      `npm diff --diff=@panaversity/ksor@${OLD} --diff=@panaversity/ksor@${NOW} ` +
+        '"templates/scaffold/system/site/lib/people-rule.ts"\n',
+    );
     expect(existsSync(path.join(root, "system/site/lib/gone.ts")), "untouched by them").toBe(false);
     expect(r.text).toMatch(/removed: [^\n]*\n +system\/site\/lib\/gone\.ts/);
 
@@ -315,6 +459,7 @@ describe("updating a site its owner has changed", () => {
     expect(deps["theirs"]).toBe("1.0.0");
     expect(r.text).toContain(`dependencies.zod: 4.1.0 -> ${pins["zod"]}`);
 
+    put(root, "system/site/lib/identity.ts", "// settled\n");
     const again = await migrate(root);
     expect(again.text, "the next update starts from this version").toContain("nothing to migrate");
   });
@@ -440,6 +585,8 @@ describe("updating a site its owner has changed", () => {
       "Dockerfile",
       "dockerignore",
       ".agents/skills/intake-interview/SKILL.md",
+      // Only a comment in it is new, so it does what it did.
+      ".github/dependabot.yml",
     ];
     for (const rel of taken) {
       expect(said, r.text).toContain(`    ${emittedName(rel)}\n`);
@@ -456,7 +603,7 @@ describe("updating a site its owner has changed", () => {
     // This one would start to run by itself.
     const workflow = ".github/workflows/validate.yml";
     expect(leftIn(r.text)).toContain(`    ${workflow} (yours is unchanged, but GitHub`);
-    expect(read(workflow)).toMatch(/^# how /);
+    expect(read(workflow)).toMatch(/^# how it used to begin/);
 
     commitAll(root);
     const again = await migrate(root, "--write");
@@ -553,7 +700,11 @@ describe("updating a site its owner has changed", () => {
 
   it("gives the root package.json what the new site needs, and keeps what the owner chose", async () => {
     const scripts = { build: "ksor build && npm --prefix system/site run build" };
-    const npm = project(() => undefined);
+    // As `ksor init` writes that file for npm.
+    const npm = project((site) => {
+      const text = readFileSync(path.join(site, PROGRESS), "utf8");
+      put(site, PROGRESS, text.replace("pnpm dlx", "npx"));
+    });
     rmSync(path.join(npm, "pnpm-workspace.yaml"));
     put(npm, ".npmrc", "ignore-scripts=true\n");
     put(npm, "package.json", `${JSON.stringify({ name: "acme", scripts }, null, 2)}\n`);
@@ -566,6 +717,8 @@ describe("updating a site its owner has changed", () => {
     expect(r.code, r.text).toBe(0);
     expect(at(npm)["scripts"]).toEqual({ ...scripts, preview: "node system/site/preview.mjs" });
     expect(at(npm)["overrides"]).toEqual({ "mdast-util-to-markdown": "2.1.2" });
+    expect(r.text).toContain("    added the script preview: node system/site/preview.mjs\n");
+    expect(r.text).toContain("    added the override mdast-util-to-markdown: 2.1.2\n");
     // The site build stops at a missing package without the first of these.
     expect(r.text).toContain(
       "Next:\n" +

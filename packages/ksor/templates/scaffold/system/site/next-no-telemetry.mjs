@@ -35,7 +35,12 @@ const host =
   command === "dev" ? ["--hostname", process.env.KSOR_DEV_HOST?.trim() || "127.0.0.1"] : [];
 const child = spawn(process.execPath, [next, command, ...host, ...rest], {
   stdio: "inherit",
-  env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
+  env: {
+    ...process.env,
+    NEXT_TELEMETRY_DISABLED: "1",
+    // Next calls this a production run, and one of those needs `ksor build` first.
+    ...(command === "typegen" && { NODE_ENV: "development" }),
+  },
 });
 
 // How a host stops `start`. Without this only this process would end, and the

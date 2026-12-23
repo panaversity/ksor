@@ -41,7 +41,7 @@ const SAFE_TO_ADD: ReadonlySet<string> = new Set([
 export function isCarriedElsewhere(rel: string): boolean {
   return (
     rel.startsWith("knowledge/") ||
-    rel.includes("/format-checker/") ||
+    rel.endsWith("/format-checker/check.mjs") ||
     ["instance.md", "package.json", "pnpm-lock.yaml", ".ksor/governance.yaml"].includes(rel)
   );
 }
@@ -127,7 +127,7 @@ export function outsideUpdate(
       if (!now.has(at)) left.push(`${child} (yours is a link to another file)`);
       continue;
     }
-    const why = whyLeft(child, before, isKsors, onDisk, written);
+    const why = whyLeft(child, before, ours, isKsors, onDisk, written);
     if (why !== null) {
       left.push(`${child} (yours is unchanged, but ${why})`);
       continue;
@@ -149,11 +149,15 @@ function realFile(root: string, child: string): string {
 function whyLeft(
   child: string,
   before: string,
+  ours: string,
   isKsors: (child: string) => boolean,
   onDisk: (child: string) => string | null,
   written: readonly Written[],
 ): string | null {
-  if (child.startsWith(".github/")) return "GitHub acts on the new one by itself";
+  if (child.startsWith(".github/")) {
+    const acts = (text: string): string => lf(text).replaceAll(/^[ \t]*#.*\n/gm, "");
+    return acts(before) === acts(ours) ? null : "GitHub acts on the new one by itself";
+  }
   if (child === ".mcp.json") return "it says which servers your assistant connects to";
   // The rule in it reaches a file only when git next writes that file.
   if (child === ".gitattributes" && before.includes("\r\n")) {

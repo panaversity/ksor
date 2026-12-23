@@ -55,7 +55,7 @@ export interface RecordViewsProps {
   readonly documentMinutes?: number | undefined;
   readonly summaryMinutes?: number | undefined;
   /** The author's language: on the readings themselves, never on the tabs. */
-  readonly language: Language | undefined;
+  readonly language?: Language | undefined;
 }
 
 const ICON = "size-3.5 shrink-0";
