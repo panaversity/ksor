@@ -289,6 +289,15 @@ ${body}
     );
 
     const outDir = path.join(project, "system", "site", "out");
+    // A page with no description of its own, such as the home page, says the
+    // record's. The site holds no words of ours about somebody else's record.
+    const owned = /^description: (?<text>.+)$/m.exec(
+      readFileSync(path.join(project, "instance.md"), "utf8"),
+    )?.groups?.text;
+    expect(owned, "instance.md has a description").toBeDefined();
+    expect(readFileSync(path.join(outDir, "index.html"), "utf8")).toContain(
+      `<meta name="description" content="${owned}"/>`,
+    );
     // Real content types: a classic worker's importScripts refuses
     // non-JavaScript MIME, so a typeless server can hide a broken worker
     // (found live in the Docusaurus shell's search, 2026-08-18).

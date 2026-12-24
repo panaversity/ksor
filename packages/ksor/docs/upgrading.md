@@ -222,7 +222,7 @@ git grep -n '^<<<<<<< ' -- system/site
 every block does not give you your old file back. Read the rest of the file too
 (`git diff <file>`), or the type check may stop at a line that belongs to ksor's version.
 
-**When you come from 0.0.80 or older**, the new site uses Fumadocs 17. If you never
+**When you come from 0.0.81 or older**, the new site uses Fumadocs 17. If you never
 changed the site, there is nothing to do. If you did, look for these:
 
 - **Colours of your own on the tool tabs**, in `app/global.css`. The chosen tab is now

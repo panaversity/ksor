@@ -71,7 +71,7 @@ let cached: StageManifest | null = null;
  * The manifest of the stage this build reads. `next.config.mjs` stages first
  * and leaves the mark. Without it the stage on disk is an earlier build's, for
  * whoever THAT was for: an owner who keeps a next.config.mjs of their own from
- * before 0.0.81 has no staging in it, and their build published exactly that.
+ * before 0.0.82 has no staging in it, and their build published exactly that.
  */
 export function readStageManifest(): StageManifest {
   if (cached === null) {

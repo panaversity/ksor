@@ -7,7 +7,7 @@ import "./global.css";
 import "katex/dist/katex.min.css";
 import type { Metadata } from "next";
 import { forMoreThanPublic } from "@/lib/audience";
-import { appTitle } from "@/lib/shared";
+import { appDescription, appTitle } from "@/lib/shared";
 import { basePath, badgeByUrl } from "@/lib/source";
 import { readStageManifest } from "@/lib/stage-manifest";
 import KsorSearchDialog from "@/components/search-dialog";
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     default: appTitle,
     template: `%s | ${appTitle}`,
   },
-  description: "The Knowledge System of Record for humans and AI agents.",
+  description: appDescription,
   // A build that shows drafts (`KSOR_DRAFTS=show`) is a preview, and a static
   // site's pages are open-web artefacts: it says so to every crawler rather
   // than letting a draft be indexed under the record's name (build spec §3).
