@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import {
   INLINE_MATH_CASES,
   isInlineMath,
+  mathMarks,
   rehypeMath,
   remarkGithubMath,
 } from "../templates/scaffold/system/site/lib/math-rule.js";
@@ -148,6 +149,48 @@ describe("inline maths: $`…`$", () => {
       seen.push([tex, display]);
     });
     expect(seen).toEqual([["x^2", false]]);
+  });
+});
+
+describe("the dollars of a formula, in the author's own bytes", () => {
+  /** A line as a search result shows it. A comment is a node of its own, and shows nothing. */
+  const shown = (source: string): string => {
+    const children: Node[] = [];
+    for (const part of source.matchAll(/`[^`]*`|<!--.*?-->|(?:(?!<!--)[^`])+/g)) {
+      const code = part[0].startsWith("`");
+      const at = (offset: number) => ({ line: 1, offset });
+      children.push({
+        type: code ? "inlineCode" : part[0].startsWith("<!--") ? "html" : "text",
+        value: code ? part[0].slice(1, -1) : part[0],
+        position: { start: at(part.index), end: at(part.index + part[0].length) },
+      });
+    }
+    const tree: Node = { type: "root", children: [{ type: "paragraph", children }] };
+    remarkGithubMath({ validate: () => undefined })(tree, { value: source });
+    // GFM leaves a text it has rebuilt around a web address without a position.
+    for (const child of children) if (child.type === "text") delete child.position;
+    let out = source;
+    for (const mark of children.flatMap((_, i) => mathMarks(children, i)).toReversed())
+      out =
+        out.slice(0, mark.position.start.offset) + mark.value + out.slice(mark.position.end.offset);
+    return out.replaceAll(/<!--.*?-->/g, "");
+  };
+
+  it("go from both sides", () => {
+    expect(shown("so $`x`$ grows")).toBe("so `x` grows");
+    expect(shown("$`a`$ or $`b`$.")).toBe("`a` or `b`.");
+  });
+
+  it("leave one space where two code spans would become one", () => {
+    expect(shown("$`a`$$`b`$$`c`$")).toBe("`a` `b` `c`");
+    expect(shown("$`a`$`code` and `code`$`b`$")).toBe("`a` `code` and `code` `b`");
+    expect(shown("$`a`$<!-- a note -->$`b`$")).toBe("`a` `b`");
+  });
+
+  it("stay where they are a price, or beside ordinary code", () => {
+    expect(shown("costs $5 and `x` $10")).toBe("costs $5 and `x` $10");
+    expect(shown("costs $`5`")).toBe("costs $`5`");
+    expect(shown("costs $5, $`x`$ $10")).toBe("costs $5, `x` $10");
   });
 });
 

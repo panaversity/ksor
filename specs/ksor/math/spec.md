@@ -41,6 +41,7 @@ misled and nothing is lost.
 | Surface                                      | Behaviour                                                                                                                                        |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | site pages                                   | rendered with KaTeX **at build time**, as HTML + MathML; KaTeX's CSS and fonts ship with the site, so the zero-external-requests assertion holds |
+| the website's search                         | the author's TeX in code, without the dollars; invalid TeX has already refused the build                                                         |
 | `/md/` twins, `llms-full.txt`                | the author's bytes, unchanged (conversion happens at the rehype stage, after the markdown is serialized, exactly as for alerts)                  |
 | the MCP door (`search`, `read`)              | the author's bytes, unchanged — the agent reads TeX, which models read natively                                                                  |
 | record checker (`pnpm check`, build, ingest) | nothing new: maths is code, and footnote and link checks already skip code                                                                       |

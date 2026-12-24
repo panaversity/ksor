@@ -164,6 +164,61 @@ export function remarkGithubMath(options: MathOptions): (tree: MathNode, file: M
   };
 }
 
+/** A node of the tree after `remarkGithubMath`, as mdast's own types also describe it. */
+type Marked = Pick<MathNode, "type" | "position"> & { value?: string; data?: { hName?: string } };
+
+/** One `$` of a formula in the author's bytes, as an mdast text whose value replaces it. */
+export interface MathMark {
+  type: "text";
+  value: string;
+  position: Record<"start" | "end", { line: number; column: number; offset: number }>;
+}
+
+/**
+ * The two `$` of the formula at `index`, for a surface made from the author's
+ * bytes: the marking above takes them out of the tree only. None for any other
+ * node. Found from the formula, because GFM can leave the text beside it
+ * without a position.
+ *
+ * A mark gives way to a space, not to nothing, where two code spans would
+ * touch: `` `a``b` `` is one span.
+ */
+export function mathMarks(children: readonly Marked[], index: number): MathMark[] {
+  const node = children[index];
+  const start = node?.position?.start.offset;
+  const end = node?.position?.end.offset;
+  if (!isMarkedInline(node) || start === undefined || end === undefined) return [];
+  const previous = children.slice(0, index).findLast(isShown);
+  const next = children.slice(index + 1).find(isShown);
+  // Between two formulas only the first leaves the space.
+  const opening = previous?.type === "inlineCode" && !isMarkedInline(previous) ? " " : "";
+  const closing = next?.type === "inlineCode" ? " " : "";
+  return [mark(start - 1, opening), mark(end, closing)];
+}
+
+function mark(offset: number, value: string): MathMark {
+  const at = (point: number) => ({ line: 1, column: 1, offset: point });
+  return { type: "text", value, position: { start: at(offset), end: at(offset + 1) } };
+}
+
+function isMarkedInline(node: Marked | undefined): boolean {
+  return node?.type === "inlineCode" && node.data?.hName === "span";
+}
+
+/** `mdxJsxFlowElement` is what fumadocs has made of a picture by now: the record itself has no JSX. */
+const NOT_SHOWN = new Set([
+  "html",
+  "footnoteReference",
+  "image",
+  "imageReference",
+  "mdxJsxFlowElement",
+]);
+
+/** Whether a search result shows anything of this node. */
+function isShown(node: Marked): boolean {
+  return node.type === "text" ? node.value !== "" : !NOT_SHOWN.has(node.type);
+}
+
 /** The slice of hast this touches, written structurally for the same reason. */
 interface HastNode {
   type: string;
