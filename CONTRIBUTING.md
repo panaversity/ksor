@@ -19,6 +19,50 @@ cd ksor
 pnpm install   # Node >= 24; pnpm is pinned via the packageManager field
 ```
 
+### On a cloud machine
+
+For an agent, or a person, working in a fresh Linux container such as Claude Code
+on the web. The first block takes about ten seconds.
+
+Node 24 is installed there but is not the default, and a new shell forgets
+`PATH`, so begin every command with the first line:
+
+```sh
+export PATH=/opt/node24/bin:$PATH
+npm install -g "$(node -p 'require("./package.json").packageManager')"
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+The database tier needs Postgres, and Docker is installed but not running. This
+starts both, and is safe to run again:
+
+```sh
+docker info >/dev/null 2>&1 || (nohup dockerd >/tmp/dockerd.log 2>&1 &)
+timeout 60 sh -c 'until docker info >/dev/null 2>&1; do sleep 1; done'
+docker start ksor-pg 2>/dev/null || docker run -d --name ksor-pg \
+  -e POSTGRES_USER=ksor -e POSTGRES_PASSWORD=ksor -e POSTGRES_DB=ksor \
+  -p 5432:5432 pgvector/pgvector:pg17
+timeout 60 sh -c 'until docker exec ksor-pg pg_isready -q -h localhost -U ksor; do sleep 1; done'
+KSOR_DB_URL=postgresql://ksor:ksor@localhost:5432/ksor pnpm test:db
+```
+
+- **Set `KSOR_DB_URL` for that one command, never with `export`.** Inside a test
+  project, `ksor migrate` would read that database.
+- **Run `pnpm test:unit`, `pnpm test:integration` and `pnpm test:db` side by
+  side**, in the background, each with its own log: about five minutes in all. If
+  a file fails with "Hook timed out", run that file alone before looking for a
+  fault.
+- **One database test fails there and passes in CI**: "a COLD BURST at a
+  black-holed endpoint". It needs an address that never answers, and the
+  container's network refuses the connection instead. CI decides.
+- **Leave the browser suites (`pnpm test:e2e`) to CI.** They take more than nine
+  minutes there. Push, and read the "Scaffold walkthrough (browser)" checks.
+- **Pack a test copy with `pnpm pack`, never `npm pack`**, which leaves this
+  workspace's own version references in the manifest.
+- **`gh pr` may be refused.** `gh api` with the REST paths works. A full CI run
+  takes about eight minutes.
+
 ## The gate
 
 ```sh
@@ -69,8 +113,10 @@ and does one of two things depending on whether changesets are pending:
    is published.** Merging your PR is not a release.
 2. **Someone merges the Version PR.** No changesets remain, so the action
    **publishes to npm** — after running the full gate _in the same job_,
-   because the Version PR is opened by `GITHUB_TOKEN` and so does not trigger
-   the normal PR CI. No artifact ships untested.
+   because the Version PR is opened by `GITHUB_TOKEN`, so its own CI waits for
+   an approval and shows no checks. We do not wait for it. That gate leaves out
+   the database, browser, Windows, container and upgrade checks, so merge the
+   Version PR only when every pull request in it had all its checks green.
 
 Publishing uses **npm trusted publishing** (OIDC): there is no `NPM_TOKEN` in
 this repository, and npm attaches provenance, so anyone can verify a release
