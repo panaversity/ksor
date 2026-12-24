@@ -164,6 +164,35 @@ export function remarkGithubMath(options: MathOptions): (tree: MathNode, file: M
   };
 }
 
+/** A node of the tree after `remarkGithubMath`, as mdast's own types also describe it. */
+type Marked = Pick<MathNode, "type" | "position"> & { data?: { hName?: string } };
+
+/**
+ * The words of the text at `index` without the `$` of a formula beside it, for
+ * a surface made from the author's bytes: the marking above takes them out of
+ * the tree only. Undefined when no formula touches it. `slice` reads those bytes.
+ *
+ * Two formulas that touch keep a space: `` `a``b` `` is one code span, not two.
+ */
+export function withoutMathMarks(
+  children: readonly Marked[],
+  index: number,
+): ((slice: (start: number, end: number) => string) => string) | undefined {
+  const node = children[index];
+  const start = node?.position?.start.offset;
+  const end = node?.position?.end.offset;
+  if (node?.type !== "text" || start === undefined || end === undefined) return undefined;
+  const before = isMarkedInline(children[index - 1]);
+  const after = isMarkedInline(children[index + 1]);
+  if (!before && !after) return undefined;
+  return (slice) =>
+    slice(start + (before ? 1 : 0), end - (after ? 1 : 0)) || (before && after ? " " : "");
+}
+
+function isMarkedInline(node: Marked | undefined): boolean {
+  return node?.type === "inlineCode" && node.data?.hName === "span";
+}
+
 /** The slice of hast this touches, written structurally for the same reason. */
 interface HastNode {
   type: string;

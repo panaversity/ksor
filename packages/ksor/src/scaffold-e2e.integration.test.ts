@@ -2939,7 +2939,7 @@ deck:
     }
   }, 600_000);
 
-  it("puts no editor's comment and no footnote mark in a search file", () => {
+  it("puts no editor's comment, no footnote mark and no formula's dollars in a search file", () => {
     try {
       write(
         "noted",
@@ -2948,7 +2948,17 @@ deck:
           description: "A comment inside a paragraph.",
           extra:
             'sources:\n  - { id: rate-card, resource: "https://example.com/r", title: Rates }\n',
-          body: "Shown before <!-- UNSHOWNREMARK --> and SHOWNAFTER.[^rate-card]\n\n[^rate-card]: CITEDWORDS, 2026.",
+          body: [
+            "Shown before <!-- UNSHOWNREMARK --> and SHOWNAFTER.[^rate-card]",
+            "",
+            "A PRICEDLINE costs $5 where $`x > 1`$ and $`a`$$`b`$, or \\*more\\* than $`y`$.",
+            "",
+            "| Word | Example |",
+            "| --- | --- |",
+            "| LARGERWORD | $`8 > 3`$ |",
+            "",
+            "[^rate-card]: CITEDWORDS, 2026.",
+          ].join("\n"),
         }),
       );
       const build = buildScaffold(project);
@@ -2964,6 +2974,14 @@ deck:
       expect(holding("<!--"), "a result shows the words, not the mark").toEqual([]);
       expect(holding("citedwords"), "what a footnote says can be found").toHaveLength(2);
       expect(holding("[^"), "and its mark is not a word either").toEqual([]);
+      // A formula is `$`x`$` in the record. The page draws it, and never shows the dollars.
+      const said = holding("pricedline")
+        .map((file) => readFileSync(file, "utf8"))
+        .join("\n");
+      expect(said).toContain(
+        "A PRICEDLINE costs $5 where `x > 1` and `a` `b`, or \\\\*more\\\\* than `y`.",
+      );
+      expect(said, "in a table too").toMatch(/\| LARGERWORD \| `8 > 3` +\|/);
     } finally {
       rmSync(path.join(project, "knowledge", "noted.md"), { force: true });
     }

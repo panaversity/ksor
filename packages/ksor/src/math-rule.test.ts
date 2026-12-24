@@ -13,6 +13,7 @@ import {
   isInlineMath,
   rehypeMath,
   remarkGithubMath,
+  withoutMathMarks,
 } from "../templates/scaffold/system/site/lib/math-rule.js";
 
 interface Node {
@@ -148,6 +149,41 @@ describe("inline maths: $`…`$", () => {
       seen.push([tex, display]);
     });
     expect(seen).toEqual([["x^2", false]]);
+  });
+});
+
+describe("the dollars of a formula, in the author's own bytes", () => {
+  /** What is left of each text of a line, as a search result shows it. */
+  const left = (source: string): string[] => {
+    const children: Node[] = [];
+    for (const part of source.matchAll(/`[^`]*`|[^`]+/g)) {
+      const code = part[0].startsWith("`");
+      const at = (offset: number) => ({ line: 1, offset });
+      children.push({
+        type: code ? "inlineCode" : "text",
+        value: code ? part[0].slice(1, -1) : part[0],
+        position: { start: at(part.index), end: at(part.index + part[0].length) },
+      });
+    }
+    const tree: Node = { type: "root", children: [{ type: "paragraph", children }] };
+    remarkGithubMath({ validate: () => undefined })(tree, { value: source });
+    return children.flatMap((child, i) => {
+      if (child.type !== "text") return [];
+      const words = withoutMathMarks(children, i);
+      return [words?.((start, end) => source.slice(start, end)) ?? "unchanged"];
+    });
+  };
+
+  it("go from both sides, and leave a space between two formulas that touch", () => {
+    expect(left("so $`x`$ grows")).toEqual(["so ", " grows"]);
+    expect(left("$`a`$$`b`$")).toEqual(["", " ", ""]);
+    expect(left("$`a`$ or $`b`$.")).toEqual(["", " or ", "."]);
+  });
+
+  it("stay where they are a price, or beside ordinary code", () => {
+    expect(left("costs $5 and `x` $10")).toEqual(["unchanged", "unchanged"]);
+    expect(left("costs $`5`")).toEqual(["unchanged"]);
+    expect(left("costs $5, $`x`$ $10")).toEqual(["costs $5, ", " $10"]);
   });
 });
 

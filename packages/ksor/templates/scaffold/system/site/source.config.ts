@@ -9,7 +9,7 @@ import katex from "katex";
 import { rehypeGithubAlerts } from "./lib/alert-rule";
 import { rehypeEmbeds } from "./lib/embed-rule";
 import { rehypeFootnoteSources } from "./lib/footnote-rule";
-import { rehypeMath, remarkGithubMath } from "./lib/math-rule";
+import { rehypeMath, remarkGithubMath, withoutMathMarks } from "./lib/math-rule";
 import { rehypeMermaid } from "./lib/mermaid-rule";
 import { remarkPictureReferences, remarkPictures } from "./lib/picture-rule";
 import { rehypeStackedTables } from "./lib/table-rule";
@@ -19,8 +19,9 @@ import { STAGE_DIR } from "./lib/stage-manifest";
 
 /**
  * A search result shows the page's words, not its code: the page drops raw
- * HTML (`<!-- -->`), and shows `[^the-id]` as a small number. What the
- * footnote says is a paragraph of its own, and stays findable.
+ * HTML (`<!-- -->`), shows `[^the-id]` as a small number, and draws a formula
+ * without its dollars. What the footnote says is a paragraph of its own, and
+ * stays findable.
  */
 type Page = Parameters<typeof replaceSource>[0];
 type Nodes = Parameters<typeof replaceSource>[1];
@@ -29,7 +30,12 @@ function remarkSearchWords() {
     const walk = (node: Nodes): void => {
       if (node.type === "html" || node.type === "footnoteReference")
         replaceSource(file, node, "", "search");
-      if ("children" in node) for (const child of node.children) walk(child);
+      if (!("children" in node)) return;
+      for (const [i, child] of node.children.entries()) {
+        const words = withoutMathMarks(node.children, i);
+        if (words !== undefined) replaceSource(file, child, (s) => words(s.slice), "search");
+        walk(child);
+      }
     };
     walk(tree);
   };
