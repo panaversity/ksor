@@ -98,7 +98,7 @@ import {
   providerKeyEnv,
 } from "./lib/providers/registry.js";
 import { ProviderKeyRejectedError, type EmbeddingProvider } from "./lib/embedding.js";
-import { howToSet, provisionStep, some } from "./lib/next-command.js";
+import { howToSet, projectScript, provisionStep, some } from "./lib/next-command.js";
 import { ManifestError } from "./ingest/manifest.js";
 import { buildGeneration, publish, RecordRefused, type BuildReport } from "./ingest/build.js";
 import { checkEmbeddingSpace } from "./lib/space.js";
@@ -118,6 +118,7 @@ import { detectSourceCommit, provenanceGap, provenanceNotice } from "./lib/prove
 import { GeminiTextGenerator } from "./lib/providers/gemini.js";
 import { expireReaderLog } from "./ingest/expire-log.js";
 import { runGc } from "./ingest/gc.js";
+import { awaitingPublish } from "./ingest/kept-back.js";
 import {
   applyRollback,
   assertRollbackAllowed,
@@ -183,7 +184,7 @@ Usage:
       Reap generations the §5 algebra allows (never active/rollback, 40-min
       token grace, ≥2 complete generations remain). When instance.md declares
       budgets.log_retention_days, also delete reader history older than that:
-      searches and reads only, never who published or withdrew what.
+      searches and reads only, never what was published or who withdrew what.
   ksor rollback --instance PATH [--apply --actor ACTOR]
       Serve the previous generation again. Without --apply it prints what
       readers would gain and lose, and changes nothing. ACTOR is somebody
@@ -711,6 +712,12 @@ async function ingestCommand(args: string[]): Promise<number> {
       : `source: ${sourceCommit.replace("-dirty", "")} (the newest commit here)` +
           `${sourceCommit.endsWith("-dirty") ? ", plus changes that are not committed yet" : ""}\n`,
   );
+  if (report.keptBack.length > 0) {
+    process.stdout.write(
+      `  not sent to the embedding provider: ${report.keptBack.length} document(s) that assistants are not given: ` +
+        `${some(report.keptBack.map(({ id, why }) => `${id} (${why})`))}\n`,
+    );
+  }
   // SAY what will not be found. A chunk classified as navigation is stored,
   // embedded and readable — and excluded from every retrieval arm. Since
   // decision 22 that classification is a SHAPE (link-dominated, or too little
@@ -1213,7 +1220,7 @@ async function takedownCommand(args: string[], ksor: string): Promise<number> {
     if (mode.kind === "apply") {
       const record = loadRecord(root);
       const moves = movesIn(record.files);
-      const { applied, still } = await withPool(dsn, (pool) =>
+      const { applied, still, awaiting } = await withPool(dsn, (pool) =>
         runIngest(pool, instance!.tenantId, (c) =>
           applyAndLook(
             c,
@@ -1230,6 +1237,7 @@ async function takedownCommand(args: string[], ksor: string): Promise<number> {
           ? "takedown: every ledger entry was already applied — nothing changed\n"
           : `takedown: applied ${applied.changed} denial row(s) from .ksor/takedowns.yaml\n`,
       );
+      sayAwaiting(awaiting);
       for (const line of unmergedLines(applied.unmerged)) process.stderr.write(line + "\n");
       sayLeft(applied.elsewhere, still.elsewhere, (id) =>
         withdrawFrom(root, record.files, moves, id),
@@ -1443,7 +1451,7 @@ async function takedownCommand(args: string[], ksor: string): Promise<number> {
   }
   // Outside the `try`: the row is written, and nothing said about it may read as
   // though it were not.
-  const { applied, still } = report;
+  const { applied, still, awaiting } = report;
   const missed = missedBy(applied.elsewhere);
   const denied = entry.kind === "denial";
   process.stdout.write(
@@ -1459,6 +1467,7 @@ async function takedownCommand(args: string[], ksor: string): Promise<number> {
               "  it (`provenance.stable_id`)\n"
             : `  ${outcomeOf(entry, reparsed.ledger, moves)}\n`,
   );
+  if (entry.kind === "revocation") sayAwaiting(awaiting);
   sayUntouched(applied.oldAddresses.map((r) => r.stableId));
   sayLeft(missed, still.elsewhere, remedy);
   const left = [...missed.map((m) => m.id), ...still.elsewhere];
@@ -1479,12 +1488,25 @@ async function applyAndLook(
   denials: readonly Denial[],
   moves: Moves,
   record: LoadedRecord,
-): Promise<{ applied: LedgerApplyReport; still: StillServed }> {
+): Promise<{ applied: LedgerApplyReport; still: StillServed; awaiting: readonly string[] }> {
   const documents = treeShapeOf(record).documentIds;
   const applied = await applyLedger(client, instance, ledger, moves, documents);
   const entries = new Set(denials.map((d) => d.id));
   const old = applied.oldAddresses.filter((r) => entries.has(r.ledgerId)).map((r) => r.stableId);
-  return { applied, still: await stillServed(client, instance, denials, record.files, old) };
+  return {
+    applied,
+    still: await stillServed(client, instance, denials, record.files, old),
+    awaiting: await awaitingPublish(client, instance),
+  };
+}
+
+/** After a lift: the pages that can be read, and that search cannot find yet. */
+function sayAwaiting(ids: readonly string[]): void {
+  if (ids.length === 0) return;
+  process.stdout.write(
+    `  search finds ${some(ids)} only after the next publish (${projectScript("refresh", "ksor ingest --instance instance.md --flip")}):\n` +
+      "  the text was not sent to the embedding provider while it was withdrawn\n",
+  );
 }
 
 /** A page is named once: as one that moved, or as the same text somewhere else. */
@@ -1627,13 +1649,17 @@ async function rollbackCommand(args: string[]): Promise<number> {
       );
       return 0;
     }
-    const restored = await applyRollback(pool, instance, plan, values.actor!);
+    const { restored, unfound } = await applyRollback(pool, instance, plan, values.actor!);
     process.stdout.write(
       `ROLLED BACK — generation ${restored} is served from the next request on\n` +
         "  The website is unchanged: it is built from git. Put the record right there\n" +
         '  and approve it, then refresh: the git commands are under "Undoing a publish"\n' +
         "  in node_modules/@panaversity/ksor/docs/ingesting.md. Until the record changes,\n" +
-        `  ingest refuses to publish what generation ${plan.from} held.\n`,
+        `  ingest refuses to publish what generation ${plan.from} held.\n` +
+        (unfound.length === 0
+          ? ""
+          : `  search does not find ${some(unfound)} until the record is published again:\n` +
+            "  the text was not sent to the embedding provider while it was withdrawn\n"),
     );
     return 0;
   });

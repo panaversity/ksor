@@ -45,6 +45,18 @@ beats another one in `.env`, and shows neither value. Held by `which-database.db
 the published generation, and a run that stored no vector leaves nothing behind
 that could decide the embedding model.
 
+**Text that nobody can be served is not sent to the embedding provider** (decision 50,
+2026-12-24). `ksor ingest` keeps back the passages of a document that is a draft,
+deprecated, past its `stale_after` or withdrawn, itself or with its folder; one whose
+`effective_from` is still to come is sent. It prints how many it kept back, which, and
+why. They are stored without a vector, a record with nothing else still publishes, and the
+2% of passages a publish may lose to the provider is 2% of those that were sent. They are sent at the first publish after the document can
+be served, which is never reported as `unchanged`. Until then a document whose
+withdrawal was lifted can be read and not found by search, and `ksor takedown --revoke`
+and `--apply` name it. `ksor rollback --apply` takes over the vectors of the version it
+leaves where the text is the same, and names a page that is still without one. A vector from an earlier publish is carried as before. Held by
+`kept-back.db.test.ts`.
+
 **The sign-in refusal fits the address.** With no `KSOR_AUTH` and no sign-in
 settings it names all three variables sign-in needs, and offers
 `disabled-local` only where only this machine can reach the server.

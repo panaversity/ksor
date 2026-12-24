@@ -37,7 +37,7 @@ and not that it is right.
 | whoever can merge to `main` in the repository | everything. The pages, the policy, the takedown list and the checks are files there, so the review on that branch is what the rest stands on |
 | whoever holds the publishing database login   | everything in the database. Row rules limit what ksor does with a login, not what its owner can do                                           |
 | the sign-in provider                          | saying who a reader is                                                                                                                       |
-| the embedding provider                        | seeing the text of the record and every search question ([`ingesting.md`](../packages/ksor/docs/ingesting.md))                               |
+| the embedding provider                        | seeing the text of every document that can be served, restricted ones included, and every search question (50)                               |
 | the hosts: repository, site, server, database | what they store and run                                                                                                                      |
 | npm and the packages ksor uses                | the code they ship, within the limits [below](#how-ksor-is-built-and-installed)                                                              |
 
@@ -114,6 +114,12 @@ checked, and a name typed into a file.
   and the server says so.
 - **Every citation names a version**, and text from a version that is not published is
   not served ([`PRODUCT.md`](PRODUCT.md#product-invariants)).
+
+### Text that nobody may read, at the embedding provider
+
+- **A draft, a withdrawn, a deprecated or an expired document is not sent there** (50). A
+  document that comes into force later is
+  ([`kept-back.ts`](../packages/content/src/ingest/kept-back.ts)).
 
 ### Active content on the website
 
@@ -193,14 +199,15 @@ sensitive in a record.
 
 **What leaves the owner's hands**
 
-- **Publishing sends text to the embedding provider, drafts and restricted pages
-  included.** The database then holds them too. The server serves no draft to anybody,
-  and a restricted page only where it is set to serve that group.
-- **A withdrawn document still goes there.** While its file is in `knowledge/`,
-  publishing sends its text like any other and stores it. The server does not serve it.
-  Deleting the file stops that, and the stored text goes when `ksor gc` removes the last
-  older version that holds it. ksor keeps at least two versions, so that takes later
-  publishes
+- **Publishing sends text to the embedding provider, restricted pages included**, and pages
+  below a server's `KSOR_MIN_TRUST_TIER`, which publishing does not know. What was
+  sent once cannot be called back, also when the document is withdrawn later. A withdrawal
+  that arrives while a publish is running does not stop that publish from sending the text.
+- **The database holds the whole record**, drafts and withdrawn documents included. The
+  server serves neither to anybody, and a restricted page only where it is set to serve that
+  group. Deleting the file stops a withdrawn text from being stored again, and the stored
+  text goes when `ksor gc` removes the last older version that holds it. ksor keeps at least
+  two versions, so that takes later publishes
   ([`generation.ts`](../packages/content/src/ingest/generation.ts)).
 - **Frontmatter keys marked private, and editor's notes, are left out of what is
   published, not made secret.** Anybody with the repository can read them (33, 40). The text of

@@ -462,6 +462,13 @@ narrowed or withdrawn, also when another page has its old address now. It knows
 the page by its text, so one that was also edited is not caught. It says how
 many documents in the older version hold notes.
 
+### Unapproved text stays away from the embedding provider (after 0.0.80)
+
+Decision 50. `ksor ingest` no longer sends the text of a draft, a withdrawn, a deprecated or
+an expired document to the embedding provider, and names the documents it kept back. They
+are stored as before. A document that was never sent and whose withdrawal is lifted can be
+read at once, and search finds it after the next publish. No schema step.
+
 ### What a trial of 0.0.79 found (after 0.0.79)
 
 AI agents used 0.0.79 from npm: two new projects from an empty folder to a deployment on a

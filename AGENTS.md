@@ -341,8 +341,8 @@ that nobody but the owner may reverse it.
   or to publish a key made private since; takedowns hold throughout. The rollback
   stays until the record changes or somebody passes `--republish`.
 - **38.** `budgets.log_retention_days` lets `ksor gc` delete the history of
-  readers and nothing else: who published or withdrew what is never deleted. Unset
-  keeps everything. A schema step that only an optional feature needs must not
+  readers and nothing else: what was published, and who withdrew or rolled back
+  what, is never deleted. Unset keeps everything. A schema step that only an optional feature needs must not
   stop a running server (`SCHEMA_REQUIRED` is apart from `SCHEMA_VERSION`).
 - **39.** `KSOR_READER_LIMIT_PER_MINUTE` limits a reader by verified identity,
   never by address, and each process counts for itself. Unset is no limit; a value
@@ -389,6 +389,8 @@ that nobody but the owner may reverse it.
   page's history, and more readers do too; fewer readers need none, so that anybody can
   close a page at once. The files beside a page, its pictures and its dates are not
   covered, and the documents say so.
+- **50.** The text of a document nobody can be served (draft, withdrawn, deprecated,
+  expired) is not sent to the embedding provider. One in force later is.
 
 **Not decided yet.** Two answers are needed before a second record exists: which
 half of `schema.sql` is governance that every record shares (issue #17), and what

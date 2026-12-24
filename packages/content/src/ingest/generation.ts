@@ -22,6 +22,7 @@ import { TOKEN_TTL_S } from "../lib/snapshot.js";
 import { DENIED_CTE, DENY } from "../lib/takedown.js";
 import { readers } from "../record/change-control.js";
 import { schemaVersion } from "../schema.js";
+import { keptBackSql } from "./kept-back.js";
 
 /** §5 rule 2: snapshot-token TTL (30 min) + 10 min = 40 min from retirement. */
 export const GC_GRACE_MS: number = (TOKEN_TTL_S + 10 * 60) * 1000;
@@ -289,19 +290,25 @@ export async function materializeCentroids(
 export interface GenerationHealth {
   readonly generation: number;
   readonly embedded: number;
+  /** Still to be sent. */
   readonly pending: number;
   readonly failed: number;
+  /** Not sent, on purpose: the text of documents nobody is served (`kept-back.ts`). */
+  readonly keptBack: number;
 }
 
 /**
  * The ready gate, factored pure: zero PENDING (the queue drained) + some
- * embedded content + failures within tolerance. The read path serves only
- * `embedded`, so a failed chunk is quarantined, not corrupt.
+ * content + failures within tolerance. The read path serves only `embedded`, so
+ * a failed chunk is quarantined, not corrupt.
+ *
+ * Text kept back is content: a record whose last approved page went back to a
+ * draft has to publish, or readers would keep the page.
  */
 export function generationReady(health: GenerationHealth): boolean {
-  if (health.pending !== 0 || health.embedded === 0) return false;
+  if (health.pending !== 0) return false;
   const total = health.embedded + health.failed;
-  return health.failed / total <= MAX_FAILED_FRACTION;
+  return total === 0 ? health.keptBack > 0 : health.failed / total <= MAX_FAILED_FRACTION;
 }
 
 export async function generationHealth(
@@ -310,9 +317,10 @@ export async function generationHealth(
 ): Promise<GenerationHealth> {
   const res = await client.query(
     "SELECT count(*) FILTER (WHERE embedding_status = 'embedded') AS embedded," +
-      " count(*) FILTER (WHERE embedding_status = 'pending') AS pending," +
-      " count(*) FILTER (WHERE embedding_status = 'failed') AS failed" +
-      " FROM chunks WHERE tenant_id = $1 AND generation = $2",
+      ` count(*) FILTER (WHERE embedding_status = 'pending' AND NOT ${keptBackSql("c")}) AS pending,` +
+      " count(*) FILTER (WHERE embedding_status = 'failed') AS failed," +
+      ` count(*) FILTER (WHERE ${keptBackSql("c")}) AS kept_back` +
+      " FROM chunks c WHERE tenant_id = $1 AND generation = $2",
     [opts.tenantId, opts.generation],
   );
   const row = res.rows[0];
@@ -321,6 +329,7 @@ export async function generationHealth(
     embedded: Number(row.embedded),
     pending: Number(row.pending),
     failed: Number(row.failed),
+    keptBack: Number(row.kept_back),
   };
 }
 

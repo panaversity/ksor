@@ -4,7 +4,7 @@
  * `vector_floor` is measured once, against the corpus as it stood that day.
  * The record then grows and nothing re-examines the number, which matters here
  * more than a drifting constant usually would: the floor IS the abstention
- * guarantee. AGENTS.md forbids copying a calibrated constant BETWEEN corpora;
+ * guarantee. docs/PRODUCT.md forbids copying a calibrated constant BETWEEN corpora;
  * the same reasoning applies across TIME within one corpus, and there nothing
  * enforced it (#182).
  *

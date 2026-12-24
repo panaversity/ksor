@@ -5,7 +5,7 @@
  * ONE home, because TWO verbs answer for the same fact. `ksor ingest` explained
  * the gap in full; `ksor build`, on an identical tree, said only `(dirty)` and
  * wrote `"source_commit": null` — a word defined in no human-facing document,
- * for the invariant AGENTS.md calls load-bearing (first-hour walkthrough,
+ * for the invariant docs/PRODUCT.md calls load-bearing (first-hour walkthrough,
  * 2026-08-26). Provenance is one guarantee, so it gets one set of sentences and
  * both verbs read them.
  */
