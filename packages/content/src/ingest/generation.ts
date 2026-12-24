@@ -375,10 +375,13 @@ export function publishedSentence(delta: PublishDelta, generation: number): stri
   const { before, after } = delta;
   const read = [...after].filter(([, d]) => d.served);
   const start = `published generation ${generation}: `;
-  // Whom a page is for, or "" for everyone: a server gives a page to nobody else.
+  // Whom a page is for: a server gives it to nobody else. "" for everyone, and for
+  // a row from before schema 2.5, which does not say.
   const only = (doc: PublishedDoc | undefined): string => {
     const audience = doc?.audience ?? [];
-    return audience.includes("public") ? "" : ` only for ${readers([...audience].sort())}`;
+    return audience.length === 0 || audience.includes("public")
+      ? ""
+      : ` only for ${readers([...audience].sort())}`;
   };
   if (delta.from === 0) {
     const groups = new Map<string, number>();

@@ -176,6 +176,13 @@ describe("the sentence a publish ends with", () => {
     );
   });
 
+  // Rows from before schema 2.5 hold no audience, and the next publish names them.
+  it("names no readers for a page whose old row says none", () => {
+    expect(said(delta([...docs(1), ["knowledge/old", doc({ audience: [] })]], docs(1)))).toContain(
+      "1 gone (knowledge/old.md). ",
+    );
+  });
+
   it("says that nothing changed when only a draft did", () => {
     const before = [...docs(2), ["knowledge/draft", doc({ served: false })] as const];
     const after = [...docs(2), ["knowledge/draft", doc({ served: false, print: "p2" })] as const];
