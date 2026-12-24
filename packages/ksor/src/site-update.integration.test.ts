@@ -8,6 +8,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -1021,6 +1022,22 @@ describe("updating a site its owner has changed", () => {
         "    system/site/scripts/restamp.mjs\n",
     ]);
     expect((await migrate(project(() => undefined))).text).not.toContain("title alone changed");
+  });
+
+  const canDenyRead = process.platform !== "win32" && process.getuid?.() !== 0;
+
+  it.runIf(canDenyRead)("goes past a folder that it may not read", async () => {
+    const root = project(() => undefined);
+    put(root, ".gitignore", "pgdata/\n");
+    commitAll(root);
+    put(root, "pgdata/run.sh", "x\n");
+    chmodSync(path.join(root, "pgdata"), 0o000);
+    try {
+      const { code, text } = await migrate(root);
+      expect(code, text).toBe(0);
+    } finally {
+      chmodSync(path.join(root, "pgdata"), 0o755);
+    }
   });
 
   it("does not warn of a Vercel build that already goes on", async () => {

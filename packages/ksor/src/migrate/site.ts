@@ -341,8 +341,18 @@ function pagesThatTalk(root: string): string[] {
  */
 function scriptsThatStop(root: string, isOurs: (rel: string) => boolean): string[] {
   const out: string[] = [];
+  // A project can hold what its owner may not read, such as a database's folder.
+  // This is advice, so it goes past that and the upgrade goes on.
+  const orNull = <T>(read: () => T): T | null => {
+    try {
+      return read();
+    } catch {
+      return null;
+    }
+  };
   const walk = (dir: string): void => {
-    for (const entry of readdirSync(path.join(root, dir), { withFileTypes: true })) {
+    const entries = orNull(() => readdirSync(path.join(root, dir), { withFileTypes: true }));
+    for (const entry of entries ?? []) {
       const rel = dir === "" ? entry.name : `${dir}/${entry.name}`;
       if (entry.isDirectory()) {
         if (/^(?:node_modules|\.git|\.next|\.staged-knowledge|out)$/.test(entry.name)) continue;
@@ -352,7 +362,7 @@ function scriptsThatStop(root: string, isOurs: (rel: string) => boolean): string
         /\.(?:[cm]?[jt]s|sh|ps1|py|ya?ml)$/.test(entry.name) &&
         !isOurs(rel)
       ) {
-        const text = readFileSync(path.join(root, rel), "utf8");
+        const text = orNull(() => readFileSync(path.join(root, rel), "utf8")) ?? "";
         const looks = text
           .split("\n")
           .some(
