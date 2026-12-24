@@ -329,6 +329,11 @@ function resolveDsn(instance: ContentInstance): string | number {
   return dsn;
 }
 
+/** A path as one word of a command line: in quotes when a shell would read more into it. */
+function asTyped(path: string): string {
+  return /^[\w./:@+-]+$/.test(path) ? path : `"${path}"`;
+}
+
 /** What the project's `.env` gives a variable, or "". */
 function inDotEnv(name: string): string {
   try {
@@ -1054,7 +1059,7 @@ function printDenials(rows: readonly TakedownRow[], label: string | null = null)
   }
 }
 
-async function takedownCommand(args: string[]): Promise<number> {
+async function takedownCommand(args: string[], ksor: string): Promise<number> {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -1360,10 +1365,10 @@ async function takedownCommand(args: string[]): Promise<number> {
   if (entry.kind === "denial") {
     const how = [
       ...(values["file-only"] ? ["--file-only"] : []),
-      ...(values.instance === undefined ? [] : [`--instance ${values.instance}`]),
+      ...(values.instance === undefined ? [] : [`--instance ${asTyped(values.instance)}`]),
     ];
     process.stdout.write(
-      `  to undo it: ${["ksor takedown", `--revoke ${entry.id}`, "--actor <who>", ...how].join(" ")}\n`,
+      `  to undo it: ${[`${ksor} takedown`, `--revoke ${entry.id}`, "--actor <who>", ...how].join(" ")}\n`,
     );
   }
   const standing = reparsed.ok ? inForce(reparsed.ledger) : [];
@@ -1641,7 +1646,11 @@ async function rollbackCommand(args: string[]): Promise<number> {
  * side-effecting bin) so the bundled kernel package can expose it as a second
  * bin without a double-run; the thin `cli-bin.ts` is the executable entry.
  */
-export async function runContentCli(argv: readonly string[]): Promise<number> {
+export async function runContentCli(
+  argv: readonly string[],
+  /** How this person types `ksor` (the CLI's local-command.ts). */
+  ksor = "ksor",
+): Promise<number> {
   const [command, ...rest] = argv;
   if (command === undefined || command === "--help" || command === "-h" || command === "help") {
     process.stdout.write(USAGE);
@@ -1665,7 +1674,7 @@ export async function runContentCli(argv: readonly string[]): Promise<number> {
       case "grant":
         return await grantCommand(rest);
       case "takedown":
-        return await takedownCommand(rest);
+        return await takedownCommand(rest, ksor);
       case "gc":
         return await gcCommand(rest);
       case "rollback":
