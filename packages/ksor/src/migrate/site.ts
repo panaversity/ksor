@@ -336,7 +336,8 @@ function pagesThatTalk(root: string): string[] {
  * The owner's scripts and workflows that look for `ksor-generated-stale` by name
  * and not for `ksor-approval-outdated`, which refuses the same thing of a title,
  * a description or readers. A real project's approving script met the second and
- * stopped (2026-12-23). A page of text that names only the first is not named.
+ * stopped (2026-12-23). A page of text that names only the first is not named, and
+ * neither is a script that does so in a comment: there is nothing in it to change.
  */
 function scriptsThatStop(root: string, isOurs: (rel: string) => boolean): string[] {
   const out: string[] = [];
@@ -352,9 +353,12 @@ function scriptsThatStop(root: string, isOurs: (rel: string) => boolean): string
         !isOurs(rel)
       ) {
         const text = readFileSync(path.join(root, rel), "utf8");
-        if (text.includes("ksor-generated-stale") && !text.includes("ksor-approval-outdated")) {
-          out.push(rel);
-        }
+        const looks = text
+          .split("\n")
+          .some(
+            (line) => line.includes("ksor-generated-stale") && !/^\s*(?:\/\/|\/?\*|#)/.test(line),
+          );
+        if (looks && !text.includes("ksor-approval-outdated")) out.push(rel);
       }
     }
   };

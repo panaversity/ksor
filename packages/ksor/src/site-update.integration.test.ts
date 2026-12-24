@@ -1007,6 +1007,8 @@ describe("updating a site its owner has changed", () => {
     put(root, "tools/both.sh", `${one}echo ksor-approval-outdated\n`);
     put(root, "node_modules/theirs/index.js", one);
     put(root, "docs/how-we-write.md", one);
+    put(root, "tools/approve.mjs", "/**\n * `ksor build` says so (`ksor-generated-stale`).\n */\n");
+    put(root, "tools/refresh.sh", "# ksor-generated-stale: approve it first\n");
     put(root, "knowledge/deck.yaml", one);
     commitAll(root);
     const { text } = await migrate(root);
