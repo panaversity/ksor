@@ -65,7 +65,7 @@ const rounds = Number(process.argv[2] ?? 1);
 
 for (let i = 0; i < rounds; i += 1) {
   // Each round stands for another process, so what this one remembers goes.
-  delete globalThis.ksorStaged;
+  delete process.env.KSOR_SITE_STAGED;
   const dir = path.resolve(knowledgeSourceDir());
   // Every record file, plus the ONE regenerated index (a flat record has one).
   const got = walk(dir);
@@ -341,4 +341,82 @@ process.exit(0);
       JSON.stringify({ second: false, other: true, development: true }),
     );
   }, 30_000);
+
+  /**
+   * The stage is one directory, and a build reads it from its first page to its
+   * last. Whatever else writes there meanwhile chose the documents for other
+   * readers, so what the build read is not what it staged.
+   */
+  describe("a build whose stage something else wrote to", () => {
+    /** A build: it stages, `meanwhile` happens, it writes its site and ends well. */
+    const build = async (name: string, meanwhile: string): Promise<Run & { site: string }> => {
+      const { site } = project(path.join(work, name), { documents: 3, audience: "public" });
+      writeFileSync(
+        path.join(site, "other.mjs"),
+        `(await import("./lib/stage-knowledge.ts")).knowledgeSourceDir();\n`,
+      );
+      writeFileSync(
+        path.join(site, "stage-once.mjs"),
+        `import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+const { knowledgeSourceDir } = await import("./lib/stage-knowledge.ts");
+const { readStageManifest } = await import("./lib/stage-manifest.ts");
+const { refuseAChangedStage } = await import("./lib/stage-kept.ts");
+refuseAChangedStage(process.cwd());
+knowledgeSourceDir();
+const other = (env, inherit = false) => {
+  const { KSOR_SITE_STAGED: mark, ...rest } = process.env;
+  const own = inherit ? { ...rest, KSOR_SITE_STAGED: mark } : rest;
+  const ran = spawnSync(process.execPath, ["other.mjs"], { env: { ...own, ...env }, encoding: "utf8" });
+  if (ran.status !== 0) throw new Error("the other one failed: " + ran.stderr);
+};
+process.env.NEXT_PHASE = "phase-production-build";
+${meanwhile}
+mkdirSync("out", { recursive: true });
+writeFileSync("out/index.html", "a page");
+mkdirSync(".next", { recursive: true });
+writeFileSync(".next/required-server-files.json", "{}");
+process.exit(0);
+`,
+      );
+      return { ...(await stage(site, 1)), site };
+    };
+    const left = (site: string): string[] =>
+      ["out", ".next/required-server-files.json"].filter((rel) => existsSync(path.join(site, rel)));
+
+    it("ends well when nothing did, and when its own workers load the config again", async () => {
+      const run = await build("alone", "other({}, true);\nreadStageManifest();");
+      expect(run.code, run.out).toBe(0);
+      expect(left(run.site)).toEqual(["out", ".next/required-server-files.json"]);
+    }, 30_000);
+
+    it.each([
+      ["a preview", 'other({ NODE_ENV: "development" });'],
+      ["a build for other readers", 'other({ KSOR_AUDIENCE: "public,internal" });'],
+      // The bytes are right again by the end, and what was read between is not.
+      [
+        "a preview, and then a build that put it right",
+        'other({ NODE_ENV: "development" });\nother({});',
+      ],
+    ])(
+      "fails and leaves no site to publish: %s",
+      async (name, meanwhile) => {
+        const run = await build(name.replaceAll(/\W+/g, "-"), meanwhile);
+        expect(run.code, run.out).toBe(1);
+        expect(run.out).toContain("ksor-stage-changed");
+        expect(left(run.site), "a site that can still be published").toEqual([]);
+      },
+      30_000,
+    );
+
+    it("refuses as soon as a page asks what was staged", async () => {
+      const run = await build(
+        "early",
+        `other({ NODE_ENV: "development" });
+try { readStageManifest(); console.log("READ"); } catch (error) { console.log(error.message); }`,
+      );
+      expect(run.out).not.toContain("READ");
+      expect(run.out).toContain("ksor-stage-changed");
+    }, 30_000);
+  });
 });

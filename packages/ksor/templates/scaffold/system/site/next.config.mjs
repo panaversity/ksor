@@ -9,6 +9,7 @@ import { parse } from "yaml";
 
 import { basePathFrom } from "./lib/base-path.mjs";
 import { readSignIn, signInNotice, signInRefusal, siteEnvFrom } from "./lib/site-env.mjs";
+import { refuseAChangedStage } from "./lib/stage-kept.ts";
 
 // The scaffold repo root, two levels up from system/site. The record
 // (<root>/knowledge) lives outside this app dir, so Turbopack's
@@ -228,6 +229,8 @@ export default async function config(phase) {
     // Left by an earlier static build, and still there to be uploaded with
     // whatever has been withdrawn since.
     if (!files && phase === PHASE_PRODUCTION_BUILD) rmSync(out, { recursive: true, force: true });
+    // Here, because only the build's own first process comes by: the last to end.
+    if (phase === PHASE_PRODUCTION_BUILD) refuseAChangedStage(import.meta.dirname);
   }
   if (files) return createMDX()(staticSite);
   const site = await createMDX()(

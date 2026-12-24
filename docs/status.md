@@ -265,7 +265,10 @@ lifecycle table, decided once at the lock's `as_of`. Each directory's
 copied, so a public folder page cannot list an internal title, and `index.md`
 is excluded from the docs collection. Denials come from `.ksor/takedowns.yaml`
 in ledger order — the `.ksor-denylist.json` reader is gone, and a stray one
-changes nothing. `llms.txt`, `llms-full.txt`, every `/md/` twin and
+changes nothing. A build must end with the stage it made: when a preview or another
+build wrote there meanwhile, it refuses (`ksor-stage-changed`) and removes what it
+made (`stage-concurrency` and `visibility-conformance` tests). `llms.txt`,
+`llms-full.txt`, every `/md/` twin and
 `/.well-known/mcp/server.json` carry `build_id`, `source_commit` and
 `ksor_version`; the build refuses `ksor-lock-missing` / `ksor-lock-stale`
 without a fresh lock outside development, and `ksor-site-outdated` when the

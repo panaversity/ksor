@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { LifecycleBadge } from "./lifecycle-rule";
+import { stageRefusal } from "./stage-kept";
 import { frontmatterText, splitFrontmatter } from "../record/frontmatter";
 import { parseIndex, type IndexEntry } from "../record/index-file";
 
@@ -44,6 +45,8 @@ export interface StageStamps {
 
 export interface StageManifest {
   readonly format: 1;
+  /** Names this one writing of the stage. The next one has another, whoever does it. */
+  readonly mark: string;
   /** A digest of what the stage was made from, for the next evaluation. Null when that is not certain. */
   readonly madeFrom: string | null;
   readonly name: string;
@@ -69,9 +72,14 @@ let cached: StageManifest | null = null;
 /** The manifest of the stage this build reads. Staging always runs first (`source.config.ts`). */
 export function readStageManifest(): StageManifest {
   if (cached === null) {
-    cached = JSON.parse(
+    const manifest = JSON.parse(
       readFileSync(path.resolve(process.cwd(), STAGE_MANIFEST), "utf8"),
     ) as StageManifest;
+    // Only a build has to end with the stage it began with: a preview follows the record.
+    const refusal =
+      process.env.NEXT_PHASE === "phase-production-build" ? stageRefusal(manifest) : null;
+    if (refusal !== null) throw new Error(refusal);
+    cached = manifest;
   }
   return cached;
 }
