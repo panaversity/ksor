@@ -31,11 +31,12 @@ describe("constants (oracle generation.py values, exactly)", () => {
 });
 
 describe("ready gate", () => {
-  const health = (embedded: number, pending: number, failed: number) => ({
+  const health = (embedded: number, pending: number, failed: number, keptBack = 0) => ({
     generation: 1,
     embedded,
     pending,
     failed,
+    keptBack,
   });
 
   it("refuses any pending — the queue must fully drain", () => {
@@ -45,6 +46,7 @@ describe("ready gate", () => {
   it("refuses zero embedded — an empty generation never serves", () => {
     expect(generationReady(health(0, 0, 0))).toBe(false);
     expect(generationReady(health(0, 0, 5)), "all-failed is not ready").toBe(false);
+    expect(generationReady(health(0, 0, 5, 9)), "whatever was kept back").toBe(false);
   });
 
   it("tolerates a failed fraction up to exactly 2%", () => {
@@ -54,6 +56,16 @@ describe("ready gate", () => {
     expect(generationReady(health(9, 0, 1)), "1/10 == 10% must refuse").toBe(false);
     // 1 / 60 ≈ 1.7% — under the floor.
     expect(generationReady(health(59, 0, 1))).toBe(true);
+  });
+
+  it("is ready with nothing but text kept back, or a page made a draft would stay served", () => {
+    expect(generationReady(health(0, 0, 0, 3))).toBe(true);
+    expect(generationReady(health(0, 1, 0, 3))).toBe(false);
+  });
+
+  it("does not count text kept back, so drafts never hide a page the provider refused", () => {
+    expect(generationReady(health(9, 0, 1, 60)), "1 of the 10 that were sent").toBe(false);
+    expect(generationReady(health(49, 0, 1, 60)), "1 of the 50 that were sent").toBe(true);
   });
 
   it("a clean drain is ready", () => {
