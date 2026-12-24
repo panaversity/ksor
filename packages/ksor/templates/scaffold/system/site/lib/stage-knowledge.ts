@@ -669,10 +669,13 @@ function withStageLock<T>(stageDir: string, work: (waited: boolean) => T): T {
  * the lock can serialise. Losing that race is safe: the stage is a
  * deterministic function of the record, the ledger and the lock, so redoing it
  * produces the same bytes.
+ *
+ * The manifest goes first: it vouches for the stage beside it (`isJustStaged`),
+ * and a process can be stopped between any two files.
  */
 function removeStage(stageDir: string): void {
-  rmSync(stageDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   rmSync(path.resolve(path.dirname(stageDir), STAGE_MANIFEST), { force: true });
+  rmSync(stageDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 }
 
 /**
@@ -809,13 +812,14 @@ function fillStage(recordDir: string, stageDir: string, development: boolean): v
         writeFileSync(to, entry.bytes());
       }
     }
-    // The manifest carries `as_of`, which moves in development, so it is
-    // written on every evaluation — cheap, and never the reason a stage is.
-    writeManifest(stageDir, plan.manifest);
-    if (development) sayLeftOut(plan);
     // A sim is SERVED, not bundled: `public/` is where a framed page needs a
     // url. Published on both paths — a held stage still has to have them.
     publishSims(stageDir);
+    // The manifest carries `as_of`, which moves in development, so it is
+    // written on every evaluation — cheap, and never the reason a stage is.
+    // Last, because it says that the stage and its sims are complete.
+    writeManifest(stageDir, plan.manifest);
+    if (development) sayLeftOut(plan);
   });
 }
 
@@ -863,6 +867,9 @@ function refreshStage(recordDir: string, stageDir: string): void {
   // evaluation is refilling the stage is the same race from the other side.
   withStageLock(stageDir, () => {
     const plan = planStage(recordDir, true);
+    // Until this is done, nobody may take the stage as it is. The pages read the
+    // manifest meanwhile, so it stays.
+    writeManifest(stageDir, { ...plan.manifest, madeFrom: null });
     // Drive from the PLAN, not from the stage. Walking the stage could only
     // ever find what was already there, which is exactly why an arrival was
     // invisible: it has no file to walk onto.
