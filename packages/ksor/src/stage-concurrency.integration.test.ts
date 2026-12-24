@@ -82,6 +82,9 @@ for (let i = 0; i < rounds; i += 1) {
   }
 }
 console.log(path.resolve(knowledgeSourceDir()));
+// Only a build's own first process asks at its end whether the stage is still the
+// one it made. These stand for the others, and each has just written it again.
+process.removeAllListeners("exit");
 `;
 
 interface Project {
@@ -348,9 +351,19 @@ process.exit(0);
    * readers, so what the build read is not what it staged.
    */
   describe("a build whose stage something else wrote to", () => {
-    /** A build: it stages, `meanwhile` happens, it writes its site and ends well. */
-    const build = async (name: string, meanwhile: string): Promise<Run & { site: string }> => {
-      const { site } = project(path.join(work, name), { documents: 3, audience: "public" });
+    const WRITES = "write(); process.exit(0);";
+    /**
+     * A build: `before` it an earlier one can have written a site, then it
+     * stages, `meanwhile` happens, and it ends.
+     */
+    const build = async (
+      name: string,
+      { before = "", meanwhile = "", ends = WRITES },
+    ): Promise<Run & { site: string }> => {
+      const { site } = project(path.join(work, name.replaceAll(/\W+/g, "-")), {
+        documents: 3,
+        audience: "public",
+      });
       writeFileSync(
         path.join(site, "other.mjs"),
         `(await import("./lib/stage-knowledge.ts")).knowledgeSourceDir();\n`,
@@ -358,50 +371,54 @@ process.exit(0);
       writeFileSync(
         path.join(site, "stage-once.mjs"),
         `import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+const write = () => {
+  mkdirSync("out", { recursive: true });
+  writeFileSync("out/index.html", "a page");
+  mkdirSync(".next", { recursive: true });
+  writeFileSync(".next/required-server-files.json", "{}");
+};
+const writeEarlier = () => {
+  write();
+  for (const made of ["out", ".next/required-server-files.json"]) utimesSync(made, 1e9, 1e9);
+};
+${before}
 const { knowledgeSourceDir } = await import("./lib/stage-knowledge.ts");
 const { readStageManifest } = await import("./lib/stage-manifest.ts");
-const { refuseAChangedStage } = await import("./lib/stage-kept.ts");
-refuseAChangedStage(process.cwd());
 knowledgeSourceDir();
 const other = (env, inherit = false) => {
-  const { KSOR_SITE_STAGED: mark, ...rest } = process.env;
+  const { KSOR_SITE_STAGED: mark, NODE_ENV: _mine, ...rest } = process.env;
   const own = inherit ? { ...rest, KSOR_SITE_STAGED: mark } : rest;
   const ran = spawnSync(process.execPath, ["other.mjs"], { env: { ...own, ...env }, encoding: "utf8" });
   if (ran.status !== 0) throw new Error("the other one failed: " + ran.stderr);
 };
 process.env.NEXT_PHASE = "phase-production-build";
 ${meanwhile}
-mkdirSync("out", { recursive: true });
-writeFileSync("out/index.html", "a page");
-mkdirSync(".next", { recursive: true });
-writeFileSync(".next/required-server-files.json", "{}");
-process.exit(0);
+${ends}
 `,
       );
       return { ...(await stage(site, 1)), site };
     };
+    const SITE_FILES = ["out", ".next/required-server-files.json"];
     const left = (site: string): string[] =>
-      ["out", ".next/required-server-files.json"].filter((rel) => existsSync(path.join(site, rel)));
+      SITE_FILES.filter((rel) => existsSync(path.join(site, rel)));
+    const PREVIEW = 'other({ NODE_ENV: "development" });';
 
     it("ends well when nothing did, and when its own workers load the config again", async () => {
-      const run = await build("alone", "other({}, true);\nreadStageManifest();");
+      const run = await build("alone", { meanwhile: "other({}, true);\nreadStageManifest();" });
       expect(run.code, run.out).toBe(0);
-      expect(left(run.site)).toEqual(["out", ".next/required-server-files.json"]);
+      expect(left(run.site)).toEqual(SITE_FILES);
     }, 30_000);
 
     it.each([
-      ["a preview", 'other({ NODE_ENV: "development" });'],
+      ["a preview", PREVIEW],
       ["a build for other readers", 'other({ KSOR_AUDIENCE: "public,internal" });'],
       // The bytes are right again by the end, and what was read between is not.
-      [
-        "a preview, and then a build that put it right",
-        'other({ NODE_ENV: "development" });\nother({});',
-      ],
+      ["a preview, and then a build that put it right", `${PREVIEW}\nother({});`],
     ])(
       "fails and leaves no site to publish: %s",
       async (name, meanwhile) => {
-        const run = await build(name.replaceAll(/\W+/g, "-"), meanwhile);
+        const run = await build(name, { before: "writeEarlier();", meanwhile });
         expect(run.code, run.out).toBe(1);
         expect(run.out).toContain("ksor-stage-changed");
         expect(left(run.site), "a site that can still be published").toEqual([]);
@@ -409,12 +426,40 @@ process.exit(0);
       30_000,
     );
 
+    it("leaves none when somebody stops it after it wrote one", async () => {
+      const run = await build("stopped", {
+        meanwhile: PREVIEW,
+        ends: "write(); process.exit(130);",
+      });
+      expect(run.code, run.out).toBe(130);
+      expect(left(run.site)).toEqual([]);
+    }, 30_000);
+
+    it("removes nothing that it did not make", async () => {
+      const before = "writeEarlier();";
+      const failed = await build("failed", {
+        before,
+        meanwhile: PREVIEW,
+        ends: "process.exit(1);",
+      });
+      expect(failed.code, failed.out).toBe(1);
+      expect(left(failed.site), "an earlier build's site").toEqual(SITE_FILES);
+
+      // Next.js loads the config for the type check as it does for a build.
+      const types = await build("types", {
+        before: `process.env.NODE_ENV = "development";\n${before}`,
+        meanwhile: PREVIEW,
+        ends: "process.exit(0);",
+      });
+      expect(types.code, types.out).toBe(0);
+      expect(left(types.site), "the type check makes no site").toEqual(SITE_FILES);
+    }, 30_000);
+
     it("refuses as soon as a page asks what was staged", async () => {
-      const run = await build(
-        "early",
-        `other({ NODE_ENV: "development" });
+      const run = await build("early", {
+        meanwhile: `${PREVIEW}
 try { readStageManifest(); console.log("READ"); } catch (error) { console.log(error.message); }`,
-      );
+      });
       expect(run.out).not.toContain("READ");
       expect(run.out).toContain("ksor-stage-changed");
     }, 30_000);

@@ -20,6 +20,7 @@ import { overlaps } from "./audience-rule";
 import { admitsLifecycle, lifecycleBadge } from "./lifecycle-rule";
 import { assertLockCoversTree, readLock } from "./lock";
 import { appDescription, appName, appTitle, projectRoot } from "./shared";
+import { refuseAChangedStage } from "./stage-kept";
 import {
   STAGE_DIR,
   STAGE_MANIFEST,
@@ -1114,6 +1115,8 @@ export function knowledgeSourceDir(): string {
   ]);
   if (!development && process.env.KSOR_SITE_STAGED?.endsWith(` ${what}`)) return STAGE_DIR;
   process.env.KSOR_SITE_STAGED = `${fillStage(recordDir, stageDir, development)} ${what}`;
+  // Not for the type check, which stages as a preview does and makes no site.
+  if (!development) refuseAChangedStage(process.cwd(), path.resolve(STAGE_MANIFEST));
   watchRecord(recordDir, stageDir);
   return STAGE_DIR;
 }
