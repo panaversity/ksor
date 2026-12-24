@@ -78,16 +78,6 @@ setting. It does do the other half by default: it refuses to run the install scr
 of dependencies.
 
 <!-- /ksor:pm -->
-<!-- ksor:pm npm bun -->
-
-`package.json` also holds one dependency of a dependency back: `overrides`
-keeps `mdast-util-to-markdown` at 2.1.2. With the `fumadocs-core` this scaffold
-pins, version 2.1.3 makes the site build recurse until it runs out of stack
-([fumadocs#3604](https://github.com/fuma-nama/fumadocs/issues/3604)). Delete the
-override when you move `fumadocs-core` to 16.15.15 or later, which has the fix.
-
-<!-- /ksor:pm -->
-
 Now change a sentence in one of the sample documents in `knowledge/` and watch the
 page change. Then put it back: that text is approved, and once the project is
 committed a build refuses an approved text that somebody changed.

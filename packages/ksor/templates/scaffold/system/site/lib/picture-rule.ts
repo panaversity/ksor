@@ -3,7 +3,7 @@
  * behind it. specs/ksor/pictures/spec.md
  *
  * A static export has no image server, so a 1.4 MB PNG used to reach every
- * phone whole. `preparePictures` makes the copies as source.config.ts loads;
+ * phone whole. `preparePictures` makes the copies as next.config.mjs loads;
  * `remarkPictures` then adds each to its page's import, and
  * components/picture.tsx offers it. Both read the STAGE, so a picture this
  * build's viewer may not have gets no copy in the site either, and neither

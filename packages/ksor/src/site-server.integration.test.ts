@@ -627,7 +627,7 @@ ${body}
 
       await page.keyboard.press("Control+k");
       await page.getByPlaceholder("Search").fill("zanzibar");
-      const found = page.getByRole("listbox", { name: "Search results" }).getByRole("option");
+      const found = page.getByRole("listbox", { name: "Search" }).getByRole("option");
       await expect
         .poll(() =>
           found

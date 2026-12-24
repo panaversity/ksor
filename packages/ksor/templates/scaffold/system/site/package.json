@@ -12,9 +12,9 @@
   "dependencies": {
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "fumadocs-core": "16.15.4",
-    "fumadocs-mdx": "15.4.0",
-    "fumadocs-ui": "16.15.4",
+    "fumadocs-core": "17.0.4",
+    "fumadocs-mdx": "16.1.6",
+    "fumadocs-ui": "17.0.4",
     "hast-util-from-html-isomorphic": "2.0.0",
     "jose": "6.2.9",
     "katex": "0.19.1",

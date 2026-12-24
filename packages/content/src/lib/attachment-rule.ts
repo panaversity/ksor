@@ -100,7 +100,7 @@ export function nearMissOf(
  * The cases every implementation of this rule must agree on.
  *
  * The rule lives in four languages — TypeScript here, TypeScript again in the
- * site's staging, a glob in source.config.ts, and plain JS in the record's
+ * site's staging, a glob in lib/collections.ts, and plain JS in the record's
  * checker — and the three copies cannot import this file. So the TABLE is the
  * rule, asserted against each implementation, the way AUDIENCE_CASES is
  * (decision 18). A copy that drifts fails on the ROW it broke.

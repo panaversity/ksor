@@ -759,9 +759,8 @@ describe("updating a site its owner has changed", () => {
     const r = await migrate(npm, "--write");
     expect(r.code, r.text).toBe(0);
     expect(at(npm)["scripts"]).toEqual({ ...scripts, preview: "node system/site/preview.mjs" });
-    expect(at(npm)["overrides"]).toEqual({ "mdast-util-to-markdown": "2.1.2" });
+    expect(at(npm)["overrides"]).toBeUndefined();
     expect(r.text).toContain("    added the script preview: node system/site/preview.mjs\n");
-    expect(r.text).toContain("    added the override mdast-util-to-markdown: 2.1.2\n");
     // The site build stops at a missing package without the first of these.
     expect(r.text).toContain(
       "Next:\n" +
@@ -769,7 +768,7 @@ describe("updating a site its owner has changed", () => {
         "  2. npm run build\n",
     );
 
-    // pnpm holds that version in its lockfile, and a script of theirs stays theirs.
+    // A script of theirs stays theirs.
     const pnpm = project(() => undefined);
     const own = { name: "acme", scripts: { preview: "their-server" } };
     put(pnpm, "package.json", `${JSON.stringify(own, null, 2)}\n`);

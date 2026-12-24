@@ -158,7 +158,7 @@ RISES rather than sinking — a darker stage measured L 4.4 against the page's
    turns that null into a refusal (`lib/slides.ts:106-119`, the same
    `superRefine` that raises `ksor-slides-empty`, `-two-sources` and
    `-insecure`), and that schema is what the collection validates every deck
-   against (`source.config.ts:125-130`) — so a build never ships the link-only
+   against (`lib/collections.ts`) — so a build never ships the link-only
    deck this clause described._
 
 ## 7 · Status against acceptance (2026-09-02)

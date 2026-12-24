@@ -578,9 +578,9 @@ function refuseStuckLock(lockFile: string, heldMs: number): never {
  * Hold the stage lock for the duration of `work`: ONE evaluation writes the
  * stage at a time, and this file says which.
  *
- * A build evaluates `source.config.ts` in more than one process — SEVEN of
- * them staged the record in one measured `next build` of a scaffolded site
- * (2026-08-23) — and staging was destructive on every evaluation: delete the
+ * A build evaluates `next.config.mjs` in more than one process — when staging
+ * still ran from `source.config.ts`, SEVEN of them staged the record in one
+ * measured `next build` of a scaffolded site (2026-08-23) — and staging was destructive on every evaluation: delete the
  * whole stage, refill it. Two of those overlapping is not a rare interleaving,
  * it is what seven of them do — six concurrent evaluations of a 150-document
  * record failed 42 of 48 runs, in four shapes: `ENOENT` and `EINVAL` out of

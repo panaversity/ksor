@@ -16,7 +16,7 @@
  * after the intro material, immediately before Part 1.
  *
  * The marker goes into DOCUMENTS only. `<doc>.summary.md` goes through the
- * same MDX pipeline (source.config.ts, the `summaries` collection) and is
+ * same MDX pipeline (lib/collections.ts, `summaries`) and is
  * rendered with the page's own component map, which does not carry a teaching
  * aid — so marking one threw "Expected component `TeachingAid` to be defined"
  * and served a 500 for every document that has a summary. Found live in the

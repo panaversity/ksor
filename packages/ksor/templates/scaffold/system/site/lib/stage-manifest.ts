@@ -1,6 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 
+import { refuse } from "./audience";
 import type { LifecycleBadge } from "./lifecycle-rule";
 import { stageRefusal } from "./stage-kept";
 import { frontmatterText, splitFrontmatter } from "../record/frontmatter";
@@ -69,15 +70,38 @@ export interface StageManifest {
 
 let cached: StageManifest | null = null;
 
-/** The manifest of the stage this build reads. Staging always runs first (`source.config.ts`). */
+const building = (): boolean => process.env.NEXT_PHASE === "phase-production-build";
+
+/**
+ * Refuses a stage that nobody chose for these readers. `next.config.mjs` stages
+ * first and leaves the mark. Without it the stage on disk is an earlier one, for
+ * whoever THAT was for: an owner who keeps the next.config.mjs they had before
+ * Fumadocs 17 has no staging in it, so their build published exactly that, and
+ * their preview showed it. A running server is not asked, because its pages were
+ * made by the build.
+ */
+export function assertStaged(): void {
+  if (!building() && process.env.NODE_ENV !== "development") return;
+  if (process.env.KSOR_SITE_STAGED !== undefined) return;
+  // An earlier stage's sims, which are handed out as they lie and ask nobody.
+  rmSync(path.resolve(process.cwd(), "public/sims"), { recursive: true, force: true });
+  refuse(
+    "ksor-site-not-staged",
+    "system/site/next.config.mjs did not choose the documents these readers may see",
+    "what is there is left from an earlier build or preview, and may hold documents they must not see",
+    "put `stageTheRecord` and the line that awaits it back into system/site/next.config.mjs, as ksor ships them",
+  );
+}
+
+/** The manifest of the stage this site reads. */
 export function readStageManifest(): StageManifest {
   if (cached === null) {
+    assertStaged();
     const manifest = JSON.parse(
       readFileSync(path.resolve(process.cwd(), STAGE_MANIFEST), "utf8"),
     ) as StageManifest;
     // Only a build has to end with the stage it began with: a preview follows the record.
-    const refusal =
-      process.env.NEXT_PHASE === "phase-production-build" ? stageRefusal(manifest) : null;
+    const refusal = building() ? stageRefusal(manifest) : null;
     if (refusal !== null) throw new Error(refusal);
     cached = manifest;
   }

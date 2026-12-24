@@ -59,10 +59,7 @@ export function WrappableCodeBlock(props: React.ComponentProps<"pre">): ReactEle
         // mirrors the default's own `empty:hidden`, so a block with neither
         // button still renders nothing. The names are the site's, and the block
         // may stand in a text of another language.
-        <div
-          lang={SITE_LANGUAGE.lang}
-          className={`flex items-center empty:hidden ${className ?? ""}`}
-        >
+        <div {...SITE_LANGUAGE} className={`flex items-center empty:hidden ${className ?? ""}`}>
           {children}
           {overflows ? (
             <button

@@ -733,21 +733,18 @@ function filesWithMarks(root: string): string[] {
 /** What this run did to the package.json at the root, whose lines are the owner's. */
 function manifestNews(change: FileChange | null): string {
   if (change === null) return "";
-  const lines = (["scripts", "overrides"] as const).flatMap((key) => {
-    const [before, after] = [tableIn(change.before, key), tableIn(change.after, key)];
-    const what = `the ${key.slice(0, -1)}`;
-    return [
-      ...Object.keys(after)
-        .filter((name) => after[name] !== before[name])
-        .map((name) => {
-          const did = name in before ? "changed" : "added";
-          return `    ${did} ${what} ${name}: ${String(after[name])}\n`;
-        }),
-      ...Object.keys(before)
-        .filter((name) => !(name in after))
-        .map((name) => `    removed ${what} ${name}\n`),
-    ];
-  });
+  const [before, after] = [tableIn(change.before, "scripts"), tableIn(change.after, "scripts")];
+  const lines = [
+    ...Object.keys(after)
+      .filter((name) => after[name] !== before[name])
+      .map((name) => {
+        const did = name in before ? "changed" : "added";
+        return `    ${did} the script ${name}: ${String(after[name])}\n`;
+      }),
+    ...Object.keys(before)
+      .filter((name) => !(name in after))
+      .map((name) => `    removed the script ${name}\n`),
+  ];
   return lines.length === 0 ? "" : `  in your own package.json:\n${lines.join("")}`;
 }
 
@@ -789,14 +786,7 @@ function nextSteps(
   // The root manifest's scripts need no install; the versions it holds do.
   const needsInstall =
     changes === null ||
-    changes.some(
-      (c) =>
-        c.path === "system/site/package.json" ||
-        c.path === "pnpm-workspace.yaml" ||
-        (c.path === "package.json" &&
-          JSON.stringify(tableIn(c.before, "overrides")) !==
-            JSON.stringify(tableIn(c.after, "overrides"))),
-    );
+    changes.some((c) => c.path === "system/site/package.json" || c.path === "pnpm-workspace.yaml");
   // The build checks the types as well, after minutes of other work in a large record.
   const typecheck = String(scriptsOf("system/site/package.json")["typecheck"]);
   return [
@@ -1264,7 +1254,6 @@ function manifestChange(
           ? `ksor build && ${stripped}`
           : stripped;
   }
-  const added: Record<string, unknown> = {};
   const brought = site?.changes ?? [];
   if (brought.some((c) => c.path.startsWith("system/site/"))) {
     const shipped = JSON.parse(
@@ -1272,15 +1261,10 @@ function manifestChange(
         readFileSync(path.join(templatesDir, "package.json"), "utf8"),
         managerOf(root),
       ),
-    ) as { scripts: Record<string, string>; overrides?: Record<string, string> };
+    ) as { scripts: Record<string, string> };
     const server = "system/site/preview.mjs";
     if (existsSync(path.join(root, server)) || brought.some((c) => c.path === server)) {
       next["preview"] ??= shipped.scripts["preview"];
-    }
-    if (shipped.overrides !== undefined) {
-      // Theirs first and theirs last: their order, and their version.
-      const held = tableIn(before, "overrides");
-      added["overrides"] = { ...held, ...shipped.overrides, ...held };
     }
   }
   // A site built with sign-in is started, not uploaded. Spelled as the project
@@ -1294,6 +1278,6 @@ function manifestChange(
   ) {
     next["start"] = dev.replace(/\bdev$/, "start");
   }
-  const after = rewritten(before, { ...manifest, scripts: next, ...added });
+  const after = rewritten(before, { ...manifest, scripts: next });
   return before === after ? null : { path: "package.json", before, after };
 }

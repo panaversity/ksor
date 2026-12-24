@@ -1005,7 +1005,7 @@ internal/public pair stages 66 against 65 — exactly the one restricted documen
 — with no trace of its body or title anywhere in the public output, against a
 240-page positive control that proves the sweep was not blind.
 
-That pair is the guarantee; the count is what was broken. A site build evaluates
+That pair is the guarantee; the count is what was broken. A site build then evaluated
 `source.config.ts` in **seven** processes, and staging was destructive on every
 one of them — delete the whole per-audience stage, refill it — so seven
 processes deleted trees the others were copying into. Six concurrent evaluations

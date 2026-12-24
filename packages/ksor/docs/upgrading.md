@@ -116,7 +116,7 @@ Then it refuses every search until you
 | `.gitignore`                                                            | the files in `.ksor/` that git must not ignore, such as `people.yaml`                                            |
 | `.agents/` and `.claude/` format-checker: `check.mjs`                   | the emitted checker, so your own `pnpm check` and your CI agree with the tool                                    |
 | root `package.json` **scripts**                                         | scripts a release broke — a removed flag, a step that now needs `ksor build` in front of it                      |
-| root `package.json`: `preview`, `start`, `overrides`                    | **only with `--write-site`**, because the new site needs them, and it lists what it added. Your own entries stay |
+| root `package.json`: `preview`, `start`                                 | **only with `--write-site`**, because the new site needs them, and it lists what it added. Your own entries stay |
 | `build.lock.json`                                                       | DELETED when this ksor cannot read it — see below                                                                |
 | `system/site/**`                                                        | **only with `--write-site`** — what ksor changed, merged into your files                                         |
 | files outside the website, such as `README.md` and `Dockerfile`         | **only with `--write-site`, and only one you never changed** — see below                                         |
@@ -221,6 +221,29 @@ git grep -n '^<<<<<<< ' -- system/site
 **"More of ksor's changes are in it, outside the marks"** means that keeping your lines in
 every block does not give you your old file back. Read the rest of the file too
 (`git diff <file>`), or the type check may stop at a line that belongs to ksor's version.
+
+**When you come from 0.0.82 or older**, the new site uses Fumadocs 17. If you never
+changed the site, there is nothing to do. If you did, look for these:
+
+- **Colours of your own on the tool tabs**, in `app/global.css`. The chosen tab is now
+  `[data-active]`, and was `[data-state="active"]`. **No build or check says so**: your
+  colours are just gone. ksor's own rules, just above yours, show the new form.
+- **Other styles of your own for `[data-state="open"]`** on the search box, a pop-up or
+  an enlarged picture. They are `[data-open]` now. The menu on a phone and ksor's own menus
+  keep the old form.
+- **`next.config.mjs`**: keep ksor's `stageTheRecord` and the line that awaits it. They choose
+  the documents this build may publish, which `source.config.ts` did before. Without them the
+  build and the preview refuse with `ksor-site-not-staged`.
+- **A collection of your own** in `source.config.ts`. Move it to `lib/collections.ts`, where
+  ksor's five are now, and import it from `@/lib/collections` instead of
+  `collections/server`. Write its `dir` out in full, as `"./.staged-knowledge"`. Any other
+  directory is not filtered: every reader of the site can see what is in it.
+- **A search box of your own.** `useDocsSearch` is gone. Keep ksor's
+  `components/search-dialog.tsx` and put your change back into it.
+- **A pnpm patch for `fumadocs-ui` or another Fumadocs package.** It is made for one version.
+  Make it again for the new one, or remove it if the new version no longer needs it.
+- **The `mdast-util-to-markdown` line** under `overrides` in the root `package.json` (npm
+  and bun). An older ksor put it there and it is no longer needed. You can delete it.
 
 Two need care when you come from before 0.0.76:
 

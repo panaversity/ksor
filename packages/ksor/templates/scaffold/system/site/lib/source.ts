@@ -1,4 +1,4 @@
-import { docs } from "collections/server";
+import { docs } from "./collections";
 import { loader } from "fumadocs-core/source";
 import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
 import type { Node, Root } from "fumadocs-core/page-tree";
@@ -11,6 +11,7 @@ import type { LifecycleBadge } from "./lifecycle-rule";
 import { peopleBook } from "./people";
 import { appName, appTitle, appDescription, showGovernance } from "./shared";
 import {
+  assertStaged,
   readStagedIndex,
   readStageManifest,
   stagedBody,
@@ -19,6 +20,10 @@ import {
 } from "./stage-manifest";
 import { renderBadge } from "@/components/sidebar-status";
 import { generateIndexes, humanise, type IndexEntry } from "../record/index-file";
+
+// Here as well as where the manifest is read: every page, file and search record
+// comes through this module, and not all of them ask for the manifest.
+assertStaged();
 
 // See https://fumadocs.dev/docs/headless/source-api for more info
 export const source = loader({

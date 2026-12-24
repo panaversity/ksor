@@ -1,7 +1,8 @@
 import defaultMdxComponents from "fumadocs-ui/mdx";
 
 import { WrappableCodeBlock } from "@/components/code-block";
-import { CodeBlockTab, CodeBlockTabs, CodeBlockTabsTrigger } from "@/components/code-tabs";
+import { CodeBlockTab } from "fumadocs-ui/components/codeblock";
+import { CodeBlockTabs, CodeBlockTabsList, CodeBlockTabsTrigger } from "@/components/code-tabs";
 import { Diagram } from "@/components/diagram";
 import { Embed } from "@/components/embed";
 import { Picture } from "@/components/picture";
@@ -40,8 +41,9 @@ export function getMDXComponents(components?: MDXComponents) {
     // that declare `tab="…"` into these, for the same reason.
     Tabs,
     Tab,
-    // components/code-tabs.tsx: the shell's code tabs, with ids that hold.
+    // The shell's code tabs, with what components/code-tabs.tsx says of each.
     CodeBlockTabs,
+    CodeBlockTabsList,
     CodeBlockTabsTrigger,
     CodeBlockTab,
     input: TaskBox,

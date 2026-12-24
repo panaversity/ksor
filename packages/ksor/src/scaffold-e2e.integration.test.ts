@@ -289,6 +289,15 @@ ${body}
     );
 
     const outDir = path.join(project, "system", "site", "out");
+    // A page with no description of its own, such as the home page, says the
+    // record's. The site holds no words of ours about somebody else's record.
+    const owned = /^description: (?<text>.+)$/m.exec(
+      readFileSync(path.join(project, "instance.md"), "utf8"),
+    )?.groups?.text;
+    expect(owned, "instance.md has a description").toBeDefined();
+    expect(readFileSync(path.join(outDir, "index.html"), "utf8")).toContain(
+      `<meta name="description" content="${owned}"/>`,
+    );
     // Real content types: a classic worker's importScripts refuses
     // non-JavaScript MIME, so a typeless server can hide a broken worker
     // (found live in the Docusaurus shell's search, 2026-08-18).
@@ -1057,12 +1066,22 @@ ${body}
           body:
             "> [!WARNING]\n> zzalertbodyzz\n\n" +
             "| Head | Other |\n| --- | --- |\n| zzcellzz | second |\n\n" +
-            "```text\nzzverbatimzz\n```",
+            ["", "text", "txt", "plaintext", "zzunknownzz"]
+              .map((language) => `\`\`\`${language}\nzzverbatimzz\n\`\`\``)
+              .join("\n\n") +
+            "\n\n```js\nzzcodezz();\n```",
         }),
       );
       expect(buildScaffold(project).status, "build with the affordances").toBe(0);
 
       const page = readFileSync(path.join(outDir, "docs", "surface-host", "index.html"), "utf8");
+
+      // A block that is not code is set as a passage, whatever it says it is.
+      const kinds = [...page.matchAll(/<code class="(?<kind>language-[^"]*)"/g)];
+      expect(kinds.map((kind) => kind.groups!.kind)).toEqual([
+        ...Array.from({ length: 5 }, () => "language-text"),
+        "language-js",
+      ]);
 
       // The alert became a callout. Its marker must NOT survive as text: a
       // record that writes `[!WARNING]` and reads `[!WARNING]` got nothing.
@@ -1096,7 +1115,8 @@ ${body}
         "thead", // the table head is a band
         "nth-child(odd)", // and its rows alternate
         "data-wrapped", // a long line can be unwrapped
-        "--shiki-light", // a language-less block is set as a passage
+        "code:not(.language-text)", // a language-less block is set as a passage
+        "[data-active]", // the chosen tool tab carries its colour
       ]) {
         expect(css, `the export does not carry the rule for ${rule}`).toContain(rule);
       }
@@ -1279,6 +1299,16 @@ ${body}
           "[^one]: پالیسی، صفحہ تین۔",
         ].join("\n\n"),
       }),
+      "urdu-tools.md": concept({
+        title: "اوزار",
+        description: "ایک کام، تین اوزار۔",
+        extra: "language: ur\n",
+        body: ["npm", "pnpm", "bun"]
+          .map(
+            (tool) => `${fence}sh tab="${tool}" tab-group="tool"\n${tool} run zz${tool}\n${fence}`,
+          )
+          .join("\n\n"),
+      }),
       "urdu.summary.md": "---\ntype: Summary\n---\n\nتیس دن میں واپسی۔\n",
       "urdu.quiz.yaml":
         "quiz:\n  title: مشق\nquestions:\n  - question: کتنے دن؟\n    options: [دس دن, تیس دن]\n" +
@@ -1332,6 +1362,8 @@ ${body}
               const text = texts.currentNode.textContent ?? "";
               const around = texts.currentNode.parentElement!;
               if (around.closest("script, style, .ksor-breadcrumb") !== null) continue;
+              // The shell writes the name of the button beside a heading.
+              if (around.closest(":is(h1, h2, h3, h4, h5, h6) > button") !== null) continue;
               const urdu = /\p{Script=Arabic}/u.test(text);
               if (!urdu && !/[a-z]{3}/i.test(text)) continue;
               const lang = around.closest("[lang]")?.getAttribute("lang");
@@ -1382,6 +1414,17 @@ ${body}
         await tab.getByRole("button", { name: "کتنے دن؟" }).click();
         expect(await quiz.getByRole("status").textContent()).toContain("پالیسی تیس دن کہتی ہے۔");
         expect(await wrong(), "with a question answered and a card turned").toEqual([]);
+
+        // An arrow key goes the way it points, and takes the reader to that code.
+        await tab.goto("http://ksor.test/docs/urdu-tools/", { waitUntil: "networkidle" });
+        const tool = (name: string) => tab.getByRole("tab", { name, exact: true });
+        const x = async (name: string): Promise<number> => (await tool(name).boundingBox())!.x;
+        await tool("pnpm").click();
+        await tab.keyboard.press("ArrowRight");
+        const reached = await tab.evaluate(() => document.activeElement!.textContent!);
+        expect(await x(reached), `from pnpm to ${reached}`).toBeGreaterThan(await x("pnpm"));
+        expect(await tool(reached).getAttribute("aria-selected"), "it is chosen too").toBe("true");
+        expect(await tab.getByRole("tabpanel").textContent()).toContain(`zz${reached}`);
 
         // The site's own lists carry no language, so a title there reads from
         // its own first letter: on the home page, in a folder's list, in the
@@ -2536,7 +2579,7 @@ deck:
             await check("document, card turned, question answered, other tool chosen");
 
             await tab.keyboard.press("Control+k");
-            await tab.getByRole("dialog").getByRole("textbox").fill("record");
+            await tab.getByRole("dialog").getByRole("combobox").fill("record");
             await tab.getByRole("dialog").locator("[aria-selected]").first().waitFor();
             await check("search");
             await tab.keyboard.press("Escape");
@@ -2818,7 +2861,7 @@ deck:
         expect(fetched, "a page fetches nothing for search until it is asked").toEqual([]);
 
         const box = tab.getByPlaceholder("Search");
-        const results = tab.getByRole("listbox", { name: "Search results" });
+        const results = tab.getByRole("listbox", { name: "Search" });
         const first = results.getByRole("option").first();
         const ask = async (words: string, title: string): Promise<void> => {
           await box.fill(words);
@@ -2841,7 +2884,16 @@ deck:
         expect(fetched[0]?.path).toBe("/api/search");
         const bytes = fetched.reduce((sum, file) => sum + file.bytes, 0);
         expect(bytes, JSON.stringify(fetched)).toBeLessThan(100_000);
-        expect(await results.locator("span.underline").allInnerTexts()).toEqual(["zanzibar"]);
+        // Marked by the browser itself, so no element of the page holds the word.
+        const marked = (): Promise<string[]> =>
+          tab.evaluate(() =>
+            [...CSS.highlights.values()].flatMap((marks) =>
+              [...marks].map(({ startContainer: { textContent }, startOffset, endOffset }) =>
+                textContent!.slice(startOffset, endOffset),
+              ),
+            ),
+          );
+        await expect.poll(marked, { timeout: 10_000 }).toEqual(["zanzibar"]);
 
         // Where a reader would meet each word, in the record's own scripts.
         await ask("واپسی", "واپسی کی پالیسی");

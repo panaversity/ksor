@@ -2,6 +2,7 @@ import { createMDX } from "fumadocs-mdx/next";
 import { PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from "next/constants.js";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { networkInterfaces } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +10,18 @@ import { parse } from "yaml";
 
 import { basePathFrom } from "./lib/base-path.mjs";
 import { readSignIn, signInNotice, signInRefusal, siteEnvFrom } from "./lib/site-env.mjs";
+
+// Node runs this file itself, and the staging library is TypeScript that names
+// its neighbours without an ending, as the bundler reads it. Only for our own.
+const here = new URL(".", import.meta.url).href;
+registerHooks({
+  resolve(specifier, context, next) {
+    const ours =
+      context.parentURL?.startsWith(here) && !context.parentURL.includes("/node_modules/");
+    const bare = /^\.\.?\//.test(specifier) && path.extname(specifier) === "";
+    return next(ours && bare ? `${specifier}.ts` : specifier, context);
+  },
+});
 
 // The scaffold repo root, two levels up from system/site. The record
 // (<root>/knowledge) lives outside this app dir, so Turbopack's
@@ -181,6 +194,22 @@ function lastBuild() {
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).config : null;
 }
 
+/**
+ * Fill the stage and make its pictures' light copies, BEFORE the bundler is
+ * told anything. The collections (lib/collections.ts) read whatever that
+ * directory holds when their module compiles, so a stage made any later would
+ * publish the last build's, for the last build's readers.
+ */
+async function stageTheRecord() {
+  const { knowledgeSourceDir } = await import("./lib/stage-knowledge.ts");
+  const { preparePictures } = await import("./lib/picture-rule.ts");
+  // Staged once and shared: every call stages the whole record, under a lock.
+  await preparePictures(knowledgeSourceDir(), (message) => console.warn(message));
+}
+
+/** @param {import('next').NextConfig} site */
+const withRecord = createMDX({ macro: { include: ["lib/collections.ts"] } });
+
 /** @param {string} phase */
 export default async function config(phase) {
   if (phase === PHASE_PRODUCTION_SERVER) {
@@ -229,12 +258,13 @@ export default async function config(phase) {
     // whatever has been withdrawn since.
     if (!files && phase === PHASE_PRODUCTION_BUILD) rmSync(out, { recursive: true, force: true });
   }
-  if (files) return createMDX()(staticSite);
-  const site = await createMDX()(
+  await stageTheRecord();
+  if (files) return withRecord(staticSite);
+  const site = withRecord(
     signIn === null
       ? { headers: serverSite("").headers, ...staticSite }
       : serverSite(built.siteUrl),
   );
-  // Waiting for that has put this build's sims in place.
+  // Staging has put this build's sims in place.
   return { ...site, env: { ...site.env, SITE_SIMS_AT_BUILD: simsOnDisk() } };
 }
