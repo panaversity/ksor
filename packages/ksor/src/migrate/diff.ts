@@ -22,11 +22,10 @@ export interface FileChange {
 
 const CONTEXT = 3;
 /**
- * Above this the O(n·m) table stops being worth its memory, and a whole-file
- * hunk says the same thing. Chosen, not measured: no governed markdown in any
- * record this repo has seen is close to it.
+ * Two files with more changed lines than this are two different files, and the
+ * whole of each says so. It bounds the memory of the search below at 64 MB.
  */
-const MAX_LINES = 4000;
+const MAX_CHANGED = 4000;
 
 /** Empty when the file is unchanged. */
 export function unifiedDiff(change: FileChange): string {
@@ -68,10 +67,10 @@ function lines(text: string | null): string[] {
 type Op = readonly ["=" | "-" | "+", string];
 
 function hunks(before: readonly string[], after: readonly string[]): string {
-  const ops: Op[] =
-    before.length + after.length > MAX_LINES
-      ? [...before.map((l) => ["-", l] as Op), ...after.map((l) => ["+", l] as Op)]
-      : diffOps(before, after);
+  const ops: Op[] = diffOps(before, after) ?? [
+    ...before.map((l) => ["-", l] as Op),
+    ...after.map((l) => ["+", l] as Op),
+  ];
 
   const out: string[] = [];
   let i = 0;
@@ -104,8 +103,11 @@ function hunks(before: readonly string[], after: readonly string[]): string {
     const slice = ops.slice(start, end);
     const beforeCount = slice.filter((o) => o[0] !== "+").length;
     const afterCount = slice.filter((o) => o[0] !== "-").length;
+    // The side of a file that is not there has no first line, and `patch` wants a 0.
+    const from = beforeCount === 0 ? 0 : beforeLine - lead;
+    const to = afterCount === 0 ? 0 : afterLine - lead;
     out.push(
-      `@@ -${beforeLine - lead},${beforeCount} +${afterLine - lead},${afterCount} @@\n` +
+      `@@ -${from},${beforeCount} +${to},${afterCount} @@\n` +
         slice.map(([kind, line]) => `${kind === "=" ? " " : kind}${line}\n`).join(""),
     );
     beforeLine += beforeCount - lead;
@@ -115,36 +117,56 @@ function hunks(before: readonly string[], after: readonly string[]): string {
   return out.join("");
 }
 
-/** Longest common subsequence, the plain dynamic program. */
-function diffOps(before: readonly string[], after: readonly string[]): Op[] {
-  const n = before.length;
-  const m = after.length;
-  const table: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-  for (let a = n - 1; a >= 0; a -= 1) {
-    for (let b = m - 1; b >= 0; b -= 1) {
-      table[a]![b] =
-        before[a] === after[b]
-          ? table[a + 1]![b + 1]! + 1
-          : Math.max(table[a + 1]![b]!, table[a]![b + 1]!);
+/**
+ * The fewest removed and added lines that turn one file into the other (Myers,
+ * 1986), or null when they are more than `MAX_CHANGED`. Its cost grows with
+ * what changed and not with the length of the file: 325 lines added to a style
+ * sheet of 7,615 were printed as 15,557 lines while the whole table was compared.
+ */
+function diffOps(before: readonly string[], after: readonly string[]): Op[] | null {
+  const [n, m] = [before.length, after.length];
+  const most = Math.min(n + m, MAX_CHANGED);
+  /** How far into `before` each diagonal `a - b = k` gets, at the index `k + most + 1`. */
+  const far = new Int32Array(2 * most + 3);
+  const at = (k: number): number => k + most + 1;
+  const steps: Int32Array[] = [];
+  const down = (row: Int32Array, d: number, k: number, i: (k: number) => number): boolean =>
+    k === -d || (k !== d && row[i(k - 1)]! < row[i(k + 1)]!);
+
+  const reached = (d: number): boolean => {
+    for (let k = -d; k <= d; k += 2) {
+      let a = down(far, d, k, at) ? far[at(k + 1)]! : far[at(k - 1)]! + 1;
+      while (a < n && a - k < m && before[a] === after[a - k]) a += 1;
+      far[at(k)] = a;
+      if (a >= n && a - k >= m) return true;
     }
+    return false;
+  };
+  let changed = 0;
+  for (; ; changed += 1) {
+    if (changed > most) return null;
+    // What this step starts from: the diagonals the one before it could reach.
+    steps.push(far.slice(at(-changed) - 1, at(changed) + 2));
+    if (reached(changed)) break;
   }
+
+  // Back from the end, one change at a time.
   const ops: Op[] = [];
-  let a = 0;
-  let b = 0;
-  while (a < n && b < m) {
-    if (before[a] === after[b]) {
-      ops.push(["=", before[a]!]);
-      a += 1;
-      b += 1;
-    } else if (table[a + 1]![b]! >= table[a]![b + 1]!) {
-      ops.push(["-", before[a]!]);
-      a += 1;
-    } else {
-      ops.push(["+", after[b]!]);
-      b += 1;
+  let [a, b] = [n, m];
+  for (let d = changed; d >= 0; d -= 1) {
+    const row = steps[d]!;
+    const i = (k: number): number => k + d + 1;
+    const added = down(row, d, a - b, i);
+    const from = d === 0 ? 0 : row[i(a - b + (added ? 1 : -1))]!;
+    const fromB = d === 0 ? 0 : from - (a - b + (added ? 1 : -1));
+    while (a > from && b > fromB && before[a - 1] === after[b - 1]) {
+      ops.push(["=", before[a - 1]!]);
+      a -= 1;
+      b -= 1;
     }
+    if (d === 0) break;
+    if (added) ops.push(["+", after[(b -= 1)]!]);
+    else ops.push(["-", before[(a -= 1)]!]);
   }
-  while (a < n) ops.push(["-", before[a++]!]);
-  while (b < m) ops.push(["+", after[b++]!]);
-  return ops;
+  return ops.reverse();
 }

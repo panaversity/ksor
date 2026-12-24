@@ -181,6 +181,7 @@ describe.runIf(adminDsn !== "")("the Worker host", () => {
   for (const [name, over, expected] of [
     ["no database binding", { HYPERDRIVE: undefined }, /HYPERDRIVE/],
     ["no snapshot keys", { KSOR_SNAPSHOT_KEYS: undefined }, /KSOR_SNAPSHOT_KEYS/],
+    ["an address for a host", { KSOR_ALLOWED_HOSTS: `https://${HOST}` }, /KSOR_ALLOWED_HOSTS/],
     ["no auth configured", { KSOR_AUTH: undefined }, /KSOR_AUTH|KSOR_SSO_URL/],
     ["the local-only auth posture", { KSOR_AUTH: "disabled-local" }, /disabled-local|PUBLIC/],
   ] as const) {

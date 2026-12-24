@@ -12,6 +12,7 @@ import {
   changedSinceApproval,
   checkRecord,
   checkStillApproved,
+  committedNow,
   committedVersions,
   formatRefusal,
   loadRecord,
@@ -20,6 +21,8 @@ import {
   reviewNotice,
   splitFrontmatter,
   type CommittedVersion,
+  type Concept,
+  type Refusal,
 } from "@panaversity/ksor-content/record";
 import { attachmentKindOf } from "@panaversity/ksor-content";
 
@@ -37,6 +40,9 @@ is what \`ksor build\` refuses otherwise (ksor-generated-stale).
 A new title, a new description or more readers need an approval too
 (ksor-approval-outdated). The text did not change, so its date stays, and the
 command prints what the approval now covers.
+
+A page the same actor already approved is left as it is when git shows no change
+since that needs an approval. The command says so, and how to approve it anyway.
 
 It approves only what it is given, as the actor it is given. The policy decides
 whether that actor may: .ksor/governance.yaml, \`approval_authorities\`. If any
@@ -183,9 +189,15 @@ export function runApprove(
   const second = instant.replace(/\.\d{3}Z$/, "Z");
   const taken = targets.some((rel) => versionsOf(rel).some((v) => v.text.includes(second)));
   const now = taken ? instant : second;
+  const left = leftAsTheyAre(root, record, targets, parsed.by, parsed.generatedBy, history);
+  const targeted = targets.filter((rel) => !left.has(rel));
+  if (targeted.length === 0) {
+    io.out(`ksor approve: no document needed approving, so nothing was written\n${saidOf(left)}`);
+    return 0;
+  }
   const files = new Map(record.files);
   const lines: string[] = [];
-  for (const rel of targets) {
+  for (const rel of targeted) {
     const split = splitFrontmatter(record.files.get(rel) ?? "", rel);
     if (!split.ok) {
       return refuse(io, split.refusal.slug, `${rel}: ${split.refusal.why}`, split.refusal.fix);
@@ -217,17 +229,8 @@ export function runApprove(
     files.set(rel, `---\n${block}\n---\n${split.body}`);
   }
 
-  // The checker judges the RESULT, by the rules `ksor build` applies. Only
-  // these documents' refusals stop it: a defect elsewhere in the record is not
-  // a reason to lose an approval, and the build will name it.
-  const checked = checkRecord({ ...record, files }, { mode: "build", ledgerBaselines: [] });
-  const approved = checked.concepts.filter((c) => targets.includes(c.path));
-  const mine = [
-    ...checked.refusals.filter(
-      (r) => targets.includes(r.path) || r.slug.startsWith("ksor-policy-"),
-    ),
-    ...checkStillApproved(approved, files, history.versions ?? new Map()),
-  ];
+  const result = judge({ ...record, files }, targeted, history.versions);
+  const mine = result.refusals;
   if (mine.length > 0) {
     io.err(`error: ${mine[0]?.slug ?? "ksor-refused"}\n`);
     io.err(`ksor approve: ${mine.length} problem(s) — nothing written:\n\n`);
@@ -235,17 +238,104 @@ export function runApprove(
     return exitCodes.refused;
   }
 
-  for (const rel of targets) writeFileSync(path.join(root, rel), files.get(rel) ?? "");
+  for (const rel of targeted) writeFileSync(path.join(root, rel), files.get(rel) ?? "");
   const unread =
-    parsed.generatedBy === null && (history.versions === null || !history.born)
-      ? "  git has no history to compare with, so ksor cannot see whether the text changed: if it did, add --generated-by and who wrote it\n"
+    parsed.generatedBy === null && (history.versions === null || !history.born || history.shallow)
+      ? `  git ${history.shallow ? "holds only the latest commits here" : "has no history to compare with"}, so ksor cannot see whether the text changed: if it did, add --generated-by and who wrote it\n`
       : "";
   io.out(
-    `ksor approve: ${targets.length} document(s) approved by ${parsed.by} at ${now}\n${lines.join("")}${unread}` +
-      reviewNotice(approved) +
+    `ksor approve: ${targeted.length} document(s) approved by ${parsed.by} at ${now}\n` +
+      lines.join("") +
+      saidOf(left) +
+      unread +
+      reviewNotice(result.concepts) +
       `  next: \`${command} build\`, then commit both\n`,
   );
   return 0;
+}
+
+/**
+ * The checker's verdict on these documents, by the rules `ksor build` applies.
+ * Only their own refusals count, and the policy's: a defect elsewhere in the
+ * record is not a reason to lose an approval, and the build will name it.
+ */
+function judge(
+  record: ReturnType<typeof loadRecord>,
+  targets: readonly string[],
+  versions: ReadonlyMap<string, readonly CommittedVersion[]> | null,
+): { readonly concepts: readonly Concept[]; readonly refusals: readonly Refusal[] } {
+  const checked = checkRecord(record, { mode: "build", ledgerBaselines: [] });
+  const concepts = checked.concepts.filter((c) => targets.includes(c.path));
+  return {
+    concepts,
+    refusals: [
+      ...checked.refusals.filter(
+        (r) => targets.includes(r.path) || r.slug.startsWith("ksor-policy-"),
+      ),
+      ...checkStillApproved(concepts, record.files, versions ?? new Map()),
+    ],
+  };
+}
+
+/**
+ * What is said of the pages left alone. Git holds commits and not acts, so a
+ * text edited after its approval and committed with it looks approved, and so
+ * does a copy of an approved page. The person who read the text knows.
+ */
+function saidOf(left: ReadonlyMap<string, string>): string {
+  if (left.size === 0) return "";
+  return (
+    [...left.values()].join("") +
+    "  git cannot show an edit made between an approval and its commit, or that an approval came with a copied page.\n" +
+    "  If you are approving a new text, write `status: draft` in it and approve it again\n"
+  );
+}
+
+/**
+ * The documents on which this approval would change nothing but its own date,
+ * each with the line that says so: approved by the same actor, as committed,
+ * and with nothing against them in ALL of the history. A date alone changes the record, and a changed
+ * record ends the hold that `ksor rollback` keeps on a text it took back
+ * (specs/ksor/rollback/spec.md), so it has to come with a change somebody made.
+ */
+function leftAsTheyAre(
+  root: string,
+  record: ReturnType<typeof loadRecord>,
+  targets: readonly string[],
+  by: string,
+  generatedBy: string | null,
+  history: ReturnType<typeof committedVersions>,
+): ReadonlyMap<string, string> {
+  const left = new Map<string, string>();
+  const { versions, shallow } = history;
+  if (versions === null || shallow) return left;
+  const committed = committedNow(root, targets);
+  for (const rel of targets) {
+    const text = record.files.get(rel) ?? "";
+    const head = committed.get(rel);
+    if (head === undefined || normalizeText(head) !== normalizeText(text)) continue;
+    const split = splitFrontmatter(text, rel);
+    if (!split.ok || split.frontmatter?.["status"] !== "stable") continue;
+    const approval = mapping(mapping(split.frontmatter["ksor"])["approval"]);
+    const { by: author, at: stamp } = mapping(split.frontmatter["generated"]);
+    if (approval["by"] !== by || (generatedBy ?? author) !== author) continue;
+    const dated = typeof stamp === "string" ? parseInstant(stamp) : null;
+    if (textMovedOn(split.body, dated, versions.get(rel) ?? [])) continue;
+    const at = String(approval["at"]);
+    if ((parseInstant(at) ?? Infinity) > Date.now()) continue;
+    const on = at.slice(0, "2026-01-01".length);
+    left.set(
+      rel,
+      `  ${rel}: already approved by ${by} on ${on}, and git shows no change since that needs an approval: left as it is\n`,
+    );
+  }
+  if (left.size === 0) return left;
+  for (const refusal of judge(record, [...left.keys()], versions).refusals) {
+    left.delete(refusal.path);
+    // The policy's own fault is against every page.
+    if (!targets.includes(refusal.path)) return new Map();
+  }
+  return left;
 }
 
 interface Approval {

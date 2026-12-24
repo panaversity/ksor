@@ -7,6 +7,8 @@
  * one by hand — nothing the old checker refused may become accepted silently.
  * Each rule keeps the scar that put it there.
  */
+import { crc32 } from "node:zlib";
+
 import { ATTACHMENT_SUFFIXES, nearMissOf } from "../lib/attachment-rule";
 import { isSim, SIM_SUFFIX } from "../lib/sim-rule";
 import type { Refusal } from "./refusal";
@@ -242,20 +244,6 @@ export function nameProblem(base: string): string | null {
 
 export const PNG_SIGNATURE: readonly number[] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-const CRC_TABLE = new Uint32Array(256).map((_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-
-function crc32(bytes: Uint8Array, start: number, end: number): number {
-  let c = 0xffffffff;
-  for (let i = start; i < end; i += 1) {
-    c = ((CRC_TABLE[(c ^ (bytes[i] ?? 0)) & 0xff] ?? 0) ^ (c >>> 8)) >>> 0;
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
-
 /** The first defect in a PNG file — signature and per-chunk CRC-32 — or null when every chunk checks out. */
 export function firstBrokenPngChunk(bytes: Uint8Array): string | null {
   if (bytes.length < 8 || PNG_SIGNATURE.some((b, i) => bytes[i] !== b)) return "bad signature";
@@ -266,7 +254,7 @@ export function firstBrokenPngChunk(bytes: Uint8Array): string | null {
     const name = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
     const dataEnd = offset + 8 + length;
     if (dataEnd + 4 > bytes.length) return `truncated ${name} chunk`;
-    if (crc32(bytes, offset + 4, dataEnd) !== view.getUint32(dataEnd)) {
+    if (crc32(bytes.subarray(offset + 4, dataEnd)) !== view.getUint32(dataEnd)) {
       return `CRC error in ${name} chunk`;
     }
     if (name === "IEND") return null;

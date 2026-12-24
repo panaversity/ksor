@@ -110,7 +110,8 @@ R23's other half: the stamp dates the text, so an edit must ADVANCE it, and
 the advanced stamp then needs a fresh approval by the first rule). An
 unchanged stamp and a backdated one refuse alike — moving a stamp backward
 changes it without advancing it, and leaves the old approval post-dating the
-new text. For this rule only the body is compared — the bytes after the closing
+new text. The refusal says first, in plain words, that the text changed after it was
+approved on that date and that nobody has approved the new text since. For this rule only the body is compared — the bytes after the closing
 fence, line endings and trailing whitespace normalised — so a frontmatter-only
 edit is not a change to the text the stamp dates. Every committed version is read, not HEAD's alone: an edit committed
 without a bump matches HEAD and it is the version behind it that tells — and
@@ -494,7 +495,10 @@ written and `--apply` (idempotent: apply every unapplied entry under its
 recorded actor, no `--actor` needed — ingest's step, on demand) as the fix;
 `database:` and no DSN → refused (`ksor-takedown-dsn-missing`, exit `3`) unless
 `--file-only`; a DSN that cannot be one → refused before the entry is written
-(`ksor-dsn-invalid`, exit `3`). `--reason` is REQUIRED on a denial: `takedown_denylist.reason`
+(`ksor-dsn-invalid`, exit `3`). The refusal says what the server would do without the
+row, which is the opposite for a lift: it would keep the document withdrawn. A
+recorded denial prints the command that undoes it, with its entry id and its own
+flags, and leaves the actor to whoever undoes it. `--reason` is REQUIRED on a denial: `takedown_denylist.reason`
 is `NOT NULL`, and the entry is the only place the withdrawal is ever
 explained. `--scope subtree` appends the `#section` anchor when the operator
 named the bare directory, and refuses one at the default scope. It refuses the

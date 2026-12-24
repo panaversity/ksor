@@ -8,6 +8,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -302,10 +303,19 @@ describe("updating a site its owner has changed", () => {
     const root = project((site) => {
       put(site, CSS, readFileSync(path.join(site, CSS), "utf8") + theirs);
     });
-    const r = await migrate(root, "--write");
-    expect(r.code, r.text).toBe(0);
-    const css = readFileSync(path.join(root, "system/site", CSS), "utf8");
-    expect(css).toBe(`${ours(CSS)}${theirs}`);
+    const version = path.join(root, "system/site/lib/rules-version.ts");
+    const old = readFileSync(version);
+    const update = async (): Promise<void> => {
+      const r = await migrate(root, "--write");
+      expect(r.code, r.text).toBe(0);
+      const css = readFileSync(path.join(root, "system/site", CSS), "utf8");
+      expect(css).toBe(`${ours(CSS)}${theirs}`);
+    };
+    await update();
+    // Again as after an interruption, where only the version is still to write.
+    writeFileSync(version, old);
+    commitAll(root);
+    await update();
   });
 
   // Two files a real upgrade listed as merged did not compile, and a third had
@@ -399,6 +409,7 @@ describe("updating a site its owner has changed", () => {
     const program = ".agents/skills/format-checker/check.mjs";
     const page = ".agents/skills/format-checker/SKILL.md";
     put(root, program, "// an older checker\n");
+    put(root, program.replace(".agents", ".claude"), "// an older checker\n");
     put(root, page, "# our own words about the checker\n");
     commitAll(root);
     const r = await migrate(root, "--write");
@@ -407,6 +418,13 @@ describe("updating a site its owner has changed", () => {
     expect(read(program)).toBe(readFileSync(path.join(TEMPLATE, program), "utf8"));
     expect(read(page)).toBe("# our own words about the checker\n");
     expect(leftIn(r.text)).toContain(`    ${page} (you changed it)\n`);
+    // Both copies of the program, by name: only the long diff above said so.
+    const outside = /updated outside the site[^\n]*\n((?: {4}.*\n)+)/.exec(r.text)?.[1];
+    for (const tree of [".agents", ".claude"]) {
+      expect(outside).toContain(
+        `    ${tree}/skills/format-checker/check.mjs (built from ksor's rules, and always replaced)\n`,
+      );
+    }
     commitAll(root);
     expect((await migrate(root, "--write")).text).toContain("nothing to migrate");
   });
@@ -435,7 +453,8 @@ describe("updating a site its owner has changed", () => {
       );
     });
     rmSync(path.join(root, "system/site/lib/people-rule.ts"));
-    git(root, "commit", "-qam", "we do not need this one");
+    rmSync(path.join(root, "system/site/lib/session-hint.ts"));
+    git(root, "commit", "-qam", "we do not need these two");
     const at = (rel: string): string => readFileSync(path.join(root, "system/site", rel), "utf8");
 
     const shown = await migrate(root);
@@ -464,11 +483,13 @@ describe("updating a site its owner has changed", () => {
       ours("lib/reading-time.ts"),
     );
     expect(r.text).toMatch(/you deleted it[^\n]*\n +system\/site\/lib\/people-rule\.ts/);
-    // A file they moved is one they deleted, and ksor's change to it is theirs to make.
-    expect(r.text).toContain(
-      `npm diff --diff=@panaversity/ksor@${OLD} --diff=@panaversity/ksor@${NOW} ` +
-        '"templates/scaffold/system/site/lib/people-rule.ts"\n',
-    );
+    // A file they moved is one they deleted, and ksor's change to each is theirs to make.
+    for (const gone of ["people-rule", "session-hint"]) {
+      expect(r.text).toContain(
+        `    npm diff --diff=@panaversity/ksor@${OLD} --diff=@panaversity/ksor@${NOW} ` +
+          `"templates/scaffold/system/site/lib/${gone}.ts"\n`,
+      );
+    }
     expect(existsSync(path.join(root, "system/site/lib/gone.ts")), "untouched by them").toBe(false);
     expect(r.text).toMatch(/removed: [^\n]*\n +system\/site\/lib\/gone\.ts/);
 
@@ -977,6 +998,48 @@ describe("updating a site its owner has changed", () => {
     expect(readFileSync(path.join(root, "Dockerfile"), "utf8")).toMatch(/^# how /);
   });
 
+  it("names their scripts that know one refusal of an unapproved change and not the other", async () => {
+    const root = project((site) => {
+      put(site, "scripts/restamp.mjs", 'if (said.includes("ksor-generated-stale")) {}\n');
+    });
+    const one = "echo ksor-generated-stale\n";
+    put(root, ".github/workflows/approve.yml", `run: ${one}`);
+    put(root, ".github/workflows/validate.yml", `ours: ${one}`);
+    put(root, "tools/both.sh", `${one}echo ksor-approval-outdated\n`);
+    put(root, "node_modules/theirs/index.js", one);
+    put(root, "docs/how-we-write.md", one);
+    put(root, "tools/approve.mjs", "/**\n * `ksor build` says so (`ksor-generated-stale`).\n */\n");
+    put(root, "tools/refresh.sh", "# ksor-generated-stale: approve it first\n");
+    put(root, "knowledge/deck.yaml", one);
+    commitAll(root);
+    const { text } = await migrate(root);
+    expect(
+      /([^\n]*)\n([^\n]*title alone changed[^\n]*)\n((?: {4}.*\n)+)/.exec(text)?.slice(1),
+    ).toEqual([
+      "  these of yours look for `ksor-generated-stale` and not for `ksor-approval-outdated`, so they",
+      "  stop at a page whose title alone changed. Look for both:",
+      "    .github/workflows/approve.yml\n    .github/workflows/validate.yml\n" +
+        "    system/site/scripts/restamp.mjs\n",
+    ]);
+    expect((await migrate(project(() => undefined))).text).not.toContain("title alone changed");
+  });
+
+  const canDenyRead = process.platform !== "win32" && process.getuid?.() !== 0;
+
+  it.runIf(canDenyRead)("goes past a folder that it may not read", async () => {
+    const root = project(() => undefined);
+    put(root, ".gitignore", "pgdata/\n");
+    commitAll(root);
+    put(root, "pgdata/run.sh", "x\n");
+    chmodSync(path.join(root, "pgdata"), 0o000);
+    try {
+      const { code, text } = await migrate(root);
+      expect(code, text).toBe(0);
+    } finally {
+      chmodSync(path.join(root, "pgdata"), 0o755);
+    }
+  });
+
   it("does not warn of a Vercel build that already goes on", async () => {
     const root = project(() => undefined);
     scaffolded(root);
@@ -986,7 +1049,11 @@ describe("updating a site its owner has changed", () => {
       commitAll(root);
     };
     own("ksor build && pnpm -C system/site build");
-    expect((await migrate(root)).text).toContain("stops on Vercel");
+    const { text } = await migrate(root);
+    expect(text).toContain("stops on Vercel");
+    expect(text, "the history is short only from there").toMatch(
+      /builds from your Git\s+repository[^.]*\. An upload with Vercel's own command is not\s+affected\./,
+    );
     own("ksor build --allow-unverifiable-ledger && pnpm -C system/site build");
     expect((await migrate(root)).text).not.toContain("stops on Vercel");
   });

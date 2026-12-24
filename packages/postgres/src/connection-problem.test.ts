@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { connectionProblem, dsnProblem } from "./connection-problem.js";
+import { connectionProblem, databaseIn, dsnProblem } from "./connection-problem.js";
 
 const coded = (message: string, code: string): Error => Object.assign(new Error(message), { code });
 
@@ -85,4 +85,32 @@ describe("a connection string that cannot work", () => {
       expect(dsnProblem(dsn), dsn).toBeNull();
     }
   });
+});
+
+describe("the database a connection string names", () => {
+  it.each([
+    ["postgres://u:p@localhost:5432/app", "app on localhost"],
+    [
+      "postgresql://u:p%40ss@ep-x.aws.example.com/my%20app?sslmode=require&options=endpoint%3Dx",
+      "my app on ep-x.aws.example.com",
+    ],
+    ["postgres://u:p@[::1]:5432/app", "app on [::1]"],
+    ["postgres://u:p@localhost/app?host=/var/run/postgresql", "app on /var/run/postgresql"],
+    // The driver takes the last one, and the name in the address when it is empty.
+    ["postgres://u:p@c.example/app?host=a.example&host=b.example", "app on b.example"],
+    ["postgres://u:p@c.example/app?host=", "app on c.example"],
+    ["postgres:///app", "app"],
+    // The driver then takes the one called like its user, which can be anybody's.
+    ["postgres://u:p@localhost", "<called like its user> on localhost"],
+    ["postgres://u:p@localhost:5432/", "<called like its user> on localhost"],
+  ])("%s", (dsn, named) => {
+    expect(databaseIn(dsn)).toBe(named);
+  });
+
+  it.each(["/var/run/postgresql app", "postgres://u:p#w@h/db", ""])(
+    "says nothing for %s",
+    (dsn) => {
+      expect(databaseIn(dsn)).toBeNull();
+    },
+  );
 });

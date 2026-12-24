@@ -28,6 +28,17 @@ without trying to connect, and never repeat the value. The verbs that use the
 database name the same faults `ksor-database-unreachable` (exit 3) and
 `ksor-database-missing` (exit 1).
 
+**`ksor calibrate` says in its first line when a floor stands on a very thin gap**: 0.01
+or less, the band `--check` calls marginal. Without a floor, in a record with
+restricted pages, it says to leave out a question that such a page answers. What is
+measured is unchanged.
+
+**`ksor schema --apply` and `ksor ingest` name the database they used**: its name
+and its host, and never the user, the password, the port, the options or the query.
+With `CI` set they print neither, because the log of a public repository is public.
+Every verb that opens the database, except `serve`, says when a value set in the shell
+beats another one in `.env`, and shows neither value. Held by `which-database.db.test.ts`.
+
 **An ingest the embedding provider refused ends by name.** A refused key is
 `ksor-provider-key-rejected` (exit 3), at the first answer; any other failure is
 `ksor-embedding-failed` (exit 1), with the provider's own words. Readers keep
@@ -169,6 +180,12 @@ that origin's preflight before auth and the boot gate, grants on refusals as on
 answers (a 401 and a 503 must be readable), and exposes `WWW-Authenticate`.
 With no allow-list it sends none, and a request carrying no `Origin` is
 untouched either way. Held by `cors.test.ts` and `cors.integration.test.ts`.
+
+**A list that could match nothing refuses the start.** An entry of
+`KSOR_ALLOWED_HOSTS` is a host name with or without a port, and one with a `/` in
+it is an address; an entry of `KSOR_ALLOWED_ORIGINS` is an origin. Either one
+written as the other stops both hosts, and the message says what to write. Held by
+`transport-security.test.ts` and `worker-host.db.test.ts`.
 
 **The protocol revision is 2026-07-28** (SDK v2's `createMcpHandler`;
 decision 13 revision 2026-08-20): handshake-free, with `server/discover` in

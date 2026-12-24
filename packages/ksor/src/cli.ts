@@ -277,7 +277,7 @@ async function main(args: readonly string[]): Promise<number> {
     verb === "gc" ||
     verb === "rollback"
   ) {
-    return runContentCli(args.slice(args.indexOf(verb)));
+    return runContentCli(args.slice(args.indexOf(verb)), here ?? "ksor");
   }
 
   // A word that is not in the design is refused (exit 1), never conflated with

@@ -80,8 +80,8 @@ the `ksor-starter/<version>` its policy holds are filled in before comparing, an
 in the new file. Such a file has nothing of the owner's in it, so replacing it
 loses nothing. A project from 0.0.60 was left with 18 files to copy by hand; now
 6 are named (measured on a copy). A file the owner changed is named and never
-touched. A workflow and `.mcp.json` are named and never replaced, because the new
-one would act by itself. `knowledge/`, `.ksor/`, `instance.md`, `.env` and
+touched. `.mcp.json`, and a workflow whose new version does something else, are named
+and never replaced, because the new one would act by itself. `knowledge/`, `.ksor/`, `instance.md`, `.env` and
 lockfiles are outside this rule. The merge now asks where it used to go wrong
 without a word: a name given twice, a package version the owner raised, a site
 with a sign-in of its own._

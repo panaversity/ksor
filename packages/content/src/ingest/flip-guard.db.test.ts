@@ -29,7 +29,7 @@ import { profileDoc, writeRecord } from "./fixtures/record-fixture.js";
 import type pg from "pg";
 
 const adminDsn = process.env["KSOR_DB_URL"] ?? "";
-const DB = `ksor_flip_guard_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
+const DB = `ksor_shrink_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
 
 let work = "";
 let dsn = "";
@@ -44,7 +44,7 @@ const note = (i: number): string =>
     body: `# Note ${i}\n\nA guard-fixture note, number ${i}, written past the navigation floor so it is\nindexed as prose rather than skipped as structure.\n`,
   });
 
-const INSTANCE = `---\nformat: 2\nname: guard\ntitle: Guard\ndescription: The guard record.\ndatabase:\n  dsn_env: KSOR_FLIP_GUARD_DSN\nembedding:\n  provider: fake\n---\n\nThis record exists to drive the ingest command's pre-flip guards.\n`;
+const INSTANCE = `---\nformat: 2\nname: guard\ntitle: Guard\ndescription: The guard record.\ndatabase:\n  dsn_env: KSOR_SHRINK_DSN\nembedding:\n  provider: fake\n---\n\nThis record exists to drive the ingest command's pre-flip guards.\n`;
 
 const STARTER = "ksor-starter/0.0.77";
 const policy = `version: "0.1"\napproval_authorities:\n  - actors: [human:cfo, ${STARTER}]\ntakedown_authorities:\n  actors: [human:ciso]\n`;
@@ -103,11 +103,11 @@ describe.runIf(adminDsn !== "")("ksor ingest --flip refuses what serving would (
     await grantIngest(pool, "guard");
 
     work = await mkdtemp(join(tmpdir(), "ksor-flip-guard-"));
-    process.env["KSOR_FLIP_GUARD_DSN"] = dsn;
+    process.env["KSOR_SHRINK_DSN"] = dsn;
   }, 300_000);
 
   afterAll(async () => {
-    delete process.env["KSOR_FLIP_GUARD_DSN"];
+    delete process.env["KSOR_SHRINK_DSN"];
     await pool?.end().catch(() => undefined);
     await admin?.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`).catch(() => undefined);
     await admin?.end().catch(() => undefined);
@@ -166,6 +166,39 @@ describe.runIf(adminDsn !== "")("ksor ingest --flip refuses what serving would (
     expect(await ingest(join(work, "with", "instance.md"), true), errors.join("")).toBe(0);
     expect(await ingest(join(work, "without", "instance.md"), true), errors.join("")).toBe(0);
     expect(out.join("")).toContain("5 gone (knowledge/sample-1.md, ");
+  });
+
+  it("says who can read what it published, and how many withdrawals are in force", async () => {
+    const shut = note(32).replace("audience: [public]", "audience: [staff]");
+    expect(shut).not.toBe(note(32));
+    const denial = (id: string, page: string): string =>
+      `- id: 2026-08-24T10:00:00Z-${id}\n  stable_id: knowledge/${page}\n  scope: node\n  expected: present\n  by: human:ciso\n  at: 2026-08-24T10:00:00Z\n  reason: superseded\n`;
+    const undone =
+      denial("aaaaaa", "open") +
+      "- id: 2026-08-24T11:00:00Z-bbbbbb\n  revokes: 2026-08-24T10:00:00Z-aaaaaa\n  by: human:ciso\n  at: 2026-08-24T11:00:00Z\n  reason: not superseded\n";
+    const record = (root: string, ledger: string): string => {
+      writeRecord(join(work, root), {
+        name: "guard",
+        instance: INSTANCE.replace("name: guard", "name: readers"),
+        policy: `${policy}audiences:\n  staff:\n    description: Staff\n`,
+        docs: { "open.md": note(31), "shut.md": shut, "other.md": note(33) },
+        ledger,
+      });
+      return join(work, root, "instance.md");
+    };
+    await grantIngest(pool, "readers");
+    expect(await ingest(record("undone", undone), true), errors.join("")).toBe(0);
+    expect(out.join("")).toContain("2 for everyone, 1 only for staff.\n");
+    expect(out.join("")).toContain(
+      "withdrawals: 1 change(s) taken from .ksor/takedowns.yaml, none in force now\n",
+    );
+    expect(
+      await ingest(record("denied", undone + denial("cccccc", "other")), true),
+      errors.join(""),
+    ).toBe(0);
+    expect(out.join("")).toContain(
+      "withdrawals: 1 change(s) taken from .ksor/takedowns.yaml, 1 in force now\n",
+    );
   });
 
   // A page made by copying a sample often keeps the sample's approval line.

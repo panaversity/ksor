@@ -80,7 +80,7 @@ npm run serve
 report what they found. On this empty database:
 
 ```
-schema: applied 2.6 at dim 1536, text search english (database named by KSOR_DB_URL)
+schema: applied 2.6 at dim 1536, text search english (database handbook on localhost, named by KSOR_DB_URL)
 granted: sor_content_ingest may now ingest handbook
 ```
 
@@ -145,6 +145,7 @@ curl -s http://127.0.0.1:8180/health
 ...
 building generation 1: 3 document(s) in 6 passage(s)
 embedding 6 passage(s) with gemini:gemini-embedding-001/d1536/RETRIEVAL_DOCUMENT ...
+database handbook on localhost, named by KSOR_DB_URL
 source: 9c08991212c35b0119e8edc13b7163c6cde1426c (the newest commit here)
 published generation 1: assistants can now read 3 document(s).
 ...
@@ -377,6 +378,7 @@ npx ksor calibrate --instance instance.md --queries-file questions.txt --ooc-fil
 ...
 building generation 2: 3 document(s) in 7 passage(s), 5 of them unchanged
 embedding 2 passage(s) with gemini:gemini-embedding-001/d1536/RETRIEVAL_DOCUMENT ...
+database handbook on localhost, named by KSOR_DB_URL
 source: 83c7a2652a833e9f0564639f8bcc10fc9e93ddc5 (the newest commit here)
 published generation 2: 1 changed (knowledge/refund-policy.md). Assistants get this from now on.
 ...
@@ -617,6 +619,7 @@ environment reads like a person and is whatever the shell happened to be.
 ```
 takedown: knowledge/finance/late-claims denied (scope: node, expected: present)
   recorded as `2026-12-23T19:36:10.829Z-3b9769` in .ksor/takedowns.yaml — commit it: the site publishes from the ledger
+  to undo it: npx ksor takedown --revoke 2026-12-23T19:36:10.829Z-3b9769 --actor <who> --instance instance.md
   the row is written — no agent is served it from this request on, and the website drops it at its next build
 ```
 

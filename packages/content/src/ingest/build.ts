@@ -62,6 +62,7 @@ import { checkRecord, treeShapeOf } from "../record/check.js";
 import { splitFrontmatter } from "../record/frontmatter.js";
 import {
   checkLedgerAppendOnly,
+  inForce,
   parseLedger,
   type Ledger,
   type LedgerBaseline,
@@ -937,8 +938,13 @@ export async function buildGeneration(
     }
     return applyLedger(c, instance, ledger, movesIn(record.files), treeShapeOf(record).documentIds);
   });
-  if (applied.changed > 0)
-    log(`withdrawals: ${applied.changed} change(s) taken from .ksor/takedowns.yaml, in force now`);
+  if (applied.changed > 0) {
+    const standing = inForce(ledger).length;
+    log(
+      `withdrawals: ${applied.changed} change(s) taken from .ksor/takedowns.yaml, ` +
+        `${standing === 0 ? "none" : standing} in force now`,
+    );
+  }
   const ids = new Set(check.concepts.map((c) => `knowledge/${c.id}`));
   for (const row of applied.oldAddresses.filter((r) => ids.has(r.stableId))) {
     (options.onReport ?? log)(
@@ -974,7 +980,8 @@ export async function buildGeneration(
         "ksor-rolled-back",
         `this exact record was published as generation ${held} and rolled back, so it is not published again\n` +
           "  why: a scheduled refresh would otherwise undo the rollback while nobody was looking\n" +
-          "  fix: put the record right (`git revert`, or edit it and approve it again), then refresh\n" +
+          "  fix: put the record right and approve it, then refresh. The git commands are under\n" +
+          '       "Undoing a publish" in node_modules/@panaversity/ksor/docs/ingesting.md\n' +
           "       to publish it as it is after all: ksor ingest --instance instance.md --flip --republish",
       );
     }

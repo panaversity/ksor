@@ -243,7 +243,10 @@ function mergeSiteFile(...[yours, base, ours, labels]: Parameters<typeof threeWa
   const end = last(count);
   const at = yours.indexOf(end);
   if (at === -1) return merged;
-  const theirs = yours.slice(at + end.length);
+  let theirs = yours.slice(at + end.length);
+  // An update that was interrupted has put ksor's there already.
+  const added = ours.includes(end) ? ours.slice(ours.indexOf(end) + end.length) : "";
+  if (theirs.startsWith(added)) theirs = theirs.slice(added.length);
   if (theirs.trim() === "" || ours.includes(theirs.trim())) return merged;
   const rest = threeWay(yours.slice(0, -theirs.length), base, ours, labels);
   return { ...rest, text: rest.text + theirs, settled: rest.settled + theirs };
@@ -330,6 +333,50 @@ function pagesThatTalk(root: string): string[] {
 }
 
 /**
+ * The owner's scripts and workflows that look for `ksor-generated-stale` by name
+ * and not for `ksor-approval-outdated`, which refuses the same thing of a title,
+ * a description or readers. A real project's approving script met the second and
+ * stopped (2026-12-23). A page of text that names only the first is not named, and
+ * neither is a script that does so in a comment: there is nothing in it to change.
+ */
+function scriptsThatStop(root: string, isOurs: (rel: string) => boolean): string[] {
+  const out: string[] = [];
+  // A project can hold what its owner may not read, such as a database's folder.
+  // This is advice, so it goes past that and the upgrade goes on.
+  const orNull = <T>(read: () => T): T | null => {
+    try {
+      return read();
+    } catch {
+      return null;
+    }
+  };
+  const walk = (dir: string): void => {
+    const entries = orNull(() => readdirSync(path.join(root, dir), { withFileTypes: true }));
+    for (const entry of entries ?? []) {
+      const rel = dir === "" ? entry.name : `${dir}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (/^(?:node_modules|\.git|\.next|\.staged-knowledge|out)$/.test(entry.name)) continue;
+        if (rel !== "knowledge") walk(rel);
+      } else if (
+        entry.isFile() &&
+        /\.(?:[cm]?[jt]s|sh|ps1|py|ya?ml)$/.test(entry.name) &&
+        !isOurs(rel)
+      ) {
+        const text = orNull(() => readFileSync(path.join(root, rel), "utf8")) ?? "";
+        const looks = text
+          .split("\n")
+          .some(
+            (line) => line.includes("ksor-generated-stale") && !/^\s*(?:\/\/|\/?\*|#)/.test(line),
+          );
+        if (looks && !text.includes("ksor-approval-outdated")) out.push(rel);
+      }
+    }
+  };
+  walk("");
+  return out.toSorted();
+}
+
+/**
  * What to change in `system/site`, the guard beside it, and the files outside
  * it that nobody changed. The template is WALKED, not listed, so a file added
  * to it later is offered without anyone remembering to.
@@ -338,14 +385,23 @@ function pagesThatTalk(root: string): string[] {
  * site file is offered whole and the summary says why.
  *
  * `began` is the version the project was made with, when the site is at a later
- * one; `starter` the approver of the samples, as its policy names it.
+ * one; `starter` the approver of the samples, as its policy names it; `checkers`
+ * the copies of the checker program this run replaces, which only the diff showed.
  */
 export function siteUpdate(
   root: string,
   templatesDir: string,
   stamps: Stamps,
   base: SiteBase | null,
-  { began, starter }: { readonly began: SiteBase | null; readonly starter: string },
+  {
+    began,
+    starter,
+    checkers,
+  }: {
+    readonly began: SiteBase | null;
+    readonly starter: string;
+    readonly checkers: readonly string[];
+  },
 ): SiteUpdate {
   // Only ever an UPDATE. A record with no site of its own is not one that
   // wants a `system/site` conjured into it by a migration.
@@ -535,6 +591,17 @@ export function siteUpdate(
             '    site" in node_modules/@panaversity/ksor/docs/upgrading.md\n',
         )
       : "";
+  const stops = line(
+    "these of yours look for `ksor-generated-stale` and not for `ksor-approval-outdated`, so they\n" +
+      "  stop at a page whose title alone changed. Look for both:",
+    scriptsThatStop(
+      root,
+      (rel) =>
+        (inSite(rel) && (now.has(rel) || then?.has(rel) === true)) ||
+        isCarriedElsewhere(rel) ||
+        outside.updated.includes(rel),
+    ),
+  );
   const left = line(
     "ksor changed these too, and migrate leaves them to you:",
     [...links, ...outside.left],
@@ -545,7 +612,7 @@ export function siteUpdate(
     then === null
       ? "\nsystem/site: nothing here says which ksor this site came from, so whole files take the place\n" +
         "of yours, and your own edits to them go: the diff shows them as removals. To keep them, name\n" +
-        `that version with --site-from. Files outside the site are not looked at.\n${left}`
+        `that version with --site-from. Files outside the site are not looked at.\n${stops}${left}`
       : `\nsystem/site: ksor ${base?.version} -> ${stamps.version}\n` +
         line("needs you (marked in the file):", marked) +
         line(
@@ -553,18 +620,28 @@ export function siteUpdate(
           did.twice,
         ) +
         talk +
+        stops +
         line("your changes and ksor's, merged:", did.merged) +
         line("package.json versions you had chosen, now ksor's:", replaced) +
         line("package.json versions of yours that are newer than ksor's, kept:", raised) +
         line("updated (you had not changed it):", did.updated) +
-        line("updated outside the site (you had not changed it):", outside.updated) +
+        line("updated outside the site (you had not changed it):", [
+          ...outside.updated,
+          ...checkers.map((rel) => `${rel} (built from ksor's rules, and always replaced)`),
+        ]) +
         line("added:", did.added) +
         [...leftOut].map(([why, files]) => line(`left out, because ${why}:`, files)).join("") +
         line(
           "changed by ksor, and you deleted it, so it was left out:",
           did.deleted,
-          "    if you moved one, make ksor's change in yours. This shows the change to the first:\n" +
-            `    npm diff --diff=@panaversity/ksor@${base?.version} --diff=@panaversity/ksor@${stamps.version} "templates/scaffold/${did.deleted[0]}"\n`,
+          "    if you moved one, make ksor's change in yours. This shows the change to each:\n" +
+            did.deleted
+              .map(
+                (rel) =>
+                  `    npm diff --diff=@panaversity/ksor@${base?.version} ` +
+                  `--diff=@panaversity/ksor@${stamps.version} "templates/scaffold/${rel}"\n`,
+              )
+              .join(""),
         ) +
         line("removed: no longer part of ksor, and you had not changed it:", did.removed) +
         line(

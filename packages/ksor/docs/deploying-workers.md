@@ -24,8 +24,11 @@ The site is unaffected: it stays on whatever host serves it.
   [ingesting.md](./ingesting.md)). **A Worker serves; it never ingests.**
 - **The provider key** your record publishes with: `GEMINI_API_KEY`, or
   `OPENAI_API_KEY` if `instance.md` names `openai`.
-- **A Cloudflare account and `wrangler`**: `pnpm add -D wrangler`, then
-  `npx wrangler login`.
+- **A Cloudflare account and `wrangler`**: `pnpm add -w -D wrangler`, or in an npm
+  project `npm install -D wrangler`. Then `npx wrangler login`. If pnpm stops with
+  `ERR_PNPM_IGNORED_BUILDS`, your project is from before ksor 0.0.80. pnpm has added a
+  line for `workerd` to `pnpm-workspace.yaml`: make it `workerd: false`, and run
+  `pnpm install`.
 
 ## 1. Connect the database
 

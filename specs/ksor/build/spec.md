@@ -268,7 +268,11 @@ the door evaluates lifecycle at request time.
 
 Staging runs for **every** build — the level-0 fast path that served
 `knowledge/` unstaged (`stage-knowledge.ts:699-710`) is removed, because no
-record is now safe to serve raw. `KSOR_AUDIENCE` is a comma list, validated
+record is now safe to serve raw. A build and a dev server load the site's
+configuration in several processes, and one stages at a time. One that waited
+takes the stage just finished when no file of the record, of its governance or
+of the lock has changed since (path, size, inode, date and change time) and the
+viewer is the same; otherwise it stages again. `KSOR_AUDIENCE` is a comma list, validated
 against the lock's registry (`ksor-viewer-unregistered`) and required to
 include `public` (`ksor-viewer-omits-public`; unset means `[public]`). For
 the configured viewer list: stage the admitted concepts and their companions
@@ -331,7 +335,11 @@ where both sides changed the same lines, and a file that a clean merge gave the
 same name twice, both end in `ksor-site-conflicts`. A version the owner raised
 past ksor's stays. Where the site has sign-in routes of its own, ksor's sign-in
 files are left out and named. Carried pages that exchange messages with the site
-are named, because no build notices when that stops (decision 41).
+are named, because no build notices when that stops (decision 41). So are the
+owner's scripts and workflows that look for `ksor-generated-stale` and not for
+`ksor-approval-outdated`, both copies of the checker program, and, with the command
+that shows ksor's change to each, the files the owner deleted or moved. The dry run
+prints the lines that changed, and three around them, whatever the length of a file.
 
 Asset staging resolves relative and bundle-absolute links through the record
 checker's resolver, including percent-encoded paths and fragments. Encoded

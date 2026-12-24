@@ -53,7 +53,8 @@
     names a file that does not fit in seconds, before the long build.
   - **It names an old `buildCommand` in `vercel.json`** and gives the one for your package
     manager, for a file it leaves to you.
-  - **It no longer warns a project that has no database** about withdrawals in one.
+  - **The note about a database it did not read says first that this is right** for a project
+    that never ran an agent server.
   - **`ksor build` says when a withdrawal withdraws nothing.** Before 0.0.76 a mistyped name
     was recorded as a withdrawal, and the page stayed published. The build now names it,
     the page probably meant, and the two commands that put it right.

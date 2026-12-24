@@ -17,10 +17,12 @@ const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const repoRoot = path.resolve(packageRoot, "../..");
 const page = readFileSync(path.join(packageRoot, "docs", "deploying.md"), "utf8");
 const recipe = /\n## Your own server\n([\s\S]*?)\n## /.exec(page)?.[1] ?? "";
+/** What sign-in on the website changes in that recipe. */
+const signIn = /\n### Sign-in on your own server\n([\s\S]*?)\n### /.exec(page)?.[1] ?? "";
 
 /** The one code block of the recipe that holds this text. */
-function block(holding: string): string {
-  const found = [...recipe.matchAll(/```\w*\n([\s\S]*?)```/g)]
+function block(holding: string, text = recipe): string {
+  const found = [...text.matchAll(/```\w*\n([\s\S]*?)```/g)]
     .map((match) => match[1]!)
     .filter((text) => text.includes(holding));
   expect(found, `code blocks with ${holding}`).toHaveLength(1);
@@ -32,6 +34,7 @@ interface Service {
   readonly ports?: readonly string[];
   readonly volumes?: readonly string[];
   readonly env_file?: string;
+  readonly restart?: string;
 }
 interface Compose {
   readonly services: Readonly<Record<string, Service>>;
@@ -53,11 +56,11 @@ function composeFiles(): readonly Compose[] {
 const work = mkdtempSync(path.join(tmpdir(), "ksor-own-server-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
-function newProject(manager: string): string {
-  const root = path.join(work, manager);
+function newProject(name: string, manager = name): string {
+  const root = path.join(work, name);
   const made = spawnSync(
     process.execPath,
-    [path.join(packageRoot, "dist", "cli.mjs"), "init", manager],
+    [path.join(packageRoot, "dist", "cli.mjs"), "init", name],
     {
       cwd: work,
       encoding: "utf8",
@@ -182,5 +185,103 @@ describe("the recipe for a server of your own", () => {
     const written = [...block("KSOR_ALLOWED_HOSTS=").matchAll(/^([A-Z_]+)=/gm)].map((m) => m[1]!);
     expect(written).toHaveLength(5);
     expect(written.filter((name) => !known.includes(`${name}=`))).toEqual([]);
+  });
+});
+
+describe("the same recipe when readers sign in on the website", () => {
+  const sending = (): string => block("rsync -aR", signIn);
+
+  it("runs the website as a service that comes back, and that only the web server reaches", () => {
+    const { site } = (parseYaml(block("build: ./site", signIn)) as Compose).services;
+    expect(site).toEqual({ build: "./site", restart: "unless-stopped", env_file: "site.env" });
+    const setUp = block("mkdir -p", signIn);
+    expect(setUp).toContain("mkdir -p my-record/site\n");
+    expect(setUp).toContain("chmod 600 my-record/site.env\n");
+  });
+
+  it("changes one line of the Caddyfile, and sends the agent server what it had", () => {
+    const lines = (text: string): string[] => text.trim().split("\n");
+    const before = lines(block("reverse_proxy").replace(/^\(site\) \{[\s\S]*?\n\}\n/, ""));
+    const now = lines(block("reverse_proxy site", signIn));
+    expect(now).toHaveLength(before.length);
+    const changed = now.filter((line, at) => line !== before[at]);
+    // Next.js listens on 3000 when nothing names a port.
+    expect(changed).toEqual(["\treverse_proxy site:3000"]);
+    expect(before.filter((line, at) => line !== now[at])).toEqual([
+      "\timport site /srv/www/public",
+    ]);
+  });
+
+  it("starts what the project's own `start` starts", () => {
+    const site = JSON.parse(
+      readFileSync(path.join(packageRoot, "templates/scaffold/system/site/package.json"), "utf8"),
+    ) as { scripts: Record<string, string> };
+    const command = /^CMD (\[.+\])$/m.exec(block("FROM node", signIn))![1]!;
+    expect((JSON.parse(command) as string[]).join(" ")).toBe(site.scripts["start"]);
+  });
+
+  it.each(["pnpm", "npm"])("sends what its Dockerfile copies, in a new %s project", (manager) => {
+    const root = newProject(`${manager}-sign-in`, manager);
+    const npm = /\*\*In an npm project\*\*, write `([^`]+)` in place of\s+`([^`]+)`/.exec(signIn)!;
+    const line = /^pnpm build && rsync -aR --delete (.+) \$S:my-record\/site\/app\/$/m.exec(
+      sending(),
+    )![1]!;
+    // `pnpm dev` keeps drafts, and pages withdrawn since, in `.next/dev`.
+    expect(line).toContain(
+      "--exclude node_modules --exclude .next/cache --exclude .next/dev package.json",
+    );
+    expect(line).toContain(npm[2]);
+    const sent = (manager === "npm" ? line.replace(npm[2]!, npm[1]!) : line).split(" ");
+    const dockerfile = block(manager === "npm" ? "npm ci" : "FROM node", signIn);
+    const copied = [...dockerfile.matchAll(/^ *COPY (app\/.+) \S+$/gm)]
+      .flatMap((match) => match[1]!.split(" "))
+      .map((file) => file.replace(/^app\//, ""))
+      .filter((file) => file !== "");
+    expect(copied).toContain("system/site/package.json");
+    const missing = copied.filter(
+      (file) => !sent.some((s) => s === file || file.startsWith(`${s}/`)),
+    );
+    expect(missing).toEqual([]);
+    const later = new Set(["package-lock.json"]);
+    expect(copied.filter((file) => !later.has(file) && !existsSync(path.join(root, file)))).toEqual(
+      [],
+    );
+  });
+
+  it("builds the staff site without sign-in, and sends it before the next build removes it", () => {
+    const staff = /^ *(KSOR_AUDIENCE=public,staff .+)$/m.exec(page)![1]!;
+    expect(signIn).toContain(`KSOR_SITE_CLIENT_ID= ${staff}\n`);
+  });
+
+  it("keeps a copy to go back to, and goes back to the same two folders", () => {
+    expect(sending()).toContain("rsync -a --delete agent site before/");
+    expect(block("before/agent", signIn)).toContain("before/agent before/site .");
+  });
+
+  it("names every folder that can still hold a withdrawn page", () => {
+    const after = /\*\*After you withdraw a page[\s\S]*?\n\n/.exec(signIn)![0];
+    // The copy, and where the same website stood as files.
+    const files = / \$S:(my-record\/www\/\w+)\/$/m.exec(block("rsync -aR"))![1]!;
+    for (const folder of ["before/", files]) expect(after).toContain(`\`${folder}\``);
+  });
+
+  it("names each setting where the server and `.env.example` name it, and where it comes from", () => {
+    const rows = [...signIn.matchAll(/^\| `(KSOR_\w+)`\s*\| (.+?)\s*\|$/gm)];
+    expect(rows.map((row) => row[1])).toEqual([
+      "KSOR_SITE_CLIENT_ID",
+      "KSOR_SITE_CLIENT_SECRET",
+      "KSOR_SSO_URL",
+      "KSOR_SITE_SESSION_SECRET",
+    ]);
+    const known = readFileSync(path.join(packageRoot, "templates/scaffold/env.example"), "utf8");
+    for (const [, name] of rows) expect(known).toContain(`${name}=`);
+  });
+
+  it("gives commands that work in a new terminal", () => {
+    const using = [...signIn.matchAll(/```sh\n([\s\S]*?)```/g)]
+      .map((match) => match[1]!)
+      .filter((text) => text.includes("$S"));
+    expect(using.length).toBeGreaterThan(1);
+    for (const text of using) expect(text).toMatch(/^ *S=you@records\.example\.com$/m);
   });
 });

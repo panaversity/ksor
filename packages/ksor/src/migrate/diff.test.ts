@@ -9,10 +9,10 @@ describe("unifiedDiff", () => {
 
   it("names /dev/null on the side that does not exist", () => {
     expect(unifiedDiff({ path: "a.md", before: null, after: "x\n" })).toBe(
-      "--- /dev/null\n+++ b/a.md\n@@ -1,0 +1,1 @@\n+x\n",
+      "--- /dev/null\n+++ b/a.md\n@@ -0,0 +1,1 @@\n+x\n",
     );
     expect(unifiedDiff({ path: "a.md", before: "x\n", after: null })).toBe(
-      "--- a/a.md\n+++ /dev/null\n@@ -1,1 +1,0 @@\n-x\n",
+      "--- a/a.md\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-x\n",
     );
   });
 
@@ -35,6 +35,27 @@ describe("unifiedDiff", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  it("shows only what changed in a file of thousands of lines", () => {
+    const old = Array.from({ length: 7_615 }, (_, i) => `line ${i % 40}`);
+    const now = [...old.slice(0, 300), "new a", ...old.slice(300, 7_000), "new b", "new c"];
+    const text = (lines: readonly string[]): string => `${lines.join("\n")}\n`;
+    const out = unifiedDiff({
+      path: "app/global.css",
+      before: text(old),
+      after: text([...now, ...old.slice(7_001)]),
+    });
+    const changed = out.split("\n").filter((line) => /^[+-](?![+-])/.test(line));
+    expect(changed).toEqual(["+new a", "-line 0", "+new b", "+new c"]);
+    expect(out.split("\n").length, "three lines around each change").toBeLessThan(25);
+  });
+
+  it("says a file is another one, when nothing in it is the same", () => {
+    const text = (word: string): string => `${word}\n`.repeat(9_000);
+    const out = unifiedDiff({ path: "a.css", before: text("a"), after: text("b") });
+    expect(out.split("\n")[2]).toBe("@@ -1,9000 +1,9000 @@");
+    expect(out.split("\n")).toHaveLength(3 + 18_000 + 1);
   });
 
   it("does not treat a trailing newline as one more line", () => {

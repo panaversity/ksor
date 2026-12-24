@@ -77,8 +77,37 @@ describe("an origin is normalised through the parser, not by string handling", (
   });
 
   it("refuses a value that is not an origin at all, rather than never matching", () => {
-    expect(() => transportSecurityFromEnv({ KSOR_ALLOWED_ORIGINS: "a.com" })).toThrowError(
-      /not an origin/,
+    // With a port the parser takes the name for a scheme, whose origin is "null".
+    for (const given of ["a.com", "a.com:8443", "localhost:3000"]) {
+      expect(() => transportSecurityFromEnv({ KSOR_ALLOWED_ORIGINS: given })).toThrowError(
+        /not a web origin/,
+      );
+    }
+    // It has the shape of one, so the words have to say what is taken.
+    expect(() =>
+      transportSecurityFromEnv({ KSOR_ALLOWED_ORIGINS: "vscode-webview://abc" }),
+    ).toThrowError(/not a web origin.*http:\/\/ or https:\/\//);
+  });
+});
+
+describe("a host is a name, not an address", () => {
+  // Copied out of a browser bar, it matched no request there will ever be: the
+  // server started, said it was ready, and answered every client with 421.
+  it.each([
+    ["https://records.example.com", "records.example.com"],
+    ["a.example, HTTPS://Records.example.com:8443/mcp", "records.example.com:8443"],
+    ["records.example.com/", "records.example.com"],
+    ["records.example.com:8443/mcp", "records.example.com:8443"],
+  ])("refuses %s, and says what to write", (given, name) => {
+    expect(() => transportSecurityFromEnv({ KSOR_ALLOWED_HOSTS: given })).toThrowError(
+      new RegExp(`^KSOR_ALLOWED_HOSTS contains .*Write \`${name}\``),
+    );
+  });
+
+  it("takes a port and an address of numbers", () => {
+    const given = ["records.example.com:8443", "localhost:8080", "[::1]:8080", "192.0.2.7"];
+    expect(transportSecurityFromEnv({ KSOR_ALLOWED_HOSTS: given.join() })?.allowedHosts).toEqual(
+      given,
     );
   });
 });

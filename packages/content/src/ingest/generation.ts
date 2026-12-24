@@ -20,6 +20,7 @@ import { LIFECYCLE_ADMITS } from "../lib/lifecycle.js";
 import { some } from "../lib/next-command.js";
 import { TOKEN_TTL_S } from "../lib/snapshot.js";
 import { DENIED_CTE, DENY } from "../lib/takedown.js";
+import { readers } from "../record/change-control.js";
 import { schemaVersion } from "../schema.js";
 
 /** §5 rule 2: snapshot-token TTL (30 min) + 10 min = 40 min from retirement. */
@@ -327,6 +328,8 @@ export async function generationHealth(
 export interface PublishedDoc {
   /** Assistants can read it: approved, in date and not withdrawn. */
   readonly served: boolean;
+  /** `ksor.audience`: whom a server may give it to. */
+  readonly audience: readonly string[];
   /** `ksor init` wrote it, and nobody has approved it since. */
   readonly sample: boolean;
   /** Differs when anything a reader is given of it does. */
@@ -372,7 +375,23 @@ export function publishedSentence(delta: PublishDelta, generation: number): stri
   const { before, after } = delta;
   const read = [...after].filter(([, d]) => d.served);
   const start = `published generation ${generation}: `;
-  if (delta.from === 0) return `${start}assistants can now read ${read.length} document(s).`;
+  // Whom a page is for: a server gives it to nobody else. "" for everyone, and for
+  // a row from before schema 2.5, which does not say.
+  const only = (doc: PublishedDoc | undefined): string => {
+    const audience = doc?.audience ?? [];
+    return audience.length === 0 || audience.includes("public")
+      ? ""
+      : ` only for ${readers([...audience].sort())}`;
+  };
+  if (delta.from === 0) {
+    const groups = new Map<string, number>();
+    for (const [, d] of read) groups.set(only(d), (groups.get(only(d)) ?? 0) + 1);
+    const each = [...groups]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([who, count]) => `${count}${who === "" ? " for everyone" : who}`);
+    const whose = read.some(([, d]) => only(d) !== "") ? `: ${each.join(", ")}` : "";
+    return `${start}assistants can now read ${read.length} document(s)${whose}.`;
+  }
   const had = (id: string): boolean => before.get(id)?.served === true;
   const parts = [
     ["new", read.filter(([id]) => !had(id))],
@@ -381,7 +400,10 @@ export function publishedSentence(delta: PublishDelta, generation: number): stri
   ] as const;
   const said = parts
     .filter(([, docs]) => docs.length > 0)
-    .map(([what, docs]) => `${docs.length} ${what} (${some(docs.map(([id]) => `${id}.md`))})`);
+    .map(
+      ([what, docs]) =>
+        `${docs.length} ${what} (${some(docs.map(([id, doc]) => `${id}.md${only(doc)}`))})`,
+    );
   return said.length === 0
     ? `${start}no document that assistants read has changed.`
     : `${start}${said.join(", ")}. Assistants get this from now on.`;
@@ -390,6 +412,7 @@ export function publishedSentence(delta: PublishDelta, generation: number): stri
 const PUBLISHED_DOCS_SQL = `
 WITH RECURSIVE g AS (SELECT $3::bigint AS gen), ${DENIED_CTE}
 SELECT n.stable_id AS id, ${LIFECYCLE_ADMITS} AND ${DENY} AS served,
+       COALESCE(n.audience, '{}') AS audience,
        COALESCE(n.generated ->> 'by' LIKE 'ksor-starter/%'
                 AND n.approval ->> 'by' LIKE 'ksor-starter/%', false) AS sample,
        md5(concat_ws(' ', s.content_hash, s.frontmatter)) AS print

@@ -49,7 +49,8 @@ A server build:
 
 A takedown needs a build and a restart: a running server keeps pages in memory.
 
-`pnpm start` runs a server build and `pnpm preview` shows a static one. Each names
+`pnpm start` runs a server build and `pnpm preview` shows a static one. With nothing
+built each says to build first (`ksor-site-not-built` at `start`), and each names
 the other when it is the wrong one.
 
 ## Settings
@@ -76,6 +77,9 @@ them.
 site's address is missing, or a value cannot be used. A server that is missing
 something still serves every page; `/auth/*` and `/api/me` answer 503
 `ksor-sign-in-unavailable`, and the log names what is missing, at start and each time.
+With any other `KSOR_SITE_*` setting there and no `KSOR_SITE_CLIENT_ID`, sign-in is
+off, and the build says so in one line that names them. `KSOR_SSO_URL` alone says
+nothing: it may be there for the agent server only.
 
 ## Rules
 
@@ -175,7 +179,13 @@ Decision 28: the browser sign-in is removed in the release that ships this.
 
 ## Hosts
 
-- **Anything that runs Node.js**: `pnpm start` behind the owner's own proxy.
+- **Anything that runs Node.js**: `pnpm start` behind the owner's own proxy, with
+  `--hostname 127.0.0.1` when the proxy is on the same machine.
+- **A server of the owner's own, with Docker**: a third service in the recipe that
+  `docs/deploying.md` already has. The site is built on the owner's machine, where the
+  git history is, and the image installs only what `start` needs. The files stay on the
+  page and are not scaffolded: most projects sign nobody in. Run on 2026-12-23 behind
+  Caddy with Dex as the provider.
 - **Vercel**: the site as a Next.js service. That form is in use on the v2 team's
   site; ksor has not deployed it. The emitted `vercel.json` stays the static form.
 - **GitHub Pages, S3, plain nginx**: only with sign-in off.

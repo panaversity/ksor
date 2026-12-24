@@ -21,6 +21,7 @@
  * ours to improve without regenerating it.
  */
 
+import { MARGIN_BAND } from "./drift.js";
 import { renderBlock, renderStatistics, type CalibrationReport, type ScoredQuery } from "./math.js";
 
 /**
@@ -37,6 +38,14 @@ export function overlappingProbes(report: CalibrationReport): readonly ScoredQue
     .toSorted((a, b) => b.score - a.score);
 }
 
+/**
+ * The measurement reads as somebody who may open everything, so such a question
+ * scores like one the record covers, and holds open a gap no reader meets.
+ */
+const LEAVE_OUT_RESTRICTED =
+  "    Leave out one that is answered by a page only some readers may open: for\n" +
+  "    everybody else that page is not there, with a floor or without one.\n";
+
 /** What `ksor calibrate` prints: the answer and the block to paste, then the statistics behind them. */
 export function calibrationText(
   report: CalibrationReport,
@@ -44,9 +53,10 @@ export function calibrationText(
   predicateDigest: string,
 ): string {
   const advice = overlapAdvice(report);
+  const restricted = viewer.some((audience) => audience !== "public");
   return (
     `${plainResult(report, viewer)}\n` +
-    (advice === null ? "" : `${advice}\n`) +
+    (advice === null ? "" : `${advice}${restricted ? LEAVE_OUT_RESTRICTED : ""}\n`) +
     `${renderBlock(report, predicateDigest)}\n` +
     `The measurement behind this:\n${renderStatistics(report)}`
   );
@@ -63,11 +73,19 @@ export function calibrationText(
  */
 export function plainResult(report: CalibrationReport, viewer: readonly string[]): string {
   const over = overlappingProbes(report).length;
-  const unrelated = report.detail.filter((d) => !d.in_corpus).map((d) => d.score);
+  const strongest = Math.max(...report.detail.filter((d) => !d.in_corpus).map((d) => d.score));
+  const weakest = report.low_tail[0]?.score ?? 0;
+  // Compared as printed, so the sentence never disagrees with its own numbers.
+  const thin = Number((weakest - strongest).toFixed(3)) <= MARGIN_BAND;
   return (
     (report.separable
-      ? `result: a floor was found. Questions your record covers scored ${report.low_tail[0]?.score.toFixed(3)} or more, ` +
-        `and other questions ${Math.max(...unrelated).toFixed(3)} or less.\n`
+      ? `result: a floor was found${thin ? ", but the gap is very thin" : ""}. ` +
+        `Questions your record covers scored ${weakest.toFixed(3)} or more, ` +
+        `and other questions ${strongest.toFixed(3)} or less.` +
+        (thin
+          ? " With this floor the server will not answer some real questions: put more questions in both files, and measure again."
+          : "") +
+        "\n"
       : `result: NO usable floor. ${over} question${over === 1 ? "" : "s"} your record does not cover ` +
         "scored as high as one it does.\n") +
     `measured as a reader who may open everything (${viewer.join(", ")})\n` +

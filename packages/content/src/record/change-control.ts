@@ -146,6 +146,20 @@ export function committedVersions(root: string, paths: readonly string[]): Commi
   return { repository: true, born, shallow, versions };
 }
 
+/** What HEAD holds at each path. One it does not hold, or git could not read, is not in the map. */
+export function committedNow(root: string, paths: readonly string[]): ReadonlyMap<string, string> {
+  const blobs = readBlobs(
+    root,
+    paths.map((path) => `HEAD:./${path}`),
+  );
+  const now = new Map<string, string>();
+  paths.forEach((path, i) => {
+    const text = blobs?.[i];
+    if (text !== null && text !== undefined) now.set(path, text);
+  });
+  return now;
+}
+
 /**
  * `<rev>:<path>` specs → text, in order; null for a spec that names nothing,
  * and null for the WHOLE read when git failed — a version dropped in silence
@@ -280,7 +294,7 @@ function follows(at: number, then: number, version: StableVersion): boolean {
 }
 
 /** The words for an audience list: `public` is everyone, whoever else is named. */
-function readers(audience: readonly string[]): string {
+export function readers(audience: readonly string[]): string {
   if (audience.includes("public")) return "everyone";
   return audience.length < 2
     ? audience.join("")
@@ -402,12 +416,23 @@ export function checkStillApproved(
         ? `under the same \`generated.at\` (${stamp})`
         : `under \`generated.at\` ${stable.stamp}, LATER than the ${stamp} this file now carries ` +
           "(the stamp was moved backward, which changes it without advancing it)";
+    const { approvedAt } = stable;
+    const sinceWhen =
+      approvedAt === null
+        ? `commit ${stable.sha.slice(0, 7)}`
+        : `it was approved on ${iso(approvedAt).slice(0, 10)}`;
+    const approvedSince =
+      approval !== null && (approvedAt === null || follows(approval.at, approvedAt, stable));
     refusals.push({
       slug: "ksor-generated-stale",
       path,
       why:
-        `the body differs from the one committed at ${stable.sha.slice(0, 7)} (${stable.committedAt}), ` +
-        `where this concept was \`stable\` ${under} — that instant dates ` +
+        `the text changed after ${sinceWhen}, and ` +
+        (approvedSince
+          ? "`generated.at` still dates the old text. "
+          : "nobody has approved the new text since. ") +
+        `The body differs from the one committed at ${stable.sha.slice(0, 7)} (${stable.committedAt}), ` +
+        `where this concept was \`stable\` ${under}: that instant dates ` +
         "the text, so an edit to a stable concept must advance it, or the approval that ratified the old " +
         `text reads as ratifying the new one (KSP R23)${changes === "" ? "" : `. Nor does the approval cover this: ${changes}`}`,
       fix:

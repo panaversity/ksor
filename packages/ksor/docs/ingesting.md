@@ -164,10 +164,37 @@ pnpm exec ksor rollback --instance instance.md --apply --actor human:<you>  # do
 ```
 
 The next request is answered from the older generation. Then **put the record
-right in git**: `git revert` or edit the document, run `ksor approve` on it, merge,
-and refresh. A revert needs the new approval too: it brings the old approval back with
-the old page, and the build refuses that (`ksor-generated-stale`, or
-`ksor-approval-outdated` when the text is the same). Two things a rollback does not do:
+right in git**. Either edit the document, approve it, build, commit and refresh, as for
+any change. Or take the whole commit back, with these lines in this order:
+
+```sh
+git restore build.lock.json                      # the refresh wrote a new time in it
+git revert --no-commit <commit>                  # HEAD for the last one; `git log --oneline` lists them
+git restore --staged --worktree build.lock.json
+pnpm exec ksor approve <document> --by human:<you>
+pnpm exec ksor build
+git add -A && git commit -m "Take back a wrong text"
+pnpm refresh
+```
+
+- **`CONFLICT` and `could not revert` in the second line** are normal for a commit that is
+  not the last one. Go on when git names only `build.lock.json` or an `index.md`: the
+  third line and the build write those again. When it names your document, open it first.
+  Keep the text that is right, and delete the lines that begin with `<<<<<<<`, `=======`
+  and `>>>>>>>`.
+- **The approval is needed for a text you had before, too.** The revert brings its old
+  approval back with it, and the build refuses that (`ksor-generated-stale`, or
+  `ksor-approval-outdated` when only the title, the description or the readers changed).
+- **The commit had added the document?** Then the revert deletes it. Leave the approve
+  line out.
+- **You merge through pull requests?** Do this on a branch, and refresh after the merge.
+  When the commit is itself a merge, git says `no -m option was given`: write
+  `git revert --no-commit -m 1 <commit>`.
+- **The commit had withdrawn a document?** A revert cannot lift that, and the build refuses
+  it (`ksor-ledger-shrank`). Run `git revert --abort`, which puts your files back as they
+  were, and then `ksor takedown --revoke`.
+
+Two things a rollback does not do:
 
 - **It does not change the website**, which is built from git. That changes when
   you revert and rebuild.
@@ -464,6 +491,9 @@ pnpm exec ksor calibrate --instance instance.md --queries-file questions.txt --o
 
 - **The weakest question in the first file sets the floor.** A vague one drags it down, and
   one your record does not answer spoils the measurement.
+- **Leave out of the second file a question that a page for some readers only answers.** The
+  measurement reads as somebody who may open every page, so that question scores like one
+  you answer. A reader who may not open the page is never answered from it.
 - **Without `--ooc-file`** it uses twenty questions of its own, about things like pizza and
   the weather. Those cannot show whether it can tell a close question from one you answer.
 - **The number carries `door: queries-file`.** Never compare it with one measured the other
@@ -495,6 +525,10 @@ two choices:
   `gate: "off"`, so an agent knows that an answer does not prove the record covers it.
 - **Paste the block it prints**, `vector_floor: uncalibrated`. The server refuses every
   question until a real number replaces it.
+
+**`the gap is very thin` means the two sides are 0.01 apart or less.** The floor lies
+between them, so a real question asked in other words can fall under it, and the server
+then says that it does not know. Add questions to both files and measure again.
 
 **Never copy a floor from another corpus.** The number means nothing away from
 the corpus and embedding space it was measured in.

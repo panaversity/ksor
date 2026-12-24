@@ -15,7 +15,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { parseDocument, stringify, isMap, isScalar } from "yaml";
 
-import { splitFrontmatter } from "./frontmatter";
+import { splitFrontmatter, type Page } from "./frontmatter";
 import { WITHHELD, bodyWithoutNotes, yamlWithoutNotes } from "./notes";
 
 /** The line left in place, so a reader of the document knows something was withheld. */
@@ -91,10 +91,18 @@ export function publishedBlock(block: string, privateKeys: readonly string[]): s
  */
 export function publishedText(text: string, privateKeys: readonly string[]): string {
   const split = splitFrontmatter(text, "(published)");
-  if (!split.ok) return text;
-  const body = bodyWithoutNotes(split.body);
-  if (split.frontmatter === null) return body === split.body ? text : body;
-  const block = publishedBlock(yamlWithoutNotes(split.block), privateKeys);
-  if (block === split.block && body === split.body) return text;
-  return `---\n${block}\n---\n${body}`;
+  return split.ok ? publishedPage(text, split, privateKeys).text : text;
+}
+
+/** The same of a document already taken apart, and the body it is published with. */
+export function publishedPage(
+  text: string,
+  page: Page,
+  privateKeys: readonly string[],
+): { readonly text: string; readonly body: string } {
+  const body = bodyWithoutNotes(page.body);
+  if (page.frontmatter === null) return { text: body === page.body ? text : body, body };
+  const block = publishedBlock(yamlWithoutNotes(page.block), privateKeys);
+  if (block === page.block && body === page.body) return { text, body };
+  return { text: `---\n${block}\n---\n${body}`, body };
 }

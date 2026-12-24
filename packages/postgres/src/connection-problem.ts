@@ -77,3 +77,26 @@ export function dsnProblem(dsn: string): string | null {
     "  fix: write it as postgresql://user:password@host:5432/database"
   );
 }
+
+/**
+ * `<database> on <host>`, or null where the string does not say it plainly.
+ * Those two and nothing else of the value, which holds a password. For a
+ * connection that was made: in a string nobody has connected with, a password
+ * written the wrong way can stand where the host belongs.
+ */
+export function databaseIn(dsn: string): string | null {
+  if (!URL.canParse(dsn)) return null;
+  const url = new URL(dsn);
+  let name: string;
+  try {
+    name = decodeURIComponent(url.pathname.slice(1));
+  } catch {
+    return null;
+  }
+  // The driver then takes the one called like its user. Said and not left out: on
+  // a machine that several projects share, that one is often somebody else's.
+  if (name === "") name = "<called like its user>";
+  // As the driver reads it: the last of several, and an empty one is none.
+  const host = url.searchParams.getAll("host").at(-1) || url.hostname;
+  return host === "" ? name : `${name} on ${host}`;
+}

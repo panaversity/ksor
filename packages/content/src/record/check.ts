@@ -7,7 +7,7 @@
 import { ATTACHMENT_SUFFIXES, attachmentKindOf, parentDocumentOf } from "../lib/attachment-rule.js";
 import { mayReach } from "../lib/audience-rule.js";
 import { checkFootnotes, linkTargets, linkTo, resolveLink } from "./citations.js";
-import { splitFrontmatter } from "./frontmatter.js";
+import { splitFrontmatter, type Page } from "./frontmatter.js";
 import { checkHeadingLinks, pageHeadings } from "./headings.js";
 import { checkHygiene } from "./hygiene.js";
 import { generateIndexes } from "./index-file.js";
@@ -52,6 +52,8 @@ export interface CheckResult {
   /** Record-relative index path → bytes, generated from the tree. */
   readonly indexes: ReadonlyMap<string, string>;
   readonly concepts: readonly Concept[];
+  /** Every document and summary as it was read, by path: parsing one again is most of a site's staging. */
+  readonly pages: ReadonlyMap<string, Page>;
   /** `(id, digest)` per entry, in file order — what the lock records so the next build can compare text. */
   readonly ledgerEntries: readonly { readonly id: string; readonly digest: string }[];
   readonly policy: Policy | null;
@@ -120,6 +122,7 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
   // file still sitting in the checkout (2026-08-25 review).
   const unreadable = new Set<string>();
   const concepts = new Map<string, Concept>();
+  const pages = new Map<string, Page>();
   const bodies = new Map<string, string>();
   /** By the concept each belongs to: a page is a document and its summary. */
   const summaries = new Map<string, { readonly path: string; readonly body: string }>();
@@ -144,6 +147,7 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
       unreadable.add(conceptIdOf(path));
       continue;
     }
+    pages.set(path, split);
     const parsed = parseConcept(path, split.frontmatter ?? {});
     if (!parsed.ok) {
       refusals.push(...parsed.refusals);
@@ -235,6 +239,7 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
       refusals.push(split.refusal);
       continue;
     }
+    pages.set(path, split);
     const fm = split.frontmatter;
     const keys = fm === null ? [] : Object.keys(fm);
     if (fm === null || keys.length !== 1 || fm["type"] !== "Summary") {
@@ -344,6 +349,7 @@ export function checkRecord(record: RecordFiles, options: CheckOptions): CheckRe
     refusals: sortRefusals(refusals),
     indexes,
     concepts: [...concepts.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    pages,
     ledgerEntries,
     policy,
   };

@@ -207,8 +207,9 @@ function ownBuildSteps(manifest: string | null, written: readonly Written[]): bo
 
 /**
  * What to say of a `vercel.json` whose build runs `ksor build` with nothing
- * more. Vercel copies the last ten commits, and `ksor build` refuses a history
- * that short unless it is told to go on.
+ * more. From a Git repository Vercel copies the last ten commits, and `ksor
+ * build` refuses a history that short unless it is told to go on. An upload has
+ * no history at all, and is not refused.
  */
 export function vercelAdvice(vercel: string | null, manifest: string | null, now: Written): string {
   const goesOn = (command: unknown): boolean =>
@@ -228,8 +229,9 @@ export function vercelAdvice(vercel: string | null, manifest: string | null, now
   const good = /"buildCommand"\s*:\s*("[^"]*")/.exec(now.get("vercel.json") ?? "")?.[1];
   if (old === undefined || good === undefined) return "";
   return (
-    `  vercel.json: "${old}" stops on Vercel (ksor-ledger-unverifiable), because Vercel copies only\n` +
-    "  your last ten commits. Put this in its buildCommand, and any step of your own with it:\n" +
+    `  vercel.json: "${old}" stops on Vercel (ksor-ledger-unverifiable) when it builds from your Git\n` +
+    "  repository: it copies only your last ten commits. An upload with Vercel's own command is not\n" +
+    "  affected. Put this in its buildCommand, and any step of your own with it:\n" +
     `    ${good}\n`
   );
 }

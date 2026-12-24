@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -28,7 +29,6 @@ import {
 } from "./stage-manifest";
 import { checkRecord } from "../record/check";
 import { linkTargets, resolveLink } from "../record/citations";
-import { splitFrontmatter } from "../record/frontmatter";
 import { historicLedger } from "../record/git-ledger";
 import { generateIndexes } from "../record/index-file";
 import {
@@ -40,7 +40,7 @@ import {
 } from "../record/ledger";
 import { loadRecord } from "../record/load";
 import { yamlWithoutNotes } from "../record/notes";
-import { publishedText } from "../record/private-keys";
+import { publishedPage } from "../record/private-keys";
 import type { Refusal } from "../record/refusal";
 
 const KNOWLEDGE = "knowledge/";
@@ -131,7 +131,34 @@ function companionPathsOf(conceptPath: string, companions: ReadonlyMap<string, s
     .map((c) => `${KNOWLEDGE}${c}`);
 }
 
+/**
+ * What this build's stage is made from, as the filesystem tells it: every path
+ * of the record and of the files that govern it, each with its size and the
+ * instants it last changed, and the viewer. The change time is what no tool can
+ * put back, so an edit that keeps a file's size and date still shows.
+ *
+ * Null when a file changed in the last two seconds, or while this looked: some
+ * filesystems count time no finer, and a second change could look like the first.
+ */
+function inputsOf(recordDir: string, development: boolean): string | null {
+  const recent = Date.now() - 2_000;
+  const seen: unknown[] = [development, process.env.KSOR_AUDIENCE, process.env.KSOR_DRAFTS];
+  const governing = ["instance.md", POLICY_PATH, PEOPLE_PATH, LEDGER_PATH, "build.lock.json"]
+    .map((rel) => path.join(projectRoot, rel))
+    .filter((file) => existsSync(file));
+  for (const file of [...governing, ...walkFiles(recordDir).sort()]) {
+    // Those above may be links, and are read through them. A link in the record is refused.
+    const look = governing.includes(file) ? statSync : lstatSync;
+    const s = look(file, { bigint: true, throwIfNoEntry: false });
+    if (s === undefined || Number(s.ctimeMs) > recent) return null;
+    seen.push(`${file} ${s.ino} ${s.size} ${s.mtimeNs} ${s.ctimeNs}`);
+  }
+  return createHash("sha256").update(JSON.stringify(seen)).digest("hex");
+}
+
 function planStage(recordDir: string, development: boolean): StagePlan {
+  // Before a byte is read, so a file that changes while this runs does not match.
+  const madeFrom = inputsOf(recordDir, development);
   const record = loadRecord(projectRoot);
 
   const documents = new Map<string, string>();
@@ -320,16 +347,19 @@ function planStage(recordDir: string, development: boolean): StagePlan {
     for (const file of [concept.path, ...companionPathsOf(concept.path, companions)]) {
       const source = record.files.get(file) ?? "";
       const name = file.slice(KNOWLEDGE.length);
-      let text: string;
+      let prose: string;
       if (file.endsWith(".md")) {
-        text = publishedText(source, policy.privateKeys);
-        entries.set(name, { rel: name, bytes: () => Buffer.from(text) });
+        // The checker read every one, or the record was refused above.
+        const published = publishedPage(source, checked.pages.get(file)!, policy.privateKeys);
+        prose = published.body;
+        entries.set(name, { rel: name, bytes: () => Buffer.from(published.text) });
       } else {
-        text = yamlWithoutNotes(source);
+        // Every link has a `]`, and most decks hold none. Taking the notes out
+        // of all 510 of a large record was a sixth of its staging.
+        prose = source.includes("]") ? yamlWithoutNotes(source) : "";
         copy(name, path.join(recordDir, name));
       }
-      const split = splitFrontmatter(text, file);
-      for (const target of linkTargets(split.ok ? split.body : text)) {
+      for (const target of linkTargets(prose)) {
         const asset = assetTarget(recordDir, rel, target);
         if (asset !== null) assets.add(asset);
       }
@@ -371,6 +401,7 @@ function planStage(recordDir: string, development: boolean): StagePlan {
     entries: [...entries.values()],
     manifest: {
       format: 1,
+      madeFrom,
       name: appName,
       title: appTitle,
       description: appDescription,
@@ -575,7 +606,7 @@ function refuseStuckLock(lockFile: string, heldMs: number): never {
  * long enough to look like a hang names what it is waiting for; a wait long
  * enough to BE one refuses and says what it knows.
  */
-function withStageLock<T>(stageDir: string, work: () => T): T {
+function withStageLock<T>(stageDir: string, work: (waited: boolean) => T): T {
   const lockFile = `${stageDir}.lock`;
   let waited = 0;
   let announced = false;
@@ -621,7 +652,7 @@ function withStageLock<T>(stageDir: string, work: () => T): T {
     }
   }
   try {
-    return work();
+    return work(waited > 0);
   } finally {
     rmSync(lockFile, { force: true });
   }
@@ -638,10 +669,13 @@ function withStageLock<T>(stageDir: string, work: () => T): T {
  * the lock can serialise. Losing that race is safe: the stage is a
  * deterministic function of the record, the ledger and the lock, so redoing it
  * produces the same bytes.
+ *
+ * The manifest goes first: it vouches for the stage beside it (`isJustStaged`),
+ * and a process can be stopped between any two files.
  */
 function removeStage(stageDir: string): void {
-  rmSync(stageDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   rmSync(path.resolve(path.dirname(stageDir), STAGE_MANIFEST), { force: true });
+  rmSync(stageDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 }
 
 /**
@@ -690,9 +724,13 @@ function writeManifest(stageDir: string, manifest: StageManifest): void {
  * that load it too, so the first one marks itself in the environment those
  * inherit, and only that one speaks.
  */
-function say(about: "refused" | "restricted" | "withdrawn", text: string): void {
+function speaks(): boolean {
   const me = String(process.pid);
-  if ((process.env.KSOR_DEV_VOICE ??= me) !== me) return;
+  return (process.env.KSOR_DEV_VOICE ??= me) === me;
+}
+
+function say(about: "refused" | "restricted" | "withdrawn", text: string): void {
+  if (!speaks()) return;
   const said = ((globalThis as { ksorSaid?: Record<string, string> }).ksorSaid ??= {});
   if (text !== "" && said[about] !== text) console.error(text);
   said[about] = text;
@@ -731,9 +769,31 @@ function sayLeftOut({ restricted, withdrawn, manifest }: StagePlan): void {
   );
 }
 
+/**
+ * Whether the stage this evaluation waited for is the one it would make. Only
+ * after a wait: the holder has just judged the same record by the same rules,
+ * and refused by leaving no manifest. The process that speaks for a dev server
+ * always plans, because the plan is where the names it says come from.
+ */
+function isJustStaged(recordDir: string, stageDir: string, development: boolean): boolean {
+  if (development && speaks()) return false;
+  if (!existsSync(stageDir)) return false;
+  let made: Partial<StageManifest>;
+  try {
+    made = JSON.parse(
+      readFileSync(path.resolve(path.dirname(stageDir), STAGE_MANIFEST), "utf8"),
+    ) as Partial<StageManifest>;
+  } catch {
+    // None, after a refusal, or half of one from a process that was stopped.
+    return false;
+  }
+  return typeof made.madeFrom === "string" && made.madeFrom === inputsOf(recordDir, development);
+}
+
 /** Fill a clean stage with exactly the set this build may publish. */
 function fillStage(recordDir: string, stageDir: string, development: boolean): void {
-  withStageLock(stageDir, () => {
+  withStageLock(stageDir, (waited) => {
+    if (waited && isJustStaged(recordDir, stageDir, development)) return;
     let plan: StagePlan;
     try {
       plan = planStage(recordDir, development);
@@ -752,13 +812,14 @@ function fillStage(recordDir: string, stageDir: string, development: boolean): v
         writeFileSync(to, entry.bytes());
       }
     }
-    // The manifest carries `as_of`, which moves in development, so it is
-    // written on every evaluation — cheap, and never the reason a stage is.
-    writeManifest(stageDir, plan.manifest);
-    if (development) sayLeftOut(plan);
     // A sim is SERVED, not bundled: `public/` is where a framed page needs a
     // url. Published on both paths — a held stage still has to have them.
     publishSims(stageDir);
+    // The manifest carries `as_of`, which moves in development, so it is
+    // written on every evaluation — cheap, and never the reason a stage is.
+    // Last, because it says that the stage and its sims are complete.
+    writeManifest(stageDir, plan.manifest);
+    if (development) sayLeftOut(plan);
   });
 }
 
@@ -806,6 +867,9 @@ function refreshStage(recordDir: string, stageDir: string): void {
   // evaluation is refilling the stage is the same race from the other side.
   withStageLock(stageDir, () => {
     const plan = planStage(recordDir, true);
+    // Until this is done, nobody may take the stage as it is. The pages read the
+    // manifest meanwhile, so it stays.
+    writeManifest(stageDir, { ...plan.manifest, madeFrom: null });
     // Drive from the PLAN, not from the stage. Walking the stage could only
     // ever find what was already there, which is exactly why an arrival was
     // invisible: it has no file to walk onto.
@@ -1028,7 +1092,8 @@ export function knowledgeSourceDir(): string {
   // A build loads this config up to three times in one process, and each load is
   // a fresh copy of this module. One build publishes one stage, so the first
   // success is remembered where every copy can see it, for the same directory
-  // and the same viewer. Development stages each time: there, the record moves.
+  // and the same viewer. Development remembers nothing: there, the record moves,
+  // and only `isJustStaged` spares a process the work of the one before it.
   const done = globalThis as { ksorStaged?: string };
   const what = JSON.stringify([stageDir, process.env.KSOR_AUDIENCE, process.env.KSOR_DRAFTS]);
   if (!development && done.ksorStaged === what && existsSync(stageDir)) return STAGE_DIR;

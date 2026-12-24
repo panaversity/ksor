@@ -22,6 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 
 import { countLine } from "./build/held-back.js";
 import { releaseNote } from "./release-note.js";
@@ -1364,6 +1365,19 @@ describe("the Worker page sets everything the Worker refuses without", () => {
   it.each(["wrangler dev", "/ready", "wrangler rollback"])("shows how to use `%s`", (step) => {
     expect(page).toContain(step);
   });
+
+  /**
+   * `pnpm add -D wrangler` is refused in every project `ksor init` writes, because it
+   * is a workspace. With `-w`, pnpm then stopped until somebody decided about
+   * `workerd`'s install script (both on 2026-12-23).
+   */
+  it("installs wrangler in a pnpm project, where the install script is already decided", () => {
+    expect([...page.matchAll(/pnpm add ([^`\n]*)wrangler/g)].map((m) => m[1])).toEqual(["-w -D "]);
+    const { allowBuilds } = parseYaml(read(`${SCAFFOLD}/pnpm-workspace.yaml`)) as {
+      allowBuilds: Record<string, unknown>;
+    };
+    expect(allowBuilds).toHaveProperty("workerd", false);
+  });
 });
 
 /** The address GitHub and npm give a heading. */
@@ -1427,6 +1441,7 @@ describe("deploying.md opens with the whole order, zero to live", () => {
       "KSOR_DB_URL",
       "pnpm provision",
       "ksor calibrate",
+      "git push",
       "docker build",
       "/ready",
       "secrets",
@@ -1485,6 +1500,28 @@ describe("deploying.md opens with the whole order, zero to live", () => {
     for (const file of files) expect(own).toContain(`chmod 600 my-record/${file}`);
   });
 
+  /**
+   * The agent server answers in events, so a reader saw `event: message` and JSON
+   * inside JSON, and `jq` stopped at the first word of it (2026-12-23).
+   */
+  it("prints a search reply that a reader can read", () => {
+    const check = fencedBlocks(page).find((block) => block.includes("tools/call"))!;
+    const reader = /node -p '(.+)'\n/.exec(check)![1]!;
+    const strip = /sed -n '(.+)'/.exec(check)![1]!;
+    const shown = (reply: unknown): string => {
+      const sent = `event: message\ndata: ${JSON.stringify(reply)}\n\n`;
+      const data = spawnSync("sed", ["-n", strip], { input: sent, encoding: "utf8" }).stdout;
+      return spawnSync(process.execPath, ["-p", reader], { input: data, encoding: "utf8" }).stdout;
+    };
+    const hits = [{ provenance: { stable_id: "knowledge/leave" } }];
+    const reply = shown({ id: 1, result: { structuredContent: { ok: true, hits } } });
+    expect(reply).toContain('"ok": true');
+    expect(reply).toContain('"stable_id": "knowledge/leave"');
+    // A refusal has no `structuredContent`, and it is the one a reader must see.
+    const text = "Error: ksor-uncalibrated";
+    expect(shown({ id: 1, result: { isError: true, content: [{ text }] } })).toContain(text);
+  });
+
   it("names every setting the Vercel import needs", () => {
     const vercel = /## Vercel: both from one import\n([\s\S]*?)\n## /.exec(page)?.[1] ?? "";
     for (const name of ["KSOR_DB_URL", "GEMINI_API_KEY", "KSOR_SNAPSHOT_KEYS", "KSOR_AUTH"])
@@ -1516,6 +1553,31 @@ describe("a page that promises a refusal for a changed document says what the ap
       expect(text).toMatch(/does not cover the summary, flashcards, quiz and slides beside/i);
     });
   }
+});
+
+/**
+ * An owner said "undo that" after a withdrawal, and neither page an agent reads first
+ * had the command (2026-12-23).
+ */
+describe("a page that says how to withdraw a document says how to undo it", () => {
+  it.each(["AGENTS.md", "README.md"])("%s", (file) => {
+    const text = read(`${SCAFFOLD}/${file}`).replace(/\s+/g, " ");
+    const undo = /`pnpm exec ksor takedown [^`]*--revoke <id> --actor human:[^`]+`/.exec(text);
+    expect(undo?.index).toBeGreaterThan(text.indexOf("ksor takedown"));
+    expect(text.slice(undo!.index, undo!.index + 250)).toContain(".ksor/takedowns.yaml");
+  });
+});
+
+it("the README and serving.md say the same of a trial without a key", () => {
+  const readme = read(`${SCAFFOLD}/README.md`);
+  const trial = /\*\*Only want to see it work\?\*\*([\s\S]*?)\n\n/.exec(readme)![1]!;
+  const serving = read("packages/ksor/docs/serving.md");
+  const page = /\n## Try it without a key\n([\s\S]*?)\n## /.exec(serving)![1]!;
+  for (const text of [trial, page].map((part) => part.replace(/\s+/g, " "))) {
+    expect(text).toContain("answers every question");
+    expect(text).toMatch(/questions/);
+  }
+  expect(trial).toContain('"Try it without a key"');
 });
 
 /** Examples a reader copies whole, held to the file they copy over. */

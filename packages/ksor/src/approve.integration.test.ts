@@ -138,6 +138,131 @@ describe("ksor approve", () => {
     expect(ksor(root, "build").status).toBe(0);
   });
 
+  /** What git cannot show, and what to do then: it follows every page left as it is. */
+  const UNSEEN =
+    "  git cannot show an edit made between an approval and its commit, or that an approval came with a copied page.\n" +
+    "  If you are approving a new text, write `status: draft` in it and approve it again\n";
+
+  // A new date on an unchanged page is a changed record, and a changed record
+  // ends the hold that `ksor rollback` put on it.
+  it("leaves a page alone when nothing in it changed since the same approval", () => {
+    const text = approved("human:kim", "2026-08-02T00:00:00Z");
+    const root = repo({ "refunds.md": text, "b.md": text });
+    expect(ksor(root, "build").status).toBe(0);
+    const id = (): unknown => JSON.parse(read(root, "build.lock.json")).build_id;
+    const before = id();
+    for (const who of [[], ["--generated-by", "human:ada"]]) {
+      const r = ksor(root, "approve", DOC, "--by", "human:kim", ...who);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toBe(
+        "ksor approve: no document needed approving, so nothing was written\n" +
+          `  ${DOC}: already approved by human:kim on 2026-08-02, and git shows no change since that needs an approval: left as it is\n` +
+          UNSEEN,
+      );
+      expect(read(root)).toBe(text);
+    }
+    expect(ksor(root, "build").status).toBe(0);
+    expect(id()).toBe(before);
+
+    // One of a list: the others are approved.
+    writeFileSync(path.join(root, "knowledge/b.md"), text.replace("thirty", "sixty"));
+    const both = ksor(root, "approve", DOC, "knowledge/b.md", "--by", "human:kim");
+    expect(both.status, both.stderr).toBe(0);
+    expect(both.stdout).toMatch(/^ksor approve: 1 document\(s\) approved by human:kim at /);
+    expect(both.stdout).toContain(`${DOC}: already approved by human:kim`);
+    expect(read(root)).toBe(text);
+    expect(read(root, "knowledge/b.md")).not.toContain("2026-08-02T00:00:00Z");
+    expect(ksor(root, "build").status).toBe(0);
+  });
+
+  it.each([
+    ["another approver", ["--by", "human:lee"], () => {}],
+    ["another author", ["--by", "human:kim", "--generated-by", "scribe/1.2.0"], () => {}],
+    [
+      "an edit that is not committed, of any kind",
+      ["--by", "human:kim"],
+      (root: string) =>
+        writeFileSync(path.join(root, DOC), read(root).replace("[north, south]", "[north]")),
+    ],
+    [
+      "a page that git does not hold",
+      ["--by", "human:kim"],
+      (root: string) => {
+        git(root, "rm", "-q", "--cached", DOC);
+        git(root, "commit", "-qm", "taken out");
+      },
+    ],
+    [
+      "no git",
+      ["--by", "human:kim"],
+      (root: string) => rmSync(path.join(root, ".git"), { recursive: true, force: true }),
+    ],
+  ])("approves an approved page again for %s", (_name, args, change) => {
+    const root = repo({ "refunds.md": approved("human:kim", "2026-08-02T00:00:00Z") });
+    const policy = path.join(root, ".ksor/governance.yaml");
+    writeFileSync(
+      policy,
+      readFileSync(policy, "utf8").replace("actors: [human:kim]", "actors: [human:kim, human:lee]"),
+    );
+    change(root);
+    const r = ksor(root, "approve", DOC, ...args);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/^ksor approve: 1 document\(s\) approved by /);
+    expect(read(root)).toContain(`approval: { by: "${args[1]}", at: `);
+    expect(read(root)).not.toContain("at: 2026-08-02T00:00:00Z }");
+  });
+
+  // An owner who is told that nothing changed takes the text for approved.
+  it("approves a page whose text git shows to have changed under the same date", () => {
+    const root = repo();
+    expect(ksor(root, "approve", DOC, "--by", "human:kim").status).toBe(0);
+    writeFileSync(path.join(root, DOC), read(root).replace("thirty", "sixty"));
+    git(root, "commit", "-qam", "approved, and edited after that");
+    const r = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(r.stdout, r.stderr).toMatch(/^ksor approve: 1 document\(s\) approved by human:kim at /);
+    expect(read(root)).not.toContain("2026-08-01T00:00:00Z");
+  });
+
+  it("approves what it is given where git holds only the latest commits", () => {
+    const from = repo({ "refunds.md": approved("human:kim", "2026-08-02T00:00:00Z") });
+    writeFileSync(path.join(from, DOC), read(from).replace('"Refunds"', '"Returns"'));
+    git(from, "commit", "-qam", "another title");
+    const refused = ksor(from, "build");
+    expect(refused.stderr.split("\n")[0], "with all of it").toBe("error: ksor-approval-outdated");
+
+    const root = mkdtempSync(path.join(tmpdir(), "ksor-approve-"));
+    roots.push(root);
+    git(root, "clone", "-q", "--depth", "1", `file://${from}`, ".");
+    const r = ksor(root, "approve", DOC, "--by", "human:kim");
+    expect(r.stdout, r.stderr).toMatch(/^ksor approve: 1 document\(s\) approved by human:kim at /);
+    expect(r.stdout).toContain("git holds only the latest commits here");
+    writeFileSync(path.join(from, DOC), read(root));
+    expect(ksor(from, "build").status, "and that settles it").toBe(0);
+  });
+
+  it("approves a page whose approval is dated in the future", () => {
+    const root = repo({ "refunds.md": approved("human:kim", "2099-08-02T00:00:00Z") });
+    expect(ksor(root, "approve", DOC, "--by", "human:kim").status).toBe(0);
+    expect(read(root)).not.toContain("2099");
+  });
+
+  it("approves a page it had left, by the way it says", () => {
+    const text = approved("human:kim", "2026-08-02T00:00:00Z");
+    const root = repo({ "refunds.md": text });
+    expect(ksor(root, "approve", DOC, "--by", "human:kim").stdout).toContain(UNSEEN);
+    writeFileSync(path.join(root, DOC), text.replace("status: stable", "status: draft"));
+    expect(ksor(root, "approve", DOC, "--by", "human:kim").stdout).toContain("draft → stable");
+    expect(read(root)).not.toContain("2026-08-02T00:00:00Z");
+  });
+
+  // What the build refuses an unchanged page for is not answered by leaving it.
+  it("still refuses an unchanged page whose approver may no longer approve", () => {
+    const root = repo({ "refunds.md": approved("human:eve", "2026-08-02T00:00:00Z") });
+    const r = ksor(root, "approve", DOC, "--by", "human:eve");
+    expect(r.status).toBe(1);
+    expect(r.stderr.split("\n")[0]).toBe("error: ksor-approver-unauthorised");
+  });
+
   it("clears a stale stamp that was committed, and one that was committed and undone", () => {
     const text = approved("human:kim", "2026-08-02T00:00:00Z");
     for (const now of [text.replace("thirty", "sixty"), text]) {
@@ -273,6 +398,7 @@ describe("ksor approve", () => {
     ).toBe(0);
     git(outer, "add", "-A");
     git(outer, "commit", "-qm", "approved");
+    expect(ksor(root, "approve", DOC, "--by", "human:kim").stdout).toContain("left as it is");
     writeFileSync(path.join(root, DOC), read(root).replace(/^title: .*/m, "title: Another"));
     expect(ksor(root, "build").stderr.split("\n")[0]).toBe("error: ksor-approval-outdated");
   });

@@ -54,7 +54,9 @@ git add -A && git commit -m "Upgrade ksor"                # 6. keep it
 - **Step 5 can also stop at `ksor-approval-outdated`**: at some time an approved page got
   a new title, a new description or more readers, and nobody approved it again. Read what
   the message says changed, and if it is right, run the one command it gives:
-  `npx ksor approve <files> --by human:<you>`.
+  `npx ksor approve <files> --by human:<you>`. **If a script or a workflow of yours looks
+  for `ksor-generated-stale` by name**, let it look for `ksor-approval-outdated` too. Step
+  2 names each file that does not.
 - **Why npm and bun delete first**: they can keep an old copy of a package for the
   packages that depend on it. The site then has two versions of Next.js and fails its
   type check.
@@ -72,7 +74,8 @@ git add -A && git commit -m "Upgrade ksor"                # 6. keep it
 **Only a website?** Push, and your host rebuilds it.
 
 - **On Vercel**, an older `buildCommand` in `vercel.json` stops with
-  `ksor-ledger-unverifiable`. Step 3 replaces a `vercel.json` that you never changed. If
+  `ksor-ledger-unverifiable` when Vercel builds from your Git repository. An upload with
+  the `vercel` command has no history to check, and does not stop. Step 3 replaces a `vercel.json` that you never changed. If
   you did change it, step 3 prints the command to put in
   ([the same, for each package manager](./deploying.md#the-website-on-any-static-host)).
 - **Does search find your site?** The website lists its pages for search engines in
@@ -300,16 +303,18 @@ The last one is for:
 - **`.github/`**. GitHub runs a workflow because it is there, so
   [you decide](#pull-requests-are-built-copy-github).
 - **`.mcp.json`**. It says which servers your assistant connects to.
-- **`Dockerfile` and `.dockerignore`**, which go together, when one of them is yours. Also
-  when there is a password in your `.npmrc`: the new pair puts that file into the image.
-  Take the password out of it first, or keep your pair. Also when pnpm patches a package
-  for you: take both, add `COPY patches ./patches` above the install in the `Dockerfile`
-  and `!patches` to `.dockerignore`, or the image does not build.
+- **`Dockerfile` and `.dockerignore`**, which go together, when one of them is yours. Two
+  other cases:
+  - There is a password in your `.npmrc`. The new pair puts that file into the image, so
+    take the password out of it first, or keep your pair.
+  - pnpm patches a package for you. Take both, add `COPY patches ./patches` above the
+    install in the `Dockerfile` and `!patches` to `.dockerignore`, or the image does not
+    build.
 - **`vercel.json`**, when `build` in your `package.json` has steps of your own.
 - **`.gitattributes`** in a Windows checkout, which needs
   [one more step](#line-endings-copy-gitattributes-then-re-check-out-once).
 
-Not looked at: `.npmrc` and the lockfile.
+It does not update `.npmrc` or the lockfile, and does not name them.
 
 To compare a file, make a new project beside yours:
 

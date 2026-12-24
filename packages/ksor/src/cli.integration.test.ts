@@ -760,6 +760,23 @@ describe("the ksor installed in a project (built artifact)", () => {
       expect(approved.status, approved.stdout + approved.stderr).toBe(0);
       expect(approved.stdout).toContain("next: `npx ksor build`");
       expect(approved.stderr).toBe("");
+
+      const by = ["--actor", "human:kim"];
+      const given = ["--instance", `${root}/a folder (2)/../instance.md`];
+      mkdirSync(path.join(root, "a folder (2)"));
+      const withdrawn = run("takedown", "knowledge/a", ...by, "--reason", "wrong", ...given);
+      expect(withdrawn.status, withdrawn.stdout + withdrawn.stderr).toBe(0);
+      const undo = /^ {2}to undo it: npx ksor (?<undo>takedown --revoke .*)$/m.exec(
+        withdrawn.stdout,
+      )?.groups?.["undo"];
+      expect(undo, withdrawn.stdout).toContain(' --instance "');
+      // A shell reads it, as the person's does.
+      const undone = spawnSync(
+        `"${process.execPath}" "${path.join(home, "dist/cli.mjs")}" ${undo?.replace("<who>", "human:kim")}`,
+        { cwd: root, encoding: "utf8", shell: true },
+      );
+      expect(undone.status, undone.stdout + undone.stderr).toBe(0);
+      expect(undone.stdout).toContain("takedown: revoked `");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
