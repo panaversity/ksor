@@ -2,7 +2,7 @@
 "@panaversity/ksor": patch
 ---
 
-**`ksor approve` leaves a page alone when it is approved already.** It gave such a page a new date every time, and a new date is what tells `ksor ingest` that a page was decided on again after a rollback. Now it says that nothing in the page that needs an approval has changed since that person approved it, writes nothing, and exits 0. To approve such a page again, name another approver.
+**`ksor approve` leaves a page alone when it is approved already.** It gave such a page a new date every time, and a new date is what tells `ksor ingest` that a page was decided on again after a rollback. Now, when git shows no change since that approval that needs another one, it says so, writes nothing, and exits 0. Git cannot show everything: a text edited after its approval and before the commit, or a page made by copying an approved one, looks approved. To approve such a page, write `status: draft` in it and approve it again. In a clone that holds only the latest commits, it approves what you give it, as before.
 
 **An allowed host that is written as an address stops the server at start.** `KSOR_ALLOWED_HOSTS=https://records.example.com` started a server that refused every client. It now refuses to start, on Node and on a Worker, and prints the value to write: `records.example.com`. An entry in `KSOR_ALLOWED_ORIGINS` that has a port and no `https://` is refused in the same way. **If a server does not start after this upgrade, correct that setting.**
 
