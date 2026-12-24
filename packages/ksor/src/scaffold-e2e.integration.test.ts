@@ -1299,6 +1299,16 @@ ${body}
           "[^one]: پالیسی، صفحہ تین۔",
         ].join("\n\n"),
       }),
+      "urdu-tools.md": concept({
+        title: "اوزار",
+        description: "ایک کام، تین اوزار۔",
+        extra: "language: ur\n",
+        body: ["npm", "pnpm", "bun"]
+          .map(
+            (tool) => `${fence}sh tab="${tool}" tab-group="tool"\n${tool} run zz${tool}\n${fence}`,
+          )
+          .join("\n\n"),
+      }),
       "urdu.summary.md": "---\ntype: Summary\n---\n\nتیس دن میں واپسی۔\n",
       "urdu.quiz.yaml":
         "quiz:\n  title: مشق\nquestions:\n  - question: کتنے دن؟\n    options: [دس دن, تیس دن]\n" +
@@ -1404,6 +1414,17 @@ ${body}
         await tab.getByRole("button", { name: "کتنے دن؟" }).click();
         expect(await quiz.getByRole("status").textContent()).toContain("پالیسی تیس دن کہتی ہے۔");
         expect(await wrong(), "with a question answered and a card turned").toEqual([]);
+
+        // An arrow key goes the way it points, and takes the reader to that code.
+        await tab.goto("http://ksor.test/docs/urdu-tools/", { waitUntil: "networkidle" });
+        const tool = (name: string) => tab.getByRole("tab", { name, exact: true });
+        const x = async (name: string): Promise<number> => (await tool(name).boundingBox())!.x;
+        await tool("pnpm").click();
+        await tab.keyboard.press("ArrowRight");
+        const reached = await tab.evaluate(() => document.activeElement!.textContent!);
+        expect(await x(reached), `from pnpm to ${reached}`).toBeGreaterThan(await x("pnpm"));
+        expect(await tool(reached).getAttribute("aria-selected"), "it is chosen too").toBe("true");
+        expect(await tab.getByRole("tabpanel").textContent()).toContain(`zz${reached}`);
 
         // The site's own lists carry no language, so a title there reads from
         // its own first letter: on the home page, in a folder's list, in the

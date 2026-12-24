@@ -272,7 +272,11 @@ record is now safe to serve raw. A build and a dev server load the site's
 configuration in several processes, and one stages at a time. One that waited
 takes the stage just finished when no file of the record, of its governance or
 of the lock has changed since (path, size, inode, date and change time) and the
-viewer is the same; otherwise it stages again. `KSOR_AUDIENCE` is a comma list, validated
+viewer is the same; otherwise it stages again. Every writing of the stage gets a
+mark of its own, and a build must end with the mark it began with: if a preview
+or another build wrote there meanwhile, it refuses (`ksor-stage-changed`) and
+removes what it made. The agent server reads no stage, so it has no such state.
+`KSOR_AUDIENCE` is a comma list, validated
 against the lock's registry (`ksor-viewer-unregistered`) and required to
 include `public` (`ksor-viewer-omits-public`; unset means `[public]`). For
 the configured viewer list: stage the admitted concepts and their companions

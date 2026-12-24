@@ -1,4 +1,4 @@
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -201,6 +201,44 @@ describe.runIf(enabled).each(SHELLS)(
         project,
         audience === undefined ? { KSOR_AUDIENCE: "" } : { KSOR_AUDIENCE: audience },
       );
+    }
+
+    /** What `pnpm dev` answers a public reader with that it should not: a page, or a restricted word. */
+    async function previewAnswers(): Promise<string[]> {
+      // Without vitest's NODE_ENV, and in a group of its own, so that Next.js
+      // ends with it: see the preview test in scaffold-e2e.integration.test.ts.
+      const { NODE_ENV: _runner, ...env } = process.env;
+      const dev = spawn("pnpm", ["dev", "--port", "3219"], {
+        cwd: project,
+        detached: true,
+        env: { ...env, KSOR_AUDIENCE: "" },
+      });
+      let log = "";
+      dev.stdout.on("data", (chunk: Buffer) => (log += chunk.toString()));
+      dev.stderr.on("data", (chunk: Buffer) => (log += chunk.toString()));
+      try {
+        await expect.poll(() => log, { timeout: 60_000, interval: 200 }).toContain("Ready");
+        const wrong: string[] = [];
+        for (const route of [
+          "/docs/compensation/",
+          "/docs/",
+          "/",
+          "/md/compensation.md",
+          "/llms.txt",
+          "/llms-full.txt",
+          "/api/search/",
+          "/sitemap.xml",
+        ]) {
+          const answer = await fetch(`http://localhost:3219${route}`);
+          const text = await answer.text();
+          if (answer.ok) wrong.push(`${route} ${answer.status}`);
+          if (/canary/i.test(text)) wrong.push(`${route} holds a restricted word`);
+        }
+        expect(log).toContain("ksor-site-not-staged");
+        return wrong;
+      } finally {
+        if (dev.pid !== undefined) process.kill(-dev.pid, "SIGTERM");
+      }
     }
 
     beforeAll(() => {
@@ -501,7 +539,7 @@ takedown_authorities:
       expect(assetHits(outDir), "stale asset bytes survived the rebuild").toEqual([]);
     }, 300_000);
 
-    it("a site whose own next.config.mjs never stages refuses, over a wider build's stage", () => {
+    it("a site whose own next.config.mjs never stages refuses, over a wider build's stage", async () => {
       mustPass(build("public,internal,restricted"), "widest build");
       const config = path.join(project, "system", "site", "next.config.mjs");
       const before = readFileSync(config, "utf8");
@@ -512,10 +550,41 @@ takedown_authorities:
         const result = build();
         expect(result.status, "it published the last build's stage").not.toBe(0);
         expect(`${result.stdout}${result.stderr}`).toContain("ksor-site-not-staged");
+
+        const stage = path.join(project, "system", "site", ".staged-knowledge");
+        expect(filesContaining(stage, RESTRICTED_BODY), "control: it is there").not.toEqual([]);
+        expect(await previewAnswers()).toEqual([]);
       } finally {
         writeFileSync(config, before);
       }
     }, 600_000);
+
+    it("a build that shared its stage with a wider one refuses, and leaves no site", async () => {
+      // The two share one stage, and Next.js stops the second one only after it
+      // has staged. What the first then reads was chosen for other readers.
+      rmSync(outDir, { recursive: true, force: true });
+      const site = path.join(project, "system", "site");
+      let output = "";
+      let wider: SpawnSyncReturns<string> | null = null;
+      const status = await new Promise<number | null>((resolve) => {
+        const child = spawn("pnpm", ["build"], {
+          cwd: project,
+          env: { ...process.env, KSOR_AUDIENCE: "" },
+        });
+        const hear = (chunk: Buffer): void => {
+          output += chunk.toString();
+          if (wider !== null || !output.includes("Creating an optimized production build")) return;
+          wider = run("pnpm", ["build"], site, { KSOR_AUDIENCE: "public,internal,restricted" });
+        };
+        child.stdout.on("data", hear);
+        child.stderr.on("data", hear);
+        child.on("close", resolve);
+      });
+      expect(wider, "control: the wider build ran while this one compiled").not.toBeNull();
+      expect(output).toContain("ksor-stage-changed");
+      expect(status, output.slice(-2000)).not.toBe(0);
+      expect(existsSync(outDir), "a site that can still be published").toBe(false);
+    }, 300_000);
 
     it("a concept naming an unregistered audience refuses the build, checker or no checker", () => {
       // Fail CLOSED at staging time: staging runs the record checker itself,

@@ -34,10 +34,7 @@ const DOCUMENTED_ELSEWHERE = new Map([
   ["KSOR_INSTANCE", "a CLI convenience for --instance; the flag is the documented form"],
   // Set by the site for its own processes, never by a person.
   ["KSOR_PICTURES_READY", "a site build's mark that its pictures are prepared"],
-  [
-    "KSOR_SITE_STAGED",
-    "a site build's mark that it chose its documents; a build without it refuses",
-  ],
+  ["KSOR_SITE_STAGED", "a site's mark of the documents it staged, for its own processes"],
   ["KSOR_DEV_VOICE", "the preview's mark of which of its processes speaks"],
   // A repo-only test gate. No shipped code reads it; `e2e-gate.ts` only NAMES
   // it, in the note a skipped browser suite prints, and that file is test

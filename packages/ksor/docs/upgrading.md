@@ -233,7 +233,7 @@ changed the site, there is nothing to do. If you did, look for these:
   keep the old form.
 - **`next.config.mjs`**: keep ksor's `stageTheRecord` and the line that awaits it. They choose
   the documents this build may publish, which `source.config.ts` did before. Without them the
-  build refuses with `ksor-site-not-staged`.
+  build and the preview refuse with `ksor-site-not-staged`.
 - **A collection of your own** in `source.config.ts`. Move it to `lib/collections.ts`, where
   ksor's five are now, and import it from `@/lib/collections` instead of
   `collections/server`. Write its `dir` out in full, as `"./.staged-knowledge"`. Any other

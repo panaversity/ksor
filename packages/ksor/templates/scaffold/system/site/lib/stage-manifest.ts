@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { refuse } from "./audience";
 import type { LifecycleBadge } from "./lifecycle-rule";
+import { stageRefusal } from "./stage-kept";
 import { frontmatterText, splitFrontmatter } from "../record/frontmatter";
 import { parseIndex, type IndexEntry } from "../record/index-file";
 
@@ -45,6 +46,8 @@ export interface StageStamps {
 
 export interface StageManifest {
   readonly format: 1;
+  /** Names this one writing of the stage. The next one has another, whoever does it. */
+  readonly mark: string;
   /** A digest of what the stage was made from, for the next evaluation. Null when that is not certain. */
   readonly madeFrom: string | null;
   readonly name: string;
@@ -67,28 +70,38 @@ export interface StageManifest {
 
 let cached: StageManifest | null = null;
 
+const building = (): boolean => process.env.NEXT_PHASE === "phase-production-build";
+
 /**
- * The manifest of the stage this build reads. `next.config.mjs` stages first
- * and leaves the mark. Without it the stage on disk is an earlier build's, for
- * whoever THAT was for: an owner who keeps a next.config.mjs of their own from
- * before 0.0.82 has no staging in it, and their build published exactly that.
+ * Refuses a stage that nobody chose for these readers. `next.config.mjs` stages
+ * first and leaves the mark. Without it the stage on disk is an earlier one, for
+ * whoever THAT was for: an owner who keeps the next.config.mjs they had before
+ * Fumadocs 17 has no staging in it, so their build published exactly that, and
+ * their preview showed it. A running server is not asked, because its pages were
+ * made by the build.
  */
+export function assertStaged(): void {
+  if (!building() && process.env.NODE_ENV !== "development") return;
+  if (process.env.KSOR_SITE_STAGED !== undefined) return;
+  refuse(
+    "ksor-site-not-staged",
+    "system/site/next.config.mjs did not choose the documents these readers may see",
+    "what is there is left from an earlier build or preview, and may hold documents they must not see",
+    "put `stageTheRecord` and the line that awaits it back into system/site/next.config.mjs, as ksor ships them",
+  );
+}
+
+/** The manifest of the stage this site reads. */
 export function readStageManifest(): StageManifest {
   if (cached === null) {
-    if (
-      process.env.NEXT_PHASE === "phase-production-build" &&
-      process.env.KSOR_SITE_STAGED !== "1"
-    ) {
-      refuse(
-        "ksor-site-not-staged",
-        "system/site/next.config.mjs did not choose the documents this build may publish",
-        "what is there is left from an earlier build, and may hold documents these readers must not see",
-        "put `stageTheRecord` and the line that awaits it back into system/site/next.config.mjs, as ksor ships them",
-      );
-    }
-    cached = JSON.parse(
+    assertStaged();
+    const manifest = JSON.parse(
       readFileSync(path.resolve(process.cwd(), STAGE_MANIFEST), "utf8"),
     ) as StageManifest;
+    // Only a build has to end with the stage it began with: a preview follows the record.
+    const refusal = building() ? stageRefusal(manifest) : null;
+    if (refusal !== null) throw new Error(refusal);
+    cached = manifest;
   }
   return cached;
 }

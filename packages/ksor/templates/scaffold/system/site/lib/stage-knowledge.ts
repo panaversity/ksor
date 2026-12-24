@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -63,7 +63,7 @@ interface StageEntry {
 
 interface StagePlan {
   readonly entries: readonly StageEntry[];
-  readonly manifest: StageManifest;
+  readonly manifest: Omit<StageManifest, "mark">;
   /** Documents this viewer may not read, and who may. */
   readonly restricted: readonly { readonly path: string; readonly audience: readonly string[] }[];
   /** Documents a takedown keeps from every viewer. */
@@ -670,7 +670,7 @@ function withStageLock<T>(stageDir: string, work: (waited: boolean) => T): T {
  * deterministic function of the record, the ledger and the lock, so redoing it
  * produces the same bytes.
  *
- * The manifest goes first: it vouches for the stage beside it (`isJustStaged`),
+ * The manifest goes first: it vouches for the stage beside it (`justStaged`),
  * and a process can be stopped between any two files.
  */
 function removeStage(stageDir: string): void {
@@ -709,11 +709,14 @@ function stageHolds(stageDir: string, plan: StagePlan): boolean {
   return true;
 }
 
-function writeManifest(stageDir: string, manifest: StageManifest): void {
+/** Returns the mark it wrote: a new one each time, so no two writings of the stage look alike. */
+function writeManifest(stageDir: string, manifest: StagePlan["manifest"]): string {
+  const mark = randomUUID();
   writeFileSync(
     path.resolve(path.dirname(stageDir), STAGE_MANIFEST),
-    `${JSON.stringify(manifest, null, 2)}\n`,
+    `${JSON.stringify({ ...manifest, mark } satisfies StageManifest, null, 2)}\n`,
   );
+  return mark;
 }
 
 /**
@@ -770,14 +773,14 @@ function sayLeftOut({ restricted, withdrawn, manifest }: StagePlan): void {
 }
 
 /**
- * Whether the stage this evaluation waited for is the one it would make. Only
+ * The mark of the stage this evaluation waited for, when it is the one it would make. Only
  * after a wait: the holder has just judged the same record by the same rules,
  * and refused by leaving no manifest. The process that speaks for a dev server
  * always plans, because the plan is where the names it says come from.
  */
-function isJustStaged(recordDir: string, stageDir: string, development: boolean): boolean {
-  if (development && speaks()) return false;
-  if (!existsSync(stageDir)) return false;
+function justStaged(recordDir: string, stageDir: string, development: boolean): string | null {
+  if (development && speaks()) return null;
+  if (!existsSync(stageDir)) return null;
   let made: Partial<StageManifest>;
   try {
     made = JSON.parse(
@@ -785,15 +788,18 @@ function isJustStaged(recordDir: string, stageDir: string, development: boolean)
     ) as Partial<StageManifest>;
   } catch {
     // None, after a refusal, or half of one from a process that was stopped.
-    return false;
+    return null;
   }
-  return typeof made.madeFrom === "string" && made.madeFrom === inputsOf(recordDir, development);
+  const same =
+    typeof made.madeFrom === "string" && made.madeFrom === inputsOf(recordDir, development);
+  return same ? (made.mark ?? null) : null;
 }
 
-/** Fill a clean stage with exactly the set this build may publish. */
-function fillStage(recordDir: string, stageDir: string, development: boolean): void {
-  withStageLock(stageDir, (waited) => {
-    if (waited && isJustStaged(recordDir, stageDir, development)) return;
+/** Fill a clean stage with exactly the set this build may publish. Returns its mark. */
+function fillStage(recordDir: string, stageDir: string, development: boolean): string {
+  return withStageLock(stageDir, (waited) => {
+    const mark = waited ? justStaged(recordDir, stageDir, development) : null;
+    if (mark !== null) return mark;
     let plan: StagePlan;
     try {
       plan = planStage(recordDir, development);
@@ -812,14 +818,18 @@ function fillStage(recordDir: string, stageDir: string, development: boolean): v
         writeFileSync(to, entry.bytes());
       }
     }
+    // Before the sims, which a build that is under way is about to copy: from
+    // here on this is no longer the stage it made.
+    writeManifest(stageDir, { ...plan.manifest, madeFrom: null });
     // A sim is SERVED, not bundled: `public/` is where a framed page needs a
     // url. Published on both paths — a held stage still has to have them.
     publishSims(stageDir);
     // The manifest carries `as_of`, which moves in development, so it is
     // written on every evaluation — cheap, and never the reason a stage is.
     // Last, because it says that the stage and its sims are complete.
-    writeManifest(stageDir, plan.manifest);
+    const made = writeManifest(stageDir, plan.manifest);
     if (development) sayLeftOut(plan);
+    return made;
   });
 }
 
@@ -1091,14 +1101,19 @@ export function knowledgeSourceDir(): string {
   const development = process.env.NODE_ENV === "development";
   // A build loads this config up to three times in one process, and each load is
   // a fresh copy of this module. One build publishes one stage, so the first
-  // success is remembered where every copy can see it, for the same directory
-  // and the same viewer. Development remembers nothing: there, the record moves,
-  // and only `isJustStaged` spares a process the work of the one before it.
-  const done = globalThis as { ksorStaged?: string };
-  const what = JSON.stringify([stageDir, process.env.KSOR_AUDIENCE, process.env.KSOR_DRAFTS]);
-  if (!development && done.ksorStaged === what && existsSync(stageDir)) return STAGE_DIR;
-  fillStage(recordDir, stageDir, development);
-  done.ksorStaged = what;
+  // success is remembered where every copy can see it, and every process this one
+  // starts, for the same directory and the same viewer. A second staging would
+  // also hide that something else wrote here between the two (lib/stage-kept.ts).
+  // Development remembers nothing: there, the record moves, and only
+  // `justStaged` spares a process the work of the one before it.
+  const what = JSON.stringify([
+    development,
+    stageDir,
+    process.env.KSOR_AUDIENCE,
+    process.env.KSOR_DRAFTS,
+  ]);
+  if (!development && process.env.KSOR_SITE_STAGED?.endsWith(` ${what}`)) return STAGE_DIR;
+  process.env.KSOR_SITE_STAGED = `${fillStage(recordDir, stageDir, development)} ${what}`;
   watchRecord(recordDir, stageDir);
   return STAGE_DIR;
 }

@@ -282,7 +282,7 @@ collection when the file that declares it is compiled, and no longer when
 given a configuration, and every collection in `lib/collections.ts` reads the stage
 and nothing else. Staging any later would publish the previous build's documents, for
 the previous build's readers, and an owner's own `next.config.mjs` without it did, so
-such a build refuses (`ksor-site-not-staged`). `stage-once.integration.test.ts` holds the order, and
+such a build refuses (`ksor-site-not-staged`), and so does the preview. `stage-once.integration.test.ts` holds the order, and
 `visibility-conformance.integration.test.ts` what a rebuild publishes. Would reverse
 it: a Fumadocs that reads collections through a function of ours._
 
