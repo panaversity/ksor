@@ -2,7 +2,7 @@
 
 **This document is the only authority on what is implemented.** The README is
 the concept; the released package version and this page are the facts. Last
-updated: 2026-12-23.
+updated: 2026-12-24.
 
 ## Published package
 
@@ -461,6 +461,34 @@ used to report `unchanged`.
 narrowed or withdrawn, also when another page has its old address now. It knows
 the page by its text, so one that was also edited is not caught. It says how
 many documents in the older version hold notes.
+
+### What a trial of 0.0.79 found (after 0.0.79)
+
+AI agents used 0.0.79 from npm: two new projects from an empty folder to a deployment on a
+test machine, and the upgrade of a private copy of a record of 724 pages from 0.0.60. Nothing
+stopped them. What they stumbled on is corrected:
+
+- **Approving and rolling back.** `ksor approve` leaves a page alone when nothing that needs an
+  approval changed since the same actor approved it, compared with the committed page, so a new
+  date alone no longer ends the hold a rollback keeps. "Undoing a publish" in `ingesting.md`
+  gives the git commands in order, and a test runs them from the page.
+- **The agent server and the database.** `KSOR_ALLOWED_HOSTS` written as an address stops the
+  server at start, on both hosts. `ksor schema --apply` and `ksor ingest` name the database and
+  host they used, and neither with `CI` set; every database verb except `serve` says when a
+  shell value beats another one in `.env`. A publish says how many pages are for whom, and how
+  many withdrawals are in force. `ksor takedown` prints the command that undoes it.
+  `ksor calibrate` says when the gap is 0.01 or less.
+- **The website.** `pnpm dev` on that record shows its first page after about 65 seconds, where
+  0.0.79 took about 115: a process that waited for another takes the stage that one just made,
+  when nothing has changed since. A build says when sign-in settings are there without
+  `KSOR_SITE_CLIENT_ID`. `pnpm start` with nothing built stops with `ksor-site-not-built`.
+- **Upgrading.** `ksor migrate --write-site` prints only the changed lines of a long file, names
+  scripts that look for `ksor-generated-stale` and not for `ksor-approval-outdated`, and gives
+  the command for each file the owner deleted. An interrupted update that is run again no longer
+  adds a line twice.
+- **Deploying.** `deploying.md` has a full recipe for a website with sign-in on your own server,
+  with Docker and Caddy. It ran on a test machine with Dex as the provider, and not on a public
+  server. `wrangler` installs in a new pnpm project.
 
 ### An approval covers the title, the description and the readers (after 0.0.78)
 

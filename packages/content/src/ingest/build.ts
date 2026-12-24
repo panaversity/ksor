@@ -980,7 +980,8 @@ export async function buildGeneration(
         "ksor-rolled-back",
         `this exact record was published as generation ${held} and rolled back, so it is not published again\n` +
           "  why: a scheduled refresh would otherwise undo the rollback while nobody was looking\n" +
-          "  fix: put the record right (`git revert`, or edit it and approve it again), then refresh\n" +
+          "  fix: put the record right and approve it, then refresh. The git commands are under\n" +
+          '       "Undoing a publish" in node_modules/@panaversity/ksor/docs/ingesting.md\n' +
           "       to publish it as it is after all: ksor ingest --instance instance.md --flip --republish",
       );
     }

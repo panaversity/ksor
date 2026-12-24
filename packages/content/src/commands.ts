@@ -1626,8 +1626,9 @@ async function rollbackCommand(args: string[]): Promise<number> {
     process.stdout.write(
       `ROLLED BACK — generation ${restored} is served from the next request on\n` +
         "  The website is unchanged: it is built from git. Put the record right there\n" +
-        "  (`git revert`), then refresh. Until the record changes, ingest refuses to\n" +
-        `  publish what generation ${plan.from} held.\n`,
+        '  and approve it, then refresh: the git commands are under "Undoing a publish"\n' +
+        "  in node_modules/@panaversity/ksor/docs/ingesting.md. Until the record changes,\n" +
+        `  ingest refuses to publish what generation ${plan.from} held.\n`,
     );
     return 0;
   });
