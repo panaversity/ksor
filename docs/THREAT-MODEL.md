@@ -113,7 +113,7 @@ checked, and a name typed into a file.
   does one measured under older rules (15). With no floor declared the check is off,
   and the server says so.
 - **Every citation names a version**, and text from a version that is not published is
-  not served ([`AGENTS.md`](../AGENTS.md#product-invariants)).
+  not served ([`PRODUCT.md`](PRODUCT.md#product-invariants)).
 
 ### Active content on the website
 

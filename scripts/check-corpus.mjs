@@ -36,7 +36,7 @@ const REQUIRED_KEYS = ["title", "status"];
  * these describe a page of the manual on its way to being written.
  */
 const DOC_STATUS_VALUES = new Set(["draft", "review", "approved", "superseded"]);
-// Identity derives from the file path (AGENTS.md product principle 3): an
+// Identity derives from the file path (docs/PRODUCT.md, principle 3): an
 // authored id/name that disagrees with the path gives one document two
 // identities, so these keys are rejected outright.
 const FORBIDDEN_KEYS = new Set(["id", "name"]);
