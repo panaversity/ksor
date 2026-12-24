@@ -80,9 +80,13 @@ describe("an origin is normalised through the parser, not by string handling", (
     // With a port the parser takes the name for a scheme, whose origin is "null".
     for (const given of ["a.com", "a.com:8443", "localhost:3000"]) {
       expect(() => transportSecurityFromEnv({ KSOR_ALLOWED_ORIGINS: given })).toThrowError(
-        /not an origin/,
+        /not a web origin/,
       );
     }
+    // It has the shape of one, so the words have to say what is taken.
+    expect(() =>
+      transportSecurityFromEnv({ KSOR_ALLOWED_ORIGINS: "vscode-webview://abc" }),
+    ).toThrowError(/not a web origin.*http:\/\/ or https:\/\//);
   });
 });
 

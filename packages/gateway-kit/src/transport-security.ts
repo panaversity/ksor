@@ -75,8 +75,8 @@ export function transportSecurityFromEnv(env: Env = process.env): TransportSecur
     const origin = URL.canParse(value) ? new URL(value).origin.toLowerCase() : "null";
     if (origin !== "null") return origin;
     throw new TransportSecurityError(
-      `KSOR_ALLOWED_ORIGINS contains ${JSON.stringify(value)}, which is not an origin. ` +
-        "Each entry is scheme://host[:port] — for example https://app.example.com — with no " +
+      `KSOR_ALLOWED_ORIGINS contains ${JSON.stringify(value)}, which is not a web origin. ` +
+        "Each entry begins with http:// or https:// and is a host[:port], for example https://app.example.com, with no " +
         "path; an unparseable entry would match nothing and refuse every browser client.",
     );
   });
