@@ -2,7 +2,7 @@
 name: release
 description: The release deep-workflow and runbook — how the changesets airlock works (main is releasable, never auto-released), how to test the real artifact before publishing, snapshot releases, and the diagnosis for every way the Release workflow goes red (org PR-permission, npm trusted publisher). Use when a Release run fails, when a Version Packages PR appears, when asked how/when ksor publishes, or when testing a build before release. Baseline policy lives in AGENTS.md → Changesets; this goes deeper.
 metadata:
-  version: "2.1.0"
+  version: "2.1.1"
   origin: recreated 2026-08-18 with the operational scars from the first live release (the 1.x skill was cut as an AGENTS.md duplicate; this one is not)
 ---
 
@@ -20,7 +20,7 @@ feature PR ──CI gate + review──▶ main            nothing publishes; a 
                      a human merges it           the ONLY action that releases
                                    ▼
                     release job re-runs the      gate red = no publish
-                    FULL gate, then publishes
+                    local gate, then publishes
                     with provenance (OIDC)
 ```
 
@@ -38,15 +38,18 @@ Three layers, all before anything reaches the registry:
    $implement-spec): `pnpm pack` in `packages/ksor`, install the tarball into
    a fresh temp dir, run the actual binary — help exit 0, unknown verb exit 1
    with slug, designed verb exit 2, bundled docs present.
-3. **The Version PR review** — the human sign-off. Since the org toggle was
-   enabled (2026-08-21) this PR is opened by `github-actions[bot]`, and its CI
-   **waits for approval**: the run sits in `action_required` with zero jobs, so
-   `gh pr checks` answers "no checks reported on the 'changeset-release/main'
-   branch". That reads like a repo with no CI and is not — approve it and the
-   full eight-job gate runs (it passed on #48). Approve from the PR's Checks tab
-   or with `gh api -X POST repos/panaversity/ksor/actions/runs/<id>/approve`,
-   and do it before merging: after the merge the release job re-runs the whole
-   gate anyway, but then a failure costs you a red release instead of a red PR.
+3. **The Version PR review** — the human sign-off. **This PR shows no checks,
+   and that is normal: do not approve its CI run and do not wait for it.**
+   `github-actions[bot]` opens the PR, so GitHub holds the run in
+   `action_required` with zero jobs, and marks it failed once the PR is merged.
+   Neither says anything about the code.
+
+   What stands in for those checks is the pull requests before it. The release
+   job repeats only the build, lint, type, unit, integration and publint checks;
+   the database, browser, Windows, container, package-manager and upgrade checks
+   run on the feature PR and on `main`, never in the release job. So merge the
+   Version PR only when **every pull request in it had all its checks green**. If
+   one did not, fix that first.
 
 To test _from the registry_ without touching `latest` (only when external
 testers need an installable build): changesets **snapshot releases** —
@@ -77,9 +80,9 @@ machinery that uses them). The failed publish is harmless: fix the setting,
 re-run the failed job.
 
 **Gate step fails in the release job**: main regressed after the last PR ran
-CI. The Version PR never triggers `pull_request` CI — it is opened by a bot
-token — which is exactly why the release job re-runs the full gate, and why
-this is the step that catches it. Fix on main via a normal PR, then re-run.
+CI. The Version PR's own CI never starts by itself — it is opened by a bot
+token — which is exactly why the release job re-runs the gate in
+`CONTRIBUTING.md`, and why this is the step that catches it. Fix on main via a normal PR, then re-run.
 
 ## Hard rules (one-liners; AGENTS.md is the authority)
 

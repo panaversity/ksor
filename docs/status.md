@@ -1584,9 +1584,8 @@ tests. Its failure record lives in `research/handover-vsor-to-ksor.md`.
 - ~~Flip the org setting **"Allow GitHub Actions to create and approve pull
   requests"**~~ — **done 2026-08-21.** The Release workflow opens the Version
   PR itself; releases 0.0.7-0.0.11 were hand-rescued. One consequence to know:
-  a bot-opened Version PR's CI **waits for approval**, so `gh pr checks` reports
-  "no checks reported" until someone approves it — which reads like a repo with
-  no CI and is not. Runbook: `.agents/skills/release/SKILL.md`.
+  a bot-opened Version PR shows no checks, because its CI waits for an approval.
+  That is normal and nobody waits for it. What to look at instead: `.agents/skills/release/SKILL.md`.
 - Repoint the **`vsor` PyPI Trusted Publisher** — it still names
   `panaversity/zia-vertical-system-of-record`, which no longer resolves; a
   release tag today passes every gate and fails at upload.

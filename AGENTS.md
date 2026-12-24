@@ -169,6 +169,8 @@ Run fmt/lint/typecheck freely — they are cheap. Treat local checks as advisory
 CI is the source of truth — don't burn cycles making advisory gates pass before
 handing off.
 
+On a cloud machine, read [`CONTRIBUTING.md`](CONTRIBUTING.md) → "On a cloud machine" first.
+
 ## Decisions
 
 One line for each decision, saying what is in force today. The reasons, the
