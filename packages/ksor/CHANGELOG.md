@@ -1,5 +1,48 @@
 # @panaversity/ksor
 
+## 0.0.80
+
+### Patch Changes
+
+- b30b2a9: **An interrupted upgrade can be run again without a line given twice.** Where you and ksor had both written at the end of the same file of your site, `ksor migrate --write-site --write` put ksor's lines there a second time.
+- b30b2a9: **`wrangler` installs in a pnpm project.** The page about Cloudflare Workers gave a command that pnpm refuses in every ksor project, and pnpm then stopped at an install script. The command is right now, and a new project already holds the decision about that script. In an older project the page says which line to change.
+
+  **Taking a bad publish back in git works as written.** `git revert` failed straight after `pnpm refresh`, because the refresh leaves a new time in `build.lock.json`. "Undoing a publish" in `ingesting.md` now gives every line in order, for the last commit and for an older one.
+
+  **A website with sign-in can stay up on your own server.** `deploying.md` said "run `pnpm start` and put a proxy in front". It now has the whole of it, inside the recipe that was already there: the service that comes back after a restart, the line for Caddy, where each setting comes from, how to update and how to go back. `pnpm start --hostname 127.0.0.1` keeps the site to your own machine.
+
+  **Smaller gaps in `deploying.md`.** The numbered list has the step that puts the project on GitHub. The Vercel part says how to go back, and what must never come back. The check at the end prints a reply you can read, refusals included. The page says that a server open to everyone has no limit but the one you set with your provider, that `KSOR_ALLOWED_HOSTS` is a name without `https://`, and what to do when the agent server does not notice the first publish.
+
+  **A new project's own texts.** `AGENTS.md` and `README.md` now say how to undo a withdrawal, and `AGENTS.md` that `public` means everybody, so a group beside it changes nothing. The README's look around without a key agrees with `serving.md`: it answers everything until you measure a floor with your own questions. The `add-sources` skill keeps the title of a Word file, which its check used to report as missing.
+
+- b30b2a9: **`pnpm dev` shows its first page sooner on a large record.** The preview runs in several processes, and each prepared the whole record in turn. Now a process that waited for another takes its result, when nothing has changed since. On a record of 724 pages the first page came after about 65 seconds, where 0.0.79 took about 115. What is published is the same, byte for byte. Your site has this after `ksor migrate --write-site --write`.
+
+  **`ksor migrate --write-site` is easier to read, and says more:**
+
+  - A long file is shown as the lines that changed. A style sheet of 7,600 lines with 325 new ones was shown as a whole removed file and a whole new one.
+  - It names your scripts and workflows that look for `ksor-generated-stale` and not for `ksor-approval-outdated`. Such a script stops at a page whose title alone changed: let it look for both.
+  - It gives the command that shows ksor's change for each file you deleted or moved, not only for the first.
+  - It lists both copies of the format checker's program among the files it updates.
+  - Its note about an old `buildCommand` in `vercel.json` now says when it matters: when Vercel builds from your Git repository, and not for an upload with the `vercel` command.
+
+  **A build says when sign-in on the website is off by mistake.** With a setting such as `KSOR_SITE_CLIENT_SECRET` or `KSOR_SITE_SESSION_SECRET` there, and no `KSOR_SITE_CLIENT_ID`, the site has no sign-in. The build now says so in one line. A project that sets only `KSOR_SSO_URL`, for its agent server, sees nothing new.
+
+  **`pnpm start` before the first build says to run `pnpm build`**, and no longer prints a stack trace (`ksor-site-not-built`).
+
+- b30b2a9: **`ksor approve` leaves a page alone when it is approved already.** It gave such a page a new date every time, and a new date is what tells `ksor ingest` that a page was decided on again after a rollback. Now, when git shows no change since that approval that needs another one, it says so, writes nothing, and exits 0. Git cannot show everything: a text edited after its approval and before the commit, or a page made by copying an approved one, looks approved. To approve such a page, write `status: draft` in it and approve it again. In a clone that holds only the latest commits, it approves what you give it, as before.
+
+  **An allowed host that is written as an address stops the server at start.** `KSOR_ALLOWED_HOSTS=https://records.example.com` started a server that refused every client. It now refuses to start, on Node and on a Worker, and prints the value to write: `records.example.com`. An entry in `KSOR_ALLOWED_ORIGINS` that has a port and no `https://` is refused in the same way. **If a server does not start after this upgrade, correct that setting.**
+
+  **`ksor schema --apply` and `ksor ingest` name the database they changed**, by its name and host and nothing else of the address. In CI they print neither, because a log can be public. When `KSOR_DB_URL` is set in your shell and `.env` has another value, they say that the shell's value is used, and so do the other commands that open the database, except `ksor serve`.
+
+  **A publish says who can read it.** A record with restricted pages printed one number, as if everybody could read all of them. It now says how many pages are for everyone and how many for whom, and a new page that is not for everyone is named with its readers. The line about withdrawals says how many are in force, which can be none.
+
+  **Withdrawing a page prints the command that undoes it**, with the entry's id. And when there is no database set, `ksor takedown --revoke` no longer gives the warning that belongs to a withdrawal: without the database, the page would stay withdrawn.
+
+  **`ksor calibrate` says when a floor stands on a very thin gap**, 0.01 or less, because the server will then not answer some real questions: add questions to both files and measure again. When there is no usable floor and your record has restricted pages, it says to leave out a question that such a page answers. What it measures has not changed.
+
+  **`ksor-generated-stale` begins with what happened**: the text changed after it was approved on that date, and nobody has approved the new text since.
+
 ## 0.0.79
 
 ### Patch Changes
