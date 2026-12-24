@@ -228,8 +228,9 @@ changed the site, there is nothing to do. If you did, look for these:
 - **Colours of your own on the tool tabs**, in `app/global.css`. The chosen tab is now
   `[data-active]`, and was `[data-state="active"]`. **No build or check says so**: your
   colours are just gone. ksor's own rules, just above yours, show the new form.
-- **Other styles of your own for `[data-state="open"]`** on Fumadocs parts, such as the
-  sidebar or the search box. They are `[data-open]` now. ksor's own menus keep the old form.
+- **Other styles of your own for `[data-state="open"]`** on the search box, a pop-up or
+  an enlarged picture. They are `[data-open]` now. The menu on a phone and ksor's own menus
+  keep the old form.
 - **A collection of your own** in `source.config.ts`. Move it to `lib/collections.ts`, where
   ksor's five are now, and import it from `@/lib/collections` instead of
   `collections/server`. Write its `dir` out in full, as `"./.staged-knowledge"`. Any other

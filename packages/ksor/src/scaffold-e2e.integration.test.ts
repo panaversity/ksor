@@ -1057,12 +1057,22 @@ ${body}
           body:
             "> [!WARNING]\n> zzalertbodyzz\n\n" +
             "| Head | Other |\n| --- | --- |\n| zzcellzz | second |\n\n" +
-            "```text\nzzverbatimzz\n```",
+            ["", "text", "txt", "plaintext", "zzunknownzz"]
+              .map((language) => `\`\`\`${language}\nzzverbatimzz\n\`\`\``)
+              .join("\n\n") +
+            "\n\n```js\nzzcodezz();\n```",
         }),
       );
       expect(buildScaffold(project).status, "build with the affordances").toBe(0);
 
       const page = readFileSync(path.join(outDir, "docs", "surface-host", "index.html"), "utf8");
+
+      // A block that is not code is set as a passage, whatever it says it is.
+      const kinds = [...page.matchAll(/<code class="(?<kind>language-[^"]*)"/g)];
+      expect(kinds.map((kind) => kind.groups!.kind)).toEqual([
+        ...Array.from({ length: 5 }, () => "language-text"),
+        "language-js",
+      ]);
 
       // The alert became a callout. Its marker must NOT survive as text: a
       // record that writes `[!WARNING]` and reads `[!WARNING]` got nothing.
@@ -1333,6 +1343,8 @@ ${body}
               const text = texts.currentNode.textContent ?? "";
               const around = texts.currentNode.parentElement!;
               if (around.closest("script, style, .ksor-breadcrumb") !== null) continue;
+              // The shell writes the name of the button beside a heading.
+              if (around.closest(":is(h1, h2, h3, h4, h5, h6) > button") !== null) continue;
               const urdu = /\p{Script=Arabic}/u.test(text);
               if (!urdu && !/[a-z]{3}/i.test(text)) continue;
               const lang = around.closest("[lang]")?.getAttribute("lang");
@@ -2508,7 +2520,7 @@ deck:
       const openMenu = async (tab: Awaited<ReturnType<typeof open>>["tab"]): Promise<void> => {
         await tab.getByRole("button", { name: "Open Sidebar" }).first().click();
         await tab
-          .locator("#nd-sidebar-mobile[data-open]")
+          .locator('#nd-sidebar-mobile[data-state="open"]')
           .evaluate((el) => Promise.all(el.getAnimations().map((slide) => slide.finished)));
       };
 
@@ -2537,7 +2549,7 @@ deck:
             await check("document, card turned, question answered, other tool chosen");
 
             await tab.keyboard.press("Control+k");
-            await tab.getByRole("dialog").getByRole("textbox").fill("record");
+            await tab.getByRole("dialog").getByRole("combobox").fill("record");
             await tab.getByRole("dialog").locator("[aria-selected]").first().waitFor();
             await check("search");
             await tab.keyboard.press("Escape");
@@ -2819,7 +2831,7 @@ deck:
         expect(fetched, "a page fetches nothing for search until it is asked").toEqual([]);
 
         const box = tab.getByPlaceholder("Search");
-        const results = tab.getByRole("listbox", { name: "Search results" });
+        const results = tab.getByRole("listbox", { name: "Search" });
         const first = results.getByRole("option").first();
         const ask = async (words: string, title: string): Promise<void> => {
           await box.fill(words);
@@ -2845,7 +2857,11 @@ deck:
         // Marked by the browser itself, so no element of the page holds the word.
         const marked = (): Promise<string[]> =>
           tab.evaluate(() =>
-            [...CSS.highlights.values()].flatMap((marks) => [...marks].map((range) => `${range}`)),
+            [...CSS.highlights.values()].flatMap((marks) =>
+              [...marks].map(({ startContainer: { textContent }, startOffset, endOffset }) =>
+                textContent!.slice(startOffset, endOffset),
+              ),
+            ),
           );
         await expect.poll(marked, { timeout: 10_000 }).toEqual(["zanzibar"]);
 

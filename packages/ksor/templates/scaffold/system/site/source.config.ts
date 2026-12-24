@@ -99,9 +99,12 @@ export default defineConfig({
       // 4.5:1 a reader needs. This pair is GitHub's newer one and clears it.
       themes: { light: "github-light-default", dark: "github-dark-default" },
       fallbackLanguage: "text",
-      // `language-text` on a block with no language, which app/global.css sets
-      // as a passage. The highlighter colours those tokens like any other.
+      // `language-text` on every block that is not code, which app/global.css
+      // sets as a passage: one with no language, with a plain one by any of its
+      // names, or with one the highlighter does not carry.
       addLanguageClass: true,
+      defaultLanguage: "text",
+      langAlias: { txt: "text", plain: "text", plaintext: "text" },
     },
     /**
      * WHERE the teaching aid sits: after the document's introduction, which

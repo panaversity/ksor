@@ -61,7 +61,7 @@ function recordClient(api: string) {
 }
 
 const unavailable = (): ReactNode => (
-  <p className="py-12 text-center text-sm text-fd-muted-foreground">
+  <p role="status" className="py-12 text-center text-sm text-fd-muted-foreground">
     Search is not available right now. Try again in a moment.
   </p>
 );
@@ -142,9 +142,6 @@ export default function KsorSearchDialog({
         </SearchDialogHeader>
         <SearchDialogList
           items={items}
-          {...(items !== null && items.length > 0
-            ? { role: "listbox", "aria-label": "Search results" }
-            : { role: "status" })}
           {...(failed ? { Empty: unavailable } : {})}
           Item={(itemProps) => {
             // Only a page row carries a document's status; a heading or a text
@@ -159,7 +156,6 @@ export default function KsorSearchDialog({
             return (
               <SearchDialogListItem
                 {...itemProps}
-                role="option"
                 className="ksor-result"
                 {...(status === undefined ? {} : { "data-ksor-status": status })}
               />

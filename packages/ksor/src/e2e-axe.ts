@@ -64,7 +64,7 @@ export async function audit(page: Page, where: string): Promise<readonly Failure
       return violations.flatMap(({ id, nodes }) =>
         nodes.map((node) => ({
           rule: id,
-          element: `${node.target.join(" ")}  ${node.html.slice(0, 200)}`,
+          element: `${node.target.join(" ")}  ${node.html.slice(0, 600)}`,
           measured: [...node.any, ...node.all, ...node.none].map((c) => c.message).join("; "),
         })),
       );
