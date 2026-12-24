@@ -10,7 +10,6 @@ import { parse } from "yaml";
 
 import { basePathFrom } from "./lib/base-path.mjs";
 import { readSignIn, signInNotice, signInRefusal, siteEnvFrom } from "./lib/site-env.mjs";
-import { refuseAChangedStage } from "./lib/stage-kept.ts";
 
 // Node runs this file itself, and the staging library is TypeScript that names
 // its neighbours without an ending, as the bundler reads it. Only for our own.
@@ -258,8 +257,6 @@ export default async function config(phase) {
     // Left by an earlier static build, and still there to be uploaded with
     // whatever has been withdrawn since.
     if (!files && phase === PHASE_PRODUCTION_BUILD) rmSync(out, { recursive: true, force: true });
-    // Here, because only the build's own first process comes by: the last to end.
-    if (phase === PHASE_PRODUCTION_BUILD) refuseAChangedStage(import.meta.dirname);
   }
   await stageTheRecord();
   if (files) return withRecord(staticSite);
