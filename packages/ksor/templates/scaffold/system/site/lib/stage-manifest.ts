@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { refuse } from "./audience";
 import type { LifecycleBadge } from "./lifecycle-rule";
 import { frontmatterText, splitFrontmatter } from "../record/frontmatter";
 import { parseIndex, type IndexEntry } from "../record/index-file";
@@ -66,9 +67,25 @@ export interface StageManifest {
 
 let cached: StageManifest | null = null;
 
-/** The manifest of the stage this build reads. Staging always runs first (`next.config.mjs`). */
+/**
+ * The manifest of the stage this build reads. `next.config.mjs` stages first
+ * and leaves the mark. Without it the stage on disk is an earlier build's, for
+ * whoever THAT was for: an owner who keeps a next.config.mjs of their own from
+ * before 0.0.81 has no staging in it, and their build published exactly that.
+ */
 export function readStageManifest(): StageManifest {
   if (cached === null) {
+    if (
+      process.env.NEXT_PHASE === "phase-production-build" &&
+      process.env.KSOR_SITE_STAGED !== "1"
+    ) {
+      refuse(
+        "ksor-site-not-staged",
+        "system/site/next.config.mjs did not choose the documents this build may publish",
+        "what is there is left from an earlier build, and may hold documents these readers must not see",
+        "put `stageTheRecord` and the line that awaits it back into system/site/next.config.mjs, as ksor ships them",
+      );
+    }
     cached = JSON.parse(
       readFileSync(path.resolve(process.cwd(), STAGE_MANIFEST), "utf8"),
     ) as StageManifest;

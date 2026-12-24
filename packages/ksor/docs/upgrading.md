@@ -231,12 +231,17 @@ changed the site, there is nothing to do. If you did, look for these:
 - **Other styles of your own for `[data-state="open"]`** on the search box, a pop-up or
   an enlarged picture. They are `[data-open]` now. The menu on a phone and ksor's own menus
   keep the old form.
+- **`next.config.mjs`**: keep ksor's `stageTheRecord` and the line that awaits it. They choose
+  the documents this build may publish, which `source.config.ts` did before. Without them the
+  build refuses with `ksor-site-not-staged`.
 - **A collection of your own** in `source.config.ts`. Move it to `lib/collections.ts`, where
   ksor's five are now, and import it from `@/lib/collections` instead of
   `collections/server`. Write its `dir` out in full, as `"./.staged-knowledge"`. Any other
   directory is not filtered: every reader of the site can see what is in it.
 - **A search box of your own.** `useDocsSearch` is gone. Keep ksor's
   `components/search-dialog.tsx` and put your change back into it.
+- **A pnpm patch for `fumadocs-ui` or another Fumadocs package.** It is made for one version.
+  Make it again for the new one, or remove it if the new version no longer needs it.
 - **The `mdast-util-to-markdown` line** under `overrides` in the root `package.json` (npm
   and bun). An older ksor put it there and it is no longer needed. You can delete it.
 

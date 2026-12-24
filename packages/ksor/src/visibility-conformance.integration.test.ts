@@ -501,6 +501,22 @@ takedown_authorities:
       expect(assetHits(outDir), "stale asset bytes survived the rebuild").toEqual([]);
     }, 300_000);
 
+    it("a site whose own next.config.mjs never stages refuses, over a wider build's stage", () => {
+      mustPass(build("public,internal,restricted"), "widest build");
+      const config = path.join(project, "system", "site", "next.config.mjs");
+      const before = readFileSync(config, "utf8");
+      const without = before.replace("  await stageTheRecord();\n", "");
+      expect(without, "the control: there was a call to take out").not.toBe(before);
+      try {
+        writeFileSync(config, without);
+        const result = build();
+        expect(result.status, "it published the last build's stage").not.toBe(0);
+        expect(`${result.stdout}${result.stderr}`).toContain("ksor-site-not-staged");
+      } finally {
+        writeFileSync(config, before);
+      }
+    }, 600_000);
+
     it("a concept naming an unregistered audience refuses the build, checker or no checker", () => {
       // Fail CLOSED at staging time: staging runs the record checker itself,
       // so this refuses even in a project whose `pnpm check` was never run.

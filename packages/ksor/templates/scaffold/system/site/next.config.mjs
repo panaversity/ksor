@@ -201,10 +201,13 @@ function lastBuild() {
  * publish the last build's, for the last build's readers.
  */
 async function stageTheRecord() {
+  delete process.env.KSOR_SITE_STAGED;
   const { knowledgeSourceDir } = await import("./lib/stage-knowledge.ts");
   const { preparePictures } = await import("./lib/picture-rule.ts");
   // Staged once and shared: every call stages the whole record, under a lock.
   await preparePictures(knowledgeSourceDir(), (message) => console.warn(message));
+  // lib/stage-manifest.ts refuses a build without it. The workers inherit it.
+  process.env.KSOR_SITE_STAGED = "1";
 }
 
 /** @param {import('next').NextConfig} site */
