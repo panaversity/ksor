@@ -2189,14 +2189,21 @@ a document can be read at once when its withdrawal is lifted. Search finds it fr
 the next publish, and `ksor takedown --revoke` says so. A document that was sent
 before it was withdrawn keeps its vector, so search finds that one at once, as
 before. A publish that finds a kept-back text it may send now is never
-"unchanged".
+"unchanged". A rollback takes over the vectors the newer version has for the same
+text, so search does not lose a page whose withdrawal was lifted in between; it names
+any page that is left without one.
+
+**Kept-back text does not count among the passages.** Publishing tolerates 2% that the
+provider refuses. That is now 2% of what was sent: sixty drafts nobody reads must not
+hide that one page in ten is missing from search.
 
 **No schema step.** The passage stays `pending` with its reason in `embed_error`. A
 new status would have stopped every publishing job until somebody ran
 `ksor schema --apply`, for a word.
 
 Not covered: text already sent, which nothing calls back; a restricted document,
-which is served to its readers and so is sent; and a withdrawal that arrives while a
+which is served to its readers and so is sent; a document below a server's own
+`KSOR_MIN_TRUST_TIER`, a setting that publishing does not know; and a withdrawal that arrives while a
 publish is running, which takes effect at the server at once and here at the next
 publish. Contract: `specs/ksor/serve/spec.md`. Reversed if embedding ever runs on
 the owner's own machine, where there is no third party to keep it from.

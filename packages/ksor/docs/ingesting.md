@@ -38,7 +38,8 @@ Ingest reads your markdown, sends each new chunk to an embedding provider, and
 writes the result to Postgres. **It sends only text that assistants can be given**:
 never a draft, a withdrawn document, a deprecated one or one past its `stale_after`.
 Those are stored in your database and not sent, and the command names them. A page for
-some readers only is sent, and so is one whose `effective_from` is still to come. So four things must be true, and none of them is
+some readers only is sent, and so is one whose `effective_from` is still to come, or one
+that a server leaves out because of its `KSOR_MIN_TRUST_TIER`. So four things must be true, and none of them is
 created for you.
 
 |                      | what                                                                                                                                                                                     | how                                                                                                                                     |

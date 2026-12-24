@@ -63,6 +63,11 @@ describe("ready gate", () => {
     expect(generationReady(health(0, 1, 0, 3))).toBe(false);
   });
 
+  it("does not count text kept back, so drafts never hide a page the provider refused", () => {
+    expect(generationReady(health(9, 0, 1, 60)), "1 of the 10 that were sent").toBe(false);
+    expect(generationReady(health(49, 0, 1, 60)), "1 of the 50 that were sent").toBe(true);
+  });
+
   it("a clean drain is ready", () => {
     expect(generationReady(health(10, 0, 0))).toBe(true);
   });

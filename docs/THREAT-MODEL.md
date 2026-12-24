@@ -199,7 +199,8 @@ sensitive in a record.
 
 **What leaves the owner's hands**
 
-- **Publishing sends text to the embedding provider, restricted pages included.** What was
+- **Publishing sends text to the embedding provider, restricted pages included**, and pages
+  below a server's `KSOR_MIN_TRUST_TIER`, which publishing does not know. What was
   sent once cannot be called back, also when the document is withdrawn later. A withdrawal
   that arrives while a publish is running does not stop that publish from sending the text.
 - **The database holds the whole record**, drafts and withdrawn documents included. The

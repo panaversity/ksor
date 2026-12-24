@@ -25,7 +25,8 @@ import { bodyWithoutNotes, yamlWithoutNotes } from "../record/notes.js";
 import { resolveApprovers, type Policy } from "../record/policy.js";
 import { publishedBlock, withheldKeys } from "../record/private-keys.js";
 import { conceptIdOf } from "../record/profile.js";
-import { rollback } from "./generation.js";
+import { carryForward, rollback } from "./generation.js";
+import { awaitingPublish } from "./kept-back.js";
 import { contentHash, NO_WORDS } from "./markdown.js";
 
 /** Refused by a rule of this act; `slug` is the first line the CLI prints. */
@@ -374,15 +375,26 @@ export async function applyRollback(
   instance: ContentInstance,
   plan: RollbackPlan,
   actor: string,
-): Promise<number> {
-  return runIngest(pool, instance.tenantId, (client) =>
-    rollback(client, {
-      tenantId: instance.tenantId,
-      corpusId: instance.corpusId,
+): Promise<{ readonly restored: number; readonly unfound: readonly string[] }> {
+  const { tenantId, corpusId, embeddingModel: modelId } = instance;
+  return runIngest(pool, tenantId, async (client) => {
+    const restored = await rollback(client, {
+      tenantId,
+      corpusId,
       actor,
       expect: { from: plan.from, to: plan.to },
-    }),
-  );
+    });
+    // The older version may have kept a text back that was sent since, because its
+    // withdrawal was lifted. Without its vector, search would lose a page that
+    // readers have now, and no refresh could bring it back while the rollback holds.
+    await carryForward(client, {
+      tenantId,
+      generation: restored,
+      fromGeneration: plan.from,
+      modelId,
+    });
+    return { restored, unfound: await awaitingPublish(client, instance) };
+  });
 }
 
 /**

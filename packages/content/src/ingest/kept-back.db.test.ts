@@ -254,4 +254,61 @@ describe.runIf(adminDsn !== "")("what a publish sends to the embedding provider 
       vi.restoreAllMocks();
     }
   });
+
+  /** Run the commands an operator runs, and return everything they said. */
+  const cli = async (...args: string[]): Promise<{ code: number; said: string }> => {
+    const said: string[] = [];
+    const take = (c: unknown): boolean => (said.push(String(c)), true);
+    vi.spyOn(process.stdout, "write").mockImplementation(take);
+    vi.spyOn(process.stderr, "write").mockImplementation(take);
+    try {
+      return { code: await runContentCli(args), said: said.join("") };
+    } finally {
+      vi.restoreAllMocks();
+    }
+  };
+
+  it("says what a lift still needs when --apply brings it to the database", async () => {
+    const docs = { "current.md": doc("quartz"), "page.md": doc("otter") };
+    const root = await record(docs, denial(D1, "knowledge/page"));
+    expect((await cli("ingest", "--instance", root, "--flip")).code).toBe(0);
+    const lift = ["--revoke", D1, "--actor", TAKEDOWN_ACTOR, "--file-only"];
+    expect((await cli("takedown", "--instance", root, ...lift)).code).toBe(0);
+    const { code, said } = await cli("takedown", "--instance", root, "--apply");
+    expect(code, said).toBe(0);
+    expect(said).toContain("search finds knowledge/page only after the next publish");
+  });
+
+  it("a rollback leaves a page in search whose text the older version kept back", async () => {
+    const docs = { "current.md": doc("quartz"), "page.md": doc("otter") };
+    await publish(docs, denial(D1, "knowledge/page"));
+    const lifted = denial(D1, "knowledge/page") + revocation(D2, D1);
+    await publish({ ...docs, "current.md": doc("quartz", { body: body("quartz new") }) }, lifted);
+    expect(await found("otter")).toEqual(["knowledge/page"]);
+    sent = [];
+    const root = await record(docs, lifted);
+    const { code, said } = await cli(
+      ...["rollback", "--instance", root, "--apply", "--actor", TAKEDOWN_ACTOR],
+    );
+    expect(code, said).toBe(0);
+    expect(await found("otter"), said).toEqual(["knowledge/page"]);
+    expect(said, "nothing is missing, so nothing is said").not.toContain("search does not find");
+  });
+
+  it("a rollback names a page search loses, when no version holds its vector", async () => {
+    const docs = { "current.md": doc("quartz"), "page.md": doc("otter") };
+    const denied = denial(D1, "knowledge/page");
+    await publish(docs, denied);
+    await publish({ ...docs, "current.md": doc("quartz", { body: body("quartz new") }) }, denied);
+    const root = await record(docs, denied);
+    const lift = ["--revoke", D1, "--actor", TAKEDOWN_ACTOR];
+    expect((await cli("takedown", "--instance", root, ...lift)).code).toBe(0);
+    const { code, said } = await cli(
+      ...["rollback", "--instance", root, "--apply", "--actor", TAKEDOWN_ACTOR],
+    );
+    expect(code, said).toBe(0);
+    expect(said).toContain(
+      "search does not find knowledge/page until the record is published again",
+    );
+  });
 });

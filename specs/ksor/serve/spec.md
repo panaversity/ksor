@@ -49,11 +49,12 @@ that could decide the embedding model.
 2026-12-24). `ksor ingest` keeps back the passages of a document that is a draft,
 deprecated, past its `stale_after` or withdrawn, itself or with its folder; one whose
 `effective_from` is still to come is sent. It prints how many it kept back, which, and
-why. They are stored without a vector and do not count as failed, and a record with
-nothing else still publishes. They are sent at the first publish after the document can
+why. They are stored without a vector, a record with nothing else still publishes, and the
+2% of passages a publish may lose to the provider is 2% of those that were sent. They are sent at the first publish after the document can
 be served, which is never reported as `unchanged`. Until then a document whose
 withdrawal was lifted can be read and not found by search, and `ksor takedown --revoke`
-names it. A vector from an earlier publish is carried as before. Held by
+and `--apply` name it. `ksor rollback --apply` takes over the vectors of the version it
+leaves where the text is the same, and names a page that is still without one. A vector from an earlier publish is carried as before. Held by
 `kept-back.db.test.ts`.
 
 **The sign-in refusal fits the address.** With no `KSOR_AUTH` and no sign-in

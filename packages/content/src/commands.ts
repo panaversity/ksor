@@ -1220,7 +1220,7 @@ async function takedownCommand(args: string[], ksor: string): Promise<number> {
     if (mode.kind === "apply") {
       const record = loadRecord(root);
       const moves = movesIn(record.files);
-      const { applied, still } = await withPool(dsn, (pool) =>
+      const { applied, still, awaiting } = await withPool(dsn, (pool) =>
         runIngest(pool, instance!.tenantId, (c) =>
           applyAndLook(
             c,
@@ -1237,6 +1237,7 @@ async function takedownCommand(args: string[], ksor: string): Promise<number> {
           ? "takedown: every ledger entry was already applied — nothing changed\n"
           : `takedown: applied ${applied.changed} denial row(s) from .ksor/takedowns.yaml\n`,
       );
+      sayAwaiting(awaiting);
       for (const line of unmergedLines(applied.unmerged)) process.stderr.write(line + "\n");
       sayLeft(applied.elsewhere, still.elsewhere, (id) =>
         withdrawFrom(root, record.files, moves, id),
@@ -1466,12 +1467,7 @@ async function takedownCommand(args: string[], ksor: string): Promise<number> {
               "  it (`provenance.stable_id`)\n"
             : `  ${outcomeOf(entry, reparsed.ledger, moves)}\n`,
   );
-  if (entry.kind === "revocation" && awaiting.length > 0) {
-    process.stdout.write(
-      `  search finds ${some(awaiting)} only after the next publish (${projectScript("refresh", "ksor ingest --instance instance.md --flip")}):\n` +
-        "  the text was not sent to the embedding provider while it was withdrawn\n",
-    );
-  }
+  if (entry.kind === "revocation") sayAwaiting(awaiting);
   sayUntouched(applied.oldAddresses.map((r) => r.stableId));
   sayLeft(missed, still.elsewhere, remedy);
   const left = [...missed.map((m) => m.id), ...still.elsewhere];
@@ -1502,6 +1498,15 @@ async function applyAndLook(
     still: await stillServed(client, instance, denials, record.files, old),
     awaiting: await awaitingPublish(client, instance),
   };
+}
+
+/** After a lift: the pages that can be read, and that search cannot find yet. */
+function sayAwaiting(ids: readonly string[]): void {
+  if (ids.length === 0) return;
+  process.stdout.write(
+    `  search finds ${some(ids)} only after the next publish (${projectScript("refresh", "ksor ingest --instance instance.md --flip")}):\n` +
+      "  the text was not sent to the embedding provider while it was withdrawn\n",
+  );
 }
 
 /** A page is named once: as one that moved, or as the same text somewhere else. */
@@ -1644,13 +1649,17 @@ async function rollbackCommand(args: string[]): Promise<number> {
       );
       return 0;
     }
-    const restored = await applyRollback(pool, instance, plan, values.actor!);
+    const { restored, unfound } = await applyRollback(pool, instance, plan, values.actor!);
     process.stdout.write(
       `ROLLED BACK — generation ${restored} is served from the next request on\n` +
         "  The website is unchanged: it is built from git. Put the record right there\n" +
         '  and approve it, then refresh: the git commands are under "Undoing a publish"\n' +
         "  in node_modules/@panaversity/ksor/docs/ingesting.md. Until the record changes,\n" +
-        `  ingest refuses to publish what generation ${plan.from} held.\n`,
+        `  ingest refuses to publish what generation ${plan.from} held.\n` +
+        (unfound.length === 0
+          ? ""
+          : `  search does not find ${some(unfound)} until the record is published again:\n` +
+            "  the text was not sent to the embedding provider while it was withdrawn\n"),
     );
     return 0;
   });
