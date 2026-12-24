@@ -52,6 +52,7 @@ import {
   reap,
   type GenerationHealth,
 } from "./generation.js";
+import { keepBack, wouldSendNow, type KeptBack } from "./kept-back.js";
 import { manifestToJson, sourceId, topological, type Manifest } from "./manifest.js";
 import { contentHash } from "./markdown.js";
 import { buildManifestFromRecord } from "./adapters/plain-tree.js";
@@ -133,6 +134,8 @@ export interface BuildStats {
   readonly unsearchable: number;
   /** Sources with NO searchable chunk at all — findable by slug, never by search. */
   readonly unsearchableSources: readonly string[];
+  /** Documents whose text was not sent to the embedding provider, because nobody is served them. */
+  readonly keptBack: readonly KeptBack[];
 }
 
 /** What {@link buildDocuments} wrote, and what {@link buildPassages} still has to. */
@@ -408,6 +411,8 @@ export async function buildPassages(
       modelId,
     });
   }
+  // After the carry, which sends nothing: what is still pending is what would go.
+  const keptBack = await keepBack(client, { tenantId, corpusId: opts.corpusId, generation });
   const health = await generationHealth(client, { tenantId, generation });
   return {
     nodes: opts.documents.nodes,
@@ -417,6 +422,7 @@ export async function buildPassages(
     pending: health.pending,
     unsearchable: nUnsearchable,
     unsearchableSources,
+    keptBack,
   };
 }
 
@@ -562,6 +568,8 @@ export interface BuildReport {
   readonly unsearchable: number;
   /** Sources with NO searchable chunk: readable by slug, never found by search. */
   readonly unsearchableSources: readonly string[];
+  /** Documents whose text was not sent to the provider — see BuildStats. */
+  readonly keptBack: readonly KeptBack[];
   /**
    * Why the generation is NOT serving: the not-ready line or the flip-guard
    * refusal. null when it flipped, or when the flip was deliberately withheld
@@ -1037,7 +1045,13 @@ export async function buildGeneration(
         active !== null &&
         (await sameCommit(c, tenant, instance.corpusId, active, options.sourceCommit)) &&
         (await sameGovernance(c, tenant, instance.corpusId, active, policySha256, ledger.ids)) &&
-        (await sameCorpus(c, tenant, instance.corpusId, active, alloc.generation))
+        (await sameCorpus(c, tenant, instance.corpusId, active, alloc.generation)) &&
+        // A withdrawal lifted elsewhere changes no byte here, and its text may go now.
+        !(await wouldSendNow(c, {
+          tenantId: tenant,
+          corpusId: instance.corpusId,
+          generation: active,
+        }))
       ) {
         throw new UnchangedCorpus(active);
       }
@@ -1067,6 +1081,7 @@ export async function buildGeneration(
         flipped: false,
         unsearchable: 0,
         unsearchableSources: [],
+        keptBack: [],
         refusal: null,
         health: { ok: true, reasons: [] } as unknown as GenerationHealth,
         unchanged: true,
@@ -1195,6 +1210,7 @@ export async function buildGeneration(
     flipped: fin.flipped,
     unsearchable: stats.unsearchable,
     unsearchableSources: stats.unsearchableSources,
+    keptBack: stats.keptBack,
     refusal: fin.refusal,
     health: fin.health,
     unchanged: false,

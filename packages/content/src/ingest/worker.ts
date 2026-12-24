@@ -25,13 +25,14 @@
  */
 
 import { embedInput } from "../lib/embedding.js";
+import { keptBackSql } from "./kept-back.js";
 
 export const BATCH: number = 32;
 
 /** (chunk_id, embed input text) — the queue element, as in the oracle. */
 export type PendingRow = readonly [chunkId: string, input: string];
 
-/** $1 = tenant_id, $2 = generation. Deterministic queue order. */
+/** $1 = tenant_id, $2 = generation. Deterministic queue order. Never a passage kept back. */
 export function buildPendingSql(): string {
   return `
         SELECT c.chunk_id::text, c.content, COALESCE(c.heading_path_text, ''), n.title
@@ -40,6 +41,7 @@ export function buildPendingSql(): string {
                       AND s.generation = c.generation
         JOIN content_nodes n ON n.node_id = s.node_id AND n.tenant_id = s.tenant_id
         WHERE c.tenant_id = $1 AND c.generation = $2 AND c.embedding_status = 'pending'
+          AND NOT ${keptBackSql("c")}
         ORDER BY c.source_id, c.ordinal
     `;
 }

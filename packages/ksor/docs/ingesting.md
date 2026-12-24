@@ -35,7 +35,10 @@ the individual step is the subject. The rest of this page is about that verb.
 ## Before the first command
 
 Ingest reads your markdown, sends each new chunk to an embedding provider, and
-writes the result to Postgres. So four things must be true, and none of them is
+writes the result to Postgres. **It sends only text that assistants can be given**:
+never a draft, a withdrawn document, a deprecated one or one past its `stale_after`.
+Those are stored in your database and not sent, and the command names them. A page for
+some readers only is sent, and so is one whose `effective_from` is still to come. So four things must be true, and none of them is
 created for you.
 
 |                      | what                                                                                                                                                                                     | how                                                                                                                                     |
@@ -260,8 +263,9 @@ budgets:
 ```
 
 `ksor gc`, which `pnpm refresh` runs last, then deletes older rows. **It never
-deletes who published, rolled back or withdrew something**; the database itself
-keeps those rows, whoever asks. Three things to know:
+deletes what was published, when and from which commit, or who withdrew or rolled
+back what**; the database itself keeps those rows, whoever asks. An ordinary publish
+is recorded with its commit and not with a person. Three things to know:
 
 - `ksor calibrate --check` reads the last 30 days of searches, so a shorter
   retention gives it less to judge by.
@@ -712,6 +716,11 @@ the DSN is set; with none it lists the ledger's denials, each labelled
 `not applied (no database)`.) The
 ledger is append-only: a revocation is a new entry, never a deleted line, and a
 build whose ledger shrank against its own git history is refused.
+
+**After lifting one, run `pnpm refresh`.** Assistants can open the document at once. If
+its text was never sent to the embedding provider, because it was withdrawn before its
+first publish or edited while it was withdrawn, search finds it only after that publish.
+The command says so when it is the case.
 
 **The site stops at its next build.** It reads the committed ledger
 (`.ksor/takedowns.yaml`), so after a takedown, merge the entry, rebuild and

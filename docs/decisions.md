@@ -1815,14 +1815,18 @@ caller may not read, or a frontmatter key made private since._
 it. `budgets.log_retention_days` is the owner's number, applied by `ksor gc`;
 unset keeps everything, because deleting an audit trail is not a default to
 choose for someone. The row policy lets the publishing role delete the four
-READ actions and nothing else, so who published or withdrew what outlives any
-setting (critical rule 1).
+READ actions and nothing else, so what was published, when and from which
+commit, and who withdrew or rolled back what, outlive any setting (critical
+rule 1).
 
 **Schema 2.6 is not required to serve.** `SCHEMA_REQUIRED` is now separate
 from `SCHEMA_VERSION`: a step only an optional feature needs must not stop a
 working server on upgrade. The feature that needs it refuses by name instead.
 Reversed if a law or a customer needs governance rows erased too, which is a
 different act with an actor of its own.
+
+_Correction 2026-12-24: this entry said that the log keeps who published. It never
+did: an ordinary publish is logged as `sor-ingest`, with its commit and no person._
 
 ## 39. A reader can be limited, by identity and per process
 
@@ -2167,6 +2171,35 @@ with one command for all of its pages. On a 724-page book with 5,724 commits, no
 page is stopped, and the build did not get slower (2026-12-23). Contract:
 `specs/ksor/record/spec.md` §2.2. Reversed if owners approve titles without
 reading them, which would make it noise in front of the approvals that matter.
+
+## 50. Text that nobody can be served is not sent to the embedding provider
+
+**Text that nobody can be served is not sent to the embedding provider** (owner,
+2026-12-24, from the threat model). Publishing sent every document in
+`knowledge/`, so a draft, and a document withdrawn before it was ever published,
+left the owner's hands though no reader was given either. Now only approved,
+current text goes. A deprecated document and one past its `stale_after` stay
+back too, because the agent server gives them to nobody.
+
+**One in force later is sent.** `effective_from` makes a document served by the
+clock alone, with no publish in between to send it then.
+
+**It is stored all the same.** The passage is in the database without a vector, so
+a document can be read at once when its withdrawal is lifted. Search finds it from
+the next publish, and `ksor takedown --revoke` says so. A document that was sent
+before it was withdrawn keeps its vector, so search finds that one at once, as
+before. A publish that finds a kept-back text it may send now is never
+"unchanged".
+
+**No schema step.** The passage stays `pending` with its reason in `embed_error`. A
+new status would have stopped every publishing job until somebody ran
+`ksor schema --apply`, for a word.
+
+Not covered: text already sent, which nothing calls back; a restricted document,
+which is served to its readers and so is sent; and a withdrawal that arrives while a
+publish is running, which takes effect at the server at once and here at the next
+publish. Contract: `specs/ksor/serve/spec.md`. Reversed if embedding ever runs on
+the owner's own machine, where there is no third party to keep it from.
 
 ## Open questions
 
