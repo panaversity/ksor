@@ -2940,7 +2940,9 @@ deck:
   }, 600_000);
 
   it("puts no editor's comment, no footnote mark and no formula's dollars in a search file", () => {
+    const picture = path.join(project, "knowledge", "zztouching.png");
     try {
+      writeFileSync(picture, flatPng());
       write(
         "noted",
         concept({
@@ -2956,6 +2958,14 @@ deck:
             "| Word | Example |",
             "| --- | --- |",
             "| LARGERWORD | $`8 > 3`$ |",
+            "",
+            "TOUCHINGCODE $`c`$`run` and `run`$`d`$ and $`e`$<!-- UNSHOWNREMARK -->$`f`$ and $`i`$![](./zztouching.png)$`j`$.",
+            "",
+            "HIDDENENTITY &#32;www.example.com and $`g`$ end.",
+            "",
+            "## NAMEDHEADING $`h^2`$ [#area-law]",
+            "",
+            "Its words.",
             "",
             "[^rate-card]: CITEDWORDS, 2026.",
           ].join("\n"),
@@ -2982,8 +2992,17 @@ deck:
         "A PRICEDLINE costs $5 where `x > 1` and `a` `b`, or \\\\*more\\\\* than `y`.",
       );
       expect(said, "in a table too").toMatch(/\| LARGERWORD \| `8 > 3` +\|/);
+      expect(said, "two code spans stay two").toContain(
+        "TOUCHINGCODE `c` `run` and `run` `d` and `e` `f` and `i` `j`.",
+      );
+      expect(said, "where the parser gives the words no position").toMatch(
+        /HIDDENENTITY .*and `g` end\./,
+      );
+      expect(said).toContain("NAMEDHEADING `h^2`");
+      expect(said, "a heading's own name is not one of its words").not.toContain("[#area-law]");
     } finally {
       rmSync(path.join(project, "knowledge", "noted.md"), { force: true });
+      rmSync(picture, { force: true });
     }
   }, 300_000);
 

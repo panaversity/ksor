@@ -9,7 +9,7 @@ import katex from "katex";
 import { rehypeGithubAlerts } from "./lib/alert-rule";
 import { rehypeEmbeds } from "./lib/embed-rule";
 import { rehypeFootnoteSources } from "./lib/footnote-rule";
-import { rehypeMath, remarkGithubMath, withoutMathMarks } from "./lib/math-rule";
+import { mathMarks, rehypeMath, remarkGithubMath } from "./lib/math-rule";
 import { rehypeMermaid } from "./lib/mermaid-rule";
 import { remarkPictureReferences, remarkPictures } from "./lib/picture-rule";
 import { rehypeStackedTables } from "./lib/table-rule";
@@ -17,23 +17,37 @@ import { isAttachment } from "./lib/attachment-rule";
 import { rehypeTeachingAid } from "./lib/teaching-aid-rule";
 import { STAGE_DIR } from "./lib/stage-manifest";
 
+type Page = Parameters<typeof replaceSource>[0];
+type Nodes = Parameters<typeof replaceSource>[1];
+
+/**
+ * `## Fees [#fees]`: fumadocs takes the name out itself, but keeps the words as
+ * they were before a formula beside them lost its dollar. So take them again.
+ */
+function withoutItsName(file: Page, heading: Extract<Nodes, { type: "heading" }>): void {
+  const last = heading.children.at(-1);
+  if (last?.type !== "text") return;
+  const written = String(file).slice(last.position?.start.offset, last.position?.end.offset);
+  if (written.trimEnd().endsWith(`[#${String(heading.data?.hProperties?.["id"])}]`))
+    replaceSource(file, last, last.value, "search");
+}
+
 /**
  * A search result shows the page's words, not its code: the page drops raw
  * HTML (`<!-- -->`), shows `[^the-id]` as a small number, and draws a formula
  * without its dollars. What the footnote says is a paragraph of its own, and
  * stays findable.
  */
-type Page = Parameters<typeof replaceSource>[0];
-type Nodes = Parameters<typeof replaceSource>[1];
 function remarkSearchWords() {
   return (tree: Nodes, file: Page): void => {
     const walk = (node: Nodes): void => {
       if (node.type === "html" || node.type === "footnoteReference")
         replaceSource(file, node, "", "search");
+      if (node.type === "heading") withoutItsName(file, node);
       if (!("children" in node)) return;
       for (const [i, child] of node.children.entries()) {
-        const words = withoutMathMarks(node.children, i);
-        if (words !== undefined) replaceSource(file, child, (s) => words(s.slice), "search");
+        for (const mark of mathMarks(node.children, i))
+          replaceSource(file, mark, mark.value, "search");
         walk(child);
       }
     };
