@@ -23,7 +23,8 @@ security audit.
 3. **That an answer can be traced.** Each one names the document, the version and who
    approved it, and ksor says so when the record does not cover the question.
 4. **That approved text is the text that was approved.**
-5. **The history**: who published, withdrew or rolled back what.
+5. **The history**: what was published, when and from which commit, and who withdrew or
+   rolled back what.
 6. **The owner's keys and database**, as far as ksor handles them.
 
 It does not protect the truth of a document. ksor shows who said something and when,
@@ -195,8 +196,14 @@ sensitive in a record.
 - **Publishing sends text to the embedding provider, drafts and restricted pages
   included.** The database then holds them too. The server serves no draft to anybody,
   and a restricted page only where it is set to serve that group.
-- **Frontmatter keys marked private, and editor's notes, are left out of what is published, not made
-  secret.** Anybody with the repository can read them (33, 40). The text of
+- **A withdrawn document still goes there.** While its file is in `knowledge/`,
+  publishing sends its text like any other and stores it. The server does not serve it.
+  Deleting the file stops that, and the stored text goes when `ksor gc` removes the last
+  older version that holds it. ksor keeps at least two versions, so that takes later
+  publishes
+  ([`generation.ts`](../packages/content/src/ingest/generation.ts)).
+- **Frontmatter keys marked private, and editor's notes, are left out of what is
+  published, not made secret.** Anybody with the repository can read them (33, 40). The text of
   `instance.md` goes to agents exactly as written.
 - **The log of reads names the reader**, with the time and the documents. It holds
   neither the question nor the answer, and it is kept for ever unless a time is set
