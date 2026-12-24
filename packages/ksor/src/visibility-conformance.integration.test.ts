@@ -1,4 +1,4 @@
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -499,6 +499,33 @@ takedown_authorities:
       // The copy was made and kept by the wider build, and still must not ship.
       expect(chartFiles(outDir), "a restricted picture, or its copy").toEqual([]);
       expect(assetHits(outDir), "stale asset bytes survived the rebuild").toEqual([]);
+    }, 300_000);
+
+    it("a build that shared its stage with a wider one refuses, and leaves no site", async () => {
+      // The two share one stage, and Next.js stops the second one only after it
+      // has staged. What the first then reads was chosen for other readers.
+      rmSync(outDir, { recursive: true, force: true });
+      const site = path.join(project, "system", "site");
+      let output = "";
+      let wider: SpawnSyncReturns<string> | null = null;
+      const status = await new Promise<number | null>((resolve) => {
+        const child = spawn("pnpm", ["build"], {
+          cwd: project,
+          env: { ...process.env, KSOR_AUDIENCE: "" },
+        });
+        const hear = (chunk: Buffer): void => {
+          output += chunk.toString();
+          if (wider !== null || !output.includes("Creating an optimized production build")) return;
+          wider = run("pnpm", ["build"], site, { KSOR_AUDIENCE: "public,internal,restricted" });
+        };
+        child.stdout.on("data", hear);
+        child.stderr.on("data", hear);
+        child.on("close", resolve);
+      });
+      expect(wider, "control: the wider build ran while this one compiled").not.toBeNull();
+      expect(output).toContain("ksor-stage-changed");
+      expect(status, output.slice(-2000)).not.toBe(0);
+      expect(existsSync(outDir), "a site that can still be published").toBe(false);
     }, 300_000);
 
     it("a concept naming an unregistered audience refuses the build, checker or no checker", () => {

@@ -459,6 +459,10 @@ online. Delete the old folder first, or use
   path on your own machine first.
 - **To go back**, upload the previous folder, but never one from before you withdrew a
   page or gave it fewer readers. That folder still holds the page.
+- **If the build stops with `ksor-stage-changed`**, a preview, a type check or another build
+  of the same project wrote its own pages while this one was reading, and no site was
+  made. Close it and build again. A preview may stay open, but do not use it or save a
+  page until the build has ended.
 
 With nginx, this serves the site with its own "not found" page and readable
 Markdown copies, and puts the agent server on the same domain (tried on
