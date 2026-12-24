@@ -93,7 +93,10 @@ export function databaseIn(dsn: string): string | null {
   } catch {
     return null;
   }
-  if (name === "") return null;
-  const host = url.searchParams.get("host") ?? url.hostname;
+  // The driver then takes the one called like its user. Said and not left out: on
+  // a machine that several projects share, that one is often somebody else's.
+  if (name === "") name = "<called like its user>";
+  // As the driver reads it: the last of several, and an empty one is none.
+  const host = url.searchParams.getAll("host").at(-1) || url.hostname;
   return host === "" ? name : `${name} on ${host}`;
 }
