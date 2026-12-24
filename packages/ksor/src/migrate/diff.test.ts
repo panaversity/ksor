@@ -9,10 +9,10 @@ describe("unifiedDiff", () => {
 
   it("names /dev/null on the side that does not exist", () => {
     expect(unifiedDiff({ path: "a.md", before: null, after: "x\n" })).toBe(
-      "--- /dev/null\n+++ b/a.md\n@@ -1,0 +1,1 @@\n+x\n",
+      "--- /dev/null\n+++ b/a.md\n@@ -0,0 +1,1 @@\n+x\n",
     );
     expect(unifiedDiff({ path: "a.md", before: "x\n", after: null })).toBe(
-      "--- a/a.md\n+++ /dev/null\n@@ -1,1 +1,0 @@\n-x\n",
+      "--- a/a.md\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-x\n",
     );
   });
 

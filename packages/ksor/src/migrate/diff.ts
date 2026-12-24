@@ -103,8 +103,11 @@ function hunks(before: readonly string[], after: readonly string[]): string {
     const slice = ops.slice(start, end);
     const beforeCount = slice.filter((o) => o[0] !== "+").length;
     const afterCount = slice.filter((o) => o[0] !== "-").length;
+    // The side of a file that is not there has no first line, and `patch` wants a 0.
+    const from = beforeCount === 0 ? 0 : beforeLine - lead;
+    const to = afterCount === 0 ? 0 : afterLine - lead;
     out.push(
-      `@@ -${beforeLine - lead},${beforeCount} +${afterLine - lead},${afterCount} @@\n` +
+      `@@ -${from},${beforeCount} +${to},${afterCount} @@\n` +
         slice.map(([kind, line]) => `${kind === "=" ? " " : kind}${line}\n`).join(""),
     );
     beforeLine += beforeCount - lead;
