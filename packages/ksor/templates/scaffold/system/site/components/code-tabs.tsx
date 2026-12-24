@@ -28,9 +28,7 @@ export function CodeBlockTabs(props: ComponentProps<typeof Shell.CodeBlockTabs>)
 /**
  * A tab trigger that says WHICH tab it is, in an attribute we own.
  *
- * Radix already encodes the value in its generated `id`, and styling could key
- * on that — but that is a private format, so a change upstream would drop the
- * branding silently and nothing would go red. One attribute of our own costs a
+ * The shell puts the value nowhere styling can reach. One attribute of our own costs a
  * few lines and cannot be taken away.
  *
  * `app/global.css` uses it to give a known tool its own colour; a tab value it

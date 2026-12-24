@@ -1096,7 +1096,8 @@ ${body}
         "thead", // the table head is a band
         "nth-child(odd)", // and its rows alternate
         "data-wrapped", // a long line can be unwrapped
-        "--shiki-light", // a language-less block is set as a passage
+        "code:not(.language-text)", // a language-less block is set as a passage
+        "[data-active]", // the chosen tool tab carries its colour
       ]) {
         expect(css, `the export does not carry the rule for ${rule}`).toContain(rule);
       }
@@ -2507,7 +2508,7 @@ deck:
       const openMenu = async (tab: Awaited<ReturnType<typeof open>>["tab"]): Promise<void> => {
         await tab.getByRole("button", { name: "Open Sidebar" }).first().click();
         await tab
-          .locator('#nd-sidebar-mobile[data-state="open"]')
+          .locator("#nd-sidebar-mobile[data-open]")
           .evaluate((el) => Promise.all(el.getAnimations().map((slide) => slide.finished)));
       };
 
@@ -2841,7 +2842,12 @@ deck:
         expect(fetched[0]?.path).toBe("/api/search");
         const bytes = fetched.reduce((sum, file) => sum + file.bytes, 0);
         expect(bytes, JSON.stringify(fetched)).toBeLessThan(100_000);
-        expect(await results.locator("span.underline").allInnerTexts()).toEqual(["zanzibar"]);
+        // Marked by the browser itself, so no element of the page holds the word.
+        const marked = (): Promise<string[]> =>
+          tab.evaluate(() =>
+            [...CSS.highlights.values()].flatMap((marks) => [...marks].map((range) => `${range}`)),
+          );
+        await expect.poll(marked, { timeout: 10_000 }).toEqual(["zanzibar"]);
 
         // Where a reader would meet each word, in the record's own scripts.
         await ask("واپسی", "واپسی کی پالیسی");

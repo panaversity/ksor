@@ -1,7 +1,8 @@
 import path from "node:path";
 
-import { defineCollections, defineConfig, defineDocs } from "fumadocs-mdx/config";
+import { defineConfig } from "fumadocs-mdx/config";
 import { rehypeCodeDefaultOptions } from "fumadocs-core/mdx-plugins";
+import { replaceSource } from "fumadocs-core/mdx-plugins/stringifier";
 import { remarkCodeTab } from "fumadocs-core/mdx-plugins/remark-code-tab";
 import { fromHtmlIsomorphic } from "hast-util-from-html-isomorphic";
 import katex from "katex";
@@ -10,144 +11,29 @@ import { rehypeEmbeds } from "./lib/embed-rule";
 import { rehypeFootnoteSources } from "./lib/footnote-rule";
 import { rehypeMath, remarkGithubMath } from "./lib/math-rule";
 import { rehypeMermaid } from "./lib/mermaid-rule";
-import { preparePictures, remarkPictureReferences, remarkPictures } from "./lib/picture-rule";
+import { remarkPictureReferences, remarkPictures } from "./lib/picture-rule";
 import { rehypeStackedTables } from "./lib/table-rule";
-import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
-import { z } from "zod";
-import { DeckSchema } from "./lib/deck";
-import { QuizSchema } from "./lib/quiz";
-import { SlidesSchema } from "./lib/slides";
 import { isAttachment } from "./lib/attachment-rule";
 import { rehypeTeachingAid } from "./lib/teaching-aid-rule";
 import { STAGE_DIR } from "./lib/stage-manifest";
-import { knowledgeSourceDir } from "./lib/stage-knowledge";
-
-// The record lives at <repo>/knowledge — two levels up from this site. The
-// profile's governance frontmatter (record spec §2) is tolerated on top of
-// the default page schema so a governed document always renders; the record
-// checker, which staging runs, is what enforces it.
-//
-// The documents this build's viewer may see (and the assets they reference)
-// are staged into a filtered copy FIRST, for EVERY build, and this is where
-// that copy is chosen: one directory, one filter, every surface downstream.
-// See lib/stage-knowledge.ts.
-// Staged ONCE, and shared. Every collection reads the same staged copy of the
-// record, and the staging function stages the whole record on every call,
-// under the stage lock — so one call per collection was five stagings per
-// load of this file, and a build loads it twice. On a 172-document record,
-// two pages opened together waited out that lock and answered 500 (reported
-// from a live project, 2026-12-22).
-const stagedDir = knowledgeSourceDir();
-
-// Every picture's light copy, before any page that shows one is compiled.
-await preparePictures(stagedDir, (message) => console.warn(message));
-
-export const docs = defineDocs({
-  dir: stagedDir,
-  docs: {
-    // TWO exclusions, and they are the whole of "an attachment is not a
-    // document" and "an index is not a document". The route table, the
-    // sidebar, llms.txt, llms-full.txt, /md/, the search index and the badge
-    // map ALL read `source`, and `source` reads exactly this collection — so
-    // subtracting here subtracts from every surface at once. Doing it
-    // per-surface is the failure mode research/visibility.md §4-§5 is cited
-    // for; pruning the page tree is not even sufficient, because the search
-    // index never consults the tree. The regenerated `index.md` is rendered by
-    // the folder page component instead (record spec §1: no route, no twin,
-    // no llms.txt line — it carries no governance to publish under).
-    // `.md` only: the record is CommonMark (record spec §1), the checker
-    // refuses an `.mdx` under knowledge/ by name (`ksor-file-type`), and
-    // staging copies nothing else — so an `.mdx` pattern here advertised a
-    // shape the stage can never contain.
-    files: ["**/*.md", "!**/*.summary.md", "!**/index.md"],
-    schema: pageSchema
-      .extend({
-        type: z.string().optional(),
-        status: z.string().optional(),
-        language: z.string().optional(),
-        order: z.number().optional(),
-        ksor: z.record(z.string(), z.any()).optional(),
-      })
-      .catchall(z.any()),
-    postprocess: {
-      // Exposes each page's processed markdown, for the page's reading time.
-      // NOT for the machine surfaces: `/md/` and `llms-full.txt` republish the
-      // STAGED bytes, because the processed markdown is the mdast serialized
-      // after every remark plugin has run and carries this shell's rendering
-      // rather than the record's grammar (lib/stage-manifest.ts, `stagedBody`).
-      includeProcessedMarkdown: true,
-    },
-  },
-  meta: {
-    // PINNED, and not optional. The default meta glob is `**/*.{yaml,json}`,
-    // which swallows every `<doc>.flashcards.yaml` in the record and fails the
-    // build with a zod error naming neither the file's purpose nor the rule
-    // (verified against the real record: the default glob returned the deck).
-    files: ["**/meta.{json,yaml}"],
-    schema: metaSchema,
-  },
-});
 
 /**
- * A document's summary, rendered on the document's own page.
- *
- * Its own collection rather than a page: it goes through the SAME MDX pipeline
- * as the record — the same prose voice, code handling and heading anchors — but
- * is never handed to `loader()`, so it has no route and appears on no agent
- * surface. The parent's own bytes are untouched by its presence.
+ * A search result shows the page's words, not its code: the page drops raw
+ * HTML (`<!-- -->`), and shows `[^the-id]` as a small number. What the
+ * footnote says is a paragraph of its own, and stays findable.
  */
-export const summaries = defineCollections({
-  type: "doc",
-  dir: stagedDir,
-  files: ["**/*.summary.md"],
-  postprocess: {
-    // So the page can count the summary's words for its reading time without
-    // reading the file again. `getText("raw")` would go back to disk, and it
-    // resolves against the working directory rather than the collection's dir
-    // — which fails the export outright (found live: ENOENT on
-    // knowledge/<doc>.md during prerender).
-    includeProcessedMarkdown: true,
-  },
-});
-
-/**
- * A document's recall deck.
- *
- * `type: "meta"` because fumadocs parses YAML for meta collections itself
- * (dist/meta-BR_rkCyY.js: `.yaml` -> yaml.parse, `.json` -> JSON.parse, and
- * anything else throws). That is why this needs no YAML parser and no new
- * dependency — `yaml` is already fumadocs-mdx's own — and why the extension is
- * exactly `.yaml`: `.yml` reaches that `throw` and names only the path.
- */
-export const decks = defineCollections({
-  type: "meta",
-  dir: stagedDir,
-  files: ["**/*.flashcards.yaml"],
-  schema: DeckSchema,
-});
-
-/**
- * Quizzes, on the deck's terms exactly — same loader, same reason for `.yaml`.
- *
- * `QuizSchema` runs the hygiene audit as part of parsing, so a quiz whose
- * answers are guessable fails HERE, during the build, naming the questions.
- * That is the point of putting it in the schema rather than in a script: the
- * predecessor had these checks and shipped the bugs anyway.
- */
-export const quizzes = defineCollections({
-  type: "meta",
-  dir: stagedDir,
-  files: ["**/*.quiz.yaml"],
-  schema: QuizSchema,
-});
-
-/** The presentation that teaches a document — see components/slides.tsx. */
-export const slides = defineCollections({
-  type: "meta",
-  dir: stagedDir,
-  files: ["**/*.slides.yaml"],
-  schema: SlidesSchema,
-});
+type Page = Parameters<typeof replaceSource>[0];
+type Nodes = Parameters<typeof replaceSource>[1];
+function remarkSearchWords() {
+  return (tree: Nodes, file: Page): void => {
+    const walk = (node: Nodes): void => {
+      if (node.type === "html" || node.type === "footnoteReference")
+        replaceSource(file, node, "", "search");
+      if ("children" in node) for (const child of node.children) walk(child);
+    };
+    walk(tree);
+  };
+}
 
 /**
  * Draw one diagram, at build time. Imported on the first one, so a record
@@ -189,26 +75,15 @@ export default defineConfig({
      */
     remarkImageOptions: { publicDir: path.resolve(process.cwd(), STAGE_DIR) },
     /**
-     * A search result shows the page's words, not its code: the page drops raw
-     * HTML (`<!-- -->`), and shows `[^the-id]` as a small number. What the
-     * footnote says is a paragraph of its own, and stays findable.
-     */
-    remarkStructureOptions: {
-      stringify: { handlers: { html: () => "", footnoteReference: () => "" } },
-    },
-    /**
      * A fence in a language the highlighter does not carry renders as PLAIN
      * TEXT rather than failing the build.
      *
      * A record is not a code project: an author writing ```promql, ```logql or
-     * ```gotemplate is describing their own stack, and shiki throws on a
+     * ```gotemplate is describing their own stack, and the highlighter throws on a
      * language it has no grammar for. Without this, one fence anywhere in the
      * record takes the whole site down with a stack trace naming a file in
      * node_modules — found live on a real 187-document handbook, where three
      * such languages appeared across 3,000 fences.
-     *
-     * `lazy` so only the grammars a record actually uses are loaded, which is
-     * also what keeps that first unknown fence from being fatal.
      *
      * The defaults are SPREAD, not replaced: `RehypeCodeOptions` is a full
      * options object (it requires `themes`), so passing the two keys alone
@@ -221,12 +96,12 @@ export default defineConfig({
       // The defaults' own palettes, `github-light` and `github-dark`, are drawn
       // for a white page and a black one. A code block here sits on `--muted`
       // (app/global.css), where their comments and keywords fall under the
-      // 4.5:1 a reader needs. This pair is GitHub's newer one and clears it, all
-      // but its light comment grey, which takes the palette's next grey down.
+      // 4.5:1 a reader needs. This pair is GitHub's newer one and clears it.
       themes: { light: "github-light-default", dark: "github-dark-default" },
-      colorReplacements: { "#6e7781": "#57606a" },
-      lazy: true,
       fallbackLanguage: "text",
+      // `language-text` on a block with no language, which app/global.css sets
+      // as a passage. The highlighter colours those tokens like any other.
+      addLanguageClass: true,
     },
     /**
      * WHERE the teaching aid sits: after the document's introduction, which
@@ -338,6 +213,7 @@ export default defineConfig({
       remarkPictureReferences,
       /** A picture's light copy, beside the author's own. See lib/picture-rule.ts. */
       remarkPictures,
+      remarkSearchWords,
     ],
   },
 });

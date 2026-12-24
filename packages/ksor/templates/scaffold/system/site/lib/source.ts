@@ -1,4 +1,4 @@
-import { docs } from "collections/server";
+import { docs } from "./collections";
 import { loader } from "fumadocs-core/source";
 import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
 import type { Node, Root } from "fumadocs-core/page-tree";

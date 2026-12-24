@@ -1,4 +1,4 @@
-import { decks, quizzes, slides, summaries } from "collections/server";
+import { decks, quizzes, slides, summaries } from "./collections";
 
 import { cardHash, type Card, type Deck } from "./deck";
 import { type Question, type Quiz } from "./quiz";
@@ -18,7 +18,7 @@ import { stagePageOf } from "./stage-manifest";
  *
  * Neither collection is ever handed to `loader()`, which is what keeps an
  * attachment off the route table, the sidebar, llms.txt, llms-full.txt, the
- * markdown twin and the search index — see source.config.ts.
+ * markdown twin and the search index — see lib/collections.ts.
  */
 
 const DOC_SUFFIX = /\.mdx?$/;
@@ -59,7 +59,7 @@ export interface SummaryEntry {
 export function summaryFor(documentPath: string): SummaryEntry | null {
   const wanted = attachmentPath(documentPath, ".summary.md");
   const wantedMdx = attachmentPath(documentPath, ".summary.mdx");
-  const hit = summaries.find(
+  const hit = summaries.entries.find(
     (entry) => entry.info.path === wanted || entry.info.path === wantedMdx,
   );
   return hit === undefined ? null : (hit as unknown as SummaryEntry);
@@ -87,7 +87,7 @@ export interface DeckEntry {
 /** The deck for a document, or null when it has none. */
 export function deckFor(documentPath: string): DeckEntry | null {
   const wanted = attachmentPath(documentPath, ".flashcards.yaml");
-  const hit = decks.find((entry) => entry.info.path === wanted);
+  const hit = decks.entries.find((entry) => entry.info.path === wanted);
   if (hit === undefined) return null;
 
   const parsed = hit as unknown as Deck & { readonly info: { readonly path: string } };
@@ -120,7 +120,7 @@ export interface QuizEntry {
 /** The quiz for a document, or null when it has none. */
 export function quizFor(documentPath: string): QuizEntry | null {
   const wanted = attachmentPath(documentPath, ".quiz.yaml");
-  const hit = quizzes.find((entry) => entry.info.path === wanted);
+  const hit = quizzes.entries.find((entry) => entry.info.path === wanted);
   if (hit === undefined) return null;
 
   const parsed = hit as unknown as Quiz & { readonly info: { readonly path: string } };
@@ -160,7 +160,7 @@ export interface SlidesEntry {
 /** The presentation for a document, or null. */
 export function slidesFor(documentPath: string): SlidesEntry | null {
   const wanted = attachmentPath(documentPath, ".slides.yaml");
-  const hit = slides.find((entry) => entry.info.path === wanted);
+  const hit = slides.entries.find((entry) => entry.info.path === wanted);
   if (hit === undefined) return null;
   const parsed = hit as unknown as Slides & { readonly info: { readonly path: string } };
   const d = parsed.slides;

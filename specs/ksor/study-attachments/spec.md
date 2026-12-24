@@ -195,7 +195,7 @@ CardSchedule` — no React, no storage, no ambient clock.
 | what an attachment _is_          | `lib/attachment-rule.ts` — ONE canonical file, copied                    |
 | refusal with a remedy            | `check.mjs` (both skill copies)                                          |
 | audience + denial inheritance    | `lib/stage-knowledge.ts` `planStage` (denials from the committed ledger) |
-| not-a-document, on every surface | `source.config.ts` — the `files` globs                                   |
+| not-a-document, on every surface | `lib/collections.ts` — the `files` globs                                 |
 | not an MCP node                  | `packages/content/.../plain-tree.ts` `isDoc`                             |
 | scheduling                       | `lib/srs.ts` — pure                                                      |
 

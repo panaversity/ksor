@@ -305,26 +305,24 @@ html > body[data-scroll-locked] {
    follow the tab.
 
    Keyed on `data-tab-value`, which `components/code-tabs.tsx` puts on the
-   trigger.
-   Radix also encodes the value in its generated id, but that is a private
-   format and keying on it would drop the branding silently if it changed.
+   trigger. `data-active` is the shell's own, on the tab that is open.
 
    THIS BLOCK IS YOURS. These are the tools this scaffold happened to know
    about; a tab value matching nothing renders in the site's own accent, which
    is the right default for a record whose tabs are npm/pnpm or US/EU. Add
    your own, or delete the block — nothing else depends on it. Values are the
    vendors' own. */
-.prose [data-orientation]:has([data-tab-value][data-state="active"]) {
+.prose div:has(> [role="tablist"] > [data-tab-value][data-active]) {
   --ksor-tool: var(--color-fd-primary);
   --ksor-tool-ink: var(--color-fd-primary-foreground);
 }
 
-.prose [data-orientation]:has([data-tab-value="Claude Code"][data-state="active"]) {
+.prose div:has(> [role="tablist"] > [data-tab-value="Claude Code"][data-active]) {
   --ksor-tool: #da7756;
   --ksor-tool-ink: #fff;
 }
 
-.prose [data-orientation]:has([data-tab-value="OpenCode"][data-state="active"]) {
+.prose div:has(> [role="tablist"] > [data-tab-value="OpenCode"][data-active]) {
   --ksor-tool: #6366f1;
   --ksor-tool-ink: #fff;
 }
@@ -343,7 +341,7 @@ html > body[data-scroll-locked] {
 }
 
 /* Everything below is shared by every tab, whichever colour it was given. */
-.prose [data-orientation]:has([data-tab-value][data-state="active"]) {
+.prose div:has(> [role="tablist"] > [data-tab-value][data-active]) {
   background-color: color-mix(in oklab, var(--ksor-tool) 7%, transparent);
   border-color: color-mix(in oklab, var(--ksor-tool) 28%, transparent);
   overflow: hidden;
@@ -351,7 +349,7 @@ html > body[data-scroll-locked] {
 
 /* The strip is a BAND: stronger than the panel, full width, and the tabs sit
    inside it rather than floating above it. */
-.prose [data-orientation]:has([data-tab-value][data-state="active"]) > [role="tablist"] {
+.prose div:has(> [role="tablist"] > [data-tab-value][data-active]) > [role="tablist"] {
   background-color: color-mix(in oklab, var(--ksor-tool) 20%, transparent);
   border-bottom: 1px solid color-mix(in oklab, var(--ksor-tool) 26%, transparent);
   padding: 0.5rem;
@@ -369,31 +367,31 @@ html > body[data-scroll-locked] {
   border-radius: 0.25rem;
 }
 
-.prose [role="tab"][data-tab-value][data-state="active"] {
+.prose [role="tab"][data-tab-value][data-active] {
   background-color: var(--ksor-tool);
   color: var(--ksor-tool-ink);
 }
 
 /* Full ink on the tinted strip: the shell's grey is too faint against it. */
-.prose [role="tab"][data-tab-value][data-state="inactive"] {
+.prose [role="tab"][data-tab-value]:not([data-active]) {
   color: var(--color-fd-foreground);
 }
 
-.prose [role="tab"][data-tab-value][data-state="inactive"]:hover {
+.prose [role="tab"][data-tab-value]:not([data-active]):hover {
   background-color: color-mix(in oklab, var(--ksor-tool) 14%, transparent);
 }
 
 /* The code sits INSET on the wash, with its own surface, so the panel reads as
    a frame around it. A tinted block on a tinted panel is one colour with words
    in it, and the code is the part somebody actually has to read. */
-.prose [data-orientation]:has([data-tab-value][data-state="active"]) figure {
+.prose div:has(> [role="tablist"] > [data-tab-value][data-active]) figure {
   margin: 1.25rem;
   border-radius: var(--radius-xl);
   background-color: var(--card);
   border-color: color-mix(in oklab, var(--ksor-tool) 18%, transparent);
 }
 
-.dark .prose [data-orientation]:has([data-tab-value][data-state="active"]) figure {
+.dark .prose div:has(> [role="tablist"] > [data-tab-value][data-active]) figure {
   background-color: color-mix(in oklab, var(--muted) 88%, #000);
 }
 
@@ -535,8 +533,7 @@ html > body[data-scroll-locked] {
 
 /* A search result whose document carries a caveat status. Appended in CSS so
    the row keeps the shell's own markdown rendering of the search highlights —
-   passing children to the item replaces that, and the <mark> tags leak into
-   the dialog as literal text. */
+   passing children to the item replaces that. */
 [data-ksor-status]::after {
   content: attr(data-ksor-status);
   margin-inline-start: auto;
@@ -892,21 +889,20 @@ html > body[data-scroll-locked] {
    record has eight, and they arrived as walls of tight monospace, set for
    scanning columns of code when what is in them is sentences.
 
-   The highlighter's own output is the selector, so nothing has to be authored
-   and nothing changes for the record: shiki gives every token in a HIGHLIGHTED
-   block an inline `--shiki-light`, and a plain one has none. `:has()` asks
-   that question directly.
+   The highlighter names each block's language in a class (`addLanguageClass`,
+   source.config.ts), so nothing has to be authored and nothing changes for the
+   record. A formula in a block has no `code` at all, and is set the same way.
 
    Prose leading, because the lines are sentences; and the accent down the left
    edge, which is what the rest of this site uses to mark structure — here it
    says "reproduce this exactly", which is the one thing these blocks have in
    common. */
-#nd-page .prose figure.shiki:not(:has(code span[style*="--shiki-light"])) {
+#nd-page .prose figure.shiki:not(:has(code:not(.language-text))) {
   border-inline-start: 3px solid
     color-mix(in oklab, var(--color-fd-primary) 55%, var(--color-fd-border));
 }
 
-#nd-page .prose figure.shiki:not(:has(code span[style*="--shiki-light"])) code {
+#nd-page .prose figure.shiki:not(:has(code:not(.language-text))) code {
   line-height: 1.7;
 }
 
@@ -1167,7 +1163,7 @@ html > body[data-scroll-locked] {
    so they read the way the page does, and the buttons move to where a line now
    ends: on a phone they covered its first word (seen live). Code keeps the
    direction the shell gives it. */
-#nd-page [dir="rtl"] figure.shiki:not(:has(code span[style*="--shiki-light"])) {
+#nd-page [dir="rtl"] figure.shiki:not(:has(code:not(.language-text))) {
   direction: rtl;
 
   & > .absolute {

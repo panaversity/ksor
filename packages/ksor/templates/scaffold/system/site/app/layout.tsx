@@ -52,6 +52,9 @@ export default function Layout({ children }: LayoutProps<"/">) {
           }}
         />
         <RootProvider
+          // The shell's `d` key would change the colours under a reader who is
+          // dictating, or who leans on the keyboard. The switch is in the sidebar.
+          theme={{ hotKey: false }}
           search={{
             // Static search: the browser fetches a few of the files the build
             // wrote and ranks them itself (lib/search-rule.ts). No server is

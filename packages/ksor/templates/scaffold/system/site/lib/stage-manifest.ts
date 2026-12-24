@@ -66,7 +66,7 @@ export interface StageManifest {
 
 let cached: StageManifest | null = null;
 
-/** The manifest of the stage this build reads. Staging always runs first (`source.config.ts`). */
+/** The manifest of the stage this build reads. Staging always runs first (`next.config.mjs`). */
 export function readStageManifest(): StageManifest {
   if (cached === null) {
     cached = JSON.parse(

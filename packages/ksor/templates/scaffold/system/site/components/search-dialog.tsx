@@ -1,7 +1,7 @@
 "use client";
 
-import { createContentHighlighter, type SortedResult } from "fumadocs-core/search";
-import { useDocsSearch, type SearchClient } from "fumadocs-core/search/client";
+import type { SortedResult } from "fumadocs-core/search";
+import { experimental_useSearch as useSearch } from "fumadocs-core/search/client";
 import {
   SearchDialog,
   SearchDialogClose,
@@ -37,20 +37,23 @@ export interface KsorSearchDialogProps extends SharedProps {
 }
 
 /** The record's own search (lib/search-rule.ts), in the shape the shell's hook asks for. */
-function recordClient(api: string): SearchClient {
+function recordClient(api: string) {
   const search = recordSearch(api);
+  // What to mark for each query, as the rows spell it. The shell marks the
+  // words it is given and knows no accents, so "zoe" has to become "Zoë".
+  const marks = new Map<string, string>();
   return {
-    deps: [api],
-    async search(query): Promise<SortedResult[]> {
+    marks,
+    run: async (query: string): Promise<SortedResult[]> => {
       if (!searchable(query)) return [];
       const { rows, mark } = await search(query);
-      const { highlightMarkdown } = createContentHighlighter(mark);
+      const spelled = rows.flatMap(({ text }) => text.normalize("NFD").match(mark) ?? []);
+      marks.set(query, [...new Set(spelled.map((word) => word.normalize("NFC")))].join(" "));
       return rows.map(({ type, url, text, crumbs }, i) => ({
         id: String(i),
         type,
         url,
-        // Taken apart for the marking, so that "zoe" marks "Zoë", and put back.
-        content: highlightMarkdown(text.normalize("NFD")).normalize("NFC"),
+        content: text.normalize("NFC"),
         ...(crumbs === undefined ? {} : { breadcrumbs: [...crumbs] }),
       }));
     },
@@ -92,15 +95,14 @@ export default function KsorSearchDialog({
   ...props
 }: KsorSearchDialogProps) {
   const client = useMemo(() => recordClient(api), [api]);
-  const { search, setSearch, query } = useDocsSearch({ client });
-  const failed = query.error !== undefined;
+  const { search, onSearchChange: setSearch, isLoading, data, error } = useSearch(client.run);
+  const failed = error !== undefined;
   // Until there is enough to look for, the list stays closed: "no results" for
   // a first letter would be untrue.
-  const found =
-    searchable(search) && query.data !== "empty" && query.data !== undefined ? query.data : null;
+  const found = searchable(search) && data !== undefined ? data.items : null;
   const items = failed ? [] : found;
 
-  // Closing the dialog clears the query. `useDocsSearch` keeps the term in
+  // Closing the dialog clears the query. `useSearch` keeps the term in
   // component state and the dialog stays MOUNTED when it closes, so without
   // this the next Cmd-K reopened onto the last search and its results — a
   // reader coming back to look for something else had to clear the field
@@ -123,7 +125,10 @@ export default function KsorSearchDialog({
     <SearchDialog
       search={search}
       onSearchChange={setSearch}
-      isLoading={query.isLoading}
+      isLoading={isLoading}
+      {...(data === undefined
+        ? {}
+        : { data: { ...data, query: client.marks.get(data.query) ?? data.query } })}
       onOpenChange={handleOpenChange}
       {...props}
     >
@@ -149,11 +154,8 @@ export default function KsorSearchDialog({
               itemProps.item.type === "page" ? byUrl.get(trimSlash(itemProps.item.url)) : undefined;
             // The chip rides a data attribute rather than replacing the row's
             // children: the shell renders result text through its own markdown
-            // renderer to turn the search highlights into <mark>, and children
-            // passed here REPLACE that — which published the literal string
-            // "Purchase approval <mark>thresholds</mark> (2019)" into the
-            // dialog (seen in Chromium, 2026-08-21). CSS appends the label in
-            // app/global.css.
+            // renderer, and children passed here REPLACE that. CSS appends the
+            // label in app/global.css.
             return (
               <SearchDialogListItem
                 {...itemProps}

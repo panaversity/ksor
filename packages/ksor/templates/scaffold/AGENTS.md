@@ -58,7 +58,7 @@ authority; offer to add an actor it does not know.
 2. **`knowledge/` is CommonMark `.md` only.** No `.mdx`, no `meta.json`, no
    `sidebar_position`, nothing of a framework's. A document must read cleanly in any markdown viewer.
 3. **Never edit generated files** — every `index.md` under `knowledge/`,
-   `build.lock.json`, `system/site/.source/`, `.next/`, `out/`,
+   `build.lock.json`, `system/site/.next/`, `system/site/out/`,
    `system/site/.staged-knowledge/` (a build's per-audience copy of the
    record — edit `knowledge/`, or the next build erases the change),
    lockfiles by hand.

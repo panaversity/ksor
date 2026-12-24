@@ -275,6 +275,15 @@ sign-in on, the same files are built as a Next.js server. Its routes end in
 `.server.ts`, an ending Next.js is told about only then, so a static export
 cannot contain one. Issue #130's question, filtering pages per reader, is still
 not decided: the server build makes every page ahead and serves it to anyone._
+_Revision 2026-12-24, Fumadocs 17: the shell is the same and so is its surface
+contract. What moved is where the audience filter runs. Fumadocs 17 reads a
+collection when the file that declares it is compiled, and no longer when
+`source.config.ts` loads, so staging runs in `next.config.mjs`, before Next.js is
+given a configuration, and every collection in `lib/collections.ts` reads the stage
+and nothing else. Staging any later would publish the previous build's documents, for
+the previous build's readers. `stage-once.integration.test.ts` holds the order, and
+`visibility-conformance.integration.test.ts` what a rebuild publishes. Would reverse
+it: a Fumadocs that reads collections through a function of ours._
 
 ## 10. Scaffold templates are MIT-0
 

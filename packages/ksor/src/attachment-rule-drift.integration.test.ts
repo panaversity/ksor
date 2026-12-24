@@ -67,12 +67,12 @@ describe("the attachment rule is one rule", () => {
 /**
  * The glob half of this rule is NOT asserted here.
  *
- * `source.config.ts` expresses "an attachment is not a document" as tinyglobby
+ * `lib/collections.ts` expresses "an attachment is not a document" as tinyglobby
  * patterns, and tinyglobby is not a dependency of this repo — only an
  * undeclared transitive of fumadocs-mdx, which a test must not reach for. So
  * that half is proven where it is real: `scaffold-e2e.integration.test.ts`
- * reads the COLLECTIONS fumadocs actually generated from a built scaffold and
- * asserts every row of ATTACHMENT_CASES landed in the right one. An assertion
+ * builds a scaffold whose documents have attachments and asserts that each is
+ * on its document's page and on no other surface. An assertion
  * against a re-implementation of the matcher would prove only that two
  * re-implementations agree.
  */
