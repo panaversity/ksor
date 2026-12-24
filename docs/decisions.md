@@ -17,7 +17,9 @@ you change what it covers.**
 
 An entry is a record of its day. Where an early sentence and a later revision
 disagree, the later one holds. "This file" inside an entry written before
-2026-12-23 means `AGENTS.md`, where the entries stood until then.
+2026-12-23 means `AGENTS.md`, where the entries stood until then. A "product principle"
+or a "product invariant" is in [`PRODUCT.md`](PRODUCT.md), and was in `AGENTS.md` until
+2026-12-24.
 
 ## 1. TypeScript and npm are the front door
 
@@ -2202,7 +2204,8 @@ floor package; neither blocks the content SoR, both must be answered before
 ## Moved from other sections of AGENTS.md
 
 Until 2026-12-23 `AGENTS.md` also carried the history below. It was moved here word
-for word when that file was shortened; the rule in each passage stayed there.
+for word when that file was shortened; the rule in each passage stayed there. The product
+principles and invariants moved again on 2026-12-24, to [`PRODUCT.md`](PRODUCT.md).
 
 ### What this is, in one line
 

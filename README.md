@@ -1857,6 +1857,7 @@ See:
 
 - [`CHANGELOG.md`](packages/ksor/CHANGELOG.md) — what has shipped
 - [`docs/status.md`](docs/status.md) — current implementation status
+- [`docs/PRODUCT.md`](docs/PRODUCT.md) — what ksor claims, its principles and its invariants
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — contributing
 - [`SECURITY.md`](SECURITY.md) — security policy
 

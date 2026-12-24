@@ -1,7 +1,7 @@
 # AGENTS.md
 
 The durable contract for working in this repository: what ksor is, the
-vocabulary, the decisions, the invariants, and how it is built and tested.
+vocabulary, the decisions, and how it is built and tested.
 Loaded every session, so it holds **only what stays true** — why each decision was
 made, with its measurements and history, lives in
 [`docs/decisions.md`](docs/decisions.md); what is true this week lives in
@@ -20,6 +20,12 @@ made, with its measurements and history, lives in
    package (`packages/ksor/docs/`), and the site's `llms.txt` and
    `/.well-known/mcp/server.json`. Agents finding ksor is how ksor gets used.
 
+## Read when the work touches it
+
+- [`docs/PRODUCT.md`](docs/PRODUCT.md): claims, product principles and invariants. Before you change a surface, a refusal, a field or an answer, or write about ksor.
+- [`docs/DESIGN.md`](docs/DESIGN.md): the site's design rules. Before you change how the site looks.
+- [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md): what ksor protects and refuses. Before you touch a check, sign-in, audiences, approvals or takedowns.
+
 ## What this is, in one line
 
 A CLI (`ksor` — the npm package is `@panaversity/ksor`) that compiles a folder
@@ -35,35 +41,6 @@ with the binary.
 
 A Python-era predecessor (vsor, `panaversity/zia-vsor-sdk`) is a source to mine,
 not an authority to follow (decision 6).
-
-## What we claim, and to whom
-
-Positioning, recorded because a session that re-derives it tends to describe
-the machinery instead of the value:
-
-- **A system of record is where the official version lives.** When the ledger
-  and a spreadsheet disagree, the ledger wins. Businesses have had them for
-  decades; **AI never did** — it answers from everything it has ever read,
-  which is exactly why it cannot tell you which of its sentences were checked.
-  KSoR is that record, for institutional knowledge.
-- **Vendor-free is the ownership argument.** The agent surface speaks MCP, an
-  open standard: one corpus will answer in any assistant, agent framework, or
-  worker the owner writes. What a customer owns is the source; runtimes are
-  interchangeable. Never position ksor as an integration with one assistant.
-  Since decision 27 the SOURCE is open too, not only the protocol: the record
-  is an OKF bundle in the KSoR Profile, so `knowledge/` handed to any OKF
-  consumer reads as a conformant bundle with no ksor in the loop. That is the
-  strongest available form of this claim — say it that way rather than
-  reasoning from the protocol alone.
-- **The interesting problem is not retrieval.** Chunking, embedding, and
-  hybrid search are commodity. Whether an agent can be _trusted_ is decided by
-  the governance of what it reads — provenance, something citable, and a
-  measured floor under which it declines. Lead with that, not the pipeline.
-- **Agents are the operator, not the audience for a manual.** The owner tells
-  the coding agent they already use; scaffolded projects therefore ship skills and
-  rules as a product surface, not documentation.
-- **Out of the box the owner is meant to touch knowledge only** — plain
-  markdown, in any language they write in.
 
 ## Vocabulary
 
@@ -420,63 +397,6 @@ of the choices (issue #18). See [`docs/decisions.md`](docs/decisions.md) → Ope
 questions. Whether `ksor init` should write the second server in `.mcp.json`, one
 of ours, is a question for the owner (8).
 
-## Product principles
-
-1. **Docs are priority #1.** Agents read the docs before they ever run the
-   product; for a knowledge system of record, the docs are the product twice
-   over.
-2. **One source, two surfaces.** The site and the MCP surface must render the
-   same corpus build — never let them read different truths. Adding a surface
-   must never require editing a corpus.
-3. **Identity derives from file path.** A document's path is its ID, its site
-   route, and its MCP resource URI, and nothing overrides it. An authored `id:` or
-   `name:` is refused by name (`ksor-legacy-key`), with one exception:
-   `instance.md` carries `name`, because a record has no path to derive one from.
-   Addresses a document had before lead to it and are never its id (decision 43).
-4. **Errors are documentation.** Every failure states what is wrong, why the
-   rule exists, and how to fix it. The CLI's exit codes are a contract
-   (1 refused, 2 not implemented, 3 environment), and when refusals gain
-   detail, the first stderr line is a stable machine-readable slug.
-5. **Abstention is a feature.** "Not in this corpus" is a correct answer, never
-   an error, never a licence to fall back on model knowledge.
-6. **Provenance is load-bearing — and provenance is not correctness.** Every
-   build must record the exact corpus that produced it (`build.lock.json`);
-   every answer must trace to a governed source. Provenance proves
-   who-said-when; the expert judgment of whether a source is right is a separate
-   mechanism — never sell one as the other.
-7. **Governance is a ladder, not a gate.** A new project works immediately and
-   climbs only as far as its domain needs. Every record meets one floor (`type`,
-   `title`, `description`, `status`, `ksor.audience`, and a policy naming approval
-   and takedown actors); `Document`, the type that is never reserved, is the escape
-   from owners and sources. Above the floor each concept climbs on its own:
-   unverified, machine-confirmed, human-reviewed. Demanding `human-reviewed` of a
-   record that has not asked anyone to review it is a bug, not rigour.
-8. **Discoverability determines whether agents find you at all**: bundled docs,
-   `llms.txt`, an MCP registry entry, a typed SDK.
-
-## Product invariants
-
-They bind each slice of code as it lands, and tests assert them from day one of
-that slice:
-
-- **The generation is the authorization.** Every citation carries it; a
-  surface refuses content whose generation is not published.
-- **Fail closed — once a floor is declared.** A declared-but-uncalibrated
-  floor refuses. A corpus that declares no floor has the gate off, and the
-  surface says so honestly (uncalibrated — will not refuse out-of-corpus
-  questions). Honest absence, never silent weakness.
-- **Never copy a calibrated constant between corpora.** Recalibrate; record
-  the measurement and its date beside the number — and record negative results
-  beside the constant they explain.
-- **Zero chunk overlap.** Concatenating a node's chunks in order reproduces
-  the body byte-exact.
-- **Reproducibility is a testable claim.** The same corpus tree, toolchain and
-  `as_of` give the same `build_id`. Test it by building twice with the same
-  `--as-of` and comparing `build.lock.json`: the two are byte-identical. Without
-  it, a second build of an unchanged record leaves the file alone. Moving
-  `as_of` across an `effective_from` or a `stale_after` changes what is published,
-  so it must change the id.
-
 ## How we work
 
 1. **Test-driven, red first.** Acceptance and tests are written before the
@@ -505,8 +425,9 @@ that slice:
     did — never merely what field it adds to a register. Rights checked at
     ingest but not at serving, approval attached to a corpus but not to an
     answer — those fail this test.
-11. **Every change names its business claim** — the promise in "What we claim"
-    it serves. Work that cannot name which claim it serves does not get built.
+11. **Every change names its business claim** — the promise in
+    `docs/PRODUCT.md` it serves. Work that cannot name which claim it serves does not
+    get built.
 
 **Specs — where they count, never for small things.** A change gets a spec at
 `specs/<area>/<feature>/spec.md` only when it alters a public surface (CLI
@@ -655,7 +576,8 @@ ready.
 
 1. **The code beats every document.** Where they disagree, correct the
    document in the same commit.
-2. **This file** is authoritative on vocabulary, invariants, and process.
+2. **This file** is authoritative on vocabulary and process, and
+   **`docs/PRODUCT.md`** on the claims, principles and invariants.
 3. **`docs/decisions.md`** is authoritative on the decisions. Where a line here
    disagrees with its entry, the newest revision there holds, and the line is
    corrected.
