@@ -258,6 +258,13 @@ describe("the same recipe when readers sign in on the website", () => {
     expect(block("before/agent", signIn)).toContain("before/agent before/site .");
   });
 
+  it("names every folder that can still hold a withdrawn page", () => {
+    const after = /\*\*After you withdraw a page[\s\S]*?\n\n/.exec(signIn)![0];
+    // The copy, and where the same website stood as files.
+    const files = / \$S:(my-record\/www\/\w+)\/$/m.exec(block("rsync -aR"))![1]!;
+    for (const folder of ["before/", files]) expect(after).toContain(`\`${folder}\``);
+  });
+
   it("names each setting where the server and `.env.example` name it, and where it comes from", () => {
     const rows = [...signIn.matchAll(/^\| `(KSOR_\w+)`\s*\| (.+?)\s*\|$/gm)];
     expect(rows.map((row) => row[1])).toEqual([

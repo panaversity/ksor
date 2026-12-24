@@ -876,9 +876,13 @@ S=you@records.example.com
 ssh $S 'cd my-record && rsync -a --delete before/agent before/site . && docker compose up -d --build'
 ```
 
+Not after the very first step 3: there is no earlier signed-in website yet, and the build
+stops with `failed to read dockerfile`.
+
 **After you withdraw a page or give it fewer readers**, do step 3, then delete the copy in
 `before/`, [as in that recipe](#changing-it-later). Until step 3 has run, the website goes
-on giving the page out.
+on giving the page out. Was your website there as files before? Delete `my-record/www/public`
+too, once: nothing serves those files now, and they still hold the page.
 
 - **In an npm project**, write `package-lock.json .npmrc` in place of
   `pnpm-lock.yaml pnpm-workspace.yaml` in both `rsync` lines, and in the `Dockerfile` put
