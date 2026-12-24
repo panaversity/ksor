@@ -127,4 +127,23 @@ describe("the commands that undo a publish in git", () => {
     expect(must(root, "git", ["status", "--porcelain"])).toBe("");
     must(root, process.execPath, [cli, "build"]);
   });
+
+  it("cannot lift a withdrawal, and the page's way back leaves the record as it was", () => {
+    const root = newRecord("withdrawn");
+    const who = ["--actor", "human:you", "--reason", "Wrong", "--file-only"];
+    must(root, process.execPath, [cli, "takedown", REFUNDS.replace(/\.md$/, ""), ...who]);
+    must(root, process.execPath, [cli, "build"]);
+    must(root, "git", ["add", "-A"]);
+    must(root, "git", ["commit", "-qm", "Withdraw refunds"]);
+    refresh(root);
+    must(root, "git", ["restore", "build.lock.json"]);
+    must(root, "git", ["revert", "--no-commit", "HEAD"]);
+    must(root, "git", ["restore", "--staged", "--worktree", "build.lock.json"]);
+    expect(run(root, process.execPath, [cli, "build"]).stderr).toContain("ksor-ledger-shrank");
+    const back = /`ksor-ledger-shrank`\)\. Run `(git [^`]+)`/.exec(section)?.[1];
+    expect(back, "a command that leaves the half-made revert").toBeDefined();
+    must(root, "bash", ["-c", back!]);
+    expect(must(root, "git", ["status", "--porcelain"])).toBe("");
+    expect(readFileSync(path.join(root, ".ksor/takedowns.yaml"), "utf8")).toContain("refunds");
+  });
 });

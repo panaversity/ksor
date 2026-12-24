@@ -191,7 +191,8 @@ pnpm refresh
   When the commit is itself a merge, git says `no -m option was given`: write
   `git revert --no-commit -m 1 <commit>`.
 - **The commit had withdrawn a document?** A revert cannot lift that, and the build refuses
-  it (`ksor-ledger-shrank`). Use `ksor takedown --revoke`.
+  it (`ksor-ledger-shrank`). Run `git revert --abort`, which puts your files back as they
+  were, and then `ksor takedown --revoke`.
 
 Two things a rollback does not do:
 

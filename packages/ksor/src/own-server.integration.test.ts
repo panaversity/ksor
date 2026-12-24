@@ -226,7 +226,10 @@ describe("the same recipe when readers sign in on the website", () => {
     const line = /^pnpm build && rsync -aR --delete (.+) \$S:my-record\/site\/app\/$/m.exec(
       sending(),
     )![1]!;
-    expect(line).toContain("--exclude node_modules --exclude .next/cache ");
+    // `pnpm dev` keeps drafts, and pages withdrawn since, in `.next/dev`.
+    expect(line).toContain(
+      "--exclude node_modules --exclude .next/cache --exclude .next/dev package.json",
+    );
     expect(line).toContain(npm[2]);
     const sent = (manager === "npm" ? line.replace(npm[2]!, npm[1]!) : line).split(" ");
     const dockerfile = block(manager === "npm" ? "npm ci" : "FROM node", signIn);
@@ -243,6 +246,11 @@ describe("the same recipe when readers sign in on the website", () => {
     expect(copied.filter((file) => !later.has(file) && !existsSync(path.join(root, file)))).toEqual(
       [],
     );
+  });
+
+  it("builds the staff site without sign-in, and sends it before the next build removes it", () => {
+    const staff = /^ *(KSOR_AUDIENCE=public,staff .+)$/m.exec(page)![1]!;
+    expect(signIn).toContain(`KSOR_SITE_CLIENT_ID= ${staff}\n`);
   });
 
   it("keeps a copy to go back to, and goes back to the same two folders", () => {
@@ -267,6 +275,6 @@ describe("the same recipe when readers sign in on the website", () => {
       .map((match) => match[1]!)
       .filter((text) => text.includes("$S"));
     expect(using.length).toBeGreaterThan(1);
-    for (const text of using) expect(text).toMatch(/^S=you@records\.example\.com$/m);
+    for (const text of using) expect(text).toMatch(/^ *S=you@records\.example\.com$/m);
   });
 });

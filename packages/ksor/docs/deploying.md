@@ -851,7 +851,7 @@ takes over:
 S=you@records.example.com
 ssh $S 'cd my-record && rsync -a --delete agent site before/'
 rsync -a system/server/ $S:my-record/
-pnpm build && rsync -aR --delete --exclude node_modules --exclude .next/cache package.json pnpm-lock.yaml pnpm-workspace.yaml system/site $S:my-record/site/app/
+pnpm build && rsync -aR --delete --exclude node_modules --exclude .next/cache --exclude .next/dev package.json pnpm-lock.yaml pnpm-workspace.yaml system/site $S:my-record/site/app/
 rsync -aR --delete Dockerfile package.json pnpm-lock.yaml pnpm-workspace.yaml instance.md system/gateways $S:my-record/agent/
 ssh $S 'cd my-record && docker compose up -d --build'
 ```
@@ -892,8 +892,14 @@ on giving the page out.
   ```
 
 - **[A staff site behind a password](#a-staff-site-behind-a-password) as well?** That one
-  stays files. Build it without sign-in, and before step 3:
-  `KSOR_SITE_CLIENT_ID= KSOR_AUDIENCE=public,staff pnpm build`.
+  stays files. These lines take the place of its step 5. Run them before step 3 each time,
+  because the next build removes the folder they send:
+
+  ```sh
+  S=you@records.example.com
+  KSOR_SITE_CLIENT_ID= KSOR_AUDIENCE=public,staff pnpm build && rsync -a --delete system/site/out/ $S:my-record/www/staff/
+  ```
+
 - **The newest Node.js**: on the server, `docker compose build --pull agent site && docker compose up -d`.
 
 ### What it keeps, and for how long
