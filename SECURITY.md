@@ -7,6 +7,9 @@ malicious source ingestion, prompt injection through knowledge content,
 privilege escalation, unsafe MCP exposure, build tampering, dependency
 compromise, and anything that makes ungoverned knowledge appear authoritative.
 
+What ksor protects, what it already refuses and which risks it accepts are in
+[`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md). This page is for reporting a problem.
+
 ## Reporting
 
 Report vulnerabilities privately via
