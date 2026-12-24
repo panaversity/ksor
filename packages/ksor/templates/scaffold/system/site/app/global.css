@@ -1211,7 +1211,7 @@ html > body[data-scroll-locked] {
    theme switch is one button; set to three ways it is a box of them, left be. */
 @media (pointer: coarse) {
   :is(#nd-nav, #nd-subnav) [data-search],
-  #nd-nav [data-search] + div > button,
+  #nd-nav [data-search] + button,
   [aria-controls="nd-sidebar-mobile"],
   button[data-theme-toggle],
   .ksor-breadcrumb-home,
@@ -1224,7 +1224,7 @@ html > body[data-scroll-locked] {
   }
 
   :is(#nd-nav, #nd-subnav) [data-search]::after,
-  #nd-nav [data-search] + div > button::after,
+  #nd-nav [data-search] + button::after,
   [aria-controls="nd-sidebar-mobile"]::after,
   button[data-theme-toggle]::after,
   .ksor-breadcrumb-home::after,
@@ -1241,9 +1241,15 @@ html > body[data-scroll-locked] {
     inset-inline-start: -10px;
   }
 
-  #nd-nav [data-search] + div > button::after,
+  #nd-nav [data-search] + button::after,
   [aria-controls="nd-sidebar-mobile"]::after {
     inset-inline-end: -10px;
+  }
+
+  /* It has a border, which an edge is measured from the inside of. */
+  #nd-nav [data-search] + button::after {
+    inset-block: -6px;
+    inset-inline-end: -11px;
   }
 
   /* Into the margin and up, away from the trail and a second row of it. */
