@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import { refuse } from "./audience";
@@ -83,6 +83,8 @@ const building = (): boolean => process.env.NEXT_PHASE === "phase-production-bui
 export function assertStaged(): void {
   if (!building() && process.env.NODE_ENV !== "development") return;
   if (process.env.KSOR_SITE_STAGED !== undefined) return;
+  // An earlier stage's sims, which are handed out as they lie and ask nobody.
+  rmSync(path.resolve(process.cwd(), "public/sims"), { recursive: true, force: true });
   refuse(
     "ksor-site-not-staged",
     "system/site/next.config.mjs did not choose the documents these readers may see",

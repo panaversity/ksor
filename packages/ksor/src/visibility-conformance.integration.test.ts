@@ -1,5 +1,13 @@
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -228,6 +236,8 @@ describe.runIf(enabled).each(SHELLS)(
           "/llms-full.txt",
           "/api/search/",
           "/sitemap.xml",
+          // After a page: a file is handed out as it lies, and the refusal takes it away.
+          "/sims/left.html",
         ]) {
           const answer = await fetch(`http://localhost:3219${route}`);
           const text = await answer.text();
@@ -553,6 +563,9 @@ takedown_authorities:
 
         const stage = path.join(project, "system", "site", ".staged-knowledge");
         expect(filesContaining(stage, RESTRICTED_BODY), "control: it is there").not.toEqual([]);
+        const sims = path.join(project, "system", "site", "public", "sims");
+        mkdirSync(sims, { recursive: true });
+        writeFileSync(path.join(sims, "left.html"), `<p>${RESTRICTED_BODY}</p>`);
         expect(await previewAnswers()).toEqual([]);
       } finally {
         writeFileSync(config, before);
