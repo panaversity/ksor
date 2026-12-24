@@ -468,10 +468,10 @@ AI agents used 0.0.79 from npm: two new projects from an empty folder to a deplo
 test machine, and the upgrade of a private copy of a record of 724 pages from 0.0.60. Nothing
 stopped them. What they stumbled on is corrected:
 
-- **Approving and rolling back.** `ksor approve` leaves a page alone when nothing that needs an
-  approval changed since the same actor approved it, compared with the committed page, so a new
-  date alone no longer ends the hold a rollback keeps. "Undoing a publish" in `ingesting.md`
-  gives the git commands in order, and a test runs them from the page.
+- **Approving and rolling back.** `ksor approve` leaves a page alone when the same actor approved
+  it already and git shows no change since that needs an approval, so a new date alone no longer
+  ends the hold a rollback keeps. Not in a shallow clone, where git cannot show it. "Undoing a
+  publish" in `ingesting.md` gives the git commands in order, and a test runs them from the page.
 - **The agent server and the database.** `KSOR_ALLOWED_HOSTS` written as an address stops the
   server at start, on both hosts. `ksor schema --apply` and `ksor ingest` name the database and
   host they used, and neither with `CI` set; every database verb except `serve` says when a
