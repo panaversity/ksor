@@ -380,7 +380,11 @@ export type ActorsResult =
   | { readonly ok: false; readonly refusal: Refusal };
 
 /** The effective approval authority set for the concept `id` (bundle-relative) of `type`. */
-export function resolveApprovers(policy: Policy, id: string, type: string): ActorsResult {
+export function resolveApprovers(
+  policy: Pick<Policy, "approvalRules">,
+  id: string,
+  type: string,
+): ActorsResult {
   const rules = mostSpecific(policy.approvalRules, id, type);
   if (rules.length === 0) {
     return {
@@ -403,7 +407,11 @@ export function resolveApprovers(policy: Policy, id: string, type: string): Acto
  * text and not say they read it would refuse the honest entry and keep the
  * approval. No matching rule adds nobody, which is not a fault of the policy.
  */
-export function resolveReviewers(policy: Policy, id: string, type: string): ActorsResult {
+export function resolveReviewers(
+  policy: Pick<Policy, "approvalRules" | "verificationRules">,
+  id: string,
+  type: string,
+): ActorsResult {
   const rules = mostSpecific(policy.verificationRules, id, type);
   const added = rules.length === 0 ? null : sharedActors(rules, "verification", id, type);
   if (added !== null && !added.ok) return added;
@@ -414,6 +422,15 @@ export function resolveReviewers(policy: Policy, id: string, type: string): Acto
     ok: true,
     actors: [...new Set([...(added?.actors ?? []), ...(approvers.ok ? approvers.actors : [])])],
   };
+}
+
+/** The `verification_authorities` rules that decide for a concept, for a remedy to point at. */
+export function verificationRulesFor(
+  policy: Policy,
+  id: string,
+  type: string,
+): readonly AuthorityRule[] {
+  return mostSpecific(policy.verificationRules, id, type);
 }
 
 /** Equally specific rules intersect; sharing nobody is a refusal, never an empty set. */
@@ -433,7 +450,10 @@ function sharedActors(
         slug: SLUG,
         path: PATH,
         why: `the equally specific ${kind} rules matching \`${id}\` (${type}) share no actor — their intersection is empty`,
-        fix: "give the rules a common actor, or make one more specific than the other",
+        fix:
+          kind === "verification"
+            ? "put every name in one `actors` list, under one rule: two rules of the same scope admit only the names they share"
+            : "give the rules a common actor, or make one more specific than the other",
       },
     };
   }

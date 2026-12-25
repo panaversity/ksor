@@ -25,6 +25,7 @@ import {
 const adminDsn = process.env["KSOR_DB_URL"] ?? "";
 const DB = `ksor_rollback_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
 const T = "rolls";
+const REVIEWED_AT = "2026-08-22T09:00:00Z";
 
 const instance = (budgets = ""): string =>
   `---\nformat: 2\nname: ${T}\ntitle: Rolls\ndescription: The rollback record.\ndatabase:\n  dsn_env: KSOR_ROLLBACK_DSN\nembedding:\n  provider: fake\n${budgets}---\n\nDrives rollback.\n`;
@@ -374,6 +375,52 @@ describe.runIf(adminDsn !== "")("rolling back, and forgetting readers (db)", () 
     expect(r.code, r.text).toBe(0);
     expect(r.text).toMatch(/hidden notes: +1 document/);
     expect(r.text, "the note itself is not printed").not.toContain("zara");
+  });
+
+  it("says when it brings back a review from somebody the policy no longer names", async () => {
+    const reviewed = (by: string): string =>
+      good["refunds.md"].replace(
+        "ksor:\n",
+        `verified: [{ by: "${by}", at: ${REVIEWED_AT} }]\nksor:\n`,
+      );
+    const publish = async (docs: Record<string, string>, reviewers = ""): Promise<string> => {
+      const root = join(work, `r${(n += 1)}`);
+      writeRecord(root, {
+        name: T,
+        instance: instance(),
+        docs,
+        buildId: `sha256:build-${n}`,
+        policy: `${policyText([], [TAKEDOWN_ACTOR, "human:ops"])}${reviewers}`,
+      });
+      const at = join(root, "instance.md");
+      const r = await run("ingest", "--instance", at, "--flip");
+      expect(r.code, r.text).toBe(0);
+      return at;
+    };
+    const ada = "verification_authorities:\n  - actors: [human:ada]\n";
+    const both = {
+      ...good,
+      "refunds.md": reviewed("human:ada"),
+      "shipping.md": good["shipping.md"],
+    };
+    await publish(both, ada);
+
+    // Still named: nothing to say, whatever else changed.
+    const still = await publish({ "refunds.md": reviewed("human:ada") }, ada);
+    const quiet = await run("rollback", "--instance", still);
+    expect(quiet.code, quiet.text).toBe(0);
+    expect(quiet.text).not.toContain("old reviews");
+
+    const gone = await publish(good);
+    const r = await run("rollback", "--instance", gone);
+    expect(r.code, r.text).toBe(0);
+    expect(r.text).toMatch(/old reviews: +knowledge\/refunds \(human:ada\)/);
+    expect(r.text, "a page nobody unnamed reviewed is not listed").not.toMatch(
+      /old reviews:.*shipping/,
+    );
+    const applied = await run("rollback", "--instance", gone, "--apply", "--actor", "human:ops");
+    expect(applied.code, applied.text).toBe(0);
+    expect(applied.text).toContain("old reviews");
   });
 
   it.each([

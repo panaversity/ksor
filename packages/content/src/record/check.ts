@@ -29,6 +29,7 @@ import {
   resolveApprovers,
   resolveOwner,
   resolveReviewers,
+  verificationRulesFor,
   type Policy,
 } from "./policy.js";
 import { conceptIdOf, parseConcept, type Concept } from "./profile.js";
@@ -657,13 +658,22 @@ function checkReviewers(concept: Concept, policy: Policy, refusals: Refusal[]): 
     refusals.push(reviewers.refusal);
     return;
   }
-  for (const by of new Set(concept.verified.map((act) => act.by))) {
-    if (reviewers.actors.includes(by)) continue;
+  const unnamed = [...new Set(concept.verified.map((act) => act.by))].filter(
+    (by) => !reviewers.actors.includes(by),
+  );
+  // One list with every name: rules of one scope admit only the names they share,
+  // so a new rule for each name would leave nobody.
+  const rules = verificationRulesFor(policy, concept.id, concept.type);
+  const add =
+    rules.length === 0
+      ? `add \`verification_authorities: [{ actors: [${unnamed.map((by) => `"${by}"`).join(", ")}] }]\` to \`${POLICY_PATH}\`, with every reviewer in that one \`actors\` list`
+      : `add the name to ${rules.length === 1 ? "the" : "each"} \`verification_authorities\` rule whose \`actors\` are ${rules.map((r) => r.actors.join(", ")).join("; or ")} in \`${POLICY_PATH}\`, and not as a new rule`;
+  for (const by of unnamed) {
     refusals.push({
       slug: "ksor-reviewer-unauthorised",
       path: concept.path,
       why: `\`verified\` names \`${by}\`, whom the policy does not name as a reviewer of this concept (${reviewers.actors.join(", ") || "it names nobody"}) — a review sets the trust tier readers and agents are shown, so it counts only from somebody the owner named`,
-      fix: `if \`${by}\` did check this text and may review, add \`verification_authorities: [{ actors: ["${by}"] }]\` to \`${POLICY_PATH}\`, or add the name to the rule already there, in a reviewed change. If not, take the entry out of \`verified\``,
+      fix: `if \`${by}\` did check this text and may review, ${add}, in a reviewed change. If not, take the entry out of \`verified\``,
     });
   }
 }

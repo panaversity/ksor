@@ -59,8 +59,8 @@ git add -A && git commit -m "Upgrade ksor"                # 6. keep it
   2 names each file that does not.
 - **Step 5 can also stop at `ksor-reviewer-unauthorised`**: a page's `verified` names
   somebody `.ksor/governance.yaml` does not. An older ksor accepted any name there. If the
-  person, or the script, may review, add the name under `verification_authorities`
-  ([how](./writing.md)). If not, take the entry out of the page. Whoever may approve
+  person, or the script, may review, add the name under `verification_authorities`,
+  with all such names in one `actors` list ([how](./writing.md)). If not, take the entry out of the page. Whoever may approve
   the page needs nothing. `ksor migrate` never adds a name for you. **A server goes on
   giving the old answer, `human-reviewed`, until you publish again.**
 - **Why npm and bun delete first**: they can keep an old copy of a package for the

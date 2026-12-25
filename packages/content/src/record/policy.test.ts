@@ -554,5 +554,6 @@ describe("`verification_authorities` — who may review and not approve", () => 
     if (!r.ok) throw new Error(JSON.stringify(r.refusals));
     const found = resolveReviewers(r.policy, "x", "Document");
     expect(found.ok ? null : found.refusal.why).toMatch(/verification rules .* share no actor/);
+    expect(found.ok ? null : found.refusal.fix).toContain("every name in one `actors` list");
   });
 });

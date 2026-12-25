@@ -22,9 +22,10 @@ import { DENIED_CTE, liftedSince } from "../lib/takedown.js";
 import { actorKind } from "../record/actor.js";
 import { denies } from "../record/ledger.js";
 import { bodyWithoutNotes, yamlWithoutNotes } from "../record/notes.js";
-import { resolveApprovers, type Policy } from "../record/policy.js";
+import { resolveApprovers, resolveReviewers, type Policy } from "../record/policy.js";
 import { publishedBlock, withheldKeys } from "../record/private-keys.js";
 import { conceptIdOf } from "../record/profile.js";
+import { parseYamlFile } from "../record/yaml-file.js";
 import { carryForward, rollback } from "./generation.js";
 import { awaitingPublish } from "./kept-back.js";
 import { contentHash, NO_WORDS } from "./markdown.js";
@@ -98,11 +99,17 @@ export interface RollbackPlan {
   readonly exposed: readonly string[];
   /** Hold notes their editors hid, from a ksor that published them. Reported, never refused. */
   readonly noted: readonly string[];
+  /**
+   * Served with a review by somebody the current version's policy does not name:
+   * the page goes back to the trust tier that review gave it. Reported, never
+   * refused, for the reason `noted` is.
+   */
+  readonly unnamedReviews: readonly { readonly id: string; readonly by: readonly string[] }[];
 }
 
 const DOCUMENTS_SQL = `
 WITH RECURSIVE g AS (SELECT $3::bigint AS gen), ${DENIED_CTE}
-SELECT n.stable_id, n.audience, n.doc_status, s.frontmatter, s.content_hash,
+SELECT n.stable_id, n.audience, n.doc_status, n.verified, s.frontmatter, s.content_hash,
        n.node_id IN (SELECT node_id FROM denied) AS withdrawn
   FROM content_nodes n JOIN g ON n.generation = g.gen
   LEFT JOIN sources s ON s.node_id = n.node_id AND s.tenant_id = n.tenant_id
@@ -123,6 +130,7 @@ HAVING string_agg(c.content, '' ORDER BY c.ordinal) ~ '<!--|\\]:'`;
 interface Doc {
   readonly audience: readonly string[];
   readonly status: string;
+  readonly reviewers: readonly string[];
   readonly frontmatter: string;
   /** The hash of its text less any note; null when it has no words to know it by. */
   readonly text: string | null;
@@ -136,6 +144,18 @@ function widens(old: Doc, current: Doc): boolean {
   return (
     !current.audience.includes("public") && old.audience.some((a) => !current.audience.includes(a))
   );
+}
+
+/** The two rule families that say who may review, as `policyRow` stored them. */
+interface PublishedRules {
+  readonly approval_authorities?: Policy["approvalRules"];
+  readonly verification_authorities?: Policy["verificationRules"];
+}
+
+/** A scoped rule may turn on the document's type, which only its frontmatter keeps. */
+function typeIn(frontmatter: string): string {
+  const read = parseYamlFile(frontmatter, "frontmatter", "ksor-frontmatter-invalid");
+  return read.ok ? String(read.value["type"] ?? "") : "";
 }
 
 export async function planRollback(
@@ -170,6 +190,7 @@ export async function planRollback(
         stable_id: string;
         audience: string[] | null;
         doc_status: string;
+        verified: { by: string }[] | null;
         frontmatter: string | null;
         content_hash: string | null;
         withdrawn: boolean;
@@ -192,6 +213,7 @@ export async function planRollback(
             {
               audience: r.audience ?? [],
               status: r.doc_status,
+              reviewers: [...new Set((r.verified ?? []).map((act) => act.by))],
               frontmatter,
               text: hash === null || NO_WORDS.has(hash) ? null : hash,
               noted: text !== body || yamlWithoutNotes(frontmatter) !== frontmatter,
@@ -218,7 +240,7 @@ export async function planRollback(
     // the older one. The newer one's policy names those keys, and for a
     // generation from before 0.0.73 its documents say which were left out.
     const policy = await client.query(
-      "SELECT policy -> 'private_keys' AS keys FROM ingestion_runs" +
+      "SELECT policy, policy -> 'private_keys' AS keys FROM ingestion_runs" +
         " WHERE tenant_id = $1 AND corpus_id = $2 AND generation = $3",
       [...key, from],
     );
@@ -226,6 +248,12 @@ export async function planRollback(
     const secret = [
       ...new Set([...named, ...[...now.values()].flatMap((d) => withheldKeys(d.frontmatter))]),
     ];
+    // Written before 0.0.85, the row has no reviewers of its own: approvers were all there was.
+    const rules = (policy.rows[0]?.policy ?? {}) as PublishedRules;
+    const reviewerRules = {
+      approvalRules: rules.approval_authorities ?? [],
+      verificationRules: rules.verification_authorities ?? [],
+    };
     const returning = [...then.keys()].filter((id) => served(then, id) && !served(now, id));
     const aliases = (
       await client.query<{ old: string; id: string; current: boolean }>(
@@ -314,6 +342,12 @@ export async function planRollback(
         .filter(([, d]) => publishedBlock(d.frontmatter, secret) !== d.frontmatter)
         .map(([id]) => id),
       noted: [...then.keys()].filter((id) => served(then, id) && then.get(id)?.noted === true),
+      unnamedReviews: [...then].flatMap(([id, d]) => {
+        if (d.reviewers.length === 0 || !served(then, id)) return [];
+        const allowed = resolveReviewers(reviewerRules, conceptIdOf(id), typeIn(d.frontmatter));
+        const by = d.reviewers.filter((who) => !(allowed.ok && allowed.actors.includes(who)));
+        return by.length === 0 ? [] : [{ id, by }];
+      }),
     };
   });
 }

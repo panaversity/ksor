@@ -167,6 +167,9 @@ pnpm exec ksor rollback --instance instance.md                             # wha
 pnpm exec ksor rollback --instance instance.md --apply --actor human:<you>  # do it; .ksor/governance.yaml says who may
 ```
 
+`old reviews` in what it prints names pages that would again count as reviewed by somebody
+the policy no longer names. It does not stop you.
+
 The next request is answered from the older generation. Then **put the record
 right in git**. Either edit the document, approve it, build, commit and refresh, as for
 any change. Or take the whole commit back, with these lines in this order:

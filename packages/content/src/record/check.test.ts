@@ -153,6 +153,30 @@ describe("checkRecord — one rule set (record spec §6)", () => {
       expect(found[0]?.fix).toContain("verification_authorities");
     });
 
+    // Two rules of one scope admit only the names they share, so a whole new rule
+    // for each name, as the message once gave, stopped every reviewed page.
+    it("the help puts every name in one list, and points at the rule that decides", () => {
+      const fixes = (policy: string, path = "knowledge/a.md"): string[] =>
+        checkRecord(
+          record({ ".ksor/governance.yaml": policy, [path]: reviewedBy("human:kim", "human:lee") }),
+          { mode: "build", ledgerBaselines: [] },
+        ).refusals.map((r) => r.fix);
+      const none = fixes(POLICY);
+      expect(none).toHaveLength(2);
+      for (const fix of none) {
+        expect(fix).toContain('verification_authorities: [{ actors: ["human:kim", "human:lee"] }]');
+        expect(fix).toContain("one `actors` list");
+      }
+      const [there] = fixes(naming("  - actors: [human:omar]\n"));
+      expect(there).toContain("`verification_authorities` rule whose `actors` are human:omar");
+      expect(there).not.toContain("[{");
+      const [scoped] = fixes(
+        naming("  - actors: [human:omar]\n  - scope: { paths: [hr] }\n    actors: [human:mia]\n"),
+        "knowledge/hr/a.md",
+      );
+      expect(scoped).toContain("rule whose `actors` are human:mia");
+    });
+
     it("a rule scoped to a folder names reviewers for that folder alone", () => {
       const policy = naming("  - scope: { paths: [hr] }\n    actors: [human:kim]\n");
       expect(under(policy, reviewedBy("human:kim"), "knowledge/hr/a.md")).toEqual([]);

@@ -163,9 +163,11 @@ sensitive in a record.
 - **A name is typed, not proved.** ksor checks that an approver is allowed to approve,
   not that it was really them (21). That is why an answer says `checked: "policy"`.
 - **"Reviewed" says that somebody the policy names is on record, and not that they read
-  the text** (51). Only the review of the pull request stands behind that. A version
-  published by ksor 0.0.84 or older may hold a reviewer nobody named, and a server gives
-  it out, also after a rollback to it, until the record is published again.
+  the text** (51). Only the review of the pull request stands behind that. A server
+  gives out a version as it was published: one from ksor 0.0.84 or older may hold a
+  reviewer nobody named, and a rollback can bring back a review by somebody the policy
+  has dropped since. `ksor rollback` names those pages and goes on. The next publish of a
+  changed record puts it right.
 - **Somebody may approve their own text.** The build says so and goes on (42).
 - **An approval does not cover everything**: not the summary, cards, quiz or slides
   beside a page, not its pictures, and not its dates. Nor is a page compared with its

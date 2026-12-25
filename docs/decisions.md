@@ -2240,7 +2240,9 @@ named like anybody else.
 
 **Not covered.** The name is typed and not proved (decision 21), and nothing shows that
 they read the text. What an older ksor published is served as it is until the next
-publish, and a rollback to such a version brings it back.
+publish. A rollback serves the older version with its reviews, also one by somebody the
+policy has dropped since, whichever ksor published it. `ksor rollback` names those pages
+and does not refuse: a wrong page out now is worse than an old review.
 
 Costs: a project whose pages name a reviewer outside the policy stops at its next build
 until the owner adds the name. `ksor migrate` does not add it, because who may review is

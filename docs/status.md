@@ -478,7 +478,8 @@ Decision 51. A name in `verified` that is neither an approver of the page nor in
 optional `verification_authorities` of `.ksor/governance.yaml` is refused by `pnpm check`,
 `ksor build`, `ksor ingest`, `ksor approve` and the site build
 (`ksor-reviewer-unauthorised`). What an older ksor published is served unchanged until the
-record is published again.
+record is published again. `ksor rollback` names the pages it would serve again with a review
+by somebody the policy has dropped.
 
 ### What a trial of 0.0.79 found (after 0.0.79)
 

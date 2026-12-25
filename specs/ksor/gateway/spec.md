@@ -53,9 +53,10 @@ per-hit governance, `read` 3,396 before it carried the same block — which is
 the price of an agent being able to tell a
 reviewed document from an unreviewed one, charged once per session. The last
 520 chars are the price of that signal being HONEST: `trust_tier` is derived
-from reviews a document declares about itself, gated by no authority list, and
-both floors now say so instead of letting `human-reviewed` read as a check the
-record performed.
+from reviews a document declares about itself. The policy decides whose name may
+stand there (decision 51), and nothing checks that they read the text, so both
+floors say that instead of letting `human-reviewed` read as a check the record
+performed.
 
 Then `search` and `read` each gained **444 chars** for `generated`, the act that
 stamped a document's current text (#279) — 888 across the two, always resident.

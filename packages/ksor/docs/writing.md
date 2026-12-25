@@ -533,6 +533,8 @@ document, or an address that is a folder now, use your host's redirects.
     - actors: [human:kim]
   ```
 
+  Put every reviewer in that one `actors` list: `[human:kim, human:omar]`. Two rules of the
+  same scope admit only the names they share, so a new rule for each name would leave nobody.
   They may then review and still not approve. A `scope:` limits a rule to some folders
   or types, as it does for `approval_authorities`. Any other name in `verified` stops the
   build, `ksor-reviewer-unauthorised`. When somebody leaves, keep the name in the rule for
