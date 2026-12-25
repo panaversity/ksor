@@ -51,7 +51,8 @@ checked, and a name typed into a file.
 - **It does not start without sign-in** unless the owner turns sign-in off by name,
   and `disabled-local` is refused on an address other machines can reach (7).
 - **A server open to everyone does not start when it also serves a restricted group**
-  (`ksor-open-restricted`, 52). An owner whose own gateway checks who is asking can say so
+  (`ksor-open-restricted`, 52), and neither does one set to `disabled-local` whose allowed
+  hosts name another machine. An owner whose own gateway checks who is asking can say so
   (`disabled-behind-gateway`), and ksor then relies on that gateway and cannot test it.
 - **A token must be signed by the provider, unexpired, carry a subject, and be meant
   for this record.** The issuer is checked too when `KSOR_SSO_ISSUER` is set. When the

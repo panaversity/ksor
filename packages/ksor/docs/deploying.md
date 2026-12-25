@@ -554,7 +554,8 @@ until a person has committed that exact lock, make your host's build command
   reader, so keep the names in your gateway's log.
 - **`KSOR_AUTH=disabled-local`** is for your own machine. A host refuses it. Keep no proxy
   or tunnel in front of it: ksor cannot see one, and everybody it lets in reads what the
-  server serves.
+  server serves. With a group in `KSOR_AUDIENCE` it refuses to start when
+  `KSOR_ALLOWED_HOSTS` names a host that is not this machine.
 
 **Set this on every host:**
 

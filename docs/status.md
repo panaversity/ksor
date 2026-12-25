@@ -475,7 +475,8 @@ read at once, and search finds it after the next publish. No schema step.
 ### A server open to everyone serves public pages only (after 0.0.85)
 
 `ksor serve` refuses to start with `KSOR_AUTH=disabled-public` and a restricted group in
-`KSOR_AUDIENCE` (`ksor-open-restricted`), and so does the Worker.
+`KSOR_AUDIENCE` (`ksor-open-restricted`), and so does the Worker. `disabled-local` with a
+group is refused when `KSOR_ALLOWED_HOSTS` names a host that is not this machine.
 `KSOR_AUTH=disabled-behind-gateway` is for an owner whose own gateway checks who is asking.
 Decision 52.
 

@@ -335,7 +335,12 @@ export async function createDoor(
     auth.mode === "public"
       ? new URL("/.well-known/oauth-protected-resource/mcp", auth.config.resourceUrl).toString()
       : "";
-  const open = openRestrictedRefusal(auth, composition.requestedViewer, loopback);
+  const open = openRestrictedRefusal(
+    auth,
+    composition.requestedViewer,
+    loopback,
+    transportSecurityFromEnv(process.env)?.allowedHosts ?? [],
+  );
   if (open !== null) throw open;
   // #3: the flag a dev needs to run loopback (KSOR_AUTH_DISABLED) must not,
   // on its own, permit an UNAUTHENTICATED PUBLIC bind — decision 7's "a

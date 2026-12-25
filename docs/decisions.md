@@ -2271,6 +2271,11 @@ test that the gateway is there, so the start-up report names what then rests on 
 makes it public and the server cannot know. On one's own machine `disabled-local` is the
 setting, and the refusal says so there.
 
+**`disabled-local` is refused too when `KSOR_ALLOWED_HOSTS` names another host** (owner,
+2026-12-25). "This machine only" and a public name contradict each other, and a group's
+pages were served to whoever used that name. A proxy that sends the server its own address
+shows nothing, so the start-up report names the groups and says to keep none in front.
+
 **Judged on what the owner asked for**, before the database has confirmed it, so that a
 database that is asleep does not hide the refusal.
 

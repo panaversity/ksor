@@ -74,6 +74,35 @@ describe("a server open to everyone that also serves a restricted group", () => 
     });
   }
 
+  for (const hosts of [
+    "records.example.com",
+    "localhost:8080,records.example.com:8443",
+    "10.0.0.5",
+  ]) {
+    it(`is refused on disabled-local when KSOR_ALLOWED_HOSTS is ${hosts}`, async () => {
+      vi.stubEnv("KSOR_ALLOWED_HOSTS", hosts);
+      const refused = start("disabled-local", "127.0.0.1", asking("public", "staff"));
+      await expect(refused).rejects.toMatchObject({ slug: "ksor-open-restricted" });
+      await expect(refused).rejects.toThrow(/staff[^]*KSOR_AUTH=disabled-behind-gateway/);
+      await expect(refused).rejects.toThrow(
+        new RegExp(`remove ${hosts.split(",").at(-1)!} from KSOR_ALLOWED_HOSTS`),
+      );
+      // Public pages alone are nobody's secret, so that server starts as before.
+      await expect(start("disabled-local", "127.0.0.1", asking("public"))).resolves.toBeDefined();
+      // …and disabled-public must not offer the setting that refuses next.
+      await expect(
+        start("disabled-public", "127.0.0.1", asking("public", "staff")),
+      ).rejects.not.toThrow(/KSOR_AUTH=disabled-local/);
+    });
+  }
+
+  it("starts on disabled-local when every allowed host is this machine", async () => {
+    vi.stubEnv("KSOR_ALLOWED_HOSTS", "localhost:8080, LOCALHOST,127.0.0.1:8080,[::1]:8080,[::1]");
+    await expect(
+      start("disabled-local", "127.0.0.1", asking("public", "staff")),
+    ).resolves.toBeDefined();
+  });
+
   it("is refused although sign-in settings are there, because KSOR_AUTH wins over them", async () => {
     vi.stubEnv("KSOR_SSO_URL", "https://sso.example.com");
     vi.stubEnv("KSOR_MCP_RESOURCE_URL", "https://records.example.com/mcp");
