@@ -4,9 +4,10 @@
 //
 // - public:   KSOR_SSO_URL + KSOR_MCP_RESOURCE_URL set AND KSOR_JWT_ALLOWED_AUDIENCES
 //             non-empty — the OAuth Resource-Server door; the bearer is the gate.
-// - disabled: KSOR_AUTH=disabled-local (loopback dev) or =disabled-public (serves
-//             the record to anyone who can reach the port) — the ONLY
-//             unauthenticated paths, a deliberate operator act, never an
+// - disabled: KSOR_AUTH=disabled-local (loopback dev), =disabled-public (serves
+//             the public pages to anyone who can reach the port) or
+//             =disabled-behind-gateway (the owner's own gateway decides who may
+//             ask) — the ONLY unauthenticated paths, a deliberate operator act, never an
 //             accident of a missing var. The retired KSOR_AUTH_DISABLED /
 //             KSOR_ALLOW_PUBLIC_UNAUTHENTICATED pair is REFUSED by name, so an
 //             old runbook fails loudly instead of quietly meaning nothing.
@@ -93,17 +94,25 @@ export type AuthPublic = {
    */
   jwks: () => Promise<JwksResolution>;
 };
+
+/** Every value of `KSOR_AUTH`, and what the operator accepted by writing it. */
+const POSTURES = {
+  /** The dev posture: REFUSES a public bind. */
+  "disabled-local": "local",
+  /** Anyone who can reach the port, so the public audience and nothing else. */
+  "disabled-public": "public",
+  /** The owner's own gateway decides who may ask; this server checks nobody. */
+  "disabled-behind-gateway": "behind-gateway",
+} as const;
+
 export type AuthDisabled = {
   mode: "disabled";
   /**
-   * Whether the operator accepted serving the record to anyone who can reach
-   * the port. `false` is the dev posture and REFUSES a public bind.
-   *
-   * One field rather than a second environment variable: two booleans that must
-   * agree to express one decision produced a state nobody could read off either
-   * name, and a fourth combination that meant nothing at all.
+   * What the operator accepted. One field from one variable: two booleans that
+   * must agree to express one decision produced a state nobody could read off
+   * either name, and a fourth combination that meant nothing at all.
    */
-  publicAllowed: boolean;
+  posture: "local" | "public" | "behind-gateway";
 };
 export type Auth = AuthPublic | AuthDisabled;
 
@@ -117,6 +126,12 @@ export type Auth = AuthPublic | AuthDisabled;
  */
 export class AuthConfigError extends Error {
   override readonly name: string = "AuthConfigError";
+  /** The stable first stderr line, when the refusal names a rule (`bootErrorLines`). */
+  readonly slug: string | null;
+  constructor(message: string, slug: string | null = null) {
+    super(message);
+    this.slug = slug;
+  }
 }
 
 /**
@@ -241,7 +256,7 @@ function configFromEnv(env: Env): AuthConfig | null {
  * Decide the boot posture from env. Fail-closed: an incomplete SSO env (a
  * deploy edit that drops one var — `--set-env-vars` REPLACES the whole map)
  * must never silently boot the PUBLIC door unauthenticated, unmetered, and
- * audit-anonymous. An explicit `KSOR_AUTH=disabled-local|disabled-public` is
+ * audit-anonymous. An explicit `KSOR_AUTH` posture (`POSTURES`) is
  * the only unauthenticated path; every other value, and the retired
  * KSOR_AUTH_DISABLED, is refused below.
  */
@@ -265,21 +280,22 @@ export function buildAuth(
     throw new AuthConfigError(
       "KSOR_AUTH_DISABLED and KSOR_ALLOW_PUBLIC_UNAUTHENTICATED have been replaced by one " +
         "variable, KSOR_AUTH. Set KSOR_AUTH=disabled-local for a loopback dev run, or " +
-        "KSOR_AUTH=disabled-public to serve the whole record to anyone who can reach the port.",
+        "KSOR_AUTH=disabled-public to serve the public pages to anyone who can reach the port.",
     );
   }
 
-  if (declared === "disabled-local" || declared === "disabled-public") {
+  if (Object.hasOwn(POSTURES, declared)) {
     if (config !== null) {
       warn(`auth DISABLED via KSOR_AUTH=${declared} despite SSO config — UNAUTHENTICATED`);
     }
-    return { mode: "disabled", publicAllowed: declared === "disabled-public" };
+    return { mode: "disabled", posture: POSTURES[declared as keyof typeof POSTURES] };
   }
   if (declared !== "") {
     throw new AuthConfigError(
       `KSOR_AUTH=${JSON.stringify(declared)} is not a posture. Use "disabled-local" (loopback ` +
-        'dev run) or "disabled-public" (serves the whole record to anyone who can reach the ' +
-        "port), or unset it and configure the SSO door.",
+        'dev run), "disabled-public" (serves the public pages to anyone who can reach the port) ' +
+        'or "disabled-behind-gateway" (your own gateway decides who may ask), ' +
+        "or unset it and configure the SSO door.",
     );
   }
   if (config === null) {
@@ -291,7 +307,10 @@ export function buildAuth(
       "nobody has said who may read this record — refusing to boot unauthenticated\n" +
         (deps.loopback === false
           ? `  fix: ${signIn}\n` +
-            "  or, only if anyone who can reach this server may read the record: KSOR_AUTH=disabled-public" +
+            "  or, only if anyone who can reach this server may read the public pages, and it serves " +
+            "no others: KSOR_AUTH=disabled-public\n" +
+            "  or, only if your own gateway in front of it already checks who is asking: " +
+            "KSOR_AUTH=disabled-behind-gateway" +
             portHint(env)
           : "  fix: for a server only this machine can reach, set KSOR_AUTH=disabled-local in .env\n" +
             `  or, ${signIn}`),

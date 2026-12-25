@@ -85,7 +85,8 @@ change only through a commit and a deploy — the same as on the container.
 The first three are the sign-in service ([authorization.md](./authorization.md)).
 To open the record to everyone instead, put `"KSOR_AUTH": "disabled-public"` in
 their place. Anyone with the address can then read what it serves and ask
-questions on your provider key, so that is the owner's decision.
+questions on your provider key, so that is the owner's decision. The Worker refuses it when
+`KSOR_AUDIENCE` also names a group (`ksor-open-restricted`).
 
 ## 3. Try it on your machine
 
@@ -98,6 +99,9 @@ KSOR_ALLOWED_HOSTS=localhost:8787
 KSOR_SNAPSHOT_KEYS=k1=<what `openssl rand -hex 32` prints>
 GEMINI_API_KEY=<your key>
 ```
+
+With a group in `KSOR_AUDIENCE` this trial is refused. Put `KSOR_AUDIENCE=public` in
+`.dev.vars` to try the public pages.
 
 Add the database address to `.env`, where `wrangler` looks for it. The end of
 the name is the binding's name:
@@ -151,12 +155,12 @@ Worker tries again on the next request, so setting a secret is the whole fix.
 Every `KSOR_*` variable means what it means on the container. Four things
 differ, and each refuses rather than guessing:
 
-| Setting              | On a Worker                                                                                                                                                                                                       |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The database         | The `HYPERDRIVE` binding, never a variable. A different binding name goes in `defineWorker({ database: "…" })`. Without one the Worker answers `503` and logs the cause.                                          |
-| `KSOR_SNAPSHOT_KEYS` | **Required.** Each Worker instance lives for seconds; without a shared key a search token from one request would be refused by the next. Use at least 32 random characters: the server warns about a shorter one. |
-| Auth                 | The Worker is a public endpoint, so it refuses to serve unless sign-in is configured (the three variables above) or you set `KSOR_AUTH=disabled-public` on purpose. `disabled-local` is refused.                  |
-| `KSOR_ALLOWED_HOSTS` | Set it to the host name clients use. Requests for any other `Host` are refused, except on `/live` and `/ready`.                                                                                                   |
+| Setting              | On a Worker                                                                                                                                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The database         | The `HYPERDRIVE` binding, never a variable. A different binding name goes in `defineWorker({ database: "…" })`. Without one the Worker answers `503` and logs the cause.                                                                                      |
+| `KSOR_SNAPSHOT_KEYS` | **Required.** Each Worker instance lives for seconds; without a shared key a search token from one request would be refused by the next. Use at least 32 random characters: the server warns about a shorter one.                                             |
+| Auth                 | The Worker is a public endpoint, so it refuses to serve unless sign-in is configured (the three variables above) or you set `KSOR_AUTH=disabled-public` on purpose. `disabled-local` is refused, and so is `disabled-public` with a group in `KSOR_AUDIENCE`. |
+| `KSOR_ALLOWED_HOSTS` | Set it to the host name clients use. Requests for any other `Host` are refused, except on `/live` and `/ready`.                                                                                                                                               |
 
 If your authorization server is itself a Worker on the same account's
 `workers.dev`, add `"global_fetch_strictly_public"` to `compatibility_flags`,

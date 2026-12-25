@@ -95,6 +95,12 @@ git add -A && git commit -m "Upgrade ksor"                # 6. keep it
 
 If you also run an agent server:
 
+**Does your agent server run with `KSOR_AUTH=disabled-public` and a group in
+`KSOR_AUDIENCE`?** From the version after 0.0.85 it refuses to start
+(`ksor-open-restricted`), because anybody could read that group's pages. Choose
+another setting before step 3. The same goes for `disabled-local` with a group, when
+`KSOR_ALLOWED_HOSTS` names a public address ([settings](./deploying.md#settings-for-the-agent-server)).
+
 1. **`npm run schema`** (`pnpm schema`) brings the database up to date. Do it before you
    push: the publishing job never changes the database's structure.
 2. **Push, or merge.** The website is rebuilt, and `publish.yml` publishes the record.

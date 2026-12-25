@@ -73,12 +73,22 @@ describe("buildAuth postures (the smoke-test list)", () => {
   it("runs unauthenticated ONLY with an explicit posture", () => {
     expect(buildAuth({ KSOR_AUTH: "disabled-local" })).toEqual({
       mode: "disabled",
-      publicAllowed: false,
+      posture: "local",
     });
     expect(buildAuth({ KSOR_AUTH: "disabled-public" })).toEqual({
       mode: "disabled",
-      publicAllowed: true,
+      posture: "public",
     });
+    expect(buildAuth({ KSOR_AUTH: "disabled-behind-gateway" })).toEqual({
+      mode: "disabled",
+      posture: "behind-gateway",
+    });
+  });
+
+  it("names every posture there is when it refuses one", () => {
+    expect(() => buildAuth({ KSOR_AUTH: "gateway" })).toThrowError(
+      /"disabled-local"[^]*"disabled-public"[^]*"disabled-behind-gateway"/,
+    );
   });
 
   // The whole reason for one variable instead of two booleans: the VALUE says
@@ -104,7 +114,7 @@ describe("buildAuth postures (the smoke-test list)", () => {
     const warn = vi.fn();
     expect(buildAuth({ ...SSO_ENV, KSOR_AUTH: "disabled-local" }, { warn })).toEqual({
       mode: "disabled",
-      publicAllowed: false,
+      posture: "local",
     });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("UNAUTHENTICATED"));
   });

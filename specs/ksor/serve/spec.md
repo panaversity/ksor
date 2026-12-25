@@ -165,7 +165,7 @@ before. Held by `packages/content/src/governance-chain.db.test.ts`.
 **Serving fails safe** (decision 7). Serve refuses to boot unauthenticated
 at all: a local run says so explicitly with `KSOR_AUTH=disabled-local` and
 binds loopback; a public bind additionally refuses unless the SSO door is
-configured or `KSOR_AUTH=disabled-public` is deliberate
+configured or `KSOR_AUTH=disabled-public` (or `disabled-behind-gateway`, below) is deliberate
 (`packages/gateway-kit/src/auth.ts:243-284`,
 `packages/content-gateway/src/http.ts:325-336`) — a dropped auth variable must
 never silently ship an open door. _Corrected 2026-09-02: this read "Local serve
@@ -176,6 +176,18 @@ and local coding agents alike against a URL (no stdio door; one obvious
 way). The bind is the posture: unset PORT → loopback (the dev door,
 rebind-protected, where `disabled-local` is the intended shape); a public
 bind is deliberate.
+
+**Open to everyone means public pages only** (decision 52). With
+`KSOR_AUTH=disabled-public` and an audience other than `public` in `KSOR_AUDIENCE`,
+serve refuses to start: exit 1, first stderr line `error: ksor-open-restricted`, then the
+groups by name and each way out. On every address, loopback included, on both hosts,
+and also while the database cannot be reached. `KSOR_AUTH=disabled-behind-gateway` is the
+owner's word that their own gateway checks who is asking: it starts on any address, serves
+every listed audience, and the start-up report names the restricted ones. `disabled-local`
+with a restricted audience is refused the same way when `KSOR_ALLOWED_HOSTS` names a host that is not
+this machine. A plain proxy or tunnel serve cannot see, so the report names the groups there too. The Worker
+answers 503 and puts the reason in its log only. Held by `door-refusal.test.ts` and
+`worker-host.db.test.ts`.
 
 **The probes answer to any Host.** `/live` and `/ready` skip the Host half of
 the rebind gate and keep the Origin half: a platform asks an instance by its

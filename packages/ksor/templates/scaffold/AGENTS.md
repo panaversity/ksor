@@ -241,9 +241,9 @@ pnpm serve       # the MCP server; it never publishes
   Neon ACCOUNT, so show your plan first. `agentfactory-system-of-record` is
   Panaversity's example record, not this project's.
 - **Never open the server by accident.** `KSOR_AUTH=disabled-local` is for this
-  machine only. `KSOR_AUTH=disabled-public` serves the whole record to anyone who
-  can reach the port: it is the owner's decision, never a way to make a
-  deployment start.
+  machine only. `disabled-public` serves the public pages to anyone reaching
+  the port, and `disabled-behind-gateway` checks nobody: each is the owner's
+  decision, never a way to get a deployment up.
 - **Never write a `vector_floor` you did not measure** with
   `pnpm exec ksor calibrate --instance instance.md`, and never copy one from
   another record.

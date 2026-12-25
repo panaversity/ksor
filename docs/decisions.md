@@ -149,6 +149,10 @@ the port, and `disabled-local` is refused on any address but this machine's own
 (`packages/gateway-kit/src/auth.ts`, `specs/ksor/serve/spec.md`). The rule is
 the same: a server is open only because somebody wrote that it should be._
 
+_Revision 2026-12-25: `disabled-public` serves the public pages only, and a third value,
+`disabled-behind-gateway`, is for an owner whose own gateway checks who is asking.
+See decision 52._
+
 ## 8. Scaffold structure: root workspace + system roof
 
 **Scaffold structure: root workspace + system roof** (owner, 2026-08-18).
@@ -2249,6 +2253,39 @@ until the owner adds the name. `ksor migrate` does not add it, because who may r
 the owner's to say (decision 4). A reviewer who leaves stays in the rule for as long as
 their reviews stand. Contract: `specs/ksor/record/spec.md` §2.3 and §4. Reversed if an
 identity the tool can verify arrives, which would replace the list.
+
+## 52. A server open to everyone serves public pages only
+
+**`ksor serve` does not start with `KSOR_AUTH=disabled-public` when `KSOR_AUDIENCE` names a
+restricted group** (owner, 2026-12-24, from the threat model): `ksor-open-restricted`, on
+the Node host and on the Worker. Until now it printed one line at start. On a host that
+came up healthy nobody reads that line, and strangers read the group's pages.
+
+**An owner with their own gateway says so: `KSOR_AUTH=disabled-behind-gateway`.** Such a
+server is a real case, on a private network or behind a proxy that signs people in, and
+the documents used to send it to `disabled-public`. It is a third value and not a second
+variable, so that no two settings have to agree to express one decision (7). ksor cannot
+test that the gateway is there, so the start-up report names what then rests on it.
+
+**On every address, this machine's own included.** A tunnel or a proxy beside the server
+makes it public and the server cannot know. On one's own machine `disabled-local` is the
+setting, and the refusal says so there.
+
+**`disabled-local` is refused too when `KSOR_ALLOWED_HOSTS` names another host** (owner,
+2026-12-25). "This machine only" and a public name contradict each other, and a group's
+pages were served to whoever used that name. A proxy that sends the server its own address
+shows nothing, so the start-up report names the groups and says to keep none in front.
+
+**Judged on what the owner asked for**, before the database has confirmed it, so that a
+database that is asleep does not hide the refusal.
+
+**The website** (19) has no such state to refuse: a build does not know who will reach the
+place it is put. A build for a restricted group labels its pages instead, and
+`deploying.md` says to put a gate in front.
+
+Replaces a choice written only in a comment in `boot-report.ts`: to report and not refuse,
+because refusing would take a second variable. Reversed if owners behind a gateway are
+found to pick the new value only to make a deployment start.
 
 ## Open questions
 

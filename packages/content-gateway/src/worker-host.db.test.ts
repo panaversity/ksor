@@ -62,6 +62,7 @@ const toolsList = (): Request =>
 const ENV = [
   "KSOR_DB_URL",
   "KSOR_AUTH",
+  "KSOR_AUDIENCE",
   "KSOR_SNAPSHOT_KEYS",
   "KSOR_ALLOWED_HOSTS",
   "KSOR_DB_CONNECT_PER_REQUEST",
@@ -109,8 +110,9 @@ describe.runIf(adminDsn !== "")("the Worker host", () => {
       );
       await c.query(
         `INSERT INTO ingestion_runs (tenant_id, corpus_id, generation, state, source_commit,
-                                     instance_bundle_sha256, schema_version, build_id, ledger_ids)
-         VALUES ($1, $1, 1, 'active', 'fixture', 'fixture', '2.5', 'sha256:fixture', ARRAY[]::text[])`,
+                                     instance_bundle_sha256, schema_version, build_id, ledger_ids, policy)
+         VALUES ($1, $1, 1, 'active', 'fixture', 'fixture', '2.5', 'sha256:fixture', ARRAY[]::text[],
+                 '{"audiences":["staff"]}'::jsonb)`,
         [TENANT],
       );
       await c.query(
@@ -184,6 +186,11 @@ describe.runIf(adminDsn !== "")("the Worker host", () => {
     ["an address for a host", { KSOR_ALLOWED_HOSTS: `https://${HOST}` }, /KSOR_ALLOWED_HOSTS/],
     ["no auth configured", { KSOR_AUTH: undefined }, /KSOR_AUTH|KSOR_SSO_URL/],
     ["the local-only auth posture", { KSOR_AUTH: "disabled-local" }, /disabled-local|PUBLIC/],
+    [
+      "a restricted group and the door open to everyone",
+      { KSOR_AUDIENCE: "public,staff" },
+      /ksor-open-restricted[^]*KSOR_AUTH=disabled-behind-gateway/,
+    ],
   ] as const) {
     it(`REFUSES with ${name}: 503, names the setting, serves nothing`, async () => {
       const logged: string[] = [];
@@ -204,6 +211,16 @@ describe.runIf(adminDsn !== "")("the Worker host", () => {
       }
     });
   }
+
+  it("serves a restricted group once the owner says their own gateway checks who asks", async () => {
+    const host = worker();
+    const over = { KSOR_AUDIENCE: "public,staff", KSOR_AUTH: "disabled-behind-gateway" };
+    const response = await host.fetch(toolsList(), env(over));
+    const body = await response.text();
+    expect(response.status, body).toBe(200);
+    expect(body).toContain('"tools"');
+    await host.close();
+  });
 
   it("a refused boot is retried on the next request, so fixing the setting needs no redeploy", async () => {
     const original = console.error;

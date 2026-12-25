@@ -71,7 +71,9 @@ Configured by environment — .env beside the record is read automatically:
   <provider key>           iff the instance's embedding provider needs one:
                            GEMINI_API_KEY for gemini, OPENAI_API_KEY for openai.
                            The refusal names the variable your record needs
-  KSOR_AUTH                disabled-local (loopback dev) | disabled-public.
+  KSOR_AUTH                disabled-local (loopback dev) | disabled-public (anyone;
+                           public pages only) | disabled-behind-gateway (your own
+                           gateway checks who is asking).
                            Serve REFUSES to boot with neither this nor a
                            configured SSO door — never open by accident
   KSOR_MCP_HOST            bind address (default 127.0.0.1; $PORT means 0.0.0.0)

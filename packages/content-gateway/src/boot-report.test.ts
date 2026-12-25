@@ -91,8 +91,9 @@ describe("the boot report reads as one aligned block", () => {
 });
 
 describe("authPosture", () => {
-  const LOCAL = { mode: "disabled", publicAllowed: false } as const;
-  const ANYONE = { mode: "disabled", publicAllowed: true } as const;
+  const LOCAL = { mode: "disabled", posture: "local" } as const;
+  const ANYONE = { mode: "disabled", posture: "public" } as const;
+  const BEHIND = { mode: "disabled", posture: "behind-gateway" } as const;
   const LOOPBACK = { host: "127.0.0.1", loopback: true };
   const OPEN = { host: "0.0.0.0", loopback: false };
 
@@ -118,16 +119,33 @@ describe("authPosture", () => {
   it("says what verification actually happens in public mode", () => {
     expect(authPosture({ mode: "public" }, OPEN, ["public"])).toContain("verified");
   });
-  it("names the RESTRICTED tiers an unauthenticated public bind is handing out", () => {
-    // Two green-looking lines, and never their product: `KSOR_AUTH=
-    // disabled-public` printed the same sentence whatever KSOR_AUDIENCE said,
-    // so a door serving the internal half to anonymous callers read exactly
-    // like one serving only the public half (review finding 61).
-    const out = authPosture(ANYONE, OPEN, ["public", "internal"]);
+  it("names the RESTRICTED groups of a server meant for this machine only", () => {
+    // Loopback is all this server can check. What stands in front of it is not.
+    const out = authPosture(LOCAL, LOOPBACK, ["public", "internal"]);
+    expect(out).toContain("internal");
+    expect(out).toContain("no proxy or tunnel");
+    expect(authPosture(LOCAL, LOOPBACK, ["public"])).not.toContain("RESTRICTED");
+  });
+
+  it("names the RESTRICTED groups a server behind the owner's own gateway hands out", () => {
+    // Nobody is checked here, so the line says what rests on the gateway alone.
+    const out = authPosture(BEHIND, OPEN, ["public", "internal"]);
     expect(out).toContain("UNAUTHENTICATED");
-    expect(out, "the tier by name, not a count").toContain("internal");
+    expect(out).toContain("KSOR_AUTH=disabled-behind-gateway");
+    expect(out, "the group by name, not a count").toContain("internal");
     expect(out).toContain("RESTRICTED");
-    expect(out).toContain("anyone who can reach");
+    expect(out).toContain("your own gateway");
+  });
+
+  it("says the same on this machine's own address, where a gateway often sits", () => {
+    const out = authPosture(BEHIND, LOOPBACK, ["public", "internal"]);
+    expect(out).toContain("your own gateway");
+    expect(out).toContain("internal");
+    expect(out).not.toContain("refuse to boot");
+  });
+
+  it("does not cry RESTRICTED behind a gateway that hands out only `public`", () => {
+    expect(authPosture(BEHIND, OPEN, ["public"])).not.toContain("RESTRICTED");
   });
 
   it("does not cry RESTRICTED over a door that only serves `public`", () => {

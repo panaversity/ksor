@@ -15,7 +15,8 @@
 # see the CMD comment. Keep the deliberate value on the command, not in .env.
 # Two more things a local .env can carry that are wrong in here: `localhost` in
 # KSOR_DB_URL is this container and not your machine, and KSOR_MCP_PORT wins over
-# PORT, so add `-e KSOR_MCP_PORT=80` if you set it.
+# PORT, so add `-e KSOR_MCP_PORT=80` if you set it. And a group in KSOR_AUDIENCE is
+# refused on a server open to everyone: add `-e KSOR_AUDIENCE=public` to try it.
 #
 # This image serves; it does not publish. `ksor ingest` is a write plane that
 # runs from CI or your machine against the same database — see the deployment

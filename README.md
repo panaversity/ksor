@@ -1029,7 +1029,8 @@ runs the MCP server in-process — the climbed rung, so it needs a Postgres stor
 unauthenticated** — a local run declares `KSOR_AUTH=disabled-local` (which
 `.env.example` already carries) and binds loopback, where auth off is the
 intended development shape. A public bind needs a configured SSO door instead,
-or an explicit `KSOR_AUTH=disabled-public`.
+or an explicit `KSOR_AUTH=disabled-public`, which is refused when the server also
+serves a restricted group.
 
 `pnpm serve` runs the server and nothing else: it is `ksor serve`, one
 supervised process over whatever was last published. Provisioning is

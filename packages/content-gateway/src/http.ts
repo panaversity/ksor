@@ -44,6 +44,7 @@ import {
   withoutSdkResponseModeWarning,
 } from "./boot-report.js";
 import { messageCount, READER_LIMIT_ENV, readerLimit, readerLimitFromEnv } from "./reader-limit.js";
+import { openRestrictedRefusal } from "./open-restricted.js";
 import { notReadyReason, refusalBody } from "./refusal-body.js";
 import { buildServer } from "./server.js";
 import type { Composition } from "./compose.js";
@@ -95,7 +96,7 @@ export function resolveSecurity(bind: { host: string; port: number }): Security 
   // bearer-gated instead, and DNS rebinding is an attack on a LOCAL server a
   // browser can reach but the network cannot.
   //
-  // Except under KSOR_AUTH=disabled-public, where there is no bearer and this
+  // Except with sign-in off on purpose, where there is no bearer and this
   // door has neither gate. That is the posture's own meaning rather than a hole
   // in it — a door serving the record to anyone who can reach the port is not
   // made safer by refusing some of their Host headers — but it is why the auth
@@ -334,16 +335,25 @@ export async function createDoor(
     auth.mode === "public"
       ? new URL("/.well-known/oauth-protected-resource/mcp", auth.config.resourceUrl).toString()
       : "";
+  const open = openRestrictedRefusal(
+    auth,
+    composition.requestedViewer,
+    loopback,
+    transportSecurityFromEnv(process.env)?.allowedHosts ?? [],
+  );
+  if (open !== null) throw open;
   // #3: the flag a dev needs to run loopback (KSOR_AUTH_DISABLED) must not,
   // on its own, permit an UNAUTHENTICATED PUBLIC bind — decision 7's "a
   // public bind fails closed unless explicitly flagged". A public bind with
   // auth off needs a SECOND deliberate acknowledgement (review, 2026-08-19).
-  if (auth.mode === "disabled" && !loopback && !auth.publicAllowed) {
+  if (auth.mode === "disabled" && !loopback && auth.posture === "local") {
     throw new AuthConfigError(
       `refusing an UNAUTHENTICATED PUBLIC bind (${bind.host}) — KSOR_AUTH=disabled-local is the ` +
         "loopback dev posture, not a licence to serve the corpus to the internet with no auth. " +
         "Configure the SSO door (KSOR_SSO_URL + KSOR_MCP_RESOURCE_URL + KSOR_JWT_ALLOWED_AUDIENCES), " +
-        "bind loopback, or set KSOR_AUTH=disabled-public to accept the risk deliberately." +
+        "bind loopback, or, only if anyone may read what it serves and that is the public pages " +
+        "alone, set KSOR_AUTH=disabled-public. If your own gateway already checks who is asking, " +
+        "set KSOR_AUTH=disabled-behind-gateway." +
         (options.bind === undefined ? portHint(process.env) : ""),
     );
   }
