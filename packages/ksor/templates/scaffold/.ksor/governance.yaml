@@ -13,5 +13,9 @@ approval_authorities:
   # for "nobody has checked this". Delete this actor once the samples are gone
   # — nothing of yours should ever be approved by a tool.
   - actors: [human:you, ksor-starter/KSOR-STAMP-VERSION]
+# Whoever may approve a document may also be named in its `verified`, as somebody
+# who checked the text. To let others review and not approve, name them here:
+#   verification_authorities:
+#     - actors: [human:omar]
 takedown_authorities:
   actors: [human:you]

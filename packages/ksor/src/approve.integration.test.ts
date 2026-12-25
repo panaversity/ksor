@@ -58,7 +58,7 @@ function repo(docs: Readonly<Record<string, string>> = { "refunds.md": DRAFT }):
     "instance.md":
       "---\nformat: 2\nname: acme\ntitle: Acme\ndescription: The Acme record.\n---\n\nAnswer from the record.\n",
     ".ksor/governance.yaml":
-      'version: "0.1"\napproval_authorities:\n  - actors: [human:kim]\ntakedown_authorities: { actors: [human:kim] }\n',
+      'version: "0.1"\napproval_authorities:\n  - actors: [human:kim]\nverification_authorities:\n  - actors: [human:ada]\ntakedown_authorities: { actors: [human:kim] }\n',
     ...Object.fromEntries(Object.entries(docs).map(([k, v]) => [`knowledge/${k}`, v])),
   };
   for (const [rel, text] of Object.entries(files)) {

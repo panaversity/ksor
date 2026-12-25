@@ -24,7 +24,13 @@ import {
   type TreeShape,
 } from "./ledger.js";
 import { checkMoved, movedTo } from "./moved.js";
-import { parsePolicy, resolveApprovers, resolveOwner, type Policy } from "./policy.js";
+import {
+  parsePolicy,
+  resolveApprovers,
+  resolveOwner,
+  resolveReviewers,
+  type Policy,
+} from "./policy.js";
 import { conceptIdOf, parseConcept, type Concept } from "./profile.js";
 import { sortRefusals, type Refusal } from "./refusal.js";
 
@@ -600,6 +606,7 @@ function checkAgainstPolicy(concept: Concept, policy: Policy, refusals: Refusal[
       });
     }
   }
+  if (concept.verified.length > 0) checkReviewers(concept, policy, refusals);
   if (concept.deprecated !== null) {
     const resolved = resolveOwner(policy, concept.id, concept.type);
     if (!resolved.ok) {
@@ -633,5 +640,30 @@ function checkAgainstPolicy(concept: Concept, policy: Policy, refusals: Refusal[
             : "record the deprecation by the owner or a takedown authority (R23)",
       });
     }
+  }
+}
+
+/**
+ * Every name in `verified`, one refusal for each that the policy does not name.
+ *
+ * Refused, not ignored: an entry that silently stopped counting would leave the
+ * page's frontmatter saying somebody reviewed it and its tier saying nobody did.
+ * Machines are held to it as well, because a `process:` entry lifts a document
+ * out of `unverified` just as a person's lifts it further.
+ */
+function checkReviewers(concept: Concept, policy: Policy, refusals: Refusal[]): void {
+  const reviewers = resolveReviewers(policy, concept.id, concept.type);
+  if (!reviewers.ok) {
+    refusals.push(reviewers.refusal);
+    return;
+  }
+  for (const by of new Set(concept.verified.map((act) => act.by))) {
+    if (reviewers.actors.includes(by)) continue;
+    refusals.push({
+      slug: "ksor-reviewer-unauthorised",
+      path: concept.path,
+      why: `\`verified\` names \`${by}\`, whom the policy does not name as a reviewer of this concept (${reviewers.actors.join(", ") || "it names nobody"}) — a review sets the trust tier readers and agents are shown, so it counts only from somebody the owner named`,
+      fix: `if \`${by}\` did check this text and may review, add \`verification_authorities: [{ actors: ["${by}"] }]\` to \`${POLICY_PATH}\`, or add the name to the rule already there, in a reviewed change. If not, take the entry out of \`verified\``,
+    });
   }
 }

@@ -91,6 +91,9 @@ checked, and a name typed into a file.
 
 - **A `stable` document needs an approval from a name in the policy**
   (`ksor-approver-unauthorised`, 27). A draft is not published.
+- **A review counts only from a name in the policy** (`ksor-reviewer-unauthorised`, 51):
+  somebody who may approve the document, or whom the owner lists as a reviewer. It holds
+  for scripts and tools too.
 - **Approved text that changed without a newer date is refused**
   (`ksor-generated-stale`, 21), and so is a new title, a new description or a wider
   audience without a newer approval (`ksor-approval-outdated`, 49).
@@ -159,9 +162,10 @@ sensitive in a record.
 
 - **A name is typed, not proved.** ksor checks that an approver is allowed to approve,
   not that it was really them (21). That is why an answer says `checked: "policy"`.
-- **"Reviewed" is weaker than "approved".** A `verified` entry is checked for its form
-  and not against any list, so only the review of the pull request stands behind it
-  ([`record/spec.md`](../specs/ksor/record/spec.md) §2.3).
+- **"Reviewed" says that somebody the policy names is on record, and not that they read
+  the text** (51). Only the review of the pull request stands behind that. A version
+  published by ksor 0.0.84 or older may hold a reviewer nobody named, and a server gives
+  it out, also after a rollback to it, until the record is published again.
 - **Somebody may approve their own text.** The build says so and goes on (42).
 - **An approval does not cover everything**: not the summary, cards, quiz or slides
   beside a page, not its pictures, and not its dates. Nor is a page compared with its
@@ -247,8 +251,8 @@ None of this protects anybody today.
 - **Signing `build.lock.json`.** Today it shows that a build is consistent, not who made
   it ([issue 181](https://github.com/panaversity/ksor/issues/181)).
 
-Open, and the owner's to decide: whether the policy should list who may review (record
-spec §2.3), and whether withdrawn text at another address should stop the build (27).
+Open, and the owner's to decide: whether withdrawn text at another address should stop
+the build (27).
 
 ## Keeping this page true
 

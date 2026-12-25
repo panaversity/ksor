@@ -210,16 +210,16 @@ actor, with the counts, and there alone, because an approval and an ingest each
 go with a build. It is a notice and never a refusal. The policy decides
 who may approve, and a one-person record is a record too; an owner who wants no
 AI to approve lists only people in `approval_authorities`. It compares the names
-the record gives, which are not proof (decision 21). **`verified` is a claim gated by pull-request review, NOT by
-the policy** — the Governance Policy has no verification family, so
-`verified[].by` is checked for its actor FORM and for nothing else, and any
-well-formed `human:` actor promotes the tier. This is asymmetric with
-`ksor.approval.by`, which the policy's resolved approval set does gate
-(`ksor-approver-unauthorised`), and it is recorded here rather than left
-silent: a concept may not DECLARE `trust_tier` (`ksor-derived-key`) but may
-supply the input that computes it. Closing it means adding a
-`verification_authorities` family to §4, which widens a public surface and is
-an owner decision.
+the record gives, which are not proof (decision 21). **The policy decides whose review counts**
+(decision 51): every `verified[].by` must be in the set the policy resolves for
+the concept, which is its approval set together with what
+`verification_authorities` (§4) adds. Any other name, a person's or a machine's,
+is `ksor-reviewer-unauthorised`, at every status. It is refused and not ignored:
+an entry that stopped counting in silence would leave the frontmatter and the
+tier saying different things. Every entry is held to today's policy, so a
+reviewer who leaves stays in the rule, or the entry goes. As with
+`ksor.approval.by` it is permission and not proof of identity (decision 21), and
+nothing shows that they read the text.
 
 **2.4 Audience.** A list of identifiers; `public` is reserved; every other
 identifier must be in the policy's registry. A **viewer** holds a list that
@@ -365,11 +365,13 @@ sentence in the scaffold was already false to `instance.ts:375`).
 declared; optional — absent means only `public`); `ownership` (scoped rules
 with `owner`, `escalation`; optional — absent means R24 binds nothing);
 `approval_authorities` (scoped rules with non-empty `actors`; required);
+`verification_authorities` (the same shape and the same resolution; optional —
+who may review BESIDE whoever may approve, so absent means the approvers alone);
 `takedown_authorities` (`actors`; required); `private_keys` (below;
 optional). A level-0 policy is the two
 required families. **Every object in the file has a CLOSED key set** — root,
 `scope`, an audience entry, an `ownership` rule, an `approval_authorities`
-rule, `takedown_authorities` — and an unknown key is `ksor-policy-invalid`
+rule, a `verification_authorities` rule, `takedown_authorities` — and an unknown key is `ksor-policy-invalid`
 naming the key, the nearest allowed one and the set. There are no extension
 keys here: a stripped key in the root of authority WIDENS it, because
 `scope: { path: [...] }` (one letter) leaves an empty scope, which matches
@@ -698,7 +700,8 @@ duplicate key, non-plain tag, second document, non-mapping),
 `ksor-status-unknown`, `ksor-one-line-form` (a line break in `title` or
 `description`, §2.2), `ksor-language-unknown` (§2.8), `ksor-audience-missing`, `ksor-audience-unregistered`,
 `ksor-stable-ungenerated`, `ksor-stable-unapproved`,
-`ksor-approver-unauthorised`, `ksor-generated-after-approval`,
+`ksor-approver-unauthorised`, `ksor-reviewer-unauthorised` (§2.3),
+`ksor-generated-after-approval`,
 `ksor-generated-stale` and `ksor-approval-outdated` (§2.2 — the two rules that
 read git history, run beside `checkRecord` by `ksor build` and `ksor ingest`,
 each of which says when they could not run; the emitted `check.mjs` does not run

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { parsePolicy, resolveApprovers, resolveOwner, type Policy } from "./policy.js";
+import {
+  parsePolicy,
+  resolveApprovers,
+  resolveOwner,
+  resolveReviewers,
+  type Policy,
+} from "./policy.js";
 
 const P = ".ksor/governance.yaml";
 
@@ -487,5 +493,66 @@ takedown_authorities:
       ok: true,
       actors: ["human:ciso"],
     });
+  });
+});
+
+describe("`verification_authorities` — who may review and not approve", () => {
+  const policy = (rules: string): string =>
+    `version: "0.1"\napproval_authorities:\n  - actors: [human:a]\n${rules}takedown_authorities:\n  actors: [human:a]\n`;
+
+  it("is optional, and empty when it is left out", () => {
+    const r = parsePolicy(policy(""), P);
+    expect(r.ok && r.policy.verificationRules).toEqual([]);
+  });
+
+  it.each([
+    ["no actors", "verification_authorities:\n  - actors: []\n"],
+    ["a word that is no actor", "verification_authorities:\n  - actors: [kim]\n"],
+    [
+      "a mistyped scope",
+      "verification_authorities:\n  - scope: { path: [hr] }\n    actors: [human:k]\n",
+    ],
+    [
+      "a scope that matches nothing",
+      "verification_authorities:\n  - scope: { paths: [hr/a.md] }\n    actors: [human:k]\n",
+    ],
+    [
+      "a scope that constrains nothing",
+      "verification_authorities:\n  - scope: {}\n    actors: [human:k]\n",
+    ],
+    ["the takedown family's shape", "verification_authorities:\n  actors: [human:k]\n"],
+  ])("refuses %s", (_name, rules) => {
+    const r = parsePolicy(policy(rules), P);
+    expect(r.ok ? [] : [...new Set(r.refusals.map((x) => x.slug))]).toEqual([
+      "ksor-policy-invalid",
+    ]);
+  });
+
+  it("resolves like the approval rules: the deepest path wins, equals intersect", () => {
+    const r = parsePolicy(
+      policy(
+        "verification_authorities:\n  - actors: [human:all]\n  - scope: { paths: [hr] }\n    actors: [human:k, human:m]\n  - scope: { paths: [hr] }\n    actors: [human:m]\n",
+      ),
+      P,
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r.refusals));
+    expect(resolveReviewers(r.policy, "x", "Document")).toEqual({
+      ok: true,
+      actors: ["human:all", "human:a"],
+    });
+    expect(resolveReviewers(r.policy, "hr/x", "Document")).toEqual({
+      ok: true,
+      actors: ["human:m", "human:a"],
+    });
+  });
+
+  it("equally specific rules that share nobody are the policy's fault, and say so", () => {
+    const r = parsePolicy(
+      policy("verification_authorities:\n  - actors: [human:k]\n  - actors: [human:m]\n"),
+      P,
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r.refusals));
+    const found = resolveReviewers(r.policy, "x", "Document");
+    expect(found.ok ? null : found.refusal.why).toMatch(/verification rules .* share no actor/);
   });
 });

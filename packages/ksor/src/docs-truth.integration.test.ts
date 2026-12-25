@@ -591,41 +591,19 @@ describe("the migrate preview step runs on the records the runbook is for", () =
 });
 
 /**
- * `verified` is the one governance input a document declares about ITSELF and
- * nothing checks against the policy. Record spec §2.3 says so outright — the
- * Governance Policy has no verification family, so `verified[].by` is checked
- * for its actor FORM and for nothing else, and any well-formed `human:` actor
- * promotes the trust tier to `human-reviewed`. That is asymmetric with
- * `ksor.approval.by`, which `resolveApprovers` refuses outright when no rule
- * matches: `ksor.approval.by: human:mallory` is refused by name, and
- * `verified: [{ by: human:mallory }]` is accepted from anyone.
+ * The trust tier rests on `verified`, which a document writes about itself. Until
+ * the policy could name reviewers, any well-formed `human:` actor promoted a
+ * document to `human-reviewed`, and at `KSOR_MIN_TRUST_TIER=human-reviewed` the
+ * only document served out of a record was one that had reviewed itself (found
+ * 2026-08-25). Decision 51 closed that: the policy decides whose review counts.
  *
- * The mechanism is a recorded, owner-gated design (closing it means adding a
- * `verification_authorities` family, which widens a public surface), so it
- * stands. What did NOT stand is that the surfaces an adopter and an agent
- * actually read contradicted it, and one of them inverted it: at
- * `KSOR_MIN_TRUST_TIER=human-reviewed` the only document served out of a
- * record was the self-asserting one, carrying the sentence "This sentence was
- * never read by a human being" (found 2026-08-25).
- *
- * So every surface that mentions the tier has to say whose claim it is. These
- * assert against the SERVED bytes and the EMITTED template, not against the
- * prose in this repo, because those are what an agent and an operator get.
+ * What is left is what no policy can close. The name is typed, not proved, so
+ * every surface that mentions the tier says both halves: whose name may stand
+ * there, and that nothing shows they read it. These assert against the SERVED
+ * bytes and the EMITTED template, because those are what an agent and an
+ * operator get.
  */
-describe("every surface says who the trust tier is a claim by", () => {
-  /**
-   * The premise, read from the policy schema rather than asserted: the closed
-   * root key set of `.ksor/governance.yaml` names no verification family, so
-   * nothing in the policy can gate `verified`. THROWS when it cannot find what
-   * it came for, rather than quietly disarming the block below.
-   */
-  const policyGatesVerification = (): boolean => {
-    const src = read("packages/content/src/record/policy.ts");
-    const root = /"\(root\)":\s*\[([^\]]*)\]/.exec(src);
-    if (root === null) throw new Error("policy.ts: no `(root)` key list in POLICY_KEYS");
-    return /verif/i.test(root[1] as string);
-  };
-
+describe("every surface says what stands behind the trust tier", () => {
   /** The BYTES an agent receives, from the committed capture of `tools/list`. */
   const servedTool = (name: string): string => {
     const tools = JSON.parse(
@@ -636,36 +614,25 @@ describe("every surface says who the trust tier is a claim by", () => {
     return flat(tool.description);
   };
 
-  it("reads the policy's key set, and finds no verification family", () => {
-    expect(policyGatesVerification()).toBe(false);
+  it("the policy has the family these surfaces describe", () => {
+    const root = /"\(root\)":\s*\[([^\]]*)\]/.exec(read("packages/content/src/record/policy.ts"));
+    expect(root?.[1]).toContain('"verification_authorities"');
   });
 
-  it("the search floor scopes `trust_tier` the way it already scopes `approval`", () => {
-    if (policyGatesVerification()) return;
+  it("the search floor says a named reviewer is still a claim", () => {
     const search = servedTool("search");
-    // The shape the approval sentence already has, applied to the other signal.
-    expect(
-      search,
-      "search's floor tells an agent `approval.checked` is only `policy` and says nothing " +
-        "at all about where `trust_tier` comes from — so `human-reviewed` reads as a check " +
-        "this record performed. It is the document's own declaration (record spec §2.3).",
-    ).toContain("the document's own claim that a human read it");
+    expect(search).toContain("Publishing checks each reviewer's NAME against the same policy");
+    expect(search).toContain("nothing checks that they read the text");
+    expect(search).toContain("never as a verification this record performed");
   });
 
   it("the read floor does not present the whole governance block as checked", () => {
-    if (policyGatesVerification()) return;
     const readTool = servedTool("read");
-    expect(
-      readTool,
-      'read\'s floor says "governance" is what the record "checked and stored". Its ' +
-        "`trust_tier` was neither: it was derived from what the document declares about " +
-        "itself. Say which fields were checked against what.",
-    ).not.toMatch(/carries, checked and stored/);
-    expect(readTool).toMatch(/trust_tier/);
+    expect(readTool).not.toMatch(/carries, checked and stored/);
+    expect(readTool).toContain("That they really read the text is a claim, and nothing checked it");
   });
 
-  it("the emitted .env.example does not promise the trust floor serves only reviewed work", () => {
-    if (policyGatesVerification()) return;
+  it("the emitted .env.example says whose reviews the trust floor admits", () => {
     const whole = read(`${SCAFFOLD}/env.example`);
     // THIS variable's own block. `.ksor/governance.yaml` is named elsewhere in
     // the file, so a whole-file match would pass on a paragraph about audiences.
@@ -673,29 +640,32 @@ describe("every surface says who the trust tier is a claim by", () => {
     const end = whole.indexOf("KSOR_MIN_TRUST_TIER=", start);
     if (start === -1 || end === -1) throw new Error("env.example: no KSOR_MIN_TRUST_TIER block");
     const block = flat(whole.slice(start, end));
-    expect(
-      block,
-      "`.env.example` tells the operator that `human-reviewed` on a record with no reviews " +
-        "serves nothing at all — true only until one document declares its own review, which " +
-        "nothing checks. That is the state in which the floor served the self-asserting " +
-        "document and no other.",
-    ).not.toMatch(/with no reviews serves nothing at all/);
-    expect(
-      block,
-      "the operator raising this floor has to be told, HERE, that the entries under it are " +
-        "declared by the document and gated by review of the change — not by the policy",
-    ).toMatch(/governance\.yaml/);
+    expect(block).toMatch(/verification_authorities/);
+    expect(block).toMatch(/typed, not proved/);
   });
 
-  it("the emitted AGENTS.md marks the asymmetry beside the approval it sits next to", () => {
-    if (policyGatesVerification()) return;
+  it("no page an adopter is given still says that the policy leaves reviewers out", () => {
+    const old =
+      /does not gate WHO may appear|no verification family|gated by review of the change|only ever here, because neither/i;
+    for (const page of [
+      `${SCAFFOLD}/AGENTS.md`,
+      `${SCAFFOLD}/README.md`,
+      `${SCAFFOLD}/env.example`,
+      `${SCAFFOLD}/.ksor/people.yaml`,
+      "packages/ksor/docs/writing.md",
+      "packages/ksor/docs/tool-surface.md",
+      "docs/THREAT-MODEL.md",
+    ]) {
+      // Comment marks out first, so that a sentence broken over two lines is read.
+      const text = flat(read(page).replace(/^# ?/gm, ""));
+      expect(old.exec(text)?.[0] ?? null, page).toBeNull();
+    }
+  });
+
+  it("the emitted AGENTS.md says who may appear in `verified`, beside the key", () => {
     const agents = flat(read(`${SCAFFOLD}/AGENTS.md`));
-    expect(
-      agents,
-      "AGENTS.md describes `ksor.approval` as `by an actor the policy authorises` and " +
-        "`verified` as simply setting the tier, two lines apart — an author reads them as " +
-        "the same kind of act. The policy gates one and not the other.",
-    ).toMatch(/verified[\s\S]{0,400}?the policy does not gate WHO may appear here/);
+    expect(agents).toMatch(/`verified`[\s\S]{0,400}?`verification_authorities`/);
+    expect(agents).toContain("ksor-reviewer-unauthorised");
   });
 });
 

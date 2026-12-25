@@ -524,6 +524,21 @@ document, or an address that is a folder now, use your host's redirects.
     - { by: "human:kim", at: 2026-12-23T09:00:00Z }
   ```
 
+  A review counts only from somebody the policy names. Whoever may approve the document
+  may also review it. Anybody else, a script or a tool too, goes in
+  `.ksor/governance.yaml`:
+
+  ```yaml
+  verification_authorities:
+    - actors: [human:kim]
+  ```
+
+  They may then review and still not approve. A `scope:` limits a rule to some folders
+  or types, as it does for `approval_authorities`. Any other name in `verified` stops the
+  build, `ksor-reviewer-unauthorised`. When somebody leaves, keep the name in the rule for
+  as long as a document carries their review, or take the entry out. ksor checks that the
+  name is allowed, and not that the person read the text.
+
 ## Names and authority
 
 Display names for those actors live in `.ksor/people.yaml`, a small phone book
@@ -544,11 +559,11 @@ offer to add one when they are about to write an actor the file does not know.
 
 **The two files list different things, and neither is derived from the other.**
 `governance.yaml` names who MAY act — an actor must be in `approval_authorities`
-to approve a document, or in `takedown_authorities` to withdraw one.
+to approve a document, in that list or in `verification_authorities` to be named as its
+reviewer, or in `takedown_authorities` to withdraw one.
 `people.yaml` names what to PRINT for any actor the record cites. An approver
-usually appears in both, for two different reasons. A document's `ksor.owner`
-and a `verified:` entry's actor appear only in `people.yaml`, because neither
-carries authority — the policy has no verification family at all. And an
+or a reviewer usually appears in both, for two different reasons. A document's `ksor.owner`
+appears only in `people.yaml`, because it carries no authority. And an
 authority whose handle already reads fine needs no entry at all.
 
 Nothing cross-checks them, deliberately: a person who leaves the authority list

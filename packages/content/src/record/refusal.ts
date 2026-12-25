@@ -16,6 +16,7 @@ export const REFUSAL_SLUGS = [
   "ksor-stable-ungenerated",
   "ksor-stable-unapproved",
   "ksor-approver-unauthorised",
+  "ksor-reviewer-unauthorised",
   "ksor-generated-after-approval",
   "ksor-generated-stale",
   "ksor-approval-outdated",
