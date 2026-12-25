@@ -56,7 +56,8 @@ compatibility date the runtime populates it from the Worker's variables.
   Hyperdrive does the pooling.
 - **Has no loopback.** Every request is a public bind, so auth is the SSO door
   (any standard authorization server, Better Auth included) or
-  `KSOR_AUTH=disabled-public`. Observed: `disabled-local` and an unset
+  `KSOR_AUTH=disabled-public`, which is refused beside a restricted audience as on the
+  Node host (`ksor-open-restricted`, decision 52), or `disabled-behind-gateway`. Observed: `disabled-local` and an unset
   `KSOR_AUTH` both refuse on the Worker.
 - **Requires `KSOR_SNAPSHOT_KEYS`.** Every isolate is a separate process, so an
   unset ring would sign search tokens no other isolate accepts. The Worker host

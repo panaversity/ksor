@@ -65,8 +65,9 @@ works, not while you are trying to make it work.
 | `KSOR_SNAPSHOT_KEYS`         | `kid=secret[,kid2=secret2]`, first active; identical on every replica         | `openssl rand -hex 32` — used as literal text, never hex-decoded |
 
 **First, delete `KSOR_AUTH` if it is set.** It is the _auth-off_ posture —
-`disabled-local` for a loopback dev run, `disabled-public` to serve the record
-to anyone who can reach the port — and it wins over everything below. A scaffold
+`disabled-local` for a loopback dev run, `disabled-public` to serve the public pages
+to anyone who can reach the port, `disabled-behind-gateway` when your own gateway
+checks who is asking — and it wins over everything below. A scaffold
 ships with `KSOR_AUTH=disabled-local` in its `.env.example`, so a deployment
 that copied that file has it set and will stay unauthenticated no matter how
 carefully you configure the variables above. Configuring the SSO door is
@@ -596,7 +597,9 @@ want open while deploying.
 
 - Auth configured as above, **or** `KSOR_AUTH=disabled-public` set
   deliberately — the door will not come up on a public address without one of
-  them, and the second is a decision, not a default.
+  them, and the second is a decision, not a default. It is refused for a server that
+  serves a restricted group, unless
+  [your own gateway](./deploying.md#settings-for-the-agent-server) checks who is asking.
 - `KSOR_ALLOWED_HOSTS` set to the host you serve on. `/live` and `/ready` answer
   under any name, so a health check still works.
 - The health check on `/ready`: with sign-in on, `/health` asks for a token. There,

@@ -394,6 +394,8 @@ that nobody but the owner may reverse it.
 - **51.** A name in `verified` counts only when the policy allows it: whoever may
   approve the page, and whoever `verification_authorities` adds, machines included.
   Any other is refused, never ignored. It is permission and not proof that they read it.
+- **52.** `disabled-public` serves public pages only: a server that also serves a group
+  does not start, unless `disabled-behind-gateway` says the owner's gateway checks readers.
 
 **Not decided yet.** Two answers are needed before a second record exists: which
 half of `schema.sql` is governance that every record shares (issue #17), and what

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { AuthConfigError } from "@panaversity/ksor-gateway-kit";
+
 import type { Composition } from "./compose.js";
 import { createDoor } from "./http.js";
+import { bootErrorLines } from "./main.js";
 
 describe("a public address with sign-in off", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -17,5 +20,45 @@ describe("a public address with sign-in off", () => {
     const refused = createDoor({} as Composition);
     await expect(refused).rejects.toThrow(/refusing an UNAUTHENTICATED PUBLIC bind/);
     await expect(refused).rejects.toThrow(/KSOR_MCP_PORT=8081 instead of PORT=8081/);
+  });
+});
+
+describe("a server open to everyone that also serves a restricted group", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const asking = (...requestedViewer: string[]): Composition =>
+    ({ requestedViewer }) as unknown as Composition;
+  const start = (auth: string, host: string, viewer: Composition): Promise<unknown> => {
+    vi.stubEnv("KSOR_AUTH", auth);
+    return createDoor(viewer, { bind: { host, port: 8080 } });
+  };
+
+  // This machine's own address too: the setting says "everyone", and a tunnel or
+  // a proxy on the same machine makes it true without this server knowing.
+  for (const host of ["0.0.0.0", "127.0.0.1"]) {
+    it(`is refused on ${host}, with a slug, the group, and every way out`, async () => {
+      const refused = await start("disabled-public", host, asking("public", "staff", "board")).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(refused).toBeInstanceOf(AuthConfigError);
+      const [first, ...rest] = bootErrorLines(refused).split("\n");
+      expect(first).toBe("error: ksor-open-restricted");
+      const said = rest.join("\n");
+      expect(said).toContain("staff, board");
+      expect(said).toContain("KSOR_SSO_URL");
+      expect(said).toContain("KSOR_AUDIENCE");
+      expect(said).toContain("KSOR_AUTH=disabled-behind-gateway");
+      expect(said.includes("KSOR_AUTH=disabled-local")).toBe(host === "127.0.0.1");
+    });
+  }
+
+  it("is refused although sign-in settings are there, because KSOR_AUTH wins over them", async () => {
+    vi.stubEnv("KSOR_SSO_URL", "https://sso.example.com");
+    vi.stubEnv("KSOR_MCP_RESOURCE_URL", "https://records.example.com/mcp");
+    vi.stubEnv("KSOR_JWT_ALLOWED_AUDIENCES", "https://records.example.com/mcp");
+    await expect(start("disabled-public", "0.0.0.0", asking("public", "staff"))).rejects.toThrow(
+      /remove KSOR_AUTH/,
+    );
   });
 });

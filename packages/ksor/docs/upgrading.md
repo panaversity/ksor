@@ -258,6 +258,11 @@ Two need care when you come from before 0.0.76:
 - **A tab colour of your own in `app/global.css`**: add `--ksor-tool-ink` beside it, the
   colour of the label on it.
 
+**Does your agent server run with `KSOR_AUTH=disabled-public` and a group in
+`KSOR_AUDIENCE`?** From the version after 0.0.85 it refuses to start
+(`ksor-open-restricted`), because anybody could read that group's pages. The refusal gives
+each way out ([settings](./deploying.md#settings-for-the-agent-server)).
+
 A removed file is in git if you want it back. If a file of your own still uses one,
 the build names it.
 

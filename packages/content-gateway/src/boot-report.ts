@@ -17,6 +17,8 @@
 
 import type { PublishedGeneration } from "@panaversity/ksor-content";
 
+import { restrictedAudiences } from "./open-restricted.js";
+
 /**
  * The column values start at, measured from the label — the two-space indent is
  * added on top. It must stay STRICTLY GREATER than the longest label the report
@@ -109,31 +111,16 @@ export function withoutSdkResponseModeWarning<T>(body: () => T): T {
  * refuses a non-loopback bind without auth, so the only way to read the plain
  * DISABLED line is on a host that cannot be reached from outside).
  *
- * The viewer is an argument because the report carried both halves of this
- * state and never their product: `KSOR_AUTH=disabled-public` printed one
- * sentence and `KSOR_AUDIENCE=public,internal` printed another, so a door
- * handing the internal half of the record to anonymous callers read exactly
- * like one serving only the public half. Two green-looking lines (review
- * finding 61).
- *
- * REPORTED, not refused, which is the decision this comment exists to record.
- * Refusing would need a third variable to acknowledge the combination — and
- * that is the shape `AuthDisabled.publicAllowed` was written to avoid: two
- * variables that must agree to express one decision, plus a fourth combination
- * that means nothing. Refusing WITHOUT an acknowledgement is worse: it deletes
- * a documented capability from a private-network deployment that has no SSO,
- * which is governance as a gate rather than a ladder (product principle 7).
- * What was actually missing is that both facts were on the report and their
- * product was not — and that the sentence said "the whole record" whether or
- * not the whole record was being served, so the loud word had stopped meaning
- * anything by the time it was true. Reversed if this combination is ever
- * reachable WITHOUT the operator having named the restricted tier themselves —
- * that would make it an accident, and accidents fail closed here.
+ * The viewer is an argument because sign-in off and a restricted audience are
+ * two facts whose product is the one worth reading (review finding 61). Under
+ * `disabled-public` that product is refused (`open-restricted.ts`, decision 52);
+ * under `disabled-behind-gateway` it is what the owner asked for, and this line
+ * says what then rests on their gateway alone.
  */
 export function authPosture(
   auth:
     | { readonly mode: "public" }
-    | { readonly mode: "disabled"; readonly publicAllowed: boolean },
+    | { readonly mode: "disabled"; readonly posture: "local" | "public" | "behind-gateway" },
   bind: { readonly host: string; readonly loopback: boolean },
   /** What this door will serve — `ctx.viewer`'s ask, not the fail-closed placeholder. */
   viewer: readonly string[],
@@ -146,21 +133,23 @@ export function authPosture(
   // was — so the one configuration that serves the entire record to anyone who
   // can reach the port printed the reassurance meant for a loopback dev run.
   // The moment an operator most needs a loud line was the moment it lied.
-  if (auth.publicAllowed && !bind.loopback) {
-    const restricted = viewer.filter((tier) => tier !== "public");
-    if (restricted.length > 0) {
-      return (
-        `UNAUTHENTICATED and bound to ${bind.host} — KSOR_AUTH=disabled-public with ` +
-        `KSOR_AUDIENCE=${viewer.join(",")}, so the RESTRICTED half of this record ` +
-        `(${restricted.join(", ")}) is served to anyone who can reach this port`
-      );
-    }
+  if (auth.posture === "behind-gateway") {
+    const restricted = restrictedAudiences(viewer);
+    return (
+      `UNAUTHENTICATED and bound to ${bind.host} — KSOR_AUTH=disabled-behind-gateway, so your ` +
+      "own gateway decides who may ask. Whoever reaches this port without passing it reads " +
+      (restricted.length > 0
+        ? `the RESTRICTED half of this record too (${restricted.join(", ")})`
+        : "this record's public audience")
+    );
+  }
+  if (auth.posture === "public" && !bind.loopback) {
     return (
       `UNAUTHENTICATED and bound to ${bind.host} — KSOR_AUTH=disabled-public is set, so this ` +
       "record's public audience is served to anyone who can reach this port"
     );
   }
-  if (auth.publicAllowed) {
+  if (auth.posture === "public") {
     return (
       `DISABLED — ${bind.host} only. KSOR_AUTH=disabled-public is set, so on a public address ` +
       "this server would answer anyone who can reach it"

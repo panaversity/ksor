@@ -535,15 +535,20 @@ until a person has committed that exact lock, make your host's build command
 | ---------------- | ------------------------------------------------------------------------------------------------------------- |
 | `KSOR_DB_URL`    | the database you published to, with [a login that can only read](#give-the-server-a-login-that-can-only-read) |
 | `GEMINI_API_KEY` | the key you published with. `OPENAI_API_KEY` when `instance.md` says `embedding.provider: openai`             |
-| who may ask      | the three sign-in variables, or `KSOR_AUTH=disabled-public`                                                   |
+| who may ask      | the three sign-in variables, or `KSOR_AUTH` with one of the values below                                      |
 
 - **Sign-in** is `KSOR_SSO_URL`, `KSOR_MCP_RESOURCE_URL` and
   `KSOR_JWT_ALLOWED_AUDIENCES`, with `KSOR_AUTH` left out:
   [authorization.md](./authorization.md).
 - **`KSOR_AUTH=disabled-public` opens the record to everyone.** Anyone with the
   address can read what this server serves and ask questions on your provider
-  key. That is right for a public record, or behind your own gateway. It is the
-  owner's decision, never a way to make a deployment start.
+  key. That is right for a public record. It is the owner's decision, never a way to
+  make a deployment start. With a group in `KSOR_AUDIENCE` the server refuses to start
+  (`ksor-open-restricted`), because anybody could then read that group's pages.
+- **`KSOR_AUTH=disabled-behind-gateway`** is for a server that only your own gateway can
+  reach, when that gateway already checks who is asking. ksor checks nobody and
+  serves every group in `KSOR_AUDIENCE`. Close the port to everything else: whoever gets
+  round the gateway reads those pages.
 - **`KSOR_AUTH=disabled-local`** is for your own machine. A host refuses it.
 
 **Set this on every host:**
@@ -690,7 +695,8 @@ see. The rest is not hidden in it, it is not there.
   Deployment Protection. Not tried by us.
 
 For agents it is the same: a second copy of the agent server with
-`KSOR_AUDIENCE=public,internal`, its own address, and sign-in on.
+`KSOR_AUDIENCE=public,internal`, its own address, and sign-in on. It refuses to start
+when it is open to everyone ([`KSOR_AUTH`](#settings-for-the-agent-server)).
 
 ### A staff site behind a password
 

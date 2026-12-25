@@ -472,6 +472,13 @@ an expired document to the embedding provider, and names the documents it kept b
 are stored as before. A document that was never sent and whose withdrawal is lifted can be
 read at once, and search finds it after the next publish. No schema step.
 
+### A server open to everyone serves public pages only (after 0.0.85)
+
+`ksor serve` refuses to start with `KSOR_AUTH=disabled-public` and a restricted group in
+`KSOR_AUDIENCE` (`ksor-open-restricted`), and so does the Worker.
+`KSOR_AUTH=disabled-behind-gateway` is for an owner whose own gateway checks who is asking.
+Decision 52.
+
 ### Only a reviewer the policy names counts (after 0.0.84)
 
 Decision 51. A name in `verified` that is neither an approver of the page nor in the new,

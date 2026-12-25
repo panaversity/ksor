@@ -127,7 +127,10 @@ export function defineWorker(options: WorkerOptions): WorkerHost {
         // Tried again on the next request: a refusal here is a setting someone
         // is about to fix, or a database that is still waking.
         booted = null;
-        const cause = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+        const slug = (error as { slug?: unknown } | null)?.slug;
+        const cause =
+          (typeof slug === "string" ? `${slug} — ` : "") +
+          (error instanceof Error ? `${error.name}: ${error.message}` : String(error));
         console.error(`ksor worker: cannot serve — ${cause}`);
         return new Response(REFUSAL, {
           status: 503,

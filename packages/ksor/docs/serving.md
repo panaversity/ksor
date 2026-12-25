@@ -272,7 +272,8 @@ default. A local run says so deliberately with `KSOR_AUTH=disabled-local` and bi
 loopback, which is the intended dev shape. A **public**
 bind refuses to boot unless auth is configured (`KSOR_SSO_URL` +
 `KSOR_MCP_RESOURCE_URL` + `KSOR_JWT_ALLOWED_AUDIENCES`, making it an OAuth
-Resource Server) OR you deliberately set `KSOR_AUTH=disabled-public`.
+Resource Server) OR you deliberately set `KSOR_AUTH=disabled-public`, or
+`KSOR_AUTH=disabled-behind-gateway` when your own gateway checks who is asking.
 Never let a dropped auth variable silently ship an open door. On a non-loopback
 bind, set `KSOR_ALLOWED_HOSTS` to the name clients use, without `https://`
 (`records.example.com`), and `KSOR_ALLOWED_ORIGINS` to the web pages that may call
@@ -283,11 +284,16 @@ unset, the door sends none); on more than one
 replica, set a shared `KSOR_SNAPSHOT_KEYS` (unset ⇒ a per-process key, so a
 search token minted by one replica fails on another).
 
-Three things worth being deliberate about:
+Four things worth being deliberate about:
 
-- **`KSOR_AUTH=disabled-public` serves your whole record to anyone
-  who can reach the port.** It exists for deployments fronted by your own
-  gateway or network policy. If nothing else is in front, do not set it.
+- **`KSOR_AUTH=disabled-public` serves your public pages to anyone who can reach the
+  port.** It is for a record that everybody may read. The server refuses to start with it
+  when `KSOR_AUDIENCE` also names a group (`ksor-open-restricted`): strangers would read
+  that group's pages.
+- **`KSOR_AUTH=disabled-behind-gateway` is for a server behind your own gateway**, one
+  that checks who is asking before it passes a request on. ksor then checks nobody and
+  serves every group in `KSOR_AUDIENCE`, so nothing may reach the port except through the
+  gateway. ksor cannot test that there is one.
 - **Set `KSOR_SSO_ISSUER` when your SSO stamps a stable `iss`.** Audience is
   always enforced against `KSOR_JWT_ALLOWED_AUDIENCES`; naming the issuer adds
   one more check for the cost of one variable.
