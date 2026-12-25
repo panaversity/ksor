@@ -51,3 +51,10 @@ minimumReleaseAgeExclude:
 # nothing. Left in place because a denial costs nothing and the package returns
 # if the SDK ever does; the COUNT is what was wrong.
 allowBuilds: { esbuild: false, protobufjs: false }
+
+# oxfmt 0.63.0 pins tinypool 2.1.0 exactly, which has two critical advisories
+# (GHSA-5gmw-xhrv-c9v3, GHSA-85c8-ppgw-ccpr). Remove this when oxfmt moves to
+# 0.67.0 or later, which pins a fixed one; that move also reformats a file under
+# packages/ksor, so it belongs with a change that is released anyway.
+overrides:
+  oxfmt>tinypool: 2.1.2
