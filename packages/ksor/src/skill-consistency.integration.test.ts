@@ -45,13 +45,15 @@ const SCAFFOLD = path.resolve(here, "..", "templates", "scaffold");
 const SKILLS = path.join(SCAFFOLD, ".agents", "skills");
 /**
  * Where the product defines refusal slugs: the kernel's record module, the CLI's
- * own build step (`ksor-build-dirty` lives in build/index.ts), and the site's
+ * own build step (`ksor-build-dirty` lives in build/index.ts), the agent server
+ * (`ksor-open-restricted` lives in content-gateway), and the site's
  * quiz audit (`ksor-quiz-*` lives in the scaffold) and its config, which refuses
  * as it starts (`ksor-site-is-static`). The first version of this
  * test read only `record/refusal.ts` and reported six real slugs as unknown.
  */
 const SLUG_SOURCES: readonly string[] = [
   path.resolve(here, "..", "..", "content", "src"),
+  path.resolve(here, "..", "..", "content-gateway", "src"),
   path.resolve(here),
   path.join(SCAFFOLD, "system", "site", "lib"),
 ];
