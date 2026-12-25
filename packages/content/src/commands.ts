@@ -1633,6 +1633,11 @@ async function rollbackCommand(args: string[]): Promise<number> {
     if (plan.returning.length > 0) lines.push(`  readers get back:  ${some(plan.returning)}`);
     if (plan.leaving.length > 0) lines.push(`  readers lose:      ${some(plan.leaving)}`);
     if (plan.reverting.length > 0) lines.push(`  older text:        ${some(plan.reverting)}`);
+    if (plan.unnamedReviews.length > 0)
+      lines.push(
+        `  old reviews:       ${some(plan.unnamedReviews.map((d) => `${d.id} (${d.by.join(", ")})`))}\n` +
+          "    these pages would count as reviewed by somebody the policy no longer names",
+      );
     if (plan.noted.length > 0)
       lines.push(
         `  hidden notes:      ${plan.noted.length} document(s) there hold notes their editors hid, which agents would be served`,

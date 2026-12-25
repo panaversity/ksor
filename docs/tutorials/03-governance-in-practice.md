@@ -172,6 +172,14 @@ verified:
   - { by: "human:omar", at: 2026-12-23T19:32:00Z }
 ```
 
+Omar approves nothing, so `.ksor/governance.yaml` has to say that this reviewer counts.
+Without this the build refuses, `ksor-reviewer-unauthorised`:
+
+```yaml
+verification_authorities:
+  - actors: [human:omar]
+```
+
 </details>
 
 ```

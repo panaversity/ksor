@@ -87,6 +87,112 @@ describe("checkRecord — one rule set (record spec §6)", () => {
   });
 
   /**
+   * `verified` sets the trust tier, and until this rule any well-formed name did:
+   * a document could give itself `human-reviewed` (threat model, choice 2).
+   */
+  describe("ksor-reviewer-unauthorised: a reviewer must be somebody the policy names", () => {
+    const APPROVE = "approval_authorities:\n  - actors: [human:cfo]\n";
+    const reviewedBy = (...by: string[]): string =>
+      doc(
+        "A",
+        `verified: [${by.map((b) => `{ by: "${b}", at: 2026-08-22T09:00:00Z }`).join(", ")}]\n${PUBLIC}`,
+      );
+    const under = (policy: string, text: string, path = "knowledge/a.md"): string[] =>
+      checkRecord(record({ ".ksor/governance.yaml": policy, [path]: text }), {
+        mode: "build",
+        ledgerBaselines: [],
+      }).refusals.map((r) => `${r.slug} ${r.path}`);
+    const REFUSED = ["ksor-reviewer-unauthorised knowledge/a.md"];
+    const naming = (rules: string): string =>
+      POLICY.replace(APPROVE, `${APPROVE}verification_authorities:\n${rules}`);
+
+    it("refuses a person, a process and a tool nobody named", () => {
+      for (const by of ["human:mallory", "process:nightly", "review-bot/2"]) {
+        expect(under(POLICY, reviewedBy(by)), by).toEqual(REFUSED);
+      }
+    });
+
+    it("whoever may approve the document may review it, with nothing to add", () => {
+      expect(under(POLICY, reviewedBy("human:cfo"))).toEqual([]);
+    });
+
+    it("somebody who may only withdraw may not review", () => {
+      expect(under(POLICY, reviewedBy("human:ciso"))).toEqual(REFUSED);
+    });
+
+    it("`verification_authorities` adds reviewers, who still may not approve", () => {
+      const policy = naming("  - actors: [human:kim, process:nightly]\n");
+      expect(under(policy, reviewedBy("human:kim", "process:nightly", "human:cfo"))).toEqual([]);
+      const read = checkRecord(
+        record({
+          ".ksor/governance.yaml": policy,
+          "knowledge/a.md": reviewedBy("human:kim"),
+          "knowledge/b.md": reviewedBy("process:nightly"),
+        }),
+        { mode: "build", ledgerBaselines: [] },
+      );
+      expect(read.concepts.map((c) => c.trustTier)).toEqual([
+        "human-reviewed",
+        "machine-confirmed",
+      ]);
+      expect(under(policy, doc("A", PUBLIC.replace("human:cfo", "human:kim")))).toEqual([
+        "ksor-approver-unauthorised knowledge/a.md",
+      ]);
+    });
+
+    it("one unnamed reviewer among named ones is refused, once, by name", () => {
+      const found = checkRecord(
+        record({
+          "knowledge/a.md": reviewedBy("human:cfo", "human:mallory", "human:mallory"),
+        }),
+        { mode: "build", ledgerBaselines: [] },
+      ).refusals;
+      expect(found.map((r) => r.slug)).toEqual(["ksor-reviewer-unauthorised"]);
+      expect(found[0]?.why).toContain("human:mallory");
+      expect(found[0]?.why).toContain("(human:cfo)");
+      expect(found[0]?.fix).toContain("verification_authorities");
+    });
+
+    // Two rules of one scope admit only the names they share, so a whole new rule
+    // for each name, as the message once gave, stopped every reviewed page.
+    it("the help puts every name in one list, and points at the rule that decides", () => {
+      const fixes = (policy: string, path = "knowledge/a.md"): string[] =>
+        checkRecord(
+          record({ ".ksor/governance.yaml": policy, [path]: reviewedBy("human:kim", "human:lee") }),
+          { mode: "build", ledgerBaselines: [] },
+        ).refusals.map((r) => r.fix);
+      const none = fixes(POLICY);
+      expect(none).toHaveLength(2);
+      for (const fix of none) {
+        expect(fix).toContain('verification_authorities: [{ actors: ["human:kim", "human:lee"] }]');
+        expect(fix).toContain("one `actors` list");
+      }
+      const [there] = fixes(naming("  - actors: [human:omar]\n"));
+      expect(there).toContain("`verification_authorities` rule whose `actors` are human:omar");
+      expect(there).not.toContain("[{");
+      const [scoped] = fixes(
+        naming("  - actors: [human:omar]\n  - scope: { paths: [hr] }\n    actors: [human:mia]\n"),
+        "knowledge/hr/a.md",
+      );
+      expect(scoped).toContain("rule whose `actors` are human:mia");
+    });
+
+    it("a rule scoped to a folder names reviewers for that folder alone", () => {
+      const policy = naming("  - scope: { paths: [hr] }\n    actors: [human:kim]\n");
+      expect(under(policy, reviewedBy("human:kim"), "knowledge/hr/a.md")).toEqual([]);
+      expect(under(policy, reviewedBy("human:kim"))).toEqual(REFUSED);
+    });
+
+    it("a draft is held to it too, and a bare mapping is read as one entry", () => {
+      const draft = doc(
+        "A",
+        'verified: { by: "human:mallory", at: 2026-08-22T09:00:00Z }\nksor:\n  audience: [public]\n',
+      ).replace("status: stable", "status: draft");
+      expect(under(POLICY, draft)).toEqual(REFUSED);
+    });
+  });
+
+  /**
    * Withdrawing a document is a governance act, so the authority to perform it
    * comes from the POLICY. `ksor.owner` is a string the document writes about
    * itself — free text the profile does not even form-check — so accepting it
@@ -482,33 +588,6 @@ describe("checkRecord — one rule set (record spec §6)", () => {
         ledgerBaselines: [],
       }).refusals.map((r) => r.slug),
     ).toEqual(["ksor-instance-format"]);
-  });
-
-  /**
-   * RECORDED, not overlooked (2026-08-25 review). `ksor.approval.by` is checked
-   * against the policy's resolved approval set, and a concept may no longer
-   * DECLARE `trust_tier` (`ksor-derived-key`) — but `verified[].by`, the input
-   * that COMPUTES that tier and therefore the `human-reviewed` badge on every
-   * page, twin and `llms-full.txt` block, is checked against no authority set
-   * at all. The policy has no verification family, so there is nothing to check
-   * it against: `verified` is a claim gated by pull-request review, and record
-   * spec §2.3 says so rather than leaving the asymmetry silent. Adding a
-   * `verification_authorities` family is an owner decision (it widens the
-   * Governance Policy, a public surface) and is left to one; this row exists so
-   * the state cannot change by accident in either direction.
-   */
-  it("a `verified` actor the policy never named is accepted, and does promote the tier", () => {
-    const out = checkRecord(
-      record({
-        "knowledge/a.md": doc(
-          "A",
-          `verified: { by: "human:nobody-asked", at: 2026-08-22T09:00:00Z }\n${PUBLIC}`,
-        ),
-      }),
-      { mode: "build", ledgerBaselines: [] },
-    );
-    expect(out.refusals).toEqual([]);
-    expect(out.concepts[0]?.trustTier).toBe("human-reviewed");
   });
 
   it("refusals are sorted by path, then slug — two runs print one order", () => {

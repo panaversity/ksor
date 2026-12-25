@@ -29,10 +29,11 @@ const scope = z
   .optional();
 
 const ownershipRule = z.object({ scope, owner: anyActor, escalation: anyActor.optional() });
-const approvalRule = z.object({
-  scope,
-  actors: z.array(anyActor).min(1, "an approval rule needs non-empty `actors`"),
-});
+const actorsRule = (kind: string) =>
+  z.object({
+    scope,
+    actors: z.array(anyActor).min(1, `${kind} rule needs non-empty \`actors\``),
+  });
 
 /**
  * Every object in the policy has a CLOSED key set, checked before the shape is
@@ -54,6 +55,7 @@ const POLICY_KEYS: Readonly<Record<string, readonly string[]>> = {
     "audiences",
     "ownership",
     "approval_authorities",
+    "verification_authorities",
     "takedown_authorities",
     "private_keys",
   ],
@@ -61,6 +63,7 @@ const POLICY_KEYS: Readonly<Record<string, readonly string[]>> = {
   "an audience": ["description"],
   "an `ownership` rule": ["scope", "owner", "escalation"],
   "an `approval_authorities` rule": ["scope", "actors"],
+  "a `verification_authorities` rule": ["scope", "actors"],
   takedown_authorities: ["actors"],
 };
 
@@ -95,6 +98,7 @@ function checkPolicyKeys(value: unknown, path: string): Refusal[] {
   for (const [key, where] of [
     ["ownership", "an `ownership` rule"],
     ["approval_authorities", "an `approval_authorities` rule"],
+    ["verification_authorities", "a `verification_authorities` rule"],
   ] as const) {
     const rules = value[key];
     if (!Array.isArray(rules)) continue;
@@ -260,7 +264,8 @@ const policySchema = z.object({
     )
     .optional(),
   ownership: z.array(ownershipRule).optional(),
-  approval_authorities: z.array(approvalRule),
+  approval_authorities: z.array(actorsRule("an approval")),
+  verification_authorities: z.array(actorsRule("a verification")).optional(),
   takedown_authorities: z.object({
     actors: z.array(anyActor).min(1, "`takedown_authorities` needs non-empty `actors`"),
   }),
@@ -276,7 +281,8 @@ export interface OwnershipRule {
   readonly owner: string;
   readonly escalation?: string;
 }
-export interface ApprovalRule {
+/** One rule of `approval_authorities` or of `verification_authorities`. */
+export interface AuthorityRule {
   readonly scope?: Scope;
   readonly actors: readonly string[];
 }
@@ -286,7 +292,9 @@ export interface Policy {
   readonly audiences: readonly string[];
   readonly takedownActors: readonly string[];
   readonly ownership: readonly OwnershipRule[];
-  readonly approvalRules: readonly ApprovalRule[];
+  readonly approvalRules: readonly AuthorityRule[];
+  /** Who may review BESIDE the approvers; read through `resolveReviewers`, never alone. */
+  readonly verificationRules: readonly AuthorityRule[];
   /** Top-level frontmatter keys no publication carries (`private-keys.ts`). */
   readonly privateKeys: readonly string[];
   /** The parsed document. The key set is closed, so this is `POLICY_KEYS` and nothing else. */
@@ -324,7 +332,7 @@ export function parsePolicy(text: string | null, path: string): PolicyResult {
         slug: SLUG,
         path,
         why: `\`${issue.path.map(String).join(".") || "(root)"}\`: ${issue.message}`,
-        fix: "the policy holds `version`, optional `audiences`, `ownership` and `private_keys`, required `approval_authorities` and `takedown_authorities`",
+        fix: "the policy holds `version`, optional `audiences`, `ownership`, `verification_authorities` and `private_keys`, required `approval_authorities` and `takedown_authorities`",
       })),
     };
   }
@@ -332,6 +340,12 @@ export function parsePolicy(text: string | null, path: string): PolicyResult {
   const unmatchable: Refusal[] = [];
   checkScopes(fm.ownership ?? [], "an `ownership` rule", path, unmatchable);
   checkScopes(fm.approval_authorities, "an `approval_authorities` rule", path, unmatchable);
+  checkScopes(
+    fm.verification_authorities ?? [],
+    "a `verification_authorities` rule",
+    path,
+    unmatchable,
+  );
   unmatchable.push(...checkPrivateKeys(fm.private_keys ?? [], path));
   if (unmatchable.length > 0) return { ok: false, refusals: unmatchable };
   if (fm.audiences !== undefined && "public" in fm.audiences) {
@@ -354,18 +368,23 @@ export function parsePolicy(text: string | null, path: string): PolicyResult {
       takedownActors: fm.takedown_authorities.actors,
       ownership: fm.ownership ?? [],
       approvalRules: fm.approval_authorities,
+      verificationRules: fm.verification_authorities ?? [],
       privateKeys: [...new Set(fm.private_keys ?? [])],
       raw: loaded.value,
     },
   };
 }
 
-export type ApproversResult =
+export type ActorsResult =
   | { readonly ok: true; readonly actors: readonly string[] }
   | { readonly ok: false; readonly refusal: Refusal };
 
 /** The effective approval authority set for the concept `id` (bundle-relative) of `type`. */
-export function resolveApprovers(policy: Policy, id: string, type: string): ApproversResult {
+export function resolveApprovers(
+  policy: Pick<Policy, "approvalRules">,
+  id: string,
+  type: string,
+): ActorsResult {
   const rules = mostSpecific(policy.approvalRules, id, type);
   if (rules.length === 0) {
     return {
@@ -378,6 +397,49 @@ export function resolveApprovers(policy: Policy, id: string, type: string): Appr
       },
     };
   }
+  return sharedActors(rules, "approval", id, type);
+}
+
+/**
+ * Who may be named in `verified` on the concept `id`: whoever may approve it,
+ * and whoever `verification_authorities` adds for it. The two are a union
+ * because approving is the greater trust: a policy that lets somebody publish a
+ * text and not say they read it would refuse the honest entry and keep the
+ * approval. No matching rule adds nobody, which is not a fault of the policy.
+ */
+export function resolveReviewers(
+  policy: Pick<Policy, "approvalRules" | "verificationRules">,
+  id: string,
+  type: string,
+): ActorsResult {
+  const rules = mostSpecific(policy.verificationRules, id, type);
+  const added = rules.length === 0 ? null : sharedActors(rules, "verification", id, type);
+  if (added !== null && !added.ok) return added;
+  // A concept with no resolvable approver still has its reviewers. That it
+  // cannot be approved is refused where an approval is given.
+  const approvers = resolveApprovers(policy, id, type);
+  return {
+    ok: true,
+    actors: [...new Set([...(added?.actors ?? []), ...(approvers.ok ? approvers.actors : [])])],
+  };
+}
+
+/** The `verification_authorities` rules that decide for a concept, for a remedy to point at. */
+export function verificationRulesFor(
+  policy: Policy,
+  id: string,
+  type: string,
+): readonly AuthorityRule[] {
+  return mostSpecific(policy.verificationRules, id, type);
+}
+
+/** Equally specific rules intersect; sharing nobody is a refusal, never an empty set. */
+function sharedActors(
+  rules: readonly AuthorityRule[],
+  kind: "approval" | "verification",
+  id: string,
+  type: string,
+): ActorsResult {
   const actors = rules
     .map((r) => new Set(r.actors))
     .reduce((acc, set) => new Set([...acc].filter((a) => set.has(a))));
@@ -387,8 +449,11 @@ export function resolveApprovers(policy: Policy, id: string, type: string): Appr
       refusal: {
         slug: SLUG,
         path: PATH,
-        why: `the equally specific approval rules matching \`${id}\` (${type}) share no actor — their intersection is empty`,
-        fix: "give the rules a common actor, or make one more specific than the other",
+        why: `the equally specific ${kind} rules matching \`${id}\` (${type}) share no actor — their intersection is empty`,
+        fix:
+          kind === "verification"
+            ? "put every name in one `actors` list, under one rule: two rules of the same scope admit only the names they share"
+            : "give the rules a common actor, or make one more specific than the other",
       },
     };
   }

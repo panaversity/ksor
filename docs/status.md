@@ -472,6 +472,15 @@ an expired document to the embedding provider, and names the documents it kept b
 are stored as before. A document that was never sent and whose withdrawal is lifted can be
 read at once, and search finds it after the next publish. No schema step.
 
+### Only a reviewer the policy names counts (after 0.0.84)
+
+Decision 51. A name in `verified` that is neither an approver of the page nor in the new,
+optional `verification_authorities` of `.ksor/governance.yaml` is refused by `pnpm check`,
+`ksor build`, `ksor ingest`, `ksor approve` and the site build
+(`ksor-reviewer-unauthorised`). What an older ksor published is served unchanged until the
+record is published again. `ksor rollback` names the pages it would serve again with a review
+by somebody the policy has dropped.
+
 ### What a trial of 0.0.79 found (after 0.0.79)
 
 AI agents used 0.0.79 from npm: two new projects from an empty folder to a deployment on a
@@ -965,9 +974,9 @@ window, so the record's owner decides what it says. Re-measured 2026-10-27
 after `generated` joined the per-hit governance block (#279); it was 17,394 /
 ~4,349 on 2026-08-25, after the trust floor, the per-hit governance and the
 trust-tier provenance sentences landed. The definitions are
-**18,126 chars / ~4,532 tokens** as transmitted — exact, they depend on the
-code alone — which is `search` 8,537 + `outline` 3,533 + `read` 6,052 =
-**18,122**, plus the four characters the `tools` array itself carries;
+**18,108 chars / ~4,527 tokens** as transmitted — exact, they depend on the
+code alone — which is `search` 8,528 + `outline` 3,533 + `read` 6,043 =
+**18,104**, plus the four characters the `tools` array itself carries;
 the per-call figures were NOT re-measured against that record, and
 `packages/ksor/docs/tool-surface.md` derives them from the 2026-08-23
 measurement plus the governance block's exactly-measured 333 chars a hit

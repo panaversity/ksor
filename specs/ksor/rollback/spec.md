@@ -16,7 +16,10 @@ whose text would go back to an older version. It
 changes nothing and exits 0. "Readers get" means what the door serves: `stable`
 and not withdrawn. When the older generation was published by a ksor that still
 served editors' notes, it says how many documents hold them. That is a notice
-and never a refusal: a wrong page out now is worse than an old comment.
+and never a refusal: a wrong page out now is worse than an old comment. It also
+names each page that would be served with a review by somebody the current
+version's policy does not name (decision 51), and who, because the page goes
+back to the trust tier that review gave it. That is a notice too.
 
 With `--apply` it moves the active pointer to the previous generation in one
 transaction and writes a `generation_activated` row carrying the actor and
@@ -65,7 +68,8 @@ lands between the plan and the act refuses the act.
 Postgres: the plan, the actor, the audit row, one step only, the hold surviving
 `gc` and a date-only change of `build_id`, release by a correction and by
 `--republish`, the refusals to show readers something they had lost, a moved page
-among them, and the count of documents that hold notes. Who may act:
+among them, the count of documents that hold notes, and the reviews by somebody
+no longer named. Who may act:
 `ingest/rollback.test.ts`.
 
 ## Out of scope

@@ -36,6 +36,7 @@ export {
   parsePolicy,
   resolveApprovers,
   resolveOwner,
+  resolveReviewers,
   type Policy,
   type PolicyResult,
 } from "./policy.js";

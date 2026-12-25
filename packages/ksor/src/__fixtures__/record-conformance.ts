@@ -79,6 +79,8 @@ ownership:
     owner: team:finance
 approval_authorities:
   - actors: [human:cfo, human:kim]
+verification_authorities:
+  - actors: [nightly-audit/2]
 takedown_authorities:
   actors: [human:ciso]
 `;
@@ -285,6 +287,15 @@ export const REFUSALS: readonly ConformanceRecord[] = [
     name: "ksor-approver-unauthorised",
     files: base({ "knowledge/bad.md": frontmatter(stable.replace("human:cfo", "human:intern")) }),
     expected: ["ksor-approver-unauthorised knowledge/bad.md"],
+  },
+  {
+    name: "ksor-reviewer-unauthorised",
+    files: base({
+      "knowledge/bad.md": frontmatter(
+        `verified: [{ by: "human:intern", at: 2026-08-22T09:00:00Z }]\n${stable}`,
+      ),
+    }),
+    expected: ["ksor-reviewer-unauthorised knowledge/bad.md"],
   },
   {
     name: "ksor-generated-after-approval",

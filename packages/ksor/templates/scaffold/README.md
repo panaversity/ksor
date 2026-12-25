@@ -105,7 +105,7 @@ program, which is also what `pnpm check` runs).
 | **frontmatter** | the block between two `---` lines at the top of a document: its title, status, who approved it |
 | **draft**, **stable** | not published yet; approved, so the next build publishes it |
 | **approved** | somebody `.ksor/governance.yaml` names said this text may be published |
-| **unverified** | nobody is on record as having checked the text against the facts. A page can be approved and unverified: that is normal, and honest. When somebody has checked it, add `verified: [{ by: "human:omar", at: 2026-12-23T10:00:00Z }]` to its frontmatter |
+| **unverified** | nobody is on record as having checked the text against the facts. A page can be approved and unverified: that is normal, and honest. When somebody has checked it, add `verified: [{ by: "human:omar", at: 2026-12-23T10:00:00Z }]` to its frontmatter. It counts only from somebody `.ksor/governance.yaml` names: an approver, or a name under `verification_authorities` |
 | **audience** | who a document is for: `public`, or a group you name |
 | **agent server**, or door | the program assistants ask. It speaks MCP, an open standard they already know |
 | **publish** | put the approved documents where readers get them: `pnpm build` makes the website, `pnpm refresh` updates the agent server's database. Until you [put them online](#quick-deployment), both are on your computer and nobody else can see them |
@@ -547,6 +547,7 @@ A refusal here is usually a rule doing its job, and it names its own fix.
 | a restricted page is `404` in the preview | `pnpm dev` shows the public site | `KSOR_AUDIENCE=public,<audience> pnpm dev` |
 | `ksor-record-empty` | every document was deleted, and a record is never empty | add one of your own before you delete the last sample |
 | `ksor-approver-unauthorised` | a document was approved by somebody `.ksor/governance.yaml` no longer names, usually `human:you` | approve it again as yourself, or put the name back |
+| `ksor-reviewer-unauthorised` | `verified` names somebody `.ksor/governance.yaml` does not | if they may review, add them under `verification_authorities` there. If not, take the entry out |
 | `ksor-generated-stale` | an approved text changed and nobody approved the change. `pnpm check` does not look at history, so only a build says it | approve it again |
 | `ksor-approval-outdated` | an approved document has a new title, a new description or more readers, and nobody approved that. Only a build says it, and it says what changed | approve it again. If the change is wrong, correct it first |
 | `ksor-shrink-guard` | many documents are gone at once, so the publish stopped and changed nothing | put them back, or [say it was meant](#after-it-is-live) |

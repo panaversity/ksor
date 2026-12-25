@@ -52,7 +52,7 @@ Used precisely; do not repurpose.
 | **concept**         | one governed document in the bundle. Its id is its bundle-relative path without `.md`            |
 | **companion**       | a file attached to a concept — summary, flashcards, quiz, slides. Never a concept itself (24)    |
 | **instance**        | one deployment configured (`instance.md`): identity, floors, budgets. **Not governance**         |
-| **policy**          | `.ksor/governance.yaml` — the audience registry and the approval/takedown authorities (27)       |
+| **policy**          | `.ksor/governance.yaml` — the audience registry; who may approve, review and take down (27)      |
 | **ledger**          | `.ksor/takedowns.yaml` — the committed, append-only record of every takedown act (27)            |
 | **build**           | one execution of `ksor build`, identified by a `build_id`                                        |
 | **refresh**         | the scaffold's `pnpm refresh` — PUBLISH: `ksor build`, then `ksor ingest --flip`, then `ksor gc` |
@@ -391,6 +391,9 @@ that nobody but the owner may reverse it.
   covered, and the documents say so.
 - **50.** The text of a document nobody can be served (draft, withdrawn, deprecated,
   expired) is not sent to the embedding provider. One in force later is.
+- **51.** A name in `verified` counts only when the policy allows it: whoever may
+  approve the page, and whoever `verification_authorities` adds, machines included.
+  Any other is refused, never ignored. It is permission and not proof that they read it.
 
 **Not decided yet.** Two answers are needed before a second record exists: which
 half of `schema.sql` is governance that every record shares (issue #17), and what

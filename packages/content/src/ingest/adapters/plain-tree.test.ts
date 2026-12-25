@@ -15,6 +15,8 @@ audiences:
     description: The board
 approval_authorities:
   - actors: [human:cfo]
+verification_authorities:
+  - actors: [human:kim]
 takedown_authorities:
   actors: [human:ciso]
 `;

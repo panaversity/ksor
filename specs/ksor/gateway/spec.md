@@ -23,16 +23,16 @@ are exact for every record:
 
 |                                  | chars  | ~tokens |                                |
 | -------------------------------- | ------ | ------- | ------------------------------ |
-| tool definitions, as transmitted | 18,126 | 4,532   | **always resident in context** |
-| `search` alone                   | 8,537  | 2,134   | always resident                |
+| tool definitions, as transmitted | 18,108 | 4,527   | **always resident in context** |
+| `search` alone                   | 8,528  | 2,132   | always resident                |
 | `outline` alone                  | 3,533  | 883     | always resident                |
-| `read` alone                     | 6,052  | 1,513   | always resident                |
-| `outline` + `read`, if deleted   | 9,585  | 2,396   | the delete-both saving         |
+| `read` alone                     | 6,043  | 1,511   | always resident                |
+| `outline` + `read`, if deleted   | 9,576  | 2,394   | the delete-both saving         |
 
 The first row is the JSON of the whole `tools` array; every other row is one
 tool's own object. The array carries four characters no tool's row does — two
-brackets and two separators — so the three tools sum to **18,122** and the
-array is **18,126**. Deleting a tool saves that tool's own row.
+brackets and two separators — so the three tools sum to **18,104** and the
+array is **18,108**. Deleting a tool saves that tool's own row.
 
 **Replies** depend on the record's passages. These are the 2026-08-23
 measurement against the live book record (81 documents, 6,963 chunks) plus the
@@ -53,9 +53,10 @@ per-hit governance, `read` 3,396 before it carried the same block — which is
 the price of an agent being able to tell a
 reviewed document from an unreviewed one, charged once per session. The last
 520 chars are the price of that signal being HONEST: `trust_tier` is derived
-from reviews a document declares about itself, gated by no authority list, and
-both floors now say so instead of letting `human-reviewed` read as a check the
-record performed.
+from reviews a document declares about itself. The policy decides whose name may
+stand there (decision 51), and nothing checks that they read the text, so both
+floors say that instead of letting `human-reviewed` read as a check the record
+performed.
 
 Then `search` and `read` each gained **444 chars** for `generated`, the act that
 stamped a document's current text (#279) — 888 across the two, always resident.
@@ -65,7 +66,7 @@ without the content changing.
 
 Two consequences set the scope:
 
-1. **Dropping an unused tool is the largest win** — ~2,396 tokens for the whole
+1. **Dropping an unused tool is the largest win** — ~2,394 tokens for the whole
    session, whether or not the agent would ever have called them.
 2. **`k` is the result lever; `budgets.maximum_response_characters` is not.** It
    defaults to 120,000 and at ~1,700 chars a hit cannot bind before
@@ -206,7 +207,7 @@ real served record. 1 `content-gateway/src/floor-guarantees.test.ts`;
 dependency the scaffold does not have"); 3
 `ksor/src/served-surface.integration.test.ts` against
 `__fixtures__/served-surface.golden.json` — whose `tools` array measures
-18,126 chars and its three rows 8,537 / 3,533 / 6,052, the figures above; 4
+18,108 chars and its three rows 8,528 / 3,533 / 6,043, the figures above; 4
 and 5 `ksor/src/gateway-file.integration.test.ts` (deletable, identical
 surface; the three slugs by name); 7
 `content-gateway/src/gateway-notice.test.ts`. The example

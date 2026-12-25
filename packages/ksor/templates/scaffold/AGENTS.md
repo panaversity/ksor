@@ -126,9 +126,9 @@ say how to fix it.
 - **`verified`** (`[{ by, at }]`) says who checked the text and sets the trust
   tier: none → unverified, machine actors → machine-confirmed, any `human:` →
   human-reviewed. Approved and unverified is normal: approval only says it may be
-  published. Unlike `ksor.approval`, the policy does not gate WHO may appear here,
-  so the pull request that adds an entry is the only thing behind it. Never add a
-  `human:` entry for someone who did not read it. An edit after
+  published. Only a name the policy allows counts: an approver of the document, or
+  `verification_authorities` (`ksor-reviewer-unauthorised`). Never add an entry for
+  someone who did not read it, nor a name to the policy unasked. An edit after
   the review keeps the tier, and `ksor build` names the document: have it read
   again, or remove the entry.
 - **Optional:** `order` (reading position), `sources`
@@ -247,7 +247,7 @@ pnpm serve       # the MCP server; it never publishes
 - **Never write a `vector_floor` you did not measure** with
   `pnpm exec ksor calibrate --instance instance.md`, and never copy one from
   another record.
-- `system/gateways/content.ts` decides what agents see: ~4,532 tokens of tool
+- `system/gateways/content.ts` decides what agents see: ~4,527 tokens of tool
   definitions, always resident. Its `FLOOR` text must stay; the server refuses
   to start without it.
 

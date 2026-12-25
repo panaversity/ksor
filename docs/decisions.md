@@ -942,9 +942,9 @@ grew two governance surfaces the 2026-08-23 figures predate: every search
 hit and every `read` reply now carries the record's stored `governance`
 block, and `search` takes a `min_trust_tier` parameter. Measured exactly,
 from the served `tools/list` capture rather than an estimate: the three
-definitions are **18,126 chars ≈ 4,532 tokens, always resident** (was
-17,394 on 2026-08-25, ~2,990 before that) as transmitted — `search` 8,537 +
-`outline` 3,533 + `read` 6,052 = 18,122, plus the four characters the `tools`
+definitions are **18,108 chars ≈ 4,527 tokens, always resident** (was
+17,394 on 2026-08-25, ~2,990 before that) as transmitted — `search` 8,528 +
+`outline` 3,533 + `read` 6,043 = 18,104, plus the four characters the `tools`
 array itself carries; a search hit
 carries ~262 chars more than it did, so a `k=10` call is correspondingly
 dearer. The per-call figure is NOT re-measured here — the live 81-document
@@ -2217,6 +2217,38 @@ which is served to its readers and so is sent; a document below a server's own
 publish is running, which takes effect at the server at once and here at the next
 publish. Contract: `specs/ksor/serve/spec.md`. Reversed if embedding ever runs on
 the owner's own machine, where there is no third party to keep it from.
+
+## 51. A review counts only from somebody the policy names
+
+**A review counts only from somebody the policy names** (owner, 2026-12-24, from the
+threat model). An approver was checked against `.ksor/governance.yaml` and a reviewer
+against nothing, so any page could call itself `human-reviewed` by typing a name, and a
+server set to answer from reviewed pages alone would serve it. A name in `verified` that
+the policy does not allow is now refused (`ksor-reviewer-unauthorised`), wherever the
+record is checked: `pnpm check`, build, ingest, approve and the site.
+
+**Whoever may approve a page may review it; `verification_authorities` adds others.** It
+is optional, has the shape of `approval_authorities` and resolves the same way. A union,
+because approving is the greater trust, and so that a one-person record needs no new line
+(principle 7).
+
+**Refused, not ignored.** An entry that quietly stopped counting would leave the page
+saying that somebody reviewed it and its tier saying that nobody did.
+
+**Machines too.** `process:` and tool names lift a page out of `unverified`, so they are
+named like anybody else.
+
+**Not covered.** The name is typed and not proved (decision 21), and nothing shows that
+they read the text. What an older ksor published is served as it is until the next
+publish. A rollback serves the older version with its reviews, also one by somebody the
+policy has dropped since, whichever ksor published it. `ksor rollback` names those pages
+and does not refuse: a wrong page out now is worse than an old review.
+
+Costs: a project whose pages name a reviewer outside the policy stops at its next build
+until the owner adds the name. `ksor migrate` does not add it, because who may review is
+the owner's to say (decision 4). A reviewer who leaves stays in the rule for as long as
+their reviews stand. Contract: `specs/ksor/record/spec.md` §2.3 and §4. Reversed if an
+identity the tool can verify arrives, which would replace the list.
 
 ## Open questions
 
