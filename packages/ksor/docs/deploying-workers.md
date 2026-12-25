@@ -41,6 +41,9 @@ npx wrangler hyperdrive create my-record \
   --caching-disabled
 ```
 
+Use a login that can only read here, not the one you publish with:
+[how to make it](./deploying.md#give-the-server-a-login-that-can-only-read).
+
 A withdrawal or a new version must be visible at once, and a cache in between
 would go on giving the old answer. The command prints an id for step 2.
 
