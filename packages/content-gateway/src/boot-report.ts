@@ -155,7 +155,12 @@ export function authPosture(
       "this server would answer anyone who can reach it"
     );
   }
-  return `DISABLED — ${bind.host} only, and a public bind will refuse to boot`;
+  const local = `DISABLED — ${bind.host} only, and a public bind will refuse to boot`;
+  const restricted = restrictedAudiences(viewer);
+  return restricted.length === 0
+    ? local
+    : `${local}. It serves the RESTRICTED half of this record too (${restricted.join(", ")}): ` +
+        "keep no proxy or tunnel in front of it";
 }
 
 /**

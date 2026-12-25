@@ -23,6 +23,26 @@ describe("a public address with sign-in off", () => {
   });
 });
 
+describe("a refusal never sends an owner to a setting that refuses next", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  for (const auth of ["disabled-local", undefined]) {
+    it(`KSOR_AUTH ${auth ?? "unset"} on a public address: both open settings, and who each is for`, async () => {
+      vi.stubEnv("KSOR_AUTH", auth);
+      const refused = createDoor(
+        { requestedViewer: ["public", "staff"] } as unknown as Composition,
+        {
+          bind: { host: "0.0.0.0", port: 8080 },
+        },
+      );
+      await expect(refused).rejects.toThrow(/public pages[^]*KSOR_AUTH=disabled-public/);
+      await expect(refused).rejects.toThrow(
+        /your own gateway[^]*KSOR_AUTH=disabled-behind-gateway/,
+      );
+    });
+  }
+});
+
 describe("a server open to everyone that also serves a restricted group", () => {
   afterEach(() => vi.unstubAllEnvs());
 
@@ -50,6 +70,7 @@ describe("a server open to everyone that also serves a restricted group", () => 
       expect(said).toContain("KSOR_AUDIENCE");
       expect(said).toContain("KSOR_AUTH=disabled-behind-gateway");
       expect(said.includes("KSOR_AUTH=disabled-local")).toBe(host === "127.0.0.1");
+      expect(said.includes("no proxy or tunnel")).toBe(host === "127.0.0.1");
     });
   }
 

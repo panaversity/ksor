@@ -95,6 +95,11 @@ git add -A && git commit -m "Upgrade ksor"                # 6. keep it
 
 If you also run an agent server:
 
+**Does your agent server run with `KSOR_AUTH=disabled-public` and a group in
+`KSOR_AUDIENCE`?** From the version after 0.0.85 it refuses to start
+(`ksor-open-restricted`), because anybody could read that group's pages. Choose
+another setting before step 3 ([settings](./deploying.md#settings-for-the-agent-server)).
+
 1. **`npm run schema`** (`pnpm schema`) brings the database up to date. Do it before you
    push: the publishing job never changes the database's structure.
 2. **Push, or merge.** The website is rebuilt, and `publish.yml` publishes the record.
@@ -257,11 +262,6 @@ Two need care when you come from before 0.0.76:
   them. The older search box cannot read the new search files, and finds nothing.
 - **A tab colour of your own in `app/global.css`**: add `--ksor-tool-ink` beside it, the
   colour of the label on it.
-
-**Does your agent server run with `KSOR_AUTH=disabled-public` and a group in
-`KSOR_AUDIENCE`?** From the version after 0.0.85 it refuses to start
-(`ksor-open-restricted`), because anybody could read that group's pages. The refusal gives
-each way out ([settings](./deploying.md#settings-for-the-agent-server)).
 
 A removed file is in git if you want it back. If a file of your own still uses one,
 the build names it.

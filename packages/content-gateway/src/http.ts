@@ -346,7 +346,9 @@ export async function createDoor(
       `refusing an UNAUTHENTICATED PUBLIC bind (${bind.host}) — KSOR_AUTH=disabled-local is the ` +
         "loopback dev posture, not a licence to serve the corpus to the internet with no auth. " +
         "Configure the SSO door (KSOR_SSO_URL + KSOR_MCP_RESOURCE_URL + KSOR_JWT_ALLOWED_AUDIENCES), " +
-        "bind loopback, or set KSOR_AUTH=disabled-public to accept the risk deliberately." +
+        "bind loopback, or, only if anyone may read what it serves and that is the public pages " +
+        "alone, set KSOR_AUTH=disabled-public. If your own gateway already checks who is asking, " +
+        "set KSOR_AUTH=disabled-behind-gateway." +
         (options.bind === undefined ? portHint(process.env) : ""),
     );
   }

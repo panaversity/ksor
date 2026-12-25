@@ -232,6 +232,8 @@ sensitive in a record.
 
 **Running it**
 
+- **A server set to `disabled-local` cannot see what is put in front of it.** The owner
+  must keep a proxy or a tunnel away from it (52).
 - **Each copy of the server counts a reader's requests for itself**, and with sign-in
   off nobody is counted (39).
 - **The Cloudflare Worker is not run in our checks as a deployed service** (32).

@@ -183,7 +183,8 @@ serve refuses to start: exit 1, first stderr line `error: ksor-open-restricted`,
 groups by name and each way out. On every address, loopback included, on both hosts,
 and also while the database cannot be reached. `KSOR_AUTH=disabled-behind-gateway` is the
 owner's word that their own gateway checks who is asking: it starts on any address, serves
-every listed audience, and the start-up report names the restricted ones. The Worker
+every listed audience, and the start-up report names the restricted ones. So does the
+report under `disabled-local`, because serve cannot see a proxy or a tunnel in front. The Worker
 answers 503 and puts the reason in its log only. Held by `door-refusal.test.ts` and
 `worker-host.db.test.ts`.
 

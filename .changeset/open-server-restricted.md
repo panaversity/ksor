@@ -7,4 +7,4 @@
 - **A server that serves only the public pages** is not affected, and neither is one with sign-in.
 - **If your server is refused**, turn sign-in on, or remove `KSOR_AUDIENCE` to serve the public pages only.
 - **If your own gateway already checks who is asking**, set `KSOR_AUTH=disabled-behind-gateway`. ksor then checks nobody and serves every group you list, so nothing may reach the server except through that gateway.
-- **On your own computer**, `KSOR_AUTH=disabled-local` goes on serving any group you list.
+- **On your own computer**, `ksor serve` with `KSOR_AUTH=disabled-local` goes on serving any group you list, and now names the groups when it starts. Keep no proxy or tunnel in front of it. To try the container or the Worker there, set `KSOR_AUDIENCE=public`.

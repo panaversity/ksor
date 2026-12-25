@@ -307,7 +307,10 @@ export function buildAuth(
       "nobody has said who may read this record — refusing to boot unauthenticated\n" +
         (deps.loopback === false
           ? `  fix: ${signIn}\n` +
-            "  or, only if anyone who can reach this server may read the record: KSOR_AUTH=disabled-public" +
+            "  or, only if anyone who can reach this server may read the public pages, and it serves " +
+            "no others: KSOR_AUTH=disabled-public\n" +
+            "  or, only if your own gateway in front of it already checks who is asking: " +
+            "KSOR_AUTH=disabled-behind-gateway" +
             portHint(env)
           : "  fix: for a server only this machine can reach, set KSOR_AUTH=disabled-local in .env\n" +
             `  or, ${signIn}`),

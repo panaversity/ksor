@@ -156,7 +156,9 @@ docker run --rm -p 8080:80 --env-file .env \
 ```
 
 Both `-e` settings win over your `.env`, which is written for your own machine. A
-container listens on every address, and `disabled-local` refuses to do that. If the
+container listens on every address, and `disabled-local` refuses to do that. Does your
+`.env` name a group in `KSOR_AUDIENCE`? Add `-e KSOR_AUDIENCE=public` to try the public
+pages: a server that is open to everyone does not start with a group. If the
 container does not answer, read what it printed: it names the fault and the fix.
 Usually it is one of these:
 
@@ -548,8 +550,11 @@ until a person has committed that exact lock, make your host's build command
 - **`KSOR_AUTH=disabled-behind-gateway`** is for a server that only your own gateway can
   reach, when that gateway already checks who is asking. ksor checks nobody and
   serves every group in `KSOR_AUDIENCE`. Close the port to everything else: whoever gets
-  round the gateway reads those pages.
-- **`KSOR_AUTH=disabled-local`** is for your own machine. A host refuses it.
+  round the gateway reads those pages. ksor's own history then says `anonymous` for every
+  reader, so keep the names in your gateway's log.
+- **`KSOR_AUTH=disabled-local`** is for your own machine. A host refuses it. Keep no proxy
+  or tunnel in front of it: ksor cannot see one, and everybody it lets in reads what the
+  server serves.
 
 **Set this on every host:**
 
@@ -621,8 +626,8 @@ then one a second; past that the server answers `429` before it does any work.
   the number. Set a spending limit with your provider too.
 - **A service that signs in once for many people is one reader.** Leave the limit
   unset, or high enough for that service.
-- With `disabled-public` nobody is identified, so it has no effect. Limit by
-  address at your host instead.
+- With `disabled-public` or `disabled-behind-gateway` nobody is identified, so it has no
+  effect. Limit by address at your host, or in your gateway.
 
 `KSOR_ALLOWED_ORIGINS` matters only to a client that runs inside a web page.
 Coding agents and hosted assistants do not need it. List each origin in full,

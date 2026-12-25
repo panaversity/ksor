@@ -100,6 +100,9 @@ KSOR_SNAPSHOT_KEYS=k1=<what `openssl rand -hex 32` prints>
 GEMINI_API_KEY=<your key>
 ```
 
+With a group in `KSOR_AUDIENCE` this trial is refused. Put `KSOR_AUDIENCE=public` in
+`.dev.vars` to try the public pages.
+
 Add the database address to `.env`, where `wrangler` looks for it. The end of
 the name is the binding's name:
 

@@ -119,6 +119,14 @@ describe("authPosture", () => {
   it("says what verification actually happens in public mode", () => {
     expect(authPosture({ mode: "public" }, OPEN, ["public"])).toContain("verified");
   });
+  it("names the RESTRICTED groups of a server meant for this machine only", () => {
+    // Loopback is all this server can check. What stands in front of it is not.
+    const out = authPosture(LOCAL, LOOPBACK, ["public", "internal"]);
+    expect(out).toContain("internal");
+    expect(out).toContain("no proxy or tunnel");
+    expect(authPosture(LOCAL, LOOPBACK, ["public"])).not.toContain("RESTRICTED");
+  });
+
   it("names the RESTRICTED groups a server behind the owner's own gateway hands out", () => {
     // Nobody is checked here, so the line says what rests on the gateway alone.
     const out = authPosture(BEHIND, OPEN, ["public", "internal"]);

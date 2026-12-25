@@ -42,7 +42,8 @@ export function openRestrictedRefusal(
       "KSOR_MCP_RESOURCE_URL and KSOR_JWT_ALLOWED_AUDIENCES\n" +
       "  or, to serve only the public pages, remove KSOR_AUDIENCE\n" +
       (loopback
-        ? "  or, for a server only this machine can reach: KSOR_AUTH=disabled-local\n"
+        ? "  or, for a server only this machine can reach, with no proxy or tunnel in front: " +
+          "KSOR_AUTH=disabled-local\n"
         : "") +
       "  or, only if your own gateway in front of this server already checks who is asking: " +
       "KSOR_AUTH=disabled-behind-gateway",
