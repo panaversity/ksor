@@ -639,7 +639,7 @@ describe("every surface says what stands behind the trust tier", () => {
     const start = whole.indexOf("# The LOWEST trust tier");
     const end = whole.indexOf("KSOR_MIN_TRUST_TIER=", start);
     if (start === -1 || end === -1) throw new Error("env.example: no KSOR_MIN_TRUST_TIER block");
-    const block = flat(whole.slice(start, end));
+    const block = flat(whole.slice(start, end).replace(/^# ?/gm, ""));
     expect(block).toMatch(/verification_authorities/);
     expect(block).toMatch(/typed, not proved/);
   });

@@ -80,8 +80,7 @@ ownership:
 approval_authorities:
   - actors: [human:cfo, human:kim]
 verification_authorities:
-  - scope: { paths: [policies] }
-    actors: [nightly-audit/2]
+  - actors: [nightly-audit/2]
 takedown_authorities:
   actors: [human:ciso]
 `;
