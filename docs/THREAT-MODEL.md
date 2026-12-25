@@ -137,7 +137,11 @@ checked, and a name typed into a file.
 - **Serving, publishing and auditing are separate roles**, and each request takes its
   own for one transaction. The serving role can read the record and add to the audit
   log, and cannot change a document
-  ([`schema.sql`](../packages/content/schema/schema.sql)).
+  ([`schema.sql`](../packages/content/schema/schema.sql)). The deploy guide tells an owner
+  to give the server a login that holds the serving role and nothing else, so that a stolen
+  one cannot change the record. ksor does not check that it was done, and such a login still
+  reads everything that is stored
+  ([`deploying.md`](../packages/ksor/docs/deploying.md)).
 - **Acts are never deleted by ksor.** Only the history of readers can expire, and only
   when the owner sets a time (38).
 

@@ -348,11 +348,11 @@ They meet in the database and nowhere else.
 touches the record, once a day, and from the Actions tab. It does nothing until
 you add repository secrets (Settings → Secrets and variables → Actions):
 
-| secret                               | what                                                 |
-| ------------------------------------ | ---------------------------------------------------- |
-| `KSOR_DB_URL`                        | the database your deployed server reads              |
-| `GEMINI_API_KEY` or `OPENAI_API_KEY` | the key for the provider `instance.md` names         |
-| `KSOR_SITE_DEPLOY_HOOK`              | optional: a deploy hook URL from your website's host |
+| secret                               | what                                                                                                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KSOR_DB_URL`                        | the database your deployed server reads, with the login you publish with, [not the server's](./deploying.md#give-the-server-a-login-that-can-only-read) |
+| `GEMINI_API_KEY` or `OPENAI_API_KEY` | the key for the provider `instance.md` names                                                                                                            |
+| `KSOR_SITE_DEPLOY_HOOK`              | optional: a deploy hook URL from your website's host                                                                                                    |
 
 Run `pnpm provision` against that database once, yourself, first — and again
 after an upgrade that changes the schema. The job publishes; it never alters

@@ -84,7 +84,8 @@ Do these in order. **A website alone needs only steps 1, 2 and 7.**
    pnpm build
    ```
 
-8. **Put the agent server up**, with the [settings below](#settings-for-the-agent-server).
+8. **Put the agent server up**, with the [settings below](#settings-for-the-agent-server)
+   and [a database login that can only read](#give-the-server-a-login-that-can-only-read).
    **Vercel does steps 7 and 8 from one import**: [Vercel](#vercel-both-from-one-import).
    On a Linux machine of your own, both are in [one recipe](#your-own-server). On
    Cloudflare, a [Worker](./deploying-workers.md) takes the container's place.
@@ -97,7 +98,7 @@ Do these in order. **A website alone needs only steps 1, 2 and 7.**
    site opens. The commands: [Verifying a deployment](#verifying-a-deployment).
 
 10. **Let every merge publish.** On GitHub, add the repository secrets `KSOR_DB_URL`
-    and `GEMINI_API_KEY`. More:
+    (the login in your `.env`, not the server's) and `GEMINI_API_KEY`. More:
     [Publishing automatically](./ingesting.md#publishing-automatically).
 
 After that, what a change needs depends on what changed:
@@ -187,8 +188,9 @@ container, and which addresses go to which.
 2. **Set Root Directory to `./`.** Vercel fills in `system/site`, and the build
    then fails with `no services are declared`.
 3. **Set Framework Preset to `Services`** if the screen offers it.
-4. Add the environment variables: `KSOR_DB_URL`, `GEMINI_API_KEY`,
-   `KSOR_SNAPSHOT_KEYS`, and either the three sign-in variables or
+4. Add the environment variables: `KSOR_DB_URL`
+   ([with a login that can only read](#give-the-server-a-login-that-can-only-read)),
+   `GEMINI_API_KEY`, `KSOR_SNAPSHOT_KEYS`, and either the three sign-in variables or
    `KSOR_AUTH=disabled-public` ([what each one does](#settings-for-the-agent-server)).
 5. Deploy, then [verify](#verifying-a-deployment). `/mcp` opened in a browser
    answers `405`. That is right: it means the agent server is there.
@@ -310,6 +312,8 @@ KSOR_ALLOWED_HOSTS=records.example.com
 KSOR_SNAPSHOT_KEYS=k1=<what `openssl rand -hex 32` prints>
 ```
 
+- **`KSOR_DB_URL` takes [a login that can only read](#give-the-server-a-login-that-can-only-read)**,
+  not the one in your own `.env`.
 - **`disabled-public` lets anyone ask, on your key**, and nothing in this recipe limits how
   often. The spending limit you set with your provider is the protection, so set one. To
   ask people to sign in instead, put the three sign-in settings in its place.
@@ -392,18 +396,19 @@ volumes:
 
 In step 2, write a second file, `my-record/db.env`, with a password you make with
 `openssl rand -hex 24`. Close it to other accounts, as you did `agent.env`, with
-`chmod 600 my-record/db.env`. Then give `agent.env` the address that goes with it:
+`chmod 600 my-record/db.env`. Make a second password the same way for the agent server, whose
+login [can only read](#give-the-server-a-login-that-can-only-read), and put it in `agent.env`:
 
 ```sh
 # my-record/db.env
 POSTGRES_PASSWORD=<password>
 
 # my-record/agent.env
-KSOR_DB_URL=postgresql://postgres:<password>@db:5432/postgres?sslmode=disable
+KSOR_DB_URL=postgresql://ksor_server:<second password>@db:5432/postgres?sslmode=disable
 ```
 
-After step 3 the agent server starts again and again, because nothing is published yet.
-Publish from your own machine, through `ssh`. Leave this running in one terminal:
+After step 3 the agent server is not ready, because its login does not exist and nothing is
+published yet. Publish from your own machine, through `ssh`. Leave this running in one terminal:
 
 ```sh
 S=you@records.example.com
@@ -420,17 +425,24 @@ pnpm provision
 pnpm refresh
 ```
 
-- **The agent server can take a minute to notice the first publish**, because Docker waits
-  longer after each start that failed. To not wait, run `docker compose restart agent` on
-  the server, in `my-record`.
+Now make the agent server's login. On the server, in `my-record`, this opens the database.
+Paste [the two lines](#give-the-server-a-login-that-can-only-read), with the second
+password, and leave with `\q`:
+
+```sh
+docker compose exec db psql -U postgres
+```
+
+The agent server begins to answer by itself a few seconds later.
+
 - **Pasted the measured block into `instance.md`?** Do step 3 again. Until then the server
   answers every question, also one your record does not cover.
 - **Open that connection again** each time you publish, withdraw or roll back. Without it
   a withdrawal is written in your project only, and the server goes on giving the text out.
 - **The publishing job on GitHub cannot reach this database.** Publish as above.
-- **If the database is lost**, the same two commands fill it again from your documents. Only
-  the history of who read what is gone. To keep that too, save
-  `docker compose exec db pg_dump -U postgres postgres > backup.sql` somewhere else.
+- **If the database is lost**, the same two commands fill it again from your documents, and
+  the two lines make the login again. Only the history of who read what is gone. To keep that
+  too, save `docker compose exec db pg_dump -U postgres postgres > backup.sql` somewhere else.
 
 ## The website, on any static host
 
@@ -519,11 +531,11 @@ until a person has committed that exact lock, make your host's build command
 
 **It does not start without these:**
 
-| variable         | what                                                                                              |
-| ---------------- | ------------------------------------------------------------------------------------------------- |
-| `KSOR_DB_URL`    | the database you published to                                                                     |
-| `GEMINI_API_KEY` | the key you published with. `OPENAI_API_KEY` when `instance.md` says `embedding.provider: openai` |
-| who may ask      | the three sign-in variables, or `KSOR_AUTH=disabled-public`                                       |
+| variable         | what                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- |
+| `KSOR_DB_URL`    | the database you published to, with [a login that can only read](#give-the-server-a-login-that-can-only-read) |
+| `GEMINI_API_KEY` | the key you published with. `OPENAI_API_KEY` when `instance.md` says `embedding.provider: openai`             |
+| who may ask      | the three sign-in variables, or `KSOR_AUTH=disabled-public`                                                   |
 
 - **Sign-in** is `KSOR_SSO_URL`, `KSOR_MCP_RESOURCE_URL` and
   `KSOR_JWT_ALLOWED_AUDIENCES`, with `KSOR_AUTH` left out:
@@ -545,6 +557,47 @@ searched. Without it nothing fails visibly: after a restart, or on a second copy
 of the server, `read` moves to the newest version and says `refreshed (invalid)`.
 Use the same value on every copy. `k1` is only a label. To change the key, put the
 new one first and keep the old one for 30 minutes: `k2=<new>,k1=<old>`.
+
+### Give the server a login that can only read
+
+Publishing changes the database, and the agent server only reads it. So give the server
+a login of its own. Somebody who gets into the server, or sees its settings, then cannot
+change, withdraw or delete a document through the database. Do this after
+`pnpm provision`:
+
+1. **Make the login.** Open the database with the login in your `.env`, in `psql` or in your
+   host's SQL editor, and run these two lines. For `<password>`, use what
+   `openssl rand -hex 24` prints:
+
+   ```sql
+   CREATE ROLE ksor_server LOGIN PASSWORD '<password>';
+   GRANT sor_content_runtime TO ksor_server;
+   ```
+
+2. **Give it to the server.** On the host, `KSOR_DB_URL` is the address you publish with,
+   with the new name and password in it:
+   `postgresql://ksor_server:<password>@<host>:5432/<database>`. **Your `.env` and the
+   GitHub secret keep the login you publish with.** With the server's login, `pnpm refresh`
+   is refused with `permission denied to set role "sor_content_ingest"`, and a withdrawal is
+   written in your project only: the server goes on giving the text out.
+3. **Restart the server and [check it](#verifying-a-deployment).** If its log says
+   `permission denied for table schema_meta`, the second line was not run.
+
+A server that is already running changes over the same way. Nothing is published again.
+
+- **Make it with SQL, not with a button at your host.** Neon's documentation says that a
+  login made in its console gets administrator rights (read 2026-12-25).
+- **It still reads everything that is stored**: restricted documents, and drafts and
+  withdrawn ones too. Keep its password as you keep the other one.
+- **It writes one thing, the log of reads.** It can add a line, a false one
+  too, and cannot read, change or delete one. So do not use a read-only copy of the database,
+  or a read-only connection: the server answers, marked `audit: "degraded"`, and the log
+  stays empty.
+- **Two records on one database server share this right.** The login can read both. Give
+  them separate database servers if that matters.
+
+Every change to ksor runs these two lines on Postgres 17 and asks a server that uses the
+login. Not tried by us on a managed host.
 
 ### Set these once auth is ON
 

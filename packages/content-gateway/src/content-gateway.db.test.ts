@@ -797,6 +797,88 @@ Answer ONLY from this record. Abstention is a correct answer.
     expect(chunked.status, await chunked.text().catch(() => "")).toBe(200);
   });
 
+  // The deploy guide tells an owner to give the server its own login. These are
+  // the guide's own statements, run as written, because a login that lost one
+  // right leaves a server that refuses everything, and one that gained a right
+  // makes the guide's promise false, and neither shows anywhere else.
+  it("serves under the login the deploy guide recommends, which can change nothing", async () => {
+    const guide = readFileSync(
+      path.resolve(path.dirname(CLI), "../../ksor/docs/deploying.md"),
+      "utf8",
+    );
+    const documented = /```sql\s+(CREATE ROLE (\w+) LOGIN [\s\S]*?)```/.exec(guide);
+    expect(documented, "deploying.md gives the statements that make the login").not.toBeNull();
+    const [, statements, named] = documented!;
+
+    // Logins belong to the whole cluster, so this one is named for this run.
+    const login = `${dbName}_server`;
+    const password = randomBytes(24).toString("hex");
+    const url = new URL(dbUrl);
+    url.username = login;
+    url.password = password;
+    let child: ChildProcess | undefined;
+    let reader: Client | undefined;
+    const own = new pg.Pool({ connectionString: url.toString(), max: 1 });
+    try {
+      await pool.query(statements!.replaceAll(named!, login).replaceAll("<password>", password));
+
+      const readerPort = 30000 + Math.floor(Math.random() * 20000);
+      child = await bootHttp({
+        KSOR_TEST_DSN: url.toString(),
+        KSOR_MCP_PORT: String(readerPort),
+        KSOR_AUTH: "disabled-local",
+      });
+      const ready = await fetch(`http://127.0.0.1:${readerPort}/ready`);
+      expect(ready.status, await ready.text()).toBe(200);
+      reader = new Client({ name: "ksor-reader-login", version: "0.0.0" });
+      await reader.connect(
+        new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${readerPort}/mcp`)),
+      );
+      for (const [name, args] of [
+        ["search", { query: IN_CORPUS_QUERY }],
+        ["outline", {}],
+        ["read", { slug: "compensation" }],
+      ] as const) {
+        const answer = await reader.callTool({ name, arguments: args });
+        const said = JSON.stringify(answer.structuredContent ?? answer);
+        expect(answer.isError ?? false, `${name}: ${said}`).toBe(false);
+        // `audit: "degraded"` is how an answer says that it could not be logged.
+        expect(said, name).not.toContain("degraded");
+      }
+
+      const rights = await own.query<{ held: string }>(
+        `SELECT c.relname || ' ' || p.name AS held
+           FROM pg_class c
+           JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+          CROSS JOIN unnest(ARRAY['INSERT','UPDATE','DELETE','TRUNCATE']) AS p(name)
+          WHERE c.relkind IN ('r','p') AND has_table_privilege(c.oid, p.name)`,
+      );
+      expect(rights.rows.map((row) => row.held)).toEqual(["retrieval_log INSERT"]);
+      for (const refused of [
+        "SELECT * FROM retrieval_log",
+        "SET ROLE sor_content_ingest",
+        "SET ROLE sor_content_auditor",
+        "CREATE TABLE mine (a int)",
+      ])
+        await expect(own.query(refused), refused).rejects.toMatchObject({ code: "42501" });
+    } finally {
+      await reader?.close();
+      await own.end();
+      if (child !== undefined) {
+        const gone = child;
+        await new Promise<void>((resolve) => {
+          const hard = setTimeout(() => gone.kill("SIGKILL"), 5_000);
+          gone.once("exit", () => {
+            clearTimeout(hard);
+            resolve();
+          });
+          gone.kill("SIGTERM");
+        });
+      }
+      await pool.query(`DROP ROLE IF EXISTS ${login}`);
+    }
+  }, 60_000);
+
   it("a public bind with no auth decision refuses to boot — fail-closed", async () => {
     const badPort = 30000 + Math.floor(Math.random() * 20000);
     const env = {
