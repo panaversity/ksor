@@ -106,6 +106,12 @@ bunx @panaversity/ksor@latest init my-knowledge-sor
 cd my-knowledge-sor && bun install && bun run dev
 ```
 
+**Windows / Bun:** A report on Windows 11 with Bun 1.4.2 and KSoR 0.0.60
+failed to link `fumadocs-ui@16.15.4` with `ENOENT`. If you see this, try
+the maintainer's workaround: initialize a new project with the npm or pnpm
+commands above, using a different project name to preserve existing work.
+Newer versions may behave differently; see [#270](https://github.com/panaversity/ksor/issues/270).
+
 Open `http://localhost:3000`. The site is running, and it reloads as you edit
 the Markdown files in `knowledge/`. What you have is a complete, ordinary
 project — a working website, a CI workflow, and instructions for coding agents
