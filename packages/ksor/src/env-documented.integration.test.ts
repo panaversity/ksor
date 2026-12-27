@@ -40,6 +40,7 @@ const DOCUMENTED_ELSEWHERE = new Map([
   // it, in the note a skipped browser suite prints, and that file is test
   // support that happens not to end in `.test.ts`.
   ["KSOR_E2E", "this repository's browser-suite gate — read by tests, named by e2e-gate.ts"],
+  ["KSOR_SEARCH_RECORD", "this repository's search check (decision 53) — CONTRIBUTING.md"],
   // RETIRED, replaced by KSOR_AUTH. The code still READS them, solely to tell an
   // operator following an old runbook what replaced them — documenting them in
   // env.example would present them as current, which is the opposite of the

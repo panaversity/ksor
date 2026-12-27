@@ -2287,6 +2287,51 @@ Replaces a choice written only in a comment in `boot-report.ts`: to report and n
 because refusing would take a second variable. Reversed if owners behind a gateway are
 found to pick the new value only to make a deployment start.
 
+## 53. Search is measured on every pull request, against ksor's own documents
+
+**Every pull request puts 100 questions to search and compares the ranks with a recorded
+run** (owner, 2026-12-27, "Build both, search check first"). A change to chunking, ranking
+or the embedding model used to be argued from thirteen questions about a six-page
+handbook, all of which it answers. The check is `pnpm test:search`, the job "Search
+quality", and its page names each question that got worse.
+
+**The pages are ksor's own documents at one commit**, read out of git when the check runs:
+93 pages, with each decision a page of its own. The commit's id fixes every byte, so an
+edit to a document cannot move the score, and no second copy of the documents lies in the
+tree to be read as the current one. `docs/status.md` and the OKF specification are left out.
+
+**A page is accepted for what it says.** Each question carries a quotation from every page
+it accepts, and the check finds it there. After the first runs, pages that search put ahead
+of the accepted ones were read, and those that do answer were added, with their quotation.
+
+**Three numbers.** The right page first, the right page in the top three, and whether a
+passage that was returned holds the quotation. The third is there because an agent is
+handed passages, not pages: with every passage replaced by the first of its page, the first
+two numbers did not move and the third fell from 91 to 32 (2026-12-27).
+
+**What fails it from the first day:** a citation that does not open, at another version, or
+without that passage, whole and under that heading; a provider that did not answer, which
+is "not measured" and never a low score; search that returns nothing at all; a missing key,
+except on a pull request that GitHub gives none; and a recorded run that looked through
+other pages, or under another rule for what search may return, which has to be recorded
+again.
+
+**What does not yet: the score.** An AI agent wrote the questions, and a wrong one would
+hold back a good change. `QUESTIONS_READ_BY` is empty until a person has read the list. Then
+a fall of three questions or more in any of the three numbers fails it. Two is what the same
+code can differ by: on the first list five runs gave 82 to 84 right pages first, and 94 in the
+top three each time. Read the top three against what no search at all would get: three popular
+pages, always answered, hold an accepted page for 60 of the 100.
+
+**What it does not measure.** Whether ksor says "not covered": search alone cannot decide
+that, because no floor separates a near miss from a covered question. That needs an agent.
+Nor the keyword arm: with it removed the score was the same (2026-12-27), because a question
+of several words rarely matches all of them. With the best passages ranked last, 31 came
+first instead of 83.
+
+Costs: about $0.04 of embeddings and a minute for each run. Reversed if the score moves so
+much with nothing changed that nobody acts on it.
+
 ## Open questions
 
 **Open questions — decide independently when the work arrives:** ~~how

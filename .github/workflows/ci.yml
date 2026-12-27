@@ -220,6 +220,46 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
+  search-quality:
+    name: Search quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: ksor
+          POSTGRES_PASSWORD: ksor
+          POSTGRES_DB: ksor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ksor"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+      # The pages are ksor's own documents at one older commit, which a shallow
+      # clone does not hold. The commit is written in one place, corpus.ts.
+      - name: Fetch the commit the pages come from
+        run: >-
+          git fetch --no-tags --depth=1 origin
+          "$(sed -n 's/^export const CORPUS_COMMIT = "\(.*\)";$/\1/p'
+          packages/content/src/evals/search-quality/corpus.ts)"
+      # Decision 53. The score is on this job's page; it fails the job only once
+      # a person has read the questions. A missing key fails it at once, except
+      # where GitHub gives none: a green check that measured nothing is a lie.
+      - run: pnpm test:search
+        env:
+          KSOR_DB_URL: postgresql://ksor:ksor@localhost:5432/ksor
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          KSOR_SEARCH_MAY_SKIP: ${{ github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]' }}
+
   init-windows:
     name: Init acceptance (Windows)
     runs-on: windows-latest

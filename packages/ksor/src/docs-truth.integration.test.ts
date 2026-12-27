@@ -1041,6 +1041,7 @@ describe("the README describes the scaffold that ships", () => {
     const PAIRS: ReadonlyArray<readonly [RegExp, RegExp, string]> = [
       [/browser/i, /^Scaffold walkthrough \(browser\)/, "the browser walkthrough (KSOR_E2E)"],
       [/Postgres/, /^Kernel acceptance \(Postgres\)/, "the kernel's Postgres tier"],
+      [/search\s+measured/, /^Search quality/, "the search check"],
       [/Windows/, /^Init acceptance \(Windows\)/, "init on Windows"],
       [/npm and bun/, /^Manager acceptance/, "the npm and bun scaffolds"],
       [/Docker/, /^Container acceptance/, "the emitted Dockerfile on plain Docker"],
