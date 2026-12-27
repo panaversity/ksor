@@ -21,13 +21,18 @@ const question = (q: string, page: string, style: Question["style"] = "plain"): 
 const asked = (q: string, pages: readonly string[], page = "right"): Asked => ({
   question: question(q, page),
   pages,
+  quoted: pages.includes(page),
 });
-const baseline = (ranks: Baseline["ranks"]): Baseline => ({
+const baseline = (
+  ranks: Baseline["ranks"],
+  quoted: Baseline["quoted"] = Object.keys(ranks),
+): Baseline => ({
   measuredOn: "2026-01-01",
   corpus: "abc",
   embedding: "e",
   predicateDigest: "p",
   ranks,
+  quoted,
 });
 const READ = { by: "somebody", on: "2026-01-02" };
 
@@ -38,6 +43,7 @@ describe("the rank of the right page", () => {
     const two: Asked = {
       question: { q: "q", style: "plain", answers: { x: "1", y: "2" } },
       pages: ["z", "y", "x"],
+      quoted: true,
     };
     expect(rankOf(two)).toBe(2);
   });
@@ -47,13 +53,14 @@ describe("the rank of the right page", () => {
       asked("1", ["right"]),
       asked("2", ["a", "b", "right"]),
       asked("3", ["a", "b", "c", "right"]),
-      { question: question("4", "right", "keywords"), pages: [] },
+      { question: question("4", "right", "keywords"), pages: [], quoted: false },
     ];
-    expect(tallyOf(rows)).toEqual({ total: 4, first: 1, topThree: 2 });
+    expect(tallyOf(rows)).toEqual({ total: 4, first: 1, topThree: 2, quoted: 3 });
     expect(tallyOf(rows.filter((r) => r.question.style === "keywords"))).toEqual({
       total: 1,
       first: 0,
       topThree: 0,
+      quoted: 0,
     });
   });
 });
@@ -114,6 +121,20 @@ describe("whether the score fails the build", () => {
     expect(judge(rows, baseline(second), READ).fails).toBe(true);
   });
 
+  it("does when the pages stay and the passages that answer are gone", () => {
+    const rows = run(0, 2).map((r, i) => ({ ...r, quoted: i > RUN_TO_RUN }));
+    const verdict = judge(rows, base, READ);
+    expect(verdict.fails).toBe(true);
+    expect(verdict.reason).toContain("the words that answer: 7 of 10, was 10");
+  });
+
+  it("does not say that nothing changed when as many questions fell as rose", () => {
+    const rows = [asked("fell", ["a", "right"]), asked("rose", ["right"])];
+    const verdict = judge(rows, baseline({ fell: 1, rose: 2 }), READ);
+    expect(verdict).toMatchObject({ fails: false });
+    expect(verdict.reason).toContain("Questions that moved down: 1, up: 1.");
+  });
+
   it("does not for a change that two runs of the same code can show", () => {
     expect(judge(run(RUN_TO_RUN, 4), base, READ).fails).toBe(false);
   });
@@ -126,7 +147,9 @@ describe("what the check's page says", () => {
       baseline({ "a | b": 1, c: 1 }),
       null,
     );
-    expect(text).toContain("| All questions | 1 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |");
+    expect(text).toContain(
+      "| All questions | 1 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |",
+    );
     expect(text).toContain("| a \\| b | 1 | 2 | x |");
     expect(text).toContain("no person has read the questions");
   });
@@ -135,6 +158,13 @@ describe("what the check's page says", () => {
     const text = summaryOf([asked("a", ["x", "y", "right"])], baseline({ a: 3 }), null);
     expect(text).toContain("No question got worse.");
     expect(text).toContain("| a | 3 | x, y, right |");
+  });
+
+  it("names each question that lost the passage that answers it", () => {
+    const rows = [{ ...asked("a", ["right"]), quoted: false }];
+    expect(summaryOf(rows, baseline({ a: 1 }), null)).toContain(
+      "No longer given the words that answer: a",
+    );
   });
 
   it("says so when nothing got worse", () => {

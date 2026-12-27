@@ -475,8 +475,8 @@ read at once, and search finds it after the next publish. No schema step.
 ### Search is measured on every pull request (after 0.0.86)
 
 `pnpm test:search`, the job "Search quality": 100 questions to 93 of ksor's own pages, with
-real embeddings. First recorded run, 2026-12-27: the right page first for 83, in the top
-three for 94. No person has read the questions, so the score is reported and does not fail
+real embeddings. First recorded run, 2026-12-27: the right page first for 84, in the top
+three for 95, and a passage that holds the answer for 91. No person has read the questions, so the score is reported and does not fail
 the job. Nothing changes for an adopter. Decision 53.
 
 ### A server open to everyone serves public pages only (after 0.0.85)

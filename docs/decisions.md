@@ -2304,14 +2304,24 @@ tree to be read as the current one. `docs/status.md` and the OKF specification a
 it accepts, and the check finds it there. After the first runs, pages that search put ahead
 of the accepted ones were read, and those that do answer were added, with their quotation.
 
+**Three numbers.** The right page first, the right page in the top three, and whether a
+passage that was returned holds the quotation. The third is there because an agent is
+handed passages, not pages: with every passage replaced by the first of its page, the first
+two numbers did not move and the third fell from 91 to 32 (2026-12-27).
+
 **What fails it from the first day:** a citation that does not open, at another version, or
-without the passage; a provider that did not answer, which is "not measured" and never a
-low score; and a missing key, except on a pull request that GitHub gives none.
+without that passage, whole and under that heading; a provider that did not answer, which
+is "not measured" and never a low score; search that returns nothing at all; a missing key,
+except on a pull request that GitHub gives none; and a recorded run that looked through
+other pages, or under another rule for what search may return, which has to be recorded
+again.
 
 **What does not yet: the score.** An AI agent wrote the questions, and a wrong one would
 hold back a good change. `QUESTIONS_READ_BY` is empty until a person has read the list. Then
-a fall of three questions or more fails it. Two is what the same code can differ by: five
-runs gave 82 to 84 right pages first, and 94 in the top three each time.
+a fall of three questions or more in any of the three numbers fails it. Two is what the same
+code can differ by: on the first list five runs gave 82 to 84 right pages first, and 94 in the
+top three each time. Read the top three against what no search at all would get: three popular
+pages, always answered, hold an accepted page for 60 of the 100.
 
 **What it does not measure.** Whether ksor says "not covered": search alone cannot decide
 that, because no floor separates a near miss from a covered question. That needs an agent.

@@ -163,6 +163,7 @@ export const QUESTIONS: readonly Question[] = [
     q: "What happens to a link whose heading was renamed?",
     style: "plain",
     answers: {
+      "guide/writing": "A link to a heading that is not there is refused",
       "guide/upgrading": "A link whose `#…` names no heading of the page it opens is refused",
     },
   },
@@ -238,7 +239,10 @@ export const QUESTIONS: readonly Question[] = [
   {
     q: "Why is Pagefind not used for the website's search?",
     style: "plain",
-    answers: { "decisions/45": "Not Pagefind, and not a service." },
+    answers: {
+      "decisions/45": "Not Pagefind, and not a service.",
+      "specs/search": "Pagefind adds a program of 13.5 MB per platform",
+    },
   },
   {
     q: "Why was drizzle left out?",
@@ -400,9 +404,9 @@ export const QUESTIONS: readonly Question[] = [
     },
   },
   {
-    q: "What if I want to walk away from ksor and keep my documents?",
+    q: "What will the vectors for a whole book cost me?",
     style: "indirect",
-    answers: { "specs/init": "confirm the record remains a readable document tree" },
+    answers: { "guide/ingesting": "That book is two million tokens, about $0.30" },
   },
   {
     q: "A half-finished page should not leave our hands, not even to the company that makes the vectors",
@@ -416,7 +420,11 @@ export const QUESTIONS: readonly Question[] = [
   {
     q: "I left a remark for my co-author in the text, will readers see it?",
     style: "indirect",
-    answers: { "decisions/40": "An editor's note is not published" },
+    answers: {
+      "decisions/40": "An editor's note is not published",
+      "guide/overview": "Editors' notes are never published",
+      "product/threat-model": "editor's notes, are left out of what is published",
+    },
   },
   {
     q: "The machine hosting it was hacked. Could the attacker change our documents through the database?",
@@ -498,7 +506,7 @@ export const QUESTIONS: readonly Question[] = [
     answers: {
       "guide/writing": "One the site cannot draw is shown as its source",
       "decisions/35": "a diagram it cannot draw stays a code block",
-      "specs/diagrams": "An ordinary fence whose language is `mermaid`.",
+      "specs/diagrams": "One that cannot be drawn is shown as its source",
     },
   },
   {
@@ -730,7 +738,6 @@ export const QUESTIONS: readonly Question[] = [
       "guide/writing": "yes (`ksor-generated-stale`)",
       "guide/ingesting": "a `stable` document whose body differs from a committed version",
       "decisions/49": "An approval covers what readers are told a page is",
-      "decisions/34": "or again after an edit",
     },
   },
   {
@@ -743,7 +750,6 @@ export const QUESTIONS: readonly Question[] = [
     style: "misspelled",
     answers: {
       "tutorials/03-governance-in-practice": "effective_from: 2027-04-01T00:00:00Z",
-      "tutorials/overview": "give a policy an effective date",
       "specs/record": "effective_from: 2026-09-01T00:00:00Z",
     },
   },
@@ -823,7 +829,6 @@ export const QUESTIONS: readonly Question[] = [
     style: "roman-urdu",
     answers: {
       "guide/ingesting": "`status: deprecated` with `ksor.superseded_by`",
-      "tutorials/03-governance-in-practice": "a reader sent to the successor would be stranded",
       "specs/record": "superseded_by: policies/purchase-approval-v2",
     },
   },
@@ -831,6 +836,7 @@ export const QUESTIONS: readonly Question[] = [
     q: "server ka kharcha kaise kam karein embedding ka",
     style: "roman-urdu",
     answers: {
+      "guide/ingesting": "An unchanged record costs nothing at all.",
       "decisions/39": "protects the owner's embedding bill",
       "guide/deploying": "Set a spending limit with your provider too.",
       "guide/authorization": "so that one reader cannot run up the embedding bill",

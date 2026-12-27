@@ -34,11 +34,11 @@ import { BREAKER_COOLDOWN_S, embedQueryVlit } from "../../lib/query-embed.js";
 import { GATE_PREDICATE_DIGEST } from "../../lib/search.js";
 import { keyRingFromEnv } from "../../lib/snapshot.js";
 import { applySchema } from "../../schema.js";
-import { readDocument, search } from "../../service.js";
+import { readDocument, search, stripAssetMarkup } from "../../service.js";
 import { askAll, brokenCitations, type Row } from "./ask.js";
 import { CORPUS_COMMIT, corpusPages, flat, isCorpusFile, type CorpusPage } from "./corpus.js";
 import { QUESTIONS, QUESTIONS_READ_BY } from "./questions.js";
-import { judge, rankOf, SEARCH_BASELINE, summaryOf } from "./score.js";
+import { judge, rankOf, SEARCH_BASELINE, summaryOf, type Baseline } from "./score.js";
 import type { ServiceContext } from "../../service.js";
 import type pg from "pg";
 
@@ -108,6 +108,8 @@ describe.runIf(canMeasure)("search over ksor's own documents (db, live)", () => 
   let ctx: ServiceContext;
   let root = "";
   let rows: Row[] = [];
+  // The run just made, when this is the command that records one.
+  let baseline: Baseline = SEARCH_BASELINE;
 
   beforeAll(async () => {
     const { Pool } = (await import("pg")).default;
@@ -155,8 +157,8 @@ describe.runIf(canMeasure)("search over ksor's own documents (db, live)", () => 
     try {
       rows = await askAll(QUESTIONS, {
         search: async (q) => {
-          const { top_cosine, hits } = await search(ctx, q, 10);
-          return { top_cosine: top_cosine ?? null, hits: hits ?? [] };
+          const { degraded_reason, hits } = await search(ctx, q, 10);
+          return { unavailable: degraded_reason !== undefined, hits };
         },
         pause: () => new Promise((resolve) => setTimeout(resolve, (BREAKER_COOLDOWN_S + 1) * 1000)),
       });
@@ -164,18 +166,19 @@ describe.runIf(canMeasure)("search over ksor's own documents (db, live)", () => 
       report("## Search quality\n\n**Not measured.** The embedding provider did not answer.");
       throw error;
     }
-    report(summaryOf(rows, SEARCH_BASELINE, QUESTIONS_READ_BY));
+    report(summaryOf(rows, baseline, QUESTIONS_READ_BY));
 
     if (process.env["KSOR_SEARCH_RECORD"] === "1") {
-      const run = {
+      baseline = {
         measuredOn: new Date().toISOString().slice(0, 10),
         corpus: CORPUS_COMMIT,
         embedding: `${EMBEDDING.model} @ ${EMBEDDING.dim}`,
         predicateDigest: GATE_PREDICATE_DIGEST,
         ranks: Object.fromEntries(rows.map((r) => [r.question.q, rankOf(r)])),
+        quoted: rows.filter((r) => r.quoted).map((r) => r.question.q),
       };
       const file = fileURLToPath(new URL("search-baseline.json", import.meta.url));
-      writeFileSync(file, `${JSON.stringify(run, null, 2)}\n`);
+      writeFileSync(file, `${JSON.stringify(baseline, null, 2)}\n`);
     }
   }, 600_000);
 
@@ -193,18 +196,31 @@ describe.runIf(canMeasure)("search over ksor's own documents (db, live)", () => 
   it("every citation opens the page it names, at the version it names, with that passage", async () => {
     const hits = rows.flatMap((r) => r.hits);
     expect(hits.length, "no passage was returned at all").toBeGreaterThan(0);
-    const broken = await brokenCitations(hits, (id) => readDocument(ctx, id));
+    const stored = await pool.query<{ id: string; heading_path: string; content: string }>(
+      `SELECT n.stable_id AS id, coalesce(c.heading_path_text, '') AS heading_path, c.content
+         FROM chunks c
+         JOIN sources s USING (tenant_id, generation, source_id)
+         JOIN content_nodes n ON n.node_id = s.node_id AND n.tenant_id = s.tenant_id`,
+    );
+    const passages = Map.groupBy(
+      stored.rows.map((r) => ({ ...r, content: stripAssetMarkup(r.content) })),
+      (r) => r.id,
+    );
+    const broken = await brokenCitations(hits, async (id) => ({
+      ...(await readDocument(ctx, id)),
+      passages: passages.get(id) ?? [],
+    }));
     expect([...new Set(broken)]).toEqual([]);
   }, 120_000);
 
   it("search is no worse than the recorded run, once a person has read the questions", () => {
-    const verdict = judge(rows, SEARCH_BASELINE, QUESTIONS_READ_BY);
+    const verdict = judge(rows, baseline, QUESTIONS_READ_BY);
     expect(verdict.fails, verdict.reason).toBe(false);
   });
 
   it("the recorded run looked through the same pages and the same passages", () => {
     expect(
-      { corpus: SEARCH_BASELINE.corpus, predicate: SEARCH_BASELINE.predicateDigest },
+      { corpus: baseline.corpus, predicate: baseline.predicateDigest },
       "what search may return has changed, so the two runs do not compare. Look at the score, " +
         "then record it again: KSOR_SEARCH_RECORD=1 pnpm test:search",
     ).toEqual({ corpus: CORPUS_COMMIT, predicate: GATE_PREDICATE_DIGEST });

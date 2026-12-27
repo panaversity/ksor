@@ -9,6 +9,8 @@ import recorded from "./search-baseline.json" with { type: "json" };
 export interface Asked {
   readonly question: Question;
   readonly pages: readonly string[];
+  /** A passage that was returned holds the words quoted from an accepted page. */
+  readonly quoted: boolean;
 }
 
 /** 1 is first; null is not among the passages returned. */
@@ -23,6 +25,8 @@ export interface Baseline {
   /** `GATE_PREDICATE_DIGEST`: which passages could be found at all. */
   readonly predicateDigest: string;
   readonly ranks: Readonly<Record<string, Rank>>;
+  /** The questions whose `quoted` was true. */
+  readonly quoted: readonly string[];
 }
 
 export const SEARCH_BASELINE: Baseline = recorded;
@@ -31,6 +35,11 @@ export interface Tally {
   readonly total: number;
   readonly first: number;
   readonly topThree: number;
+  /**
+   * An agent is handed passages, and a right page can come first on a passage
+   * that says nothing. A lower bound: other words of the page may answer too.
+   */
+  readonly quoted: number;
 }
 
 export interface Moved {
@@ -51,24 +60,31 @@ export function rankOf(asked: Asked): Rank {
   return at === -1 ? null : at + 1;
 }
 
-function tallyOfRanks(ranks: readonly Rank[]): Tally {
+interface Result {
+  readonly rank: Rank;
+  readonly quoted: boolean;
+}
+
+function tallyOfResults(results: readonly Result[]): Tally {
   return {
-    total: ranks.length,
-    first: ranks.filter((r) => r === 1).length,
-    topThree: ranks.filter((r) => r !== null && r <= 3).length,
+    total: results.length,
+    first: results.filter((r) => r.rank === 1).length,
+    topThree: results.filter((r) => r.rank !== null && r.rank <= 3).length,
+    quoted: results.filter((r) => r.quoted).length,
   };
 }
 
 export function tallyOf(rows: readonly Asked[]): Tally {
-  return tallyOfRanks(rows.map(rankOf));
+  return tallyOfResults(rows.map((r) => ({ rank: rankOf(r), quoted: r.quoted })));
 }
 
 /** The recorded run's tally over the same questions, so the two compare. */
 function recordedTally(rows: readonly Asked[], baseline: Baseline): Tally {
-  return tallyOfRanks(
-    rows.flatMap((r) => {
-      const rank = baseline.ranks[r.question.q];
-      return rank === undefined ? [] : [rank];
+  const quoted = new Set(baseline.quoted);
+  return tallyOfResults(
+    rows.flatMap(({ question: { q } }) => {
+      const rank = baseline.ranks[q];
+      return rank === undefined ? [] : [{ rank, quoted: quoted.has(q) }];
     }),
   );
 }
@@ -108,7 +124,7 @@ export interface Verdict {
 /**
  * Whether the score fails the build. Only once a person has read the questions:
  * a wrong question written by a program would otherwise hold back a good change
- * (AGENTS.md → Testing). Then a fall in either number does, if it is more than
+ * (AGENTS.md → Testing). Then a fall in any of the three numbers does, if it is more than
  * two runs of the same code can differ by.
  */
 export function judge(
@@ -120,17 +136,23 @@ export function judge(
   const was = recordedTally(rows, baseline);
   const numbers =
     `right page first: ${now.first} of ${now.total}, was ${was.first}; ` +
-    `in the top three: ${now.topThree} of ${now.total}, was ${was.topThree}`;
+    `in the top three: ${now.topThree} of ${now.total}, was ${was.topThree}; ` +
+    `with the words that answer: ${now.quoted} of ${now.total}, was ${was.quoted}`;
   if (readBy === null) {
     return {
       fails: false,
       reason: `${numbers}. Reported only: no person has read the questions yet.`,
     };
   }
-  const fails = Math.max(was.first - now.first, was.topThree - now.topThree) > RUN_TO_RUN;
+  const fails =
+    Math.max(was.first - now.first, was.topThree - now.topThree, was.quoted - now.quoted) >
+    RUN_TO_RUN;
+  const { worse, better } = compare(rows, baseline);
   return {
     fails,
-    reason: `${numbers}. ${fails ? "Search got worse." : "Search is no worse."}`,
+    reason:
+      `${numbers}. ${fails ? "The score fell." : "The score did not fall."} ` +
+      `Questions that moved down: ${worse.length}, up: ${better.length}.`,
   };
 }
 
@@ -156,7 +178,8 @@ export function summaryOf(
     const was = recordedTally(some, baseline);
     return (
       `| ${name} | ${now.first} of ${now.total} | ${was.first} of ${was.total} ` +
-      `| ${now.topThree} of ${now.total} | ${was.topThree} of ${was.total} |`
+      `| ${now.topThree} of ${now.total} | ${was.topThree} of ${was.total} ` +
+      `| ${now.quoted} of ${now.total} | ${was.quoted} of ${was.total} |`
     );
   };
   const { worse, better, unrecorded } = compare(rows, baseline);
@@ -175,14 +198,16 @@ export function summaryOf(
               `| ${cell(m.q)} | ${place(m.was)} | ${place(m.now)} | ${pagesFor.get(m.q)?.[0] ?? "none"} |`,
           ),
         ];
+  const wasQuoted = new Set(baseline.quoted);
+  const lost = rows.filter((r) => !r.quoted && wasQuoted.has(r.question.q));
   const notFirst = rows.filter((r) => rankOf(r) !== 1);
   return [
     "## Search quality",
     "",
     judge(rows, baseline, readBy).reason,
     "",
-    "| | Right page first | Recorded | Right page in the top three | Recorded |",
-    "| --- | --- | --- | --- | --- |",
+    "| | Right page first | Recorded | Right page in the top three | Recorded | A passage returned holds the words that answer | Recorded |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
     line("All questions", rows),
     ...(Object.keys(STYLES) as Style[]).flatMap((style) => {
       const some = rows.filter((r) => r.question.style === style);
@@ -190,6 +215,12 @@ export function summaryOf(
     }),
     ...(worse.length === 0 ? ["", "No question got worse."] : moved("Got worse", worse)),
     ...moved("Got better", better),
+    ...(lost.length === 0
+      ? []
+      : [
+          "",
+          `No longer given the words that answer: ${lost.map((r) => cell(r.question.q)).join("; ")}`,
+        ]),
     ...(unrecorded.length === 0
       ? []
       : ["", `Not in the recorded run: ${unrecorded.map(cell).join("; ")}`]),
