@@ -23,6 +23,7 @@
     "test:unit": "vitest run --config vitest.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:db": "vitest run --config vitest.db.config.ts",
+    "test:search": "KSOR_SEARCH_EVAL=1 vitest run --config vitest.db.config.ts --disableConsoleIntercept=true packages/content/src/evals/search-quality/search-quality.db.test.ts",
     "test:e2e": "KSOR_E2E=1 vitest run --config vitest.integration.config.ts packages/ksor/src/scaffold-e2e.integration.test.ts packages/ksor/src/shell-conformance.integration.test.ts packages/ksor/src/visibility-conformance.integration.test.ts packages/ksor/src/sim-isolation.integration.test.ts packages/ksor/src/site-server.integration.test.ts",
     "test:agent": "vitest run --config vitest.agent.config.ts",
     "publint": "pnpm -r publint",
