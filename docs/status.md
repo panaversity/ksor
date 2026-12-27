@@ -472,6 +472,13 @@ an expired document to the embedding provider, and names the documents it kept b
 are stored as before. A document that was never sent and whose withdrawal is lifted can be
 read at once, and search finds it after the next publish. No schema step.
 
+### Search is measured on every pull request (after 0.0.86)
+
+`pnpm test:search`, the job "Search quality": 100 questions to 93 of ksor's own pages, with
+real embeddings. First recorded run, 2026-12-27: the right page first for 83, in the top
+three for 94. No person has read the questions, so the score is reported and does not fail
+the job. Nothing changes for an adopter. Decision 53.
+
 ### A server open to everyone serves public pages only (after 0.0.85)
 
 `ksor serve` refuses to start with `KSOR_AUTH=disabled-public` and a restricted group in
@@ -1563,7 +1570,8 @@ date`. The same badge marks the row in the sidebar, in every listing and in
   second ingest adapter plus a verb, when someone asks for it.
 - Governed directives (`:::quiz` etc.) — no grammar ratified yet; shells
   pass them through as readable text (spec, deferred 2026-08-18).
-- The agent-eval harness's RELEVANCE and CORRECTNESS classes. The
+- The agent evals of the served door: whether an assistant answers right, cites the right
+  page and says "not covered". Search alone is measured (decision 53). The
   **behavioural** class — the one the contract says gates — now exists at
   `packages/content/src/evals/behavioural.db.test.ts`: citations resolve to a
   readable generation, the abstention gate is disclosed on every envelope, and

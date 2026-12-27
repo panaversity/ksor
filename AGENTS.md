@@ -138,13 +138,12 @@ pnpm guard                # guard-invariants.mjs (<1s)
 pnpm check:corpus         # the SHIPPED docs' frontmatter and links (<1s)
 pnpm test:unit            # *.test.ts, colocated, pure (<3s)
 pnpm build && pnpm test:integration   # built artifacts + repo-tree suites (~2 min)
+pnpm test:search          # 100 questions, real embeddings (53); needs a database and a key
 pnpm test:e2e             # the KSOR_E2E browser suites, after the playwright install
 pnpm publint               # package manifest/tarball correctness (needs build)
 ```
 
-Run fmt/lint/typecheck freely — they are cheap. Treat local checks as advisory:
-CI is the source of truth — don't burn cycles making advisory gates pass before
-handing off.
+Local checks are advisory: CI is the source of truth.
 
 On a cloud machine, read [`CONTRIBUTING.md`](CONTRIBUTING.md) → "On a cloud machine" first.
 
@@ -396,6 +395,8 @@ that nobody but the owner may reverse it.
   Any other is refused, never ignored. It is permission and not proof that they read it.
 - **52.** `disabled-public` serves public pages only: a server that also serves a group
   does not start, unless `disabled-behind-gateway` says the owner's gateway checks readers.
+- **53.** Every pull request asks search 100 questions about ksor's own documents. A
+  citation that does not open fails it; a lower score does once a person has read them.
 
 **Not decided yet.** Two answers are needed before a second record exists: which
 half of `schema.sql` is governance that every record shares (issue #17), and what
@@ -478,8 +479,7 @@ assertion.
 - `*.test.ts` — unit, colocated (packages `src/` and `scripts/`): pure, no
   fs/subprocess/network (<3s total)
 - `*.integration.test.ts` — built artifacts, subprocesses, repo-tree scans,
-  tmp dirs (~2 min). A suite belongs here because of what it touches, never
-  because of what it costs.
+  tmp dirs (~2 min).
 - `*.db.test.ts` — real Postgres, gated on `KSOR_DB_URL` (`pnpm test:db`; CI
   provides the service). The kernel's guarantees are SQL, so the tier that runs
   them against a real database is where they are actually held. A suite here
@@ -497,7 +497,7 @@ assertion.
   REPORTED. Decision 31.
 
 The tiers are a contract, not a preference: a file that reads the filesystem
-belongs in the second one however small it is.
+belongs in the second one however small or slow it is.
 
 One obligation cuts across the tiers. The record's rules are run by THREE programs
 — the kernel's `record/` modules, the emitted `check.mjs` built from them, and the

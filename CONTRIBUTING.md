@@ -74,6 +74,19 @@ Treat local runs as advisory and CI as the source of truth. The database tier
 (`pnpm test:db`) needs Postgres with pgvector 0.8.0 or newer — set
 `KSOR_DB_URL`; without it those suites skip rather than fail.
 
+## When you change search
+
+`pnpm test:search` puts 100 questions to ksor's own documents and compares each rank
+with the recorded run ([decision 53](docs/decisions.md)). It needs `KSOR_DB_URL` and
+`GEMINI_API_KEY`, and takes under a minute. On a pull request it is the check "Search
+quality", and its page shows the score and each question that got worse.
+
+- **The score changed and you mean it**: `KSOR_SEARCH_RECORD=1 pnpm test:search` writes the
+  new run to `search-baseline.json`. Commit it, and say in the pull request what got worse.
+- **A question is wrong**: delete it from `questions.ts`, and its line from
+  `search-baseline.json`.
+- **"This clone does not hold commit …"**: run the `git fetch` it prints.
+
 ## Changesets — how a change becomes a release note
 
 Every PR that changes **anything under `packages/`** needs a changeset. Not

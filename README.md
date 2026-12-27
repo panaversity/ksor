@@ -2023,7 +2023,8 @@ The development gate is defined in [`CONTRIBUTING.md`](CONTRIBUTING.md):
 lint, format check, typecheck, guard invariants, corpus checks, unit and
 integration tests, build, and publint. CI runs that gate and, beside it, the
 acceptance the local gate skips: the emitted scaffold walked in a real browser
-(`KSOR_E2E=1`), the kernel's database tier against Postgres with pgvector,
+(`KSOR_E2E=1`), the kernel's database tier against Postgres with pgvector, search
+measured with 100 questions about ksor's own documents,
 `ksor init` on Windows, the npm and bun scaffolds installed and built end to
 end, and the emitted Dockerfile built and booted on plain Docker and asked a
 question over MCP ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
